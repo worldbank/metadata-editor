@@ -1749,6 +1749,73 @@ $run('A17', function () use ($client, $root, &$created_sids) {
 	scenarios_diff_report('A17 SPSS missings', $problems);
 });
 
+$run('A33', function () use ($client, $fixture_dir, $tmp_dir, $root, &$created_sids) {
+	// A locked project refuses every variable write (FINDINGS F-16, review P0-6).
+	// Locks through the database (A5 does the same); writes the editor DB directly.
+	$imp = scenarios_import_fixture_zip($client, $fixture_dir, $tmp_dir, $created_sids);
+	$sid = $imp['sid'];
+	$u1 = scenarios_variable_uid($client, $sid, 'F1', 'urbrur');
+	$u2 = scenarios_variable_uid($client, $sid, 'F1', 'statocc');
+	$u3 = scenarios_variable_uid($client, $sid, 'F1', 'roof');
+	$list = scenarios_request($client, 'GET', 'api/variables/' . $sid . '/F1', array('query' => array('limit' => 200)));
+	scenarios_require_ok($list, 'A33 list');
+	$order = array_map(function ($r) { return (int) $r['uid']; }, $list['json']['variables']);
+
+	$writes = array(
+		'documentation PATCH' => array('PATCH', "api/variables/$sid/$u1", array('fid' => 'F1', 'labl' => 'A33 label')),
+		'missing values PATCH' => array('PATCH', "api/variables/$sid/$u1", array('fid' => 'F1', 'var_invalrng' => array('values' => array('9')))),
+		'create variable' => array('POST', "api/variables/$sid", array('fid' => 'F1', 'name' => 'a33_new', 'labl' => 'A33 new')),
+		'categories upsert' => array('POST', "api/variables/$sid/$u1/categories", array('upsert' => array(array('value' => '1', 'labl' => 'A33')))),
+		'categories from frequencies' => array('POST', "api/variables/$sid/$u1/categories/from-frequencies", array()),
+		'categories restore source' => array('POST', "api/variables/$sid/$u1/categories/restore-source", array()),
+		'categories copy-to' => array('POST', "api/variables/$sid/$u1/categories/copy-to", array('target_uids' => array($u2))),
+		'spread' => array('POST', "api/variables/$sid/spread", array('items' => array(array('source_uid' => $u1, 'target_uid' => $u2)), 'groups' => array('info'))),
+		'batch' => array('POST', "api/variables/$sid/batch", array('items' => array(array('uid' => $u2, 'fid' => 'F1', 'labl' => 'A33 batch')))),
+		'move' => array('POST', "api/variables/$sid/F1/move", array('uid' => $u2, 'before_uid' => $u1)),
+		'order' => array('POST', "api/variables/order/$sid", array('fid' => 'F1', 'sorted_uid' => array_reverse($order))),
+		'change case' => array('POST', "api/variables/change_case/$sid/F1", array('case_type' => 'upper', 'fields' => array('labl'))),
+		'rename' => array('POST', "api/variables/rename/$sid/F1", array('renames' => array(array('old_name' => 'roof', 'new_name' => 'roof_a33')))),
+		'batch sum-stats options' => array('POST', "api/variables/batch_sum_stats_options/$sid/F1", array('interval_type' => 'discrete', 'sum_stats_options' => array('mean' => false))),
+		'recompute one variable' => array('POST', "api/data/generate_summary_stats_variable/$sid/F1", array('var_names' => array('urbrur'))),
+		'delete' => array('DELETE', "api/variables/$sid", array('uid' => array($u3))),
+	);
+
+	$db = scenarios_db($root);
+	$lock = function ($on) use ($db, $sid) {
+		$db->prepare('UPDATE editor_projects SET is_locked = ? WHERE id = ?')->execute(array($on ? 1 : 0, $sid));
+	};
+	$snapshot = function () use ($client, $sid) {
+		return scenarios_json_encode(scenarios_normalize_project_json(scenarios_export_json($client, $sid)));
+	};
+
+	$before = $snapshot();
+	$lock(true);
+	$not_refused = array();
+	try {
+		foreach ($writes as $label => $w) {
+			$res = scenarios_request($client, $w[0], $w[1], array('json' => $w[2]));
+			if ($res['status'] < 400 || $res['status'] > 499 || strpos($res['body'], 'PROJECT_IS_LOCKED') === false) {
+				$not_refused[] = "$label: HTTP {$res['status']} " . substr($res['body'], 0, 120);
+			}
+		}
+	} finally {
+		$changed = $snapshot() !== $before;
+		$lock(false);
+	}
+	scenarios_assert(!$not_refused, "A33 writes on a locked project must be refused with PROJECT_IS_LOCKED:\n    - " . implode("\n    - ", $not_refused));
+	scenarios_assert(!$changed, 'A33 the locked project changed');
+
+	// The same requests are valid: unlocked, every one succeeds.
+	$failed = array();
+	foreach ($writes as $label => $w) {
+		$res = scenarios_request($client, $w[0], $w[1], array('json' => $w[2]));
+		if ($res['status'] < 200 || $res['status'] > 299) {
+			$failed[] = "$label: HTTP {$res['status']} " . substr($res['body'], 0, 160);
+		}
+	}
+	scenarios_assert(!$failed, "A33 the same writes must succeed once unlocked:\n    - " . implode("\n    - ", $failed));
+});
+
 $run('A44', function () use ($client, $root, &$created_sids) {
 	// DDI missing values round trip (missing-values-model.md §3.1, §3.5; FINDINGS F-10).
 	// tests/fixtures/ddi/edge_cases_ddi25.xml: q_resp items 8/9 + catgry missing="Y";

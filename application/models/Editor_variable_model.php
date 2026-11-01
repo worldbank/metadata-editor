@@ -135,6 +135,7 @@ class Editor_variable_model extends ci_model {
 
     function delete($sid,$uid_list)
     {
+        $this->Editor_model->check_project_editable($sid);
         foreach($uid_list as $uid){
             $weight_var_in_use=$this->check_weight_variable_usage($sid,$uid);
             if ($weight_var_in_use){
@@ -1712,6 +1713,7 @@ class Editor_variable_model extends ci_model {
      */
     function apply_sort_order_to_uids($sid, $fid, array $uids)
     {
+        $this->Editor_model->check_project_editable($sid);
         $sid = (int) $sid;
         foreach ($uids as $idx => $uid) {
             $this->db->where('sid', $sid);
@@ -1746,6 +1748,7 @@ class Editor_variable_model extends ci_model {
 
     function set_sort_order($sid, $values)
     {
+        $this->Editor_model->check_project_editable($sid);
         //delete existing sort order
         $this->delete_sort_tmp($sid);
 

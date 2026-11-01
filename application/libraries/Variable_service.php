@@ -424,6 +424,16 @@ class Variable_service
 	}
 
 	/**
+	 * Refuse writes to a locked project (PROJECT_IS_LOCKED). Used by every user-facing
+	 * write; not by the data-layout upgrade or project copy / version, which must still
+	 * write to locked version projects.
+	 */
+	private function assert_editable($sid)
+	{
+		$this->ci->Editor_model->check_project_editable((int) $sid);
+	}
+
+	/**
 	 * @return array declaration rows of one variable
 	 */
 	public function missing_declarations($uid)
@@ -625,6 +635,7 @@ class Variable_service
 	 */
 	public function persist_computed($sid, $uid, array $computed)
 	{
+		$this->assert_editable($sid);
 		$sid = (int) $sid;
 		$uid = (int) $uid;
 		$row = $this->require_variable_row($sid, $uid);
@@ -851,6 +862,7 @@ class Variable_service
 
 	public function move_variable_in_file($sid, $fid, $moved_uid, $before_uid = null)
 	{
+		$this->assert_editable($sid);
 		$this->ci->Editor_variable_model->move_variable_in_file($sid, $fid, $moved_uid, $before_uid);
 		return array('status' => 'success');
 	}
@@ -867,6 +879,7 @@ class Variable_service
 	 */
 	public function change_case_in_file($sid, $fid, $case_type, array $fields)
 	{
+		$this->assert_editable($sid);
 		$sid = (int) $sid;
 		$allowed_case = array('title', 'upper', 'lower');
 		if (!in_array($case_type, $allowed_case, true)) {
@@ -964,6 +977,7 @@ class Variable_service
 	 */
 	public function update_documentation($sid, $uid, array $patch)
 	{
+		$this->assert_editable($sid);
 		$sid = (int) $sid;
 		$uid = (int) $uid;
 		$row = $this->ci->Editor_variable_model->get_by_uid($uid, $sid);
@@ -2302,6 +2316,7 @@ class Variable_service
 	 */
 	public function patch_categories($sid, $uid, array $body)
 	{
+		$this->assert_editable($sid);
 		$var = $this->require_variable_row($sid, $uid);
 		$dtype = isset($var['field_dtype']) ? $var['field_dtype'] : null;
 		$upserted = 0;
@@ -2400,6 +2415,7 @@ class Variable_service
 	 */
 	public function create_categories_from_frequencies($sid, $uid)
 	{
+		$this->assert_editable($sid);
 		$this->require_variable_row($sid, $uid);
 		$inserted = $this->ci->Editor_variable_category_model->insert_categories_from_frequencies($uid, $sid);
 		return array(
@@ -2433,6 +2449,7 @@ class Variable_service
 	 */
 	public function restore_categories_from_source($sid, $uid)
 	{
+		$this->assert_editable($sid);
 		$this->require_variable_row($sid, $uid);
 		$uid = (int) $uid;
 		$sid = (int) $sid;
@@ -2640,6 +2657,7 @@ class Variable_service
 	 */
 	public function copy_categories_to($sid, $from_uid, array $to_uids, $mode = 'replace')
 	{
+		$this->assert_editable($sid);
 		$sid = (int) $sid;
 		$from_uid = (int) $from_uid;
 		$this->require_variable_row($sid, $from_uid);
@@ -2805,6 +2823,7 @@ class Variable_service
 	 */
 	public function spread_apply($sid, array $items, array $groups)
 	{
+		$this->assert_editable($sid);
 		$sid = (int) $sid;
 		$allowed = self::spread_group_fields();
 		$allowed['categories'] = array();
@@ -2919,6 +2938,7 @@ class Variable_service
 	 */
 	public function batch_update($sid, array $items)
 	{
+		$this->assert_editable($sid);
 		$sid = (int) $sid;
 		$updated = array();
 		$errors = array();
@@ -2948,6 +2968,7 @@ class Variable_service
 	 */
 	public function batch_sum_stats_options($sid, $fid, $interval_type, array $sum_stats_options)
 	{
+		$this->assert_editable($sid);
 		$sid = (int) $sid;
 		if ($interval_type !== 'discrete' && $interval_type !== 'contin') {
 			throw new Exception("`interval_type` must be 'discrete' or 'contin'");

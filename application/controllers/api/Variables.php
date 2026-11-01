@@ -33,6 +33,10 @@ class Variables extends MY_REST_Controller
 	private function variables_exception_http_code(Exception $e)
 	{
 		$msg = $e->getMessage();
+		// 409, not 423: CodeIgniter's set_status_header() has no text for 423 and fails.
+		if (strpos($msg, 'PROJECT_IS_LOCKED') === 0) {
+			return REST_Controller::HTTP_CONFLICT;
+		}
 		if (strpos($msg, 'VARIABLES_MIGRATION_REQUIRED') === 0
 			|| strpos($msg, 'VARIABLES_NOT_MIGRATED') === 0) {
 			return REST_Controller::HTTP_CONFLICT;
@@ -406,6 +410,8 @@ class Variables extends MY_REST_Controller
 		}
 		$variable['name'] = trim((string) $variable['name']);
 
+		// Locked before validation, so a locked project says so instead of a schema error.
+		$this->Editor_model->check_project_editable($sid);
 		$variable['vid'] = $this->variable_service->mint_vid($sid);
 		$this->Editor_model->validate_variable($variable, true);
 		$this->Editor_variable_model->validate_schema(array_remove_empty($variable));
