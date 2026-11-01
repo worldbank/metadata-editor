@@ -805,6 +805,26 @@ class DataUtils
             'character'=>'object'
         );
 
+        // Recompute reads the editor's CSV copy, where a numeric column holding Stata
+        // letters (.a) is text until the missings are blanked; FastAPI's CSV reader only
+        // turns a column back into numbers when it is declared numeric. Declare exactly
+        // those columns (FINDINGS F-04): declaring every numeric column would also turn
+        // dates written as text ("2020-01-01") into missing. The .dta / .sav reader
+        // ignores dtypes.
+        $this->ci->load->library('Variable_service');
+        $numeric_with_letters=array();
+        foreach($this->ci->variable_service->missing_declarations_by_name($sid,$fid) as $name=>$entry){
+            if ($entry['field_dtype']!=='numeric'){
+                continue;
+            }
+            foreach($entry['rows'] as $row){
+                if ($row['kind']==='extended'){
+                    $numeric_with_letters[$name]=true;
+                    break;
+                }
+            }
+        }
+
         foreach($variables as $variable){
             if (isset($variable['var_wgt_id']) && $variable['var_wgt_id']>0 ){
 
@@ -820,7 +840,10 @@ class DataUtils
             }
 
             if ($variable['field_dtype']!=''){
-                if (isset($dtype_map[$variable['field_dtype']])){
+                if (isset($numeric_with_letters[trim($variable['name'])])){
+                    $params['dtypes'][$variable['name']]='float';
+                }
+                elseif (isset($dtype_map[$variable['field_dtype']])){
                     $params['dtypes'][$variable['name']]= $dtype_map[$variable['field_dtype']];
                 }
             }

@@ -1645,10 +1645,48 @@ $run('A22C', function () use ($client, $root, &$created_sids) {
 	));
 	scenarios_require_ok($res, 'A22C weight q_ext');
 
+	$stat_view = function ($json) {
+		$out = array();
+		foreach ($json['variables'] as $v) {
+			$st = scenarios_sumstats($v);
+			$keep = array();
+			foreach (array('vald', 'invd', 'min', 'max', 'mean') as $k) {
+				$keep[$k] = isset($st[$k]) ? (string) (0 + (float) $st[$k]) : null;
+			}
+			$out[$v['name']] = $keep;
+		}
+		ksort($out);
+		return $out;
+	};
+	$before = $stat_view(scenarios_export_json($client, $sid));
+
 	scenarios_regenerate_file_stats($client, $sid, $fid, 'A22C');
 
-	$s = scenarios_sumstats(scenarios_variable_full($client, $sid, $uid));
+	$v = scenarios_variable_full($client, $sid, $uid);
+	$s = scenarios_sumstats($v);
 	scenarios_assert(isset($s['vald']) && $s['vald'] === '140', 'A22C q_ext vald 140 after weighted recompute, got ' . json_encode($s));
+	$wgtd = false;
+	foreach (isset($v['var_sumstat']) ? $v['var_sumstat'] : array() as $st) {
+		if (!empty($st['wgtd'])) {
+			$wgtd = true;
+		}
+	}
+	scenarios_assert($wgtd, 'A22C q_ext has weighted stats after recompute');
+
+	// Declaring numeric columns for the CSV recompute must not change any unweighted stat.
+	$after = $stat_view(scenarios_export_json($client, $sid));
+	$changed = array();
+	foreach ($before as $name => $st) {
+		// F-31: on upload the .dta reader takes str_mixed's "x" for a Stata missing; the
+		// CSV recompute does not (correctly). Known gap, not part of this check.
+		if ($name === 'str_mixed') {
+			continue;
+		}
+		if ($after[$name] !== $st) {
+			$changed[] = $name . ': ' . json_encode($st) . ' -> ' . json_encode($after[$name]);
+		}
+	}
+	scenarios_assert(!$changed, 'A22C recompute changed unweighted stats: ' . implode('; ', $changed));
 });
 
 $run('A17', function () use ($client, $root, &$created_sids) {

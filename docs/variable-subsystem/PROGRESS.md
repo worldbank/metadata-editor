@@ -10,7 +10,7 @@ Last updated: **2026-11-01**. Nothing on `develop-variables` is committed yet.
 | Vue UI (paged grids, field-level save) | built, not manually tested | plan §15.3; test-plan §3 M1–M7 not run |
 | FastAPI frequency rules (skip, never trim) | built, on FastAPI `develop` | baseline B→C |
 | Import + JSON/DDI export | **matches legacy** except F-08 (precision) | baseline C→A, 7 fixtures |
-| Edits + recompute | **fixed** F-02, F-03; open F-04 (CSV dtypes) | A22, A22B pass; A22C fails |
+| Edits + recompute | **fixed** F-02, F-03, F-04 | A22, A22B, A22C pass |
 | Missing values end to end | **new model, slice 1 built** (`variable_missing`, data_version 3): fixed F-01, F-06, F-07, F-10 (invalrng), F-19, F-20, F-21, F-22, F-23. Open: UI (F-25, F-26), FastAPI (F-18, F-09, F-27), F-24 | missing-values-model.md §8; A15, A17, A44 pass; A23 only F-18 |
 | Duplicate file / project / version | duplicate file **broken** (F-05); others untested | A16 |
 | Lock, permissions, v1 guard | untested; code says broken (F-16, F-17) | review P0-6, P0-10 |
@@ -21,8 +21,8 @@ Automated results now:
 
 | Suite | Pass | Fail | Notes |
 |---|---|---|---|
-| Scenarios A1–A4, A6–A9, A11–A13, A15, A17, A22, A22B, A23, A44 | 17 | 0 | |
-| Scenarios A16, A22C | 0 | 2 | F-05; F-04 |
+| Scenarios A1–A4, A6–A9, A11–A13, A15, A17, A22, A22B, A22C, A23, A44 | 18 | 0 | |
+| Scenario A16 | 0 | 1 | F-05 (duplicate data file) |
 | Unit `Variable_missing_test.php`, `Variable_value_key_test.php`, `Data_dictionary_csv_test.php` | all | 0 | |
 | Scenarios A5, A10, A14 | — | — | write DB / site config directly; disposable DB only |
 | Baselines B→C / C→A / B→A | — | — | unexplained: 2 / 0 / 2 (all D-01); ledger L-11 (`.a`), L-12 (DDI invalrng) added |
@@ -33,7 +33,7 @@ Automated results now:
 1. Decide D-01 … D-05 (FINDINGS.md).
 2. ~~F-01~~, ~~F-02 / F-03~~ done 2026-11-01.
 3. Missing values: slices 1–3 done. Left: F-24 (CSV NA tokens), F-31 (FastAPI letter inference), column drop after all projects ≥ 3.
-4. F-04: declare numeric `dtypes` for numeric variables in the stats job; test on CSV, `.dta`, `.sav` recompute (A22C + baseline).
+4. ~~F-04~~ done 2026-11-01.
 4. Add baseline step **S4** (scripted edits + recompute) and **S5** (export DTA/SAV/CSV and re-read) — the steps that would have caught F-01…F-04 in the before/after diff.
 5. Write scenarios A33/A34 (lock, permissions) and A42 (v1 guard); fix F-16 / F-17.
 6. FastAPI hygiene (F-15): put `tests/` in git, fix the 3 broken tests, then endpoint-level tests (test-strategy §5).
@@ -53,6 +53,10 @@ php tests/Baselines/snapshot.php A && php tests/Baselines/diff.php B A          
 A worker for scenario runs: `php index.php cli/worker/run --poll-interval=2` (`snapshot.php` starts its own). Keys live in `tests/Scenarios/config.local.php` and `tests/Baselines/envs.local.php` (both gitignored). B is recorded; re-record it only if fixtures change (`env.php use B`, `snapshot.php B`, `env.php use C`).
 
 ## Log
+
+### 2026-11-01 (commits, F-04)
+- Commits: FastAPI `feature/missing-values` 31ea32e (src only; FastAPI `tests/` still gitignored, F-15). Editor `develop-variables` 07e40557 (111 files: variable subsystem, tests, fixtures, docs). Left uncommitted on purpose: `application/config/editor.php` (local storage path, review P0-15), unrelated small edits (Issues label key, create-revision dialog, `Project_search` comma, DSD CSV test), credential copies / zips / scratch files (P0-16, P0-17), the 42 MB `PAK_…json` fixture (P0-18), `Rerun_import_microdata` CLI.
+- Fixed F-04 (declare float only for numeric variables with Stata letters; declaring all numeric columns broke text dates — caught by the strengthened A22C).
 
 ### 2026-11-01 (missing-values model, slice 3 — FastAPI)
 - FastAPI (uncommitted): `MissingTally` gives frequency rows for declared missing codes (F-18) and `sysmiss_count` (F-09) on full, chunked and CSV reads; SPSS export keeps string-variable codes (F-27). Tests: 3 pinned tests updated to the new contract, 5 added; 161 pass. FastAPI on 8000 restarted.
