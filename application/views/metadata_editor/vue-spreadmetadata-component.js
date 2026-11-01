@@ -7,6 +7,9 @@ Vue.component('spread-metadata', {
             //dialog:this.value,
             dialogm1: '',
             variable_matches:[],
+            matches_loading:false,
+            matches_error:'',
+            spreading:false,
             filterFid: '',
             chk_select_all:false,
             options:['info','documentation','question','categories'],
@@ -35,122 +38,78 @@ Vue.component('spread-metadata', {
         }
     },
     created: function(){
-        //this.fid=this.$route.params.file_id;
-        this.spreadMetadataBatchSearch();
+        this.loadSpreadMatches();
     },
     methods:{
-        spreadMetadata: function()//apply metadata to selected variables
-        {
-            this.variable_matches.forEach((match, index) => {
-                console.log(match.selected);
-                if(match.selected==true){
-                    console.log("spreading metadata",match);
-                    this.updateVariable(match.metadata);
+        sourceUids: function() {
+            var uids = [];
+            (this.variables || []).forEach(function(variable) {
+                if (variable && variable.uid) {
+                    uids.push(variable.uid);
                 }
             });
-            this.$emit('input', false);
+            return uids;
         },
-        updateVariable: function(targetVariable){
-
-            //get source variable
-            sourceVariable=this.sourceVariable(targetVariable.name);
-
-            if (!sourceVariable){
-                alert("SourceVariable not found");
-                return false;
+        loadSpreadMatches: function() {
+            var vm = this;
+            var uids = vm.sourceUids();
+            vm.variable_matches = [];
+            vm.matches_error = '';
+            if (!uids.length || !vm.ProjectID) {
+                return;
             }
-
-            //update target variable fields
-            this.options.forEach((option_, index) => {
-                this.options_fields[option_].forEach((option_field, index_) => {
-                    if(option_field=='var_catgry'){
-                        targetVariable[option_field]=this.getVariableCategories(sourceVariable);
-                    }else{
-                        targetVariable[option_field]=sourceVariable[option_field];
-                    }
+            vm.matches_loading = true;
+            axios.post(CI.base_url + '/api/variables/' + vm.ProjectID + '/spread/matches', {
+                source_uids: uids
+            }).then(function(response) {
+                var rows = (response.data && response.data.matches) ? response.data.matches : [];
+                vm.variable_matches = rows.map(function(row) {
+                    row.selected = false;
+                    row.filename = row.file_name || '';
+                    return row;
                 });
-            });
-            
-            this.saveVariable(targetVariable);
-        },
-        getVariableCategories: function(variable){
-            let categories=[];
-            if (variable.var_catgry){
-                variable.var_catgry.forEach((category,index)=>{
-                    categories.push({
-                        'value':category.value,
-                        'labl': category.labl
-                    });
-                });
-            }
-            return categories;
-        },
-        saveVariable: function(data)
-        {
-            console.log("variable saved in db", data);
-            vm=this;
-            let url=CI.base_url + '/api/variables/'+vm.ProjectID;
-            axios.post(url, 
-                data
-                /*headers: {
-                    "xname" : "value"
-                }*/
-            )
-            .then(function (response) {
-                console.log("saveVariable", response);
-            })
-            .catch(function (error) {
-                console.log(error);
-            })
-            .then(function () {
-                console.log("request completed");
+            }).catch(function(error) {
+                var msg = (error.response && error.response.data && error.response.data.message)
+                    ? error.response.data.message
+                    : (vm.$t('failed_to_spread_metadata') || 'Failed to load matches');
+                vm.matches_error = msg;
+                EventBus.$emit('onFail', msg);
+            }).then(function() {
+                vm.matches_loading = false;
             });
         },
-        sourceVariable: function(variableName)
+        spreadMetadata: function()
         {
-            if (!variableName) return false;
-            var nameLower = variableName.toLowerCase();
-            for(v=0;v<this.variables.length;v++){
-                if (this.variables[v].name && this.variables[v].name.toLowerCase()===nameLower){
-                    return this.variables[v];
+            var vm = this;
+            var selected = vm.variable_matches.filter(function(m){ return m.selected === true; });
+            if (!selected.length || vm.spreading) {
+                return;
+            }
+            if (!vm.options.length) {
+                return;
+            }
+            var items = selected.map(function(match) {
+                return { source_uid: match.source_uid, target_uid: match.uid };
+            });
+            vm.spreading = true;
+            axios.post(CI.base_url + '/api/variables/' + vm.ProjectID + '/spread', {
+                items: items,
+                groups: vm.options
+            }).then(function(response) {
+                var skipped = response.data && response.data.skipped ? response.data.skipped : [];
+                if (skipped.length && !(response.data && response.data.count)) {
+                    EventBus.$emit('onFail', vm.$t('failed_to_spread_metadata') || 'Failed to spread metadata');
+                    return;
                 }
-            }
-            return false;
-        },
-        spreadMetadataBatchSearch: function()
-        {
-            this.variables.forEach((variable, index) => {
-                this.spreadMetadataSearch(variable);
-            });
-        },
-        spreadMetadataSearch: function(selected_variable)
-        {
-            let variables=this.$store.getters.getVariablesAll;
-            if (!variables || typeof variables !== 'object') { return; }
-            let datafile_names=Object.keys(variables);
-
-            datafile_names.forEach((fid, index) => {
-                
-                if (fid==selected_variable.fid){return;}
-                if (!Array.isArray(variables[fid]) || !variables[fid].length){return;}
-
-                variables[fid].forEach((variable, index) => {
-                    if(variable.name && selected_variable.name && variable.name.toLowerCase()===selected_variable.name.toLowerCase()){
-                        console.log("match found",fid,variable.name);
-                        datafilename=this.dataFilesDictionary[variable.fid];
-                        this.variable_matches.push({
-                            'vid':variable.vid,
-                            'name':variable.name,
-                            'fid': variable.fid,
-                            'filename': datafilename,
-                            'var_type':variable.var_type,
-                            'type_match':variable.var_format.type==selected_variable.var_format.type,
-                            'selected':false,
-                            'metadata':variable
-                        });
-                    }
-                });
-           
+                EventBus.$emit('onSuccess', vm.$t('spreading_metadata') || 'Metadata spread');
+                vm.$emit('input', false);
+            }).catch(function(error) {
+                var msg = (error.response && error.response.data && error.response.data.message)
+                    ? error.response.data.message
+                    : (vm.$t('failed_to_spread_metadata') || 'Failed to spread metadata');
+                EventBus.$emit('onFail', msg);
+            }).then(function() {
+                vm.spreading = false;
             });
         },
         toggleSelection: function(){
@@ -301,10 +260,16 @@ Vue.component('spread-metadata', {
                                             </v-menu>
                                             <span class="body-2 grey--text ml-2" v-if="filterFid">({{ filteredVariableMatches.length }} {{ $t('matches') }})</span>
                                         </div>
-                                        <div v-if="filteredVariableMatches.length === 0" class="body-2 grey--text">
+                                        <div v-if="matches_loading" class="body-2 grey--text">
+                                            {{ $t('loading') }}...
+                                        </div>
+                                        <div v-else-if="matches_error" class="body-2 red--text">
+                                            {{ matches_error }}
+                                        </div>
+                                        <div v-else-if="filteredVariableMatches.length === 0" class="body-2 grey--text">
                                             {{ variable_matches.length === 0 ? $t('no_matches_found') : $t('no_matches_for_filter') }}
                                         </div>
-                                        <v-simple-table v-else dense class="elevation-1" style="font-size: 0.875rem; min-height: 0;">
+                                        <v-simple-table v-else-if="filteredVariableMatches.length > 0" dense class="elevation-1" style="font-size: 0.875rem; min-height: 0;">
                                             <thead>
                                                 <tr>
                                                     <th class="text-left" style="width: 48px;">
@@ -333,9 +298,9 @@ Vue.component('spread-metadata', {
                                                         ></v-checkbox>
                                                     </td>
                                                     <td>{{ match.fid }}</td>
-                                                    <td>{{ match.filename }}</td>
+                                                    <td>{{ match.filename || match.file_name }}</td>
                                                     <td>{{ match.name }}</td>
-                                                    <td><span v-if="match.metadata && match.metadata.var_format">{{match.metadata.var_format.type}}</span></td>
+                                                    <td>{{ match.field_dtype }}</td>
                                                     <td>
                                                         <v-icon v-if="match.type_match" small color="success">mdi-check-circle</v-icon>
                                                         <v-icon v-else small color="grey">mdi-close-circle</v-icon>
@@ -349,7 +314,7 @@ Vue.component('spread-metadata', {
                         </v-card-text>
                         <v-divider></v-divider>
                         <v-card-actions class="pa-4 flex-grow-0">
-                            <v-btn small color="primary" @click="spreadMetadata">
+                            <v-btn small color="primary" :disabled="spreading || matches_loading" :loading="spreading" @click="spreadMetadata">
                                 {{ $t('spread_metadata') }}
                             </v-btn>
                             <v-btn small text @click="$emit('input', false)">

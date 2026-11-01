@@ -9,6 +9,7 @@ class Variable_groups extends MY_REST_Controller
 		parent::__construct();
 		$this->load->helper("date");
 		$this->load->model("Editor_model");
+		$this->load->model("Editor_variable_model");
 		$this->load->model("Editor_variable_groups_model");
 		
 		$this->load->library("Editor_acl");
@@ -142,7 +143,7 @@ class Variable_groups extends MY_REST_Controller
 			$this->Editor_model->validate_variable($variable);
 			
 			$variable['metadata']=$variable;
-			$uid=$this->Editor_model->variable_insert($sid,$variable);
+			$uid=$this->Editor_variable_model->insert($sid,$variable);
 
 			if(!$uid){
 				throw new Exception("Failed to create variable");

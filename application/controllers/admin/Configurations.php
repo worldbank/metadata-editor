@@ -184,6 +184,12 @@ class Configurations extends MY_Controller {
 			? (string) max(0, (int) $raw_limit)
 			: '200';
 
+		// Frequency limits. 0 means unlimited, so only negatives are corrected.
+		foreach (array('variable_frequency_auto_limit' => 5000, 'variable_frequency_max_limit' => 10000) as $key => $default) {
+			$raw = $this->input->post($key);
+			$options[$key] = is_numeric($raw) ? (string) max(0, (int) $raw) : (string) $default;
+		}
+
 		$raw_retention = $this->input->post('notifications_retention_days');
 		$retention_days = is_numeric($raw_retention) ? (int) $raw_retention : 30;
 		if ($retention_days < 1) {
@@ -227,6 +233,8 @@ class Configurations extends MY_Controller {
 			$post['project_sharing'],
 			$post['metadata_assessment_enabled'],
 			$post['metadata_assessment_monthly_limit'],
+			$post['variable_frequency_auto_limit'],
+			$post['variable_frequency_max_limit'],
 			$post['notifications_retention_days'],
 			$post['issues_enabled'],
 			$post['data_structures_enabled'],

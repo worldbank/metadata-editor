@@ -1,0 +1,4643 @@
+{
+    "data_files": [
+        {
+            "case_count": "8000",
+            "data_checks": null,
+            "description": null,
+            "file_id": "F1",
+            "file_name": "WLD_2023_SYNTH-SVY-HLD-EN_v01_M",
+            "file_physical_name": "WLD_2023_SYNTH-SVY-HLD-EN_v01_M.dta",
+            "metadata": null,
+            "missing_data": null,
+            "notes": null,
+            "producer": null,
+            "source_attached_at": "1789311362",
+            "source_attached_by": "1",
+            "source_format": "dta",
+            "source_format_version": null,
+            "source_status": "present",
+            "source_upload_filename": "WLD_2023_SYNTH-SVY-HLD-EN_v01_M.dta",
+            "store_data": "1",
+            "var_count": "49",
+            "version": null,
+            "wght": "1"
+        }
+    ],
+    "doc_desc": {
+        "prod_date": "2024-11-13T05:00:00.000Z",
+        "producers": [
+            {
+                "name": "John Doe"
+            }
+        ]
+    },
+    "schema": "https://ihsn.org/schemas/microdata/1.1.0",
+    "schema_version": "1.1.0",
+    "study_desc": {
+        "data_access": {
+            "dataset_use": {
+                "cit_req": "Users of the dataset are requested to cite the data as follows: National Statistics Office (NSO) of Popstan. 2023. Microdata from the Synthetic Household Survey 2023 (version v01_2023_EN). Downloaded from NSO website on [date]"
+            }
+        },
+        "method": {
+            "data_collection": {
+                "coll_mode": [
+                    "Multi-mode: CAPI (face-to-face, using tablets for data capture) and CATI (telephone interviews)"
+                ],
+                "collector_training": [
+                    {
+                        "training": "Interviewers were trained by the staff of the National Statistics Office during a period of two weeks prior to the fieldwork. All interviewers were teachers. The training was provided at the provincial level, in the two national languages.",
+                        "type": "Interviewer training"
+                    }
+                ],
+                "sample_frame": {
+                    "frame_unit": {
+                        "num_of_units": "8000"
+                    },
+                    "valid_period": [
+                        {
+                            "date": "January 2023",
+                            "event": "Synthetic population census dataset "
+                        }
+                    ]
+                },
+                "sampling_procedure": "A stratified sample was drawn. The urban/rural areas of each province (geo1) were used as strata. The sample of 8,000 households was selected proportional to the size of each geo1. In each stratum, we randomly enumeration areas (Eas), and in each EA we randomly selected 25 households (uniform sample). ",
+                "weight": "The sample weight was calculated for each household (variable hhweight). Considering the sample design and the response rate of 100%, no adjustment or calibration of the weights was required."
+            }
+        },
+        "series_statement": {
+            "series_info": "The 2023 survey is the 4th welfare monitoring survey conducted by the National Statistics Office. The survey is conducted every two years. Previous surveys were conducted in 2017, 2019, and 2021. "
+        },
+        "study_info": {
+            "abstract": "The 2023 Popstan Synthetic Household Survey is a periodic national welfare monitoring survey conducted by the Popstan National Statistics Office. It is used to update the national poverty profile, based on the (indexed) national poverty line calculated in 2017. ",
+            "geog_coverage": "National (all 10 regions)",
+            "quality_statement": {
+                "compliance_description": "The questionnaire was designed in compliance with national classifications and using the survey question bank maintained by the National Statistics Office."
+            },
+            "universe": "Resident population with exception of homeless, nomads, and residents in institutional households"
+        },
+        "title_statement": {
+            "title": "Synthetic Data Test File for Metadata Editor"
+        }
+    },
+    "type": "microdata",
+    "variable_groups": [],
+    "variables": [
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Any member has a bank account",
+            "loc_width": 12,
+            "name": "bank",
+            "var_catgry": [
+                {
+                    "labl": "No",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 3403
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Yes",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 4597
+                        }
+                    ],
+                    "value": "1"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1
+                },
+                {
+                    "type": "mean",
+                    "value": 0.574625
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.49443064941747433
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1,
+                    "min": 0
+                }
+            },
+            "vid": "V27"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Number of bedrooms in dwelling",
+            "loc_width": 12,
+            "name": "bedrooms",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 13
+                },
+                {
+                    "type": "mean",
+                    "value": 1.68225
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.8928239352315861
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 13,
+                    "min": 0
+                }
+            },
+            "vid": "V9"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Ownership of a bicycle",
+            "loc_width": 12,
+            "name": "bicycle",
+            "var_catgry": [
+                {
+                    "labl": "No",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 6827
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Yes",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1173
+                        }
+                    ],
+                    "value": "1"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1
+                },
+                {
+                    "type": "mean",
+                    "value": 0.146625
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.3537538015258801
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1,
+                    "min": 0
+                }
+            },
+            "vid": "V22"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Ownership of a car",
+            "loc_width": 12,
+            "name": "car",
+            "var_catgry": [
+                {
+                    "labl": "No",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 6039
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Yes",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1961
+                        }
+                    ],
+                    "value": "1"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1
+                },
+                {
+                    "type": "mean",
+                    "value": 0.245125
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.43018817639306234
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1,
+                    "min": 0
+                }
+            },
+            "vid": "V21"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Ownership of a cellphone",
+            "loc_width": 12,
+            "name": "cell",
+            "var_catgry": [
+                {
+                    "labl": "No",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 2951
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Yes",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 5049
+                        }
+                    ],
+                    "value": "1"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1
+                },
+                {
+                    "type": "mean",
+                    "value": 0.631125
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.4825301428847208
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1,
+                    "min": 0
+                }
+            },
+            "vid": "V20"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Fuel for cooking",
+            "loc_width": 13,
+            "name": "cook_fuel",
+            "var_catgry": [
+                {
+                    "labl": "Electricity",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 302
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "Gas",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 4255
+                        }
+                    ],
+                    "value": "2"
+                },
+                {
+                    "labl": "Petroleum",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 345
+                        }
+                    ],
+                    "value": "3"
+                },
+                {
+                    "labl": "Wood",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 2388
+                        }
+                    ],
+                    "value": "4"
+                },
+                {
+                    "labl": "Coal/charcoal",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 442
+                        }
+                    ],
+                    "value": "5"
+                },
+                {
+                    "labl": "Other",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 268
+                        }
+                    ],
+                    "value": "6"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%13.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 6
+                },
+                {
+                    "type": "mean",
+                    "value": 2.902125
+                },
+                {
+                    "type": "stdev",
+                    "value": 1.222490202276416
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 6,
+                    "min": 1
+                }
+            },
+            "vid": "V18"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Number of deaths in the past 12 months",
+            "loc_width": 12,
+            "name": "deaths_12m",
+            "var_format": {
+                "dtype": "float64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 7922
+                },
+                {
+                    "type": "invd",
+                    "value": 78
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 7
+                },
+                {
+                    "type": "mean",
+                    "value": 0.08394344862408483
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.41454090501686736
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 7922,
+                    "max": 7,
+                    "min": 0
+                }
+            },
+            "vid": "V28"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Enumeration area",
+            "loc_width": 9,
+            "name": "ea",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int32",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 11003
+                },
+                {
+                    "type": "max",
+                    "value": 109046
+                },
+                {
+                    "type": "mean",
+                    "value": 55737.375
+                },
+                {
+                    "type": "stdev",
+                    "value": 30722.82758513982
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 109046,
+                    "min": 11003
+                }
+            },
+            "vid": "V4"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Electricity",
+            "loc_width": 12,
+            "name": "electricity",
+            "var_catgry": [
+                {
+                    "labl": "No",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1352
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Yes",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 6648
+                        }
+                    ],
+                    "value": "1"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1
+                },
+                {
+                    "type": "mean",
+                    "value": 0.831
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.374775342131301
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1,
+                    "min": 0
+                }
+            },
+            "vid": "V17"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Food and non-alcoholic beverages",
+            "loc_width": 9,
+            "name": "exp_01",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 409
+                },
+                {
+                    "type": "max",
+                    "value": 18397
+                },
+                {
+                    "type": "mean",
+                    "value": 3774.062125
+                },
+                {
+                    "type": "stdev",
+                    "value": 1742.0404214940734
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 18397,
+                    "min": 409
+                }
+            },
+            "vid": "V29"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Alcoholic beverages, tobacco and narcotics",
+            "loc_width": 9,
+            "name": "exp_02",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1084
+                },
+                {
+                    "type": "mean",
+                    "value": 93.32925
+                },
+                {
+                    "type": "stdev",
+                    "value": 87.84696341115081
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1084,
+                    "min": 0
+                }
+            },
+            "vid": "V30"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Clothing and footwear",
+            "loc_width": 9,
+            "name": "exp_03",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 24
+                },
+                {
+                    "type": "max",
+                    "value": 3755
+                },
+                {
+                    "type": "mean",
+                    "value": 663.703
+                },
+                {
+                    "type": "stdev",
+                    "value": 446.7761549787345
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 3755,
+                    "min": 24
+                }
+            },
+            "vid": "V31"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Housing, water, electricity, gas and other fuels",
+            "loc_width": 9,
+            "name": "exp_04",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 121
+                },
+                {
+                    "type": "max",
+                    "value": 24552
+                },
+                {
+                    "type": "mean",
+                    "value": 3083.725125
+                },
+                {
+                    "type": "stdev",
+                    "value": 2328.1393596987505
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 24552,
+                    "min": 121
+                }
+            },
+            "vid": "V32"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Furnishing, household equipment and routine household maintenance",
+            "loc_width": 9,
+            "name": "exp_05",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 27
+                },
+                {
+                    "type": "max",
+                    "value": 5139
+                },
+                {
+                    "type": "mean",
+                    "value": 549.5975
+                },
+                {
+                    "type": "stdev",
+                    "value": 532.6268958379977
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 5139,
+                    "min": 27
+                }
+            },
+            "vid": "V33"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Health",
+            "loc_width": 9,
+            "name": "exp_06",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 13
+                },
+                {
+                    "type": "max",
+                    "value": 1968
+                },
+                {
+                    "type": "mean",
+                    "value": 288.231
+                },
+                {
+                    "type": "stdev",
+                    "value": 238.62204151929754
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1968,
+                    "min": 13
+                }
+            },
+            "vid": "V34"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Transport",
+            "loc_width": 9,
+            "name": "exp_07",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 14
+                },
+                {
+                    "type": "max",
+                    "value": 14035
+                },
+                {
+                    "type": "mean",
+                    "value": 1167.769625
+                },
+                {
+                    "type": "stdev",
+                    "value": 1441.88522477607
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 14035,
+                    "min": 14
+                }
+            },
+            "vid": "V35"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Communication",
+            "loc_width": 9,
+            "name": "exp_08",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 4545
+                },
+                {
+                    "type": "mean",
+                    "value": 497.435875
+                },
+                {
+                    "type": "stdev",
+                    "value": 571.4084570962259
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 4545,
+                    "min": 0
+                }
+            },
+            "vid": "V36"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Recreation and culture",
+            "loc_width": 9,
+            "name": "exp_09",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 2
+                },
+                {
+                    "type": "max",
+                    "value": 3984
+                },
+                {
+                    "type": "mean",
+                    "value": 330.275875
+                },
+                {
+                    "type": "stdev",
+                    "value": 363.67496057964104
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 3984,
+                    "min": 2
+                }
+            },
+            "vid": "V37"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Education",
+            "loc_width": 9,
+            "name": "exp_10",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 7410
+                },
+                {
+                    "type": "mean",
+                    "value": 568.147375
+                },
+                {
+                    "type": "stdev",
+                    "value": 721.6434064386416
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 7410,
+                    "min": 0
+                }
+            },
+            "vid": "V38"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Catering and accommodation services",
+            "loc_width": 9,
+            "name": "exp_11",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 7
+                },
+                {
+                    "type": "max",
+                    "value": 3274
+                },
+                {
+                    "type": "mean",
+                    "value": 354.233
+                },
+                {
+                    "type": "stdev",
+                    "value": 309.5933271479326
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 3274,
+                    "min": 7
+                }
+            },
+            "vid": "V39"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Miscellaneous goods and services",
+            "loc_width": 9,
+            "name": "exp_12",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 10
+                },
+                {
+                    "type": "max",
+                    "value": 6765
+                },
+                {
+                    "type": "mean",
+                    "value": 706.64225
+                },
+                {
+                    "type": "stdev",
+                    "value": 545.6413742822327
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 6765,
+                    "min": 10
+                }
+            },
+            "vid": "V40"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Main material of the floor",
+            "loc_width": 15,
+            "name": "floor",
+            "var_catgry": [
+                {
+                    "labl": "Earth",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 2121
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "Cement/concrete",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 4502
+                        }
+                    ],
+                    "value": "2"
+                },
+                {
+                    "labl": "Tile",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 22
+                        }
+                    ],
+                    "value": "3"
+                },
+                {
+                    "labl": "Stone",
+                    "value": "4"
+                },
+                {
+                    "labl": "Wood",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 17
+                        }
+                    ],
+                    "value": "5"
+                },
+                {
+                    "labl": "Other",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1338
+                        }
+                    ],
+                    "value": "6"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%15.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 6
+                },
+                {
+                    "type": "mean",
+                    "value": 2.413
+                },
+                {
+                    "type": "stdev",
+                    "value": 1.671161302062787
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 6,
+                    "min": 1
+                }
+            },
+            "vid": "V10"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Flush toilet",
+            "loc_width": 28,
+            "name": "flush_toilet",
+            "var_catgry": [
+                {
+                    "labl": "No toilet",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1669
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Flush toilet",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 3729
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "Toilet/latrine with no flush",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 2602
+                        }
+                    ],
+                    "value": "2"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%28.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 2
+                },
+                {
+                    "type": "mean",
+                    "value": 1.116625
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.7213450295846389
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 2,
+                    "min": 0
+                }
+            },
+            "vid": "V16"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Geographic area - Admin 1",
+            "loc_width": 12,
+            "name": "geo1",
+            "var_catgry": [
+                {
+                    "labl": "geo_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1125
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "geo_10",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 950
+                        }
+                    ],
+                    "value": "10"
+                },
+                {
+                    "labl": "geo_02",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 750
+                        }
+                    ],
+                    "value": "2"
+                },
+                {
+                    "labl": "geo_03",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 900
+                        }
+                    ],
+                    "value": "3"
+                },
+                {
+                    "labl": "geo_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1175
+                        }
+                    ],
+                    "value": "4"
+                },
+                {
+                    "labl": "geo_05",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 675
+                        }
+                    ],
+                    "value": "5"
+                },
+                {
+                    "labl": "geo_06",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 600
+                        }
+                    ],
+                    "value": "6"
+                },
+                {
+                    "labl": "geo_07",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 575
+                        }
+                    ],
+                    "value": "7"
+                },
+                {
+                    "labl": "geo_08",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 325
+                        }
+                    ],
+                    "value": "8"
+                },
+                {
+                    "labl": "geo_09",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 925
+                        }
+                    ],
+                    "value": "9"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 10
+                },
+                {
+                    "type": "mean",
+                    "value": 5.18125
+                },
+                {
+                    "type": "stdev",
+                    "value": 3.03410599063304
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 10,
+                    "min": 1
+                }
+            },
+            "vid": "V2"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Geographic area - Admin 2",
+            "loc_width": 9,
+            "name": "geo2",
+            "var_catgry": [
+                {
+                    "labl": "geo_10_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 50
+                        }
+                    ],
+                    "value": "101"
+                },
+                {
+                    "labl": "geo_10_02",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 125
+                        }
+                    ],
+                    "value": "102"
+                },
+                {
+                    "labl": "geo_10_03",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 75
+                        }
+                    ],
+                    "value": "103"
+                },
+                {
+                    "labl": "geo_10_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 75
+                        }
+                    ],
+                    "value": "104"
+                },
+                {
+                    "labl": "geo_10_05",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 125
+                        }
+                    ],
+                    "value": "105"
+                },
+                {
+                    "labl": "geo_10_06",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 125
+                        }
+                    ],
+                    "value": "106"
+                },
+                {
+                    "labl": "geo_10_07",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 25
+                        }
+                    ],
+                    "value": "107"
+                },
+                {
+                    "labl": "geo_10_08",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 300
+                        }
+                    ],
+                    "value": "108"
+                },
+                {
+                    "labl": "geo_10_09",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 50
+                        }
+                    ],
+                    "value": "109"
+                },
+                {
+                    "labl": "geo_01_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 250
+                        }
+                    ],
+                    "value": "11"
+                },
+                {
+                    "labl": "geo_01_02",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 50
+                        }
+                    ],
+                    "value": "12"
+                },
+                {
+                    "labl": "geo_01_03",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 300
+                        }
+                    ],
+                    "value": "13"
+                },
+                {
+                    "labl": "geo_01_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 75
+                        }
+                    ],
+                    "value": "14"
+                },
+                {
+                    "labl": "geo_01_05",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "15"
+                },
+                {
+                    "labl": "geo_01_06",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 125
+                        }
+                    ],
+                    "value": "16"
+                },
+                {
+                    "labl": "geo_01_07",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 125
+                        }
+                    ],
+                    "value": "17"
+                },
+                {
+                    "labl": "geo_01_08",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "18"
+                },
+                {
+                    "labl": "geo_02_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 25
+                        }
+                    ],
+                    "value": "21"
+                },
+                {
+                    "labl": "geo_02_02",
+                    "value": "22"
+                },
+                {
+                    "labl": "geo_02_03",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 75
+                        }
+                    ],
+                    "value": "23"
+                },
+                {
+                    "labl": "geo_02_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 50
+                        }
+                    ],
+                    "value": "24"
+                },
+                {
+                    "labl": "geo_02_05",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 125
+                        }
+                    ],
+                    "value": "25"
+                },
+                {
+                    "labl": "geo_02_06",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 75
+                        }
+                    ],
+                    "value": "26"
+                },
+                {
+                    "labl": "geo_02_07",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "27"
+                },
+                {
+                    "labl": "geo_02_08",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 300
+                        }
+                    ],
+                    "value": "28"
+                },
+                {
+                    "labl": "geo_03_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 300
+                        }
+                    ],
+                    "value": "31"
+                },
+                {
+                    "labl": "geo_03_02",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 150
+                        }
+                    ],
+                    "value": "32"
+                },
+                {
+                    "labl": "geo_03_03",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 250
+                        }
+                    ],
+                    "value": "33"
+                },
+                {
+                    "labl": "geo_03_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "34"
+                },
+                {
+                    "labl": "geo_03_05",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "35"
+                },
+                {
+                    "labl": "geo_04_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 250
+                        }
+                    ],
+                    "value": "41"
+                },
+                {
+                    "labl": "geo_04_02",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 475
+                        }
+                    ],
+                    "value": "42"
+                },
+                {
+                    "labl": "geo_04_03",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 250
+                        }
+                    ],
+                    "value": "43"
+                },
+                {
+                    "labl": "geo_04_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 200
+                        }
+                    ],
+                    "value": "44"
+                },
+                {
+                    "labl": "geo_05_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 50
+                        }
+                    ],
+                    "value": "51"
+                },
+                {
+                    "labl": "geo_05_02",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "52"
+                },
+                {
+                    "labl": "geo_05_03",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "53"
+                },
+                {
+                    "labl": "geo_05_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 75
+                        }
+                    ],
+                    "value": "54"
+                },
+                {
+                    "labl": "geo_05_05",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "55"
+                },
+                {
+                    "labl": "geo_05_06",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 150
+                        }
+                    ],
+                    "value": "56"
+                },
+                {
+                    "labl": "geo_05_07",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "57"
+                },
+                {
+                    "labl": "geo_06_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 125
+                        }
+                    ],
+                    "value": "61"
+                },
+                {
+                    "labl": "geo_06_02",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 150
+                        }
+                    ],
+                    "value": "62"
+                },
+                {
+                    "labl": "geo_06_03",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 175
+                        }
+                    ],
+                    "value": "63"
+                },
+                {
+                    "labl": "geo_06_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 150
+                        }
+                    ],
+                    "value": "64"
+                },
+                {
+                    "labl": "geo_07_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "71"
+                },
+                {
+                    "labl": "geo_07_02",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 125
+                        }
+                    ],
+                    "value": "72"
+                },
+                {
+                    "labl": "geo_07_03",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 200
+                        }
+                    ],
+                    "value": "73"
+                },
+                {
+                    "labl": "geo_07_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 150
+                        }
+                    ],
+                    "value": "74"
+                },
+                {
+                    "labl": "geo_08_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "81"
+                },
+                {
+                    "labl": "geo_08_02",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 50
+                        }
+                    ],
+                    "value": "82"
+                },
+                {
+                    "labl": "geo_08_03",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 75
+                        }
+                    ],
+                    "value": "83"
+                },
+                {
+                    "labl": "geo_08_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "84"
+                },
+                {
+                    "labl": "geo_09_01",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 25
+                        }
+                    ],
+                    "value": "91"
+                },
+                {
+                    "labl": "geo_09_02",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 125
+                        }
+                    ],
+                    "value": "92"
+                },
+                {
+                    "labl": "geo_09_03",
+                    "value": "93"
+                },
+                {
+                    "labl": "geo_09_04",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 175
+                        }
+                    ],
+                    "value": "94"
+                },
+                {
+                    "labl": "geo_09_05",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 175
+                        }
+                    ],
+                    "value": "95"
+                },
+                {
+                    "labl": "geo_09_06",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 225
+                        }
+                    ],
+                    "value": "96"
+                },
+                {
+                    "labl": "geo_09_07",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "97"
+                },
+                {
+                    "labl": "geo_09_08",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 100
+                        }
+                    ],
+                    "value": "98"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 11
+                },
+                {
+                    "type": "max",
+                    "value": 109
+                },
+                {
+                    "type": "mean",
+                    "value": 55.675
+                },
+                {
+                    "type": "stdev",
+                    "value": 30.72661534584189
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 109,
+                    "min": 11
+                }
+            },
+            "vid": "V3"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Household size",
+            "loc_width": 12,
+            "name": "hhsize",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 22
+                },
+                {
+                    "type": "mean",
+                    "value": 4.0495
+                },
+                {
+                    "type": "stdev",
+                    "value": 2.1350338512991485
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 22,
+                    "min": 1
+                }
+            },
+            "vid": "V6"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "is_weight": "0",
+            "labl": "Household weight",
+            "loc_width": 12,
+            "name": "hhweight",
+            "sort_order": "0",
+            "var_format": {
+                "dtype": "float64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "double",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 156.66755315036724
+                },
+                {
+                    "type": "max",
+                    "value": 552.2308512356647
+                },
+                {
+                    "type": "mean",
+                    "value": 312.719375
+                },
+                {
+                    "type": "stdev",
+                    "value": 71.36881118542672
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 552.2308512356647,
+                    "min": 156.66755315036724
+                }
+            },
+            "var_wgt": 1,
+            "vid": "V48"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Unique household identifier",
+            "loc_width": 12,
+            "name": "hid",
+            "var_format": {
+                "dtype": "object",
+                "schema": "other",
+                "type": "character"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "string",
+                "schema": "other",
+                "type": "character"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000
+                }
+            },
+            "vid": "V1"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Ownership of a motorcycle",
+            "loc_width": 12,
+            "name": "motorcycle",
+            "var_catgry": [
+                {
+                    "labl": "No",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 6047
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Yes",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1953
+                        }
+                    ],
+                    "value": "1"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1
+                },
+                {
+                    "type": "mean",
+                    "value": 0.244125
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.42959405635629677
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1,
+                    "min": 0
+                }
+            },
+            "vid": "V23"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Total annual per capita expenditure",
+            "loc_width": 9,
+            "name": "pc_exp",
+            "var_format": {
+                "dtype": "float64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "double",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 528.625
+                },
+                {
+                    "type": "max",
+                    "value": 34938.5
+                },
+                {
+                    "type": "mean",
+                    "value": 3665.114229598999
+                },
+                {
+                    "type": "stdev",
+                    "value": 2863.9575761959445
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 34938.5,
+                    "min": 528.625
+                }
+            },
+            "vid": "V44"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Ownership of a phone (landline)",
+            "loc_width": 12,
+            "name": "phone",
+            "var_catgry": [
+                {
+                    "labl": "No",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 6200
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Yes",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1800
+                        }
+                    ],
+                    "value": "1"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1
+                },
+                {
+                    "type": "mean",
+                    "value": 0.225
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.41760842855472885
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1,
+                    "min": 0
+                }
+            },
+            "vid": "V19"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Piped water",
+            "loc_width": 26,
+            "name": "piped_water",
+            "var_catgry": [
+                {
+                    "labl": "No piped water",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 3260
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Piped into dwelling",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 4452
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "Piped outside the dwelling",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 154
+                        }
+                    ],
+                    "value": "2"
+                },
+                {
+                    "labl": "Public piped water",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 134
+                        }
+                    ],
+                    "value": "3"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%26.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 3
+                },
+                {
+                    "type": "mean",
+                    "value": 0.64525
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.6065875295898209
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 3,
+                    "min": 0
+                }
+            },
+            "vid": "V14"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "is_weight": "0",
+            "labl": "Population weight",
+            "loc_width": 12,
+            "name": "popweight",
+            "sort_order": "0",
+            "var_format": {
+                "dtype": "float64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "double",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 163.5288257147472
+                },
+                {
+                    "type": "max",
+                    "value": 5931.223798742139
+                },
+                {
+                    "type": "mean",
+                    "value": 1259.293398759721
+                },
+                {
+                    "type": "stdev",
+                    "value": 720.5009711311772
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 5931.223798742139,
+                    "min": 163.5288257147472
+                }
+            },
+            "var_wgt": 1,
+            "vid": "V49"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "is_weight": "0",
+            "labl": "Per capita expenditure quintiles, national",
+            "loc_width": 8,
+            "name": "quint_nat",
+            "sort_order": "0",
+            "var_catgry": [
+                {
+                    "labl": "poorest",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1011
+                        },
+                        {
+                            "type": "freq",
+                            "value": 314084.55191497365,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "poor",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1314
+                        },
+                        {
+                            "type": "freq",
+                            "value": 412022.3702989168,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "2"
+                },
+                {
+                    "labl": "average",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1537
+                        },
+                        {
+                            "type": "freq",
+                            "value": 477302.5853300401,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "3"
+                },
+                {
+                    "labl": "rich",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1858
+                        },
+                        {
+                            "type": "freq",
+                            "value": 580118.6952024363,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "4"
+                },
+                {
+                    "labl": "richest",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 2280
+                        },
+                        {
+                            "type": "freq",
+                            "value": 718226.7972536332,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "5"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%8.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 5
+                },
+                {
+                    "type": "mean",
+                    "value": 3.38525
+                },
+                {
+                    "type": "stdev",
+                    "value": 1.3761610243338576
+                },
+                {
+                    "type": "mean",
+                    "value": 3.390278350830053,
+                    "wgtd": "wgtd"
+                },
+                {
+                    "type": "stdev",
+                    "value": 1.376517734953512,
+                    "wgtd": "wgtd"
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 5,
+                    "min": 1
+                }
+            },
+            "vid": "V45"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "is_weight": "0",
+            "labl": "Per capita expenditure quintiles, rural",
+            "loc_width": 8,
+            "name": "quint_rur",
+            "sort_order": "0",
+            "var_catgry": [
+                {
+                    "labl": "poorest",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 481
+                        },
+                        {
+                            "type": "freq",
+                            "value": 148169.38203307535,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "poor",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 553
+                        },
+                        {
+                            "type": "freq",
+                            "value": 174579.29016407407,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "2"
+                },
+                {
+                    "labl": "average",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 687
+                        },
+                        {
+                            "type": "freq",
+                            "value": 219160.17721377124,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "3"
+                },
+                {
+                    "labl": "rich",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 789
+                        },
+                        {
+                            "type": "freq",
+                            "value": 251032.4415782711,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "4"
+                },
+                {
+                    "labl": "richest",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1040
+                        },
+                        {
+                            "type": "freq",
+                            "value": 330203.70901080826,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "5"
+                },
+                {
+                    "is_missing": "1",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 4450
+                        }
+                    ],
+                    "value": "Sysmiss"
+                }
+            ],
+            "var_format": {
+                "dtype": "float64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%8.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 3550
+                },
+                {
+                    "type": "invd",
+                    "value": 4450
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 5
+                },
+                {
+                    "type": "mean",
+                    "value": 3.3814084507042255
+                },
+                {
+                    "type": "stdev",
+                    "value": 1.395316094709406
+                },
+                {
+                    "type": "mean",
+                    "value": 3.3922216680568074,
+                    "wgtd": "wgtd"
+                },
+                {
+                    "type": "stdev",
+                    "value": 1.3888130037456334,
+                    "wgtd": "wgtd"
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 3550,
+                    "max": 5,
+                    "min": 1
+                }
+            },
+            "vid": "V47"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "is_weight": "0",
+            "labl": "Per capita expenditure quintiles, urban",
+            "loc_width": 8,
+            "name": "quint_urb",
+            "sort_order": "0",
+            "var_catgry": [
+                {
+                    "labl": "poorest",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 563
+                        },
+                        {
+                            "type": "freq",
+                            "value": 171404.23155249932,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "poor",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 748
+                        },
+                        {
+                            "type": "freq",
+                            "value": 226642.07395037648,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "2"
+                },
+                {
+                    "labl": "average",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 873
+                        },
+                        {
+                            "type": "freq",
+                            "value": 267247.88099034555,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "3"
+                },
+                {
+                    "labl": "rich",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 987
+                        },
+                        {
+                            "type": "freq",
+                            "value": 308995.7377641309,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "4"
+                },
+                {
+                    "labl": "richest",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1279
+                        },
+                        {
+                            "type": "freq",
+                            "value": 404320.0757426477,
+                            "wgtd": "wgtd"
+                        }
+                    ],
+                    "value": "5"
+                },
+                {
+                    "is_missing": "1",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 3550
+                        }
+                    ],
+                    "value": "Sysmiss"
+                }
+            ],
+            "var_format": {
+                "dtype": "float64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%8.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 4450
+                },
+                {
+                    "type": "invd",
+                    "value": 3550
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 5
+                },
+                {
+                    "type": "mean",
+                    "value": 3.3755056179775282
+                },
+                {
+                    "type": "stdev",
+                    "value": 1.3802324469570606
+                },
+                {
+                    "type": "mean",
+                    "value": 3.397636280161939,
+                    "wgtd": "wgtd"
+                },
+                {
+                    "type": "stdev",
+                    "value": 1.3787204651330058,
+                    "wgtd": "wgtd"
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 4450,
+                    "max": 5,
+                    "min": 1
+                }
+            },
+            "vid": "V46"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Ownership of a radio",
+            "loc_width": 12,
+            "name": "radio",
+            "var_catgry": [
+                {
+                    "labl": "No",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 2619
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Yes",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 5381
+                        }
+                    ],
+                    "value": "1"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1
+                },
+                {
+                    "type": "mean",
+                    "value": 0.672625
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.46928470877734396
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1,
+                    "min": 0
+                }
+            },
+            "vid": "V26"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Ownership of a refrigerator",
+            "loc_width": 12,
+            "name": "refrigerator",
+            "var_catgry": [
+                {
+                    "labl": "No",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 3055
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Yes",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 4945
+                        }
+                    ],
+                    "value": "1"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1
+                },
+                {
+                    "type": "mean",
+                    "value": 0.618125
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.4858765212214254
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1,
+                    "min": 0
+                }
+            },
+            "vid": "V24"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Main materials of the roof",
+            "loc_width": 18,
+            "name": "roof",
+            "var_catgry": [
+                {
+                    "labl": "Concrete or cement",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 3481
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "Tile",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 13
+                        }
+                    ],
+                    "value": "2"
+                },
+                {
+                    "labl": "Asphalt/laminate",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 8
+                        }
+                    ],
+                    "value": "3"
+                },
+                {
+                    "labl": "Slate",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 144
+                        }
+                    ],
+                    "value": "4"
+                },
+                {
+                    "labl": "Metal",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 3039
+                        }
+                    ],
+                    "value": "5"
+                },
+                {
+                    "labl": "Wood",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 155
+                        }
+                    ],
+                    "value": "6"
+                },
+                {
+                    "labl": "Thatch",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 615
+                        }
+                    ],
+                    "value": "7"
+                },
+                {
+                    "labl": "Scrap",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 169
+                        }
+                    ],
+                    "value": "8"
+                },
+                {
+                    "labl": "Other",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 376
+                        }
+                    ],
+                    "value": "9"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%18.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 9
+                },
+                {
+                    "type": "mean",
+                    "value": 3.659125
+                },
+                {
+                    "type": "stdev",
+                    "value": 2.5437154018051378
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 9,
+                    "min": 1
+                }
+            },
+            "vid": "V12"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Number of rooms in dwelling",
+            "loc_width": 12,
+            "name": "rooms",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 20
+                },
+                {
+                    "type": "mean",
+                    "value": 2.81275
+                },
+                {
+                    "type": "stdev",
+                    "value": 1.6506144321132168
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 20,
+                    "min": 1
+                }
+            },
+            "vid": "V8"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Share of food in household expenditure",
+            "loc_width": 9,
+            "name": "share_food",
+            "var_format": {
+                "dtype": "float64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "double",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0.0790000036358833
+                },
+                {
+                    "type": "max",
+                    "value": 0.828000009059906
+                },
+                {
+                    "type": "mean",
+                    "value": 0.36437562488112596
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.1662566168490391
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 0.828000009059906,
+                    "min": 0.0790000036358833
+                }
+            },
+            "vid": "V43"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Status of occupancy of the dwelling",
+            "loc_width": 17,
+            "name": "statocc",
+            "var_catgry": [
+                {
+                    "labl": "Owned",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 6187
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "Rented",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1021
+                        }
+                    ],
+                    "value": "2"
+                },
+                {
+                    "labl": "Occupied for free",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 792
+                        }
+                    ],
+                    "value": "3"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%17.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 3
+                },
+                {
+                    "type": "mean",
+                    "value": 1.325625
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.6462550309828418
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 3,
+                    "min": 1
+                }
+            },
+            "vid": "V7"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Toilet facility",
+            "loc_width": 37,
+            "name": "toilet",
+            "var_catgry": [
+                {
+                    "labl": "Flush to piped sewer system",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 2936
+                        }
+                    ],
+                    "value": "11"
+                },
+                {
+                    "labl": "Flush to septic tank",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 422
+                        }
+                    ],
+                    "value": "12"
+                },
+                {
+                    "labl": "Flush to pit latrine",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 322
+                        }
+                    ],
+                    "value": "13"
+                },
+                {
+                    "labl": "Flush to somewhere else",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 49
+                        }
+                    ],
+                    "value": "14"
+                },
+                {
+                    "labl": "Ventilated improved pit latrine (vip)",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1356
+                        }
+                    ],
+                    "value": "21"
+                },
+                {
+                    "labl": "Pit latrine with slab",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 656
+                        }
+                    ],
+                    "value": "22"
+                },
+                {
+                    "labl": "Pit latrine without slab/open pit",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 344
+                        }
+                    ],
+                    "value": "23"
+                },
+                {
+                    "labl": "No facility/bush/field",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1669
+                        }
+                    ],
+                    "value": "31"
+                },
+                {
+                    "labl": "Other",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 246
+                        }
+                    ],
+                    "value": "96"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%37.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 11
+                },
+                {
+                    "type": "max",
+                    "value": 96
+                },
+                {
+                    "type": "mean",
+                    "value": 21.050875
+                },
+                {
+                    "type": "stdev",
+                    "value": 15.425993708497739
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 96,
+                    "min": 11
+                }
+            },
+            "vid": "V15"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Total annual household expenditure",
+            "loc_width": 9,
+            "name": "tot_exp",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int32",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1421
+                },
+                {
+                    "type": "max",
+                    "value": 76247
+                },
+                {
+                    "type": "mean",
+                    "value": 12077.152
+                },
+                {
+                    "type": "stdev",
+                    "value": 7381.022407896431
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 76247,
+                    "min": 1421
+                }
+            },
+            "vid": "V41"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "contin",
+            "labl": "Total annual food expenditure",
+            "loc_width": 9,
+            "name": "tot_food",
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%9.0g",
+                "readstat_type": "int16",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "contin",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 409
+                },
+                {
+                    "type": "max",
+                    "value": 18397
+                },
+                {
+                    "type": "mean",
+                    "value": 3774.062125
+                },
+                {
+                    "type": "stdev",
+                    "value": 1742.0404214940734
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 18397,
+                    "min": 409
+                }
+            },
+            "vid": "V42"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Ownership of a television",
+            "loc_width": 12,
+            "name": "tv",
+            "var_catgry": [
+                {
+                    "labl": "No",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 2421
+                        }
+                    ],
+                    "value": "0"
+                },
+                {
+                    "labl": "Yes",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 5579
+                        }
+                    ],
+                    "value": "1"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 0
+                },
+                {
+                    "type": "max",
+                    "value": 1
+                },
+                {
+                    "type": "mean",
+                    "value": 0.697375
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.45942300014434706
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 1,
+                    "min": 0
+                }
+            },
+            "vid": "V25"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Residence (urban/rural)",
+            "loc_width": 12,
+            "name": "urbrur",
+            "var_catgry": [
+                {
+                    "labl": "Rural",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 3550
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "Urban",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 4450
+                        }
+                    ],
+                    "value": "2"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%12.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 2
+                },
+                {
+                    "type": "mean",
+                    "value": 1.55625
+                },
+                {
+                    "type": "stdev",
+                    "value": 0.4968569168779692
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 2,
+                    "min": 1
+                }
+            },
+            "vid": "V5"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Main materials of the walls",
+            "loc_width": 18,
+            "name": "walls",
+            "var_catgry": [
+                {
+                    "labl": "Cardboard, scrap",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 107
+                        }
+                    ],
+                    "value": "1"
+                },
+                {
+                    "labl": "Wood or straw",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 900
+                        }
+                    ],
+                    "value": "2"
+                },
+                {
+                    "labl": "Bricks",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 5380
+                        }
+                    ],
+                    "value": "3"
+                },
+                {
+                    "labl": "Concrete or cement",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 270
+                        }
+                    ],
+                    "value": "4"
+                },
+                {
+                    "labl": "Adobe or mud",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 985
+                        }
+                    ],
+                    "value": "5"
+                },
+                {
+                    "labl": "Stone",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 86
+                        }
+                    ],
+                    "value": "6"
+                },
+                {
+                    "labl": "Metal",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 148
+                        }
+                    ],
+                    "value": "7"
+                },
+                {
+                    "labl": "Other",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 124
+                        }
+                    ],
+                    "value": "8"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%18.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 1
+                },
+                {
+                    "type": "max",
+                    "value": 8
+                },
+                {
+                    "type": "mean",
+                    "value": 3.3245
+                },
+                {
+                    "type": "stdev",
+                    "value": 1.1693462581006178
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 8,
+                    "min": 1
+                }
+            },
+            "vid": "V11"
+        },
+        {
+            "fid": "F1",
+            "file_id": "F1",
+            "interval_type": "discrete",
+            "labl": "Main source of drinking water",
+            "loc_width": 39,
+            "name": "water",
+            "var_catgry": [
+                {
+                    "labl": "Piped into dwelling",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 4452
+                        }
+                    ],
+                    "value": "11"
+                },
+                {
+                    "labl": "Piped to yard/plot",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 154
+                        }
+                    ],
+                    "value": "12"
+                },
+                {
+                    "labl": "Piped to neighbor",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 12
+                        }
+                    ],
+                    "value": "13"
+                },
+                {
+                    "labl": "Public tap/standpipe",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 122
+                        }
+                    ],
+                    "value": "14"
+                },
+                {
+                    "labl": "Tube well or borehole",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 1248
+                        }
+                    ],
+                    "value": "21"
+                },
+                {
+                    "labl": "Protected well",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 55
+                        }
+                    ],
+                    "value": "31"
+                },
+                {
+                    "labl": "Unprotected well",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 349
+                        }
+                    ],
+                    "value": "32"
+                },
+                {
+                    "labl": "Protected spring",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 71
+                        }
+                    ],
+                    "value": "41"
+                },
+                {
+                    "labl": "Unprotected spring",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 94
+                        }
+                    ],
+                    "value": "42"
+                },
+                {
+                    "labl": "River/dam/lake/ponds/stream/canal/irrig",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 616
+                        }
+                    ],
+                    "value": "43"
+                },
+                {
+                    "labl": "Rainwater",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 175
+                        }
+                    ],
+                    "value": "51"
+                },
+                {
+                    "labl": "Tanker truck",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 181
+                        }
+                    ],
+                    "value": "61"
+                },
+                {
+                    "labl": "Cart with small tank",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 59
+                        }
+                    ],
+                    "value": "62"
+                },
+                {
+                    "labl": "Bottled water",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 278
+                        }
+                    ],
+                    "value": "71"
+                },
+                {
+                    "labl": "Other",
+                    "stats": [
+                        {
+                            "type": "freq",
+                            "value": 134
+                        }
+                    ],
+                    "value": "96"
+                }
+            ],
+            "var_format": {
+                "dtype": "int64",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_format_original": {
+                "data_format": "%39.0g",
+                "readstat_type": "int8",
+                "schema": "other",
+                "type": "numeric"
+            },
+            "var_intrvl": "discrete",
+            "var_sumstat": [
+                {
+                    "type": "vald",
+                    "value": 8000
+                },
+                {
+                    "type": "invd",
+                    "value": 0
+                },
+                {
+                    "type": "min",
+                    "value": 11
+                },
+                {
+                    "type": "max",
+                    "value": 96
+                },
+                {
+                    "type": "mean",
+                    "value": 22.66725
+                },
+                {
+                    "type": "stdev",
+                    "value": 18.88549337904682
+                }
+            ],
+            "var_valrng": {
+                "range": {
+                    "UNITS": "REAL",
+                    "count": 8000,
+                    "max": 96,
+                    "min": 11
+                }
+            },
+            "vid": "V13"
+        }
+    ]
+}

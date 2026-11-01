@@ -845,5 +845,22 @@ $lang['code_list'] = "Lista de códigos";
 $lang['code_list_reference'] = "Referencia de lista de códigos";
 $lang['uri'] = "URI";
 
+/* Missing values (docs/variable-subsystem/missing-values-model.md) */
+$lang['declared_missing']="Faltantes declarados";
+$lang['declared_missing_help']="Casos con un valor declarado faltante (códigos, rangos, Stata .a–.z).";
+$lang['missing_values']="Valores faltantes";
+$lang['missing_codes']="Códigos faltantes";
+$lang['missing_code_placeholder']="p. ej. 98 o .a";
+$lang['filter']="Filtrar";
+$lang['drag_disabled_filtered']="Filtrado — arrastrar desactivado";
+$lang['missing_ranges']="Rangos faltantes";
+$lang['range_low']="LO (abierto)";
+$lang['range_high']="HI (abierto)";
+$lang['add_missing_range']="Añadir rango";
+$lang['missing_values_help']="Códigos como 98, o .a para Stata. Los rangos se aplican a variables numéricas; deje un límite vacío para LO / HI.";
+$lang['missing_ranges_numeric_only']="Los rangos faltantes solo se aplican a variables numéricas.";
+$lang['missing_system_and_declared']="Faltantes (sistema y declarados)";
+$lang['missing_system_and_declared_help']="Todos los casos faltantes: faltantes del sistema más códigos y rangos faltantes declarados.";
+
 /* End of file project_lang.php */
 /* Location: ./application/language/spanish/project_lang.php */

@@ -19,8 +19,11 @@ class Editor_variable_model extends ci_model {
         'is_key',
         'user_missings',
         'field_dtype',
+        'field_format',
         'var_wgt_id',
         'interval_type',
+        'var_dcml',
+        'missing_codes',
         'metadata'
     );
  
@@ -29,7 +32,6 @@ class Editor_variable_model extends ci_model {
         parent::__construct();
         $this->load->model('Editor_model');
     }
-
 
 	function chunk_reader_generator($sid,$start_uid=0,$limit=150): iterator
     {
@@ -57,6 +59,11 @@ class Editor_variable_model extends ci_model {
      */
     function chunk_read($sid,$start_uid=0, $limit=100)
     {
+        $sid = (int) $sid;
+        if ($this->Editor_model->is_microdata_sid($sid)) {
+            return $this->chunk_read_assembled($sid, $start_uid, $limit);
+        }
+
         $this->db->select("uid,sid,fid,name,labl,metadata");
         $this->db->order_by('uid');
         $this->db->limit($limit);
@@ -71,10 +78,59 @@ class Editor_variable_model extends ci_model {
         foreach($variables as $key=>$variable){            
             $variables[$key]['metadata']=$this->Editor_model->decode_metadata($variable['metadata']);
             $this->normalize_variable_metadata($variables[$key]['metadata']);
-            //$variables[$key]=$this->map_variable_fields($variables[$key]);
         }
 
         return $variables;
+    }
+
+    /**
+     * Chunk reader for migrated projects: assemble from tables, never decode metadata.
+     * Shape matches blob chunk_read so Project_json_writer / DDI transform keep working.
+     */
+    function chunk_read_assembled($sid, $start_uid = 0, $limit = 100)
+    {
+        $sid = (int) $sid;
+        $start_uid = (int) $start_uid;
+        $limit = (int) $limit;
+        if ($limit < 1) {
+            $limit = 100;
+        }
+
+        $this->db->select('uid');
+        $this->db->where('sid', $sid);
+        if ($start_uid > 0) {
+            $this->db->where('uid >', $start_uid, false);
+        }
+        $this->db->order_by('uid');
+        $this->db->limit($limit);
+        $rows = $this->db->get('editor_variables')->result_array();
+        if (!$rows) {
+            return array();
+        }
+
+        $uids = array();
+        foreach ($rows as $row) {
+            $uids[] = (int) $row['uid'];
+        }
+
+        $this->load->library('Variable_service');
+        $assembled = $this->variable_service->assembleMany($uids);
+        $out = array();
+        foreach ($uids as $uid) {
+            if (!isset($assembled[$uid]) || !is_array($assembled[$uid])) {
+                continue;
+            }
+            $meta = $assembled[$uid];
+            $out[] = array(
+                'uid' => $uid,
+                'sid' => $sid,
+                'fid' => isset($meta['fid']) ? $meta['fid'] : (isset($meta['file_id']) ? $meta['file_id'] : null),
+                'name' => isset($meta['name']) ? $meta['name'] : '',
+                'labl' => isset($meta['labl']) ? $meta['labl'] : '',
+                'metadata' => $meta,
+            );
+        }
+        return $out;
     }
 
     function delete($sid,$uid_list)
@@ -126,11 +182,10 @@ class Editor_variable_model extends ci_model {
     }
 
     /**
-     * Parse sum_stats_options based on variable data type.
+     * Parse sum_stats_options based on variable data type and interval type.
      *
-     * Frequencies default to false unless var_catgry already carries frequency
-     * stats (stats entries with type 'freq'). Categories or value labels alone
-     * do not enable frequencies on first import.
+     * Frequencies are enabled when var_catgry already carries frequency stats
+     * or when the variable has value labels (not from interval type alone).
      *
      * The data type controls defaults for the other options (wgt, mean, stdev,
      * etc.) because those are not meaningful for non-numeric data.
@@ -141,7 +196,9 @@ class Editor_variable_model extends ci_model {
     private function parse_sum_stats_options($variable)
     {
         $data_type = isset($variable['var_format']['type']) ? $variable['var_format']['type'] : '';
-        $enable_freq = $this->variable_has_category_frequencies($variable);
+        $var_intrvl = isset($variable['var_intrvl']) ? $variable['var_intrvl'] : (isset($variable['metadata']['var_intrvl']) ? $variable['metadata']['var_intrvl'] : null);
+        $has_value_labels = $this->variable_has_value_labels($variable);
+        $enable_freq = $has_value_labels || $this->variable_has_category_frequencies($variable);
 
         switch ($data_type) {
             case 'numeric':
@@ -241,6 +298,78 @@ class Editor_variable_model extends ci_model {
         return false;
     }
 
+    /**
+     * Detect whether a variable carries value/labels.
+     *
+     * @param array $variable
+     * @return bool
+     */
+    private function variable_has_value_labels($variable)
+    {
+        $candidates = array();
+
+        foreach (array('var_catgry_labels', 'var_catgry') as $key) {
+            if (isset($variable[$key]) && is_array($variable[$key])) {
+                $candidates[] = $variable[$key];
+            }
+            if (isset($variable['metadata'][$key]) && is_array($variable['metadata'][$key])) {
+                $candidates[] = $variable['metadata'][$key];
+            }
+        }
+
+        $missing_codes = $this->variable_missing_codes($variable);
+
+        foreach ($candidates as $entries) {
+            foreach ($entries as $entry) {
+                $entry = is_array($entry) ? $entry : (array)$entry;
+                if (!empty($entry['is_missing'])) {
+                    continue;
+                }
+                if (isset($entry['value']) && isset($missing_codes[(string)$entry['value']])) {
+                    continue;
+                }
+                if (isset($entry['labl']) && trim((string)$entry['labl']) !== '') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Declared missing-value codes, keyed by string value for lookup.
+     *
+     * @param array $variable
+     * @return array<string, true>
+     */
+    private function variable_missing_codes($variable)
+    {
+        $codes = array();
+
+        foreach (array($variable, isset($variable['metadata']) ? $variable['metadata'] : null) as $source) {
+            if (!is_array($source)) {
+                continue;
+            }
+            if (isset($source['var_invalrng']['values']) && is_array($source['var_invalrng']['values'])) {
+                foreach ($source['var_invalrng']['values'] as $value) {
+                    if ($value !== null && $value !== '') {
+                        $codes[(string)$value] = true;
+                    }
+                }
+            }
+            if (isset($source['user_missings']) && is_array($source['user_missings'])) {
+                foreach ($source['user_missings'] as $value) {
+                    if ($value !== null && $value !== '') {
+                        $codes[(string)$value] = true;
+                    }
+                }
+            }
+        }
+
+        return $codes;
+    }
+
     function bulk_upsert_dictionary($sid,$fileid,$variables)
     {
         $ctx = $this->begin_dictionary_import($sid, $fileid);
@@ -263,6 +392,8 @@ class Editor_variable_model extends ci_model {
             'existing_by_name' => $this->variables_for_file_indexed($sid, $fileid),
             'max_variable_id' => $this->get_max_vid($sid),
             'imported_vids' => array(),
+            'used_vids' => null,
+            'tables_store' => $this->Editor_model->is_microdata_sid($sid),
         );
     }
 
@@ -275,6 +406,8 @@ class Editor_variable_model extends ci_model {
     function upsert_dictionary_chunk($sid, $fileid, array $variables, array &$ctx)
     {
         $insert_rows = array();
+        $insert_payloads = array();
+        $tables_store = !empty($ctx['tables_store']);
         $name = null;
 
         foreach ($variables as $variable) {
@@ -291,13 +424,31 @@ class Editor_variable_model extends ci_model {
                 $variable['interval_type'] = $variable['var_intrvl'];
             }
 
-            $ctx['max_variable_id'] = $ctx['max_variable_id'] + 1;
-            $variable['vid'] = 'V' . $ctx['max_variable_id'];
+            if (!isset($ctx['used_vids']) || !is_array($ctx['used_vids'])) {
+                $this->load->library('Variable_service');
+                $ctx['used_vids'] = $this->variable_service->load_used_vids($sid);
+            }
 
-            $this->validate($variable);
-
-            if (isset($ctx['existing_by_name'][$name])) {
+            if (isset($ctx['existing_by_name'][$name]) && $tables_store) {
+                // Recompute of an existing variable: store stats and frequencies only.
+                // Labels, documentation, categories and other user edits stay as they are.
                 $variable_info = $ctx['existing_by_name'][$name];
+                if (!isset($variable_info['uid'])) {
+                    throw new Exception('Existing variable is missing uid: ' . $name);
+                }
+                $variable['vid'] = isset($variable_info['vid']) ? $variable_info['vid'] : '';
+                $this->validate($variable);
+                $this->load->library('Variable_service');
+                $assembled = $this->variable_service->persist_computed($sid, (int) $variable_info['uid'], $variable);
+                if (is_array($assembled)) {
+                    $variable_info['metadata'] = $assembled;
+                }
+                $ctx['existing_by_name'][$name] = $variable_info;
+                $ctx['imported_vids'][] = $variable_info['vid'];
+            } elseif (isset($ctx['existing_by_name'][$name])) {
+                $variable_info = $ctx['existing_by_name'][$name];
+                $variable['vid'] = isset($variable_info['vid']) ? $variable_info['vid'] : '';
+                $this->validate($variable);
                 $variable_info['metadata'] = $this->update_summary_stats(
                     $sid,
                     $variable_info['uid'],
@@ -313,15 +464,28 @@ class Editor_variable_model extends ci_model {
                     unset($variable_info['metadata']['update_required']);
                 }
 
+                $this->load->library('Variable_service');
+                $source_payload = $this->variable_service->attach_categories_source($variable);
+                if (isset($source_payload['categories_source'])) {
+                    $variable_info['metadata']['categories_source'] = $source_payload['categories_source'];
+                }
                 $this->update($sid, $variable_info['uid'], $variable_info);
                 $ctx['existing_by_name'][$name] = $variable_info;
                 $ctx['imported_vids'][] = $variable_info['vid'];
             } else {
+                $this->load->library('Variable_service');
+                $variable['vid'] = $this->variable_service->mint_vid($sid, $ctx['used_vids']);
+                $this->validate($variable);
                 $variable['metadata'] = $variable;
                 if (!isset($variable['metadata']['sum_stats_options'])) {
                     $variable['metadata']['sum_stats_options'] = $this->parse_sum_stats_options($variable);
                 }
-                $insert_rows[] = $this->prepare_dictionary_insert_row($sid, $fileid, $variable);
+                $this->load->library('Variable_service');
+                $variable['metadata'] = $this->variable_service->attach_categories_source($variable['metadata']);
+                $insert_rows[] = $this->prepare_dictionary_insert_row($sid, $fileid, $variable, $tables_store);
+                if ($tables_store) {
+                    $insert_payloads[$name] = $variable['metadata'];
+                }
                 $ctx['imported_vids'][] = $variable['vid'];
             }
         }
@@ -329,7 +493,21 @@ class Editor_variable_model extends ci_model {
         if (!empty($insert_rows)) {
             $this->insert_dictionary_rows_batch($insert_rows);
             $inserted_names = array_column($insert_rows, 'name');
-            foreach ($this->variables_rows_by_names($sid, $fileid, $inserted_names) as $row) {
+            $inserted_rows = $this->variables_rows_by_names($sid, $fileid, $inserted_names);
+            if ($tables_store && $insert_payloads) {
+                $this->load->library('Variable_service');
+                foreach ($inserted_rows as $row) {
+                    $payload = isset($insert_payloads[$row['name']]) ? $insert_payloads[$row['name']] : null;
+                    if (!is_array($payload) || empty($row['uid'])) {
+                        continue;
+                    }
+                    $payload['fid'] = $fileid;
+                    $payload['file_id'] = $fileid;
+                    $this->variable_service->persist($sid, (int) $row['uid'], $payload);
+                }
+                $inserted_rows = $this->variables_rows_by_names($sid, $fileid, $inserted_names);
+            }
+            foreach ($inserted_rows as $row) {
                 $ctx['existing_by_name'][$row['name']] = $row;
             }
         }
@@ -389,6 +567,10 @@ class Editor_variable_model extends ci_model {
         $this->db->where('fid', $fid);
         $rows = $this->db->get('editor_variables')->result_array();
 
+        if ($this->Editor_model->is_microdata_sid($sid)) {
+            return $this->index_rows_from_assemble($rows);
+        }
+
         $indexed = array();
         foreach ($rows as $row) {
             if (isset($row['metadata'])) {
@@ -417,6 +599,11 @@ class Editor_variable_model extends ci_model {
         $this->db->where_in('name', $names);
         $rows = $this->db->get('editor_variables')->result_array();
 
+        if ($this->Editor_model->is_microdata_sid($sid)) {
+            $indexed = $this->index_rows_from_assemble($rows);
+            return array_values($indexed);
+        }
+
         foreach ($rows as $key => $row) {
             if (isset($row['metadata'])) {
                 $rows[$key]['metadata'] = $this->Editor_model->decode_metadata($row['metadata']);
@@ -428,7 +615,30 @@ class Editor_variable_model extends ci_model {
         return $rows;
     }
 
-    private function prepare_dictionary_insert_row($sid, $fileid, array $variable)
+    private function index_rows_from_assemble(array $rows)
+    {
+        $this->load->library('Variable_service');
+        $uids = array();
+        foreach ($rows as $row) {
+            if (!empty($row['uid'])) {
+                $uids[] = (int) $row['uid'];
+            }
+        }
+        $assembled = $this->variable_service->assembleMany($uids);
+        $indexed = array();
+        foreach ($rows as $row) {
+            $uid = isset($row['uid']) ? (int) $row['uid'] : 0;
+            $meta = ($uid && isset($assembled[$uid])) ? $assembled[$uid] : array();
+            $row['metadata'] = $meta;
+            if (isset($meta['vid'])) {
+                $row['vid'] = $meta['vid'];
+            }
+            $indexed[$row['name']] = $row;
+        }
+        return $indexed;
+    }
+
+    private function prepare_dictionary_insert_row($sid, $fileid, array $variable, $migrated = false)
     {
         $options = $variable;
         foreach ($options as $key => $value) {
@@ -448,7 +658,11 @@ class Editor_variable_model extends ci_model {
             $this->normalize_variable_metadata($options['metadata']);
             $core = $this->get_variable_core_fields($options['metadata']);
             $options = array_merge($options, $core);
-            $options['metadata'] = $this->Editor_model->encode_metadata($options['metadata']);
+            if ($migrated) {
+                unset($options['metadata'], $options['user_missings']);
+            } else {
+                $options['metadata'] = $this->Editor_model->encode_metadata($options['metadata']);
+            }
         }
 
         return $options;
@@ -473,11 +687,24 @@ class Editor_variable_model extends ci_model {
             "var_sumstat",
             "var_catgry",
             "var_format",
-            "var_invalrng"
+            "var_invalrng",
+            // Kept even when frequencies were skipped: this is what tells the editor
+            // how much of the variable is documented versus how much of it exists,
+            // and why no distribution was computed.
+            "distinct_value_count",
+            "labelled_value_count",
+            "frequencies_skipped_reason"
         );
 
         foreach($summary_stats_elements as $element)
         {
+            if ($element === 'frequencies_skipped_reason') {
+                // null clears a previous skip after a successful compute.
+                if (array_key_exists($element, $stats)) {
+                    $variable[$element] = $stats[$element];
+                }
+                continue;
+            }
             if (isset($stats[$element])){
                 // If disabled category frequencies, do not overwrite var_catgry
                 if ($element === 'var_catgry' && isset($variable['sum_stats_options']['freq']) && $variable['sum_stats_options']['freq'] === false) {
@@ -490,6 +717,23 @@ class Editor_variable_model extends ci_model {
                 }
             }
         }
+
+        if (!isset($variable['sum_stats_options']) || !is_array($variable['sum_stats_options'])) {
+            $variable['sum_stats_options'] = array();
+        }
+        $this->load->library('Variable_service');
+        $stats_for_resolve = array(
+            'frequencies_skipped_reason' => isset($variable['frequencies_skipped_reason'])
+                ? $variable['frequencies_skipped_reason'] : null,
+            'distinct_value_count' => isset($variable['distinct_value_count'])
+                ? $variable['distinct_value_count'] : null,
+            'labelled_value_count' => isset($variable['labelled_value_count'])
+                ? $variable['labelled_value_count'] : null,
+        );
+        $freq_n = $this->variable_service->count_payload_frequencies($variable);
+        $show_freq = $this->variable_service->resolve_show_freq($variable, $freq_n, $stats_for_resolve);
+        $variable['sum_stats_options']['freq'] = $show_freq ? true : false;
+
         return $variable;
      }
 
@@ -497,13 +741,16 @@ class Editor_variable_model extends ci_model {
     function bulk_upsert($sid,$fileid,$variables)
 	{
 		$valid_data_files=$this->Editor_datafile_model->list($sid);
-		$max_variable_id=$this->get_max_vid($sid);
+		$this->load->library('Variable_service');
+		$used_vids = $this->variable_service->load_used_vids($sid);
+		$tables_store = $this->Editor_model->is_microdata_sid($sid);
+		$this->Editor_model->check_project_editable($sid);
+		$result = array();
 			
 		foreach($variables as $idx=>$variable)
         {
-			$max_variable_id=$max_variable_id+1;
 			$variable['file_id']=$fileid;
-			$variable['vid']= 'V'.$max_variable_id;
+			$variable['fid']=$fileid;
 
 			if (!in_array($fileid,$valid_data_files)){
 				throw new Exception("Invalid `file_id`: valid values are: ". implode(", ", $valid_data_files ));
@@ -511,20 +758,33 @@ class Editor_variable_model extends ci_model {
 
 			//check if variable already exists
 			$uid=$this->uid_by_name($sid,$variable['file_id'],$variable['name']);
-			$variable['fid']=$variable['file_id'];
 
 			// Extract interval_type from metadata if present
 			if (isset($variable['var_intrvl'])) {
 				$variable['interval_type'] = $variable['var_intrvl'];
 			}
 
-			$this->validate($variable);
-			$variable['metadata']=$variable;
-
+			$variable = $this->variable_service->attach_categories_source($variable);
+			if ($uid && $tables_store) {
+				// Recompute of an existing variable: store stats and frequencies only.
+				$existing = $this->variable($sid, $uid, false);
+				$variable['vid'] = isset($existing['vid']) ? $existing['vid'] : '';
+				$this->validate($variable);
+				$assembled = $this->variable_service->persist_computed($sid, (int) $uid, $variable);
+				$result[] = isset($assembled['vid']) ? $assembled['vid'] : null;
+				continue;
+			}
 			if($uid){
+				$existing = $this->variable($sid, $uid, false);
+				$variable['vid'] = isset($existing['vid']) ? $existing['vid'] : $this->variable_service->mint_vid($sid, $used_vids);
+				$this->validate($variable);
+				$variable['metadata']=$variable;
 				$this->update($sid,$uid,$variable);
 			}
 			else{
+				$variable['vid'] = $this->variable_service->mint_vid($sid, $used_vids);
+				$this->validate($variable);
+				$variable['metadata']=$variable;
 				//set sum_stats_options based on data type
 				if (!isset($variable['metadata']['sum_stats_options'])) {
 					$variable['metadata']['sum_stats_options'] = $this->parse_sum_stats_options($variable);
@@ -566,111 +826,20 @@ class Editor_variable_model extends ci_model {
 
 
 	/**
-	 * Remint codebook IDs that are reused across data files.
-	 *
-	 * NADA and DDI require vid unique per study. Rows that share a vid are
-	 * rewritten to {fid}_{vid} (same convention as NADA DDI import). The
-	 * original ID is kept in metadata.vid_original. No-op when all vids are
-	 * already unique. Updates the vid column directly so export/publish can
-	 * heal existing projects without an editable-project check.
+	 * Deprecated: no longer rewrites vids on export.
+	 * Asserts project-wide uniqueness; throws DUPLICATE_VID if collisions remain.
+	 * New writers must mint/resolve at create/import via Variable_service.
 	 *
 	 * @param int $sid
 	 * @return array{updated:int,skipped:int}
 	 */
 	function ensure_unique_vids($sid)
 	{
-		$sid = (int) $sid;
-		if ($sid < 1) {
-			return array('updated' => 0, 'skipped' => 0);
-		}
-
-		$this->db->select('uid, fid, vid, metadata');
-		$this->db->where('sid', $sid);
-		$this->db->order_by('fid, sort_order, uid');
-		$rows = $this->db->get('editor_variables')->result_array();
-
-		if (!$rows) {
-			return array('updated' => 0, 'skipped' => 0);
-		}
-
-		$counts = array();
-		foreach ($rows as $row) {
-			$vid = trim((string) $row['vid']);
-			if ($vid === '') {
-				continue;
-			}
-			$counts[$vid] = isset($counts[$vid]) ? $counts[$vid] + 1 : 1;
-		}
-
-		$has_dupes = false;
-		foreach ($counts as $count) {
-			if ($count > 1) {
-				$has_dupes = true;
-				break;
-			}
-		}
-
-		if (!$has_dupes) {
-			return array('updated' => 0, 'skipped' => count($rows));
-		}
-
-		$this->load->library('DDI_Utils');
-
-		$used = array();
-		foreach ($rows as $row) {
-			$vid = trim((string) $row['vid']);
-			if ($vid !== '' && isset($counts[$vid]) && $counts[$vid] === 1) {
-				$used[$vid] = true;
-			}
-		}
-
-		$updated = 0;
-		$skipped = 0;
-
-		foreach ($rows as $row) {
-			$vid = trim((string) $row['vid']);
-			if ($vid === '' || !isset($counts[$vid]) || $counts[$vid] <= 1) {
-				$skipped++;
-				continue;
-			}
-
-			$new_vid = DDI_Utils::prefix_vid($row['fid'], $vid);
-			if ($new_vid === '' || $new_vid === $vid || isset($used[$new_vid])) {
-				$base = ($new_vid !== '' && $new_vid !== $vid) ? $new_vid : (trim((string) $row['fid']) . '_' . $vid);
-				$base = trim($base, '_');
-				if ($base === '') {
-					$base = $vid;
-				}
-				$candidate = $base;
-				$n = 2;
-				while (isset($used[$candidate]) || $candidate === $vid) {
-					$candidate = $base . '_' . $n;
-					$n++;
-				}
-				$new_vid = $candidate;
-			}
-
-			$used[$new_vid] = true;
-
-			$options = array('vid' => $new_vid);
-			$metadata = $this->Editor_model->decode_metadata(isset($row['metadata']) ? $row['metadata'] : '');
-			if (is_array($metadata)) {
-				if (!isset($metadata['vid_original']) || (string) $metadata['vid_original'] === '') {
-					$metadata['vid_original'] = $vid;
-				}
-				$metadata['vid'] = $new_vid;
-				$metadata['file_id'] = $row['fid'];
-				$metadata['fid'] = $row['fid'];
-				$options['metadata'] = $this->Editor_model->encode_metadata($metadata);
-			}
-
-			$this->db->where('sid', $sid);
-			$this->db->where('uid', $row['uid']);
-			$this->db->update('editor_variables', $options);
-			$updated++;
-		}
-
-		return array('updated' => $updated, 'skipped' => $skipped);
+		$this->load->library('Variable_service');
+		$this->variable_service->assert_vids_unique($sid);
+		$this->db->where('sid', (int) $sid);
+		$count = (int) $this->db->count_all_results('editor_variables');
+		return array('updated' => 0, 'skipped' => $count);
 	}
 
 
@@ -687,6 +856,11 @@ class Editor_variable_model extends ci_model {
      **/
     function select_all($sid,$file_id=null,$metadata_detailed=false,$offset=0,$limit=null)
     {
+        $sid = (int) $sid;
+        if ($metadata_detailed == true && $this->Editor_model->is_microdata_sid($sid)) {
+            return $this->select_all_assembled($sid, $file_id, $offset, $limit);
+        }
+
         if ($metadata_detailed==true){
             $fields="uid,sid,fid,vid,name,labl,sort_order,is_weight,var_wgt_id,metadata";
         }else{
@@ -707,16 +881,6 @@ class Editor_variable_model extends ci_model {
         }
 
         $variables=$this->db->get("editor_variables")->result_array();
-
-        /*$exclude_metadata=array(
-            'var_format',
-            'var_sumstat',
-            'var_val_range',
-            'loc_start_pos',
-            'loc_end_pos',
-            'loc_width',
-            'loc_rec_seg_no',
-        );*/
 
         $exclude_metadata=[];
 
@@ -744,6 +908,40 @@ class Editor_variable_model extends ci_model {
         }
 
         return $variables;
+    }
+
+    /**
+     * Detailed select_all for migrated projects (assemble; flat exchange shape).
+     */
+    function select_all_assembled($sid, $file_id = null, $offset = 0, $limit = null)
+    {
+        $sid = (int) $sid;
+        $this->db->select('uid');
+        $this->db->where('sid', $sid);
+        if ($file_id) {
+            $this->db->where('fid', $file_id);
+        }
+        $this->db->order_by('sort_order,uid', 'asc');
+        if ($limit !== null && $limit > 0) {
+            $this->db->limit($limit, $offset);
+        }
+        $rows = $this->db->get('editor_variables')->result_array();
+        if (!$rows) {
+            return array();
+        }
+        $uids = array();
+        foreach ($rows as $row) {
+            $uids[] = (int) $row['uid'];
+        }
+        $this->load->library('Variable_service');
+        $assembled = $this->variable_service->assembleMany($uids);
+        $out = array();
+        foreach ($uids as $uid) {
+            if (isset($assembled[$uid]) && is_array($assembled[$uid])) {
+                $out[] = $assembled[$uid];
+            }
+        }
+        return $out;
     }
 
     function vid_by_uid($sid,$uid)
@@ -886,6 +1084,25 @@ class Editor_variable_model extends ci_model {
 	 */
 	function variable($sid,$uid,$metadata_detailed=false)
     {
+        $sid = (int) $sid;
+        $uid = (int) $uid;
+        if ($metadata_detailed && $this->Editor_model->is_microdata_sid($sid)) {
+            $this->load->library('Variable_service');
+            $assembled = $this->variable_service->assemble($uid);
+            if (!$assembled) {
+                return false;
+            }
+            return array(
+                'uid' => $uid,
+                'sid' => $sid,
+                'fid' => isset($assembled['fid']) ? $assembled['fid'] : null,
+                'name' => isset($assembled['name']) ? $assembled['name'] : '',
+                'labl' => isset($assembled['labl']) ? $assembled['labl'] : '',
+                'vid' => isset($assembled['vid']) ? $assembled['vid'] : null,
+                'metadata' => $assembled,
+            );
+        }
+
         $this->db->select("*");
         $this->db->where("sid",$sid);
 		$this->db->where("uid",$uid);
@@ -1201,6 +1418,8 @@ class Editor_variable_model extends ci_model {
     public function insert($sid,$options)
     {
         $this->Editor_model->check_project_editable($sid);
+        $microdata = $this->Editor_model->is_microdata_sid($sid);
+        $payload = null;
 
         foreach($options as $key=>$value){
             if(!in_array($key,$this->fields)){
@@ -1215,25 +1434,45 @@ class Editor_variable_model extends ci_model {
 
         //metadata
         if(isset($options['metadata'])){
+            $payload = $options['metadata'];
             // Sync var_invalrng.values and is_missing on categories
             $options['metadata'] = $this->sync_invalrng_and_is_missing($options['metadata']);
+            $payload = $options['metadata'];
             // Remove var_catgry when freq is disabled
             $options['metadata'] = $this->remove_catgry_when_freq_disabled($options['metadata']);
+            $payload = $options['metadata'];
             $this->normalize_variable_metadata($options['metadata']);
             
             $core=$this->get_variable_core_fields($options['metadata']);
             $options=array_merge($options,$core);
-            $options['metadata']=$this->Editor_model->encode_metadata($options['metadata']);
+            if ($microdata) {
+                // Tables are the store; do not refresh leftover blob columns.
+                unset($options['metadata'], $options['user_missings']);
+            } else {
+                $options['metadata']=$this->Editor_model->encode_metadata($options['metadata']);
+            }
         }
 
         $this->db->insert("editor_variables",$options);
         $insert_id=$this->db->insert_id();
+
+        if ($microdata && is_array($payload) && $insert_id) {
+            $this->load->library('Variable_service');
+            $payload['fid'] = isset($options['fid']) ? $options['fid'] : (isset($payload['fid']) ? $payload['fid'] : null);
+            $payload['file_id'] = $payload['fid'];
+            $payload['name'] = isset($options['name']) ? $options['name'] : (isset($payload['name']) ? $payload['name'] : '');
+            $payload['vid'] = isset($options['vid']) ? $options['vid'] : (isset($payload['vid']) ? $payload['vid'] : '');
+            $this->variable_service->persist($sid, (int) $insert_id, $payload);
+        }
+
         return $insert_id;
     }
 
     public function update($sid,$uid,$options)
     {        
         $this->Editor_model->check_project_editable($sid);
+        $microdata = $this->Editor_model->is_microdata_sid($sid);
+        $payload = null;
 
         foreach($options as $key=>$value){
             if(!in_array($key,$this->fields)){
@@ -1249,15 +1488,32 @@ class Editor_variable_model extends ci_model {
 
         //metadata
         if(isset($options['metadata'])){
-            // Sync var_invalrng.values and is_missing on categories
             $options['metadata'] = $this->sync_invalrng_and_is_missing($options['metadata']);
-            // Remove var_catgry when sum_stats_options.freq is false
             $options['metadata'] = $this->remove_catgry_when_freq_disabled($options['metadata']);
             $this->normalize_variable_metadata($options['metadata']);
+            $payload = $options['metadata'];
             
             $core=$this->get_variable_core_fields($options['metadata']);
             $options=array_merge($options,$core);
-            $options['metadata']=$this->Editor_model->encode_metadata($options['metadata']);
+            if ($microdata) {
+                unset($options['metadata'], $options['user_missings']);
+            } else {
+                $options['metadata']=$this->Editor_model->encode_metadata($options['metadata']);
+            }
+        }
+
+        if ($microdata && is_array($payload)) {
+            $this->load->library('Variable_service');
+            $payload['fid'] = isset($options['fid']) ? $options['fid'] : (isset($payload['fid']) ? $payload['fid'] : null);
+            $payload['file_id'] = $payload['fid'];
+            if (isset($options['name'])) {
+                $payload['name'] = $options['name'];
+            }
+            if (isset($options['vid'])) {
+                $payload['vid'] = $options['vid'];
+            }
+            $this->variable_service->persist($sid, (int) $uid, $payload);
+            return $uid;
         }
 
         $this->db->where('sid',$sid);
@@ -1405,6 +1661,89 @@ class Editor_variable_model extends ci_model {
     }
 
 
+    /**
+     * Ordered variable uids for one data file (codebook order).
+     */
+    function list_uids_ordered_for_file($sid, $fid)
+    {
+        $this->db->select('uid');
+        $this->db->where('sid', (int) $sid);
+        $this->db->where('fid', $fid);
+        $this->db->order_by('sort_order', 'asc');
+        $this->db->order_by('uid', 'asc');
+        $rows = $this->db->get('editor_variables')->result_array();
+        $out = array();
+        foreach ($rows as $row) {
+            $out[] = (int) $row['uid'];
+        }
+        return $out;
+    }
+
+    /**
+     * Move one variable within a file: insert $moved_uid immediately before $before_uid.
+     * When $before_uid is null, append to the end of the file's order.
+     */
+    function move_variable_in_file($sid, $fid, $moved_uid, $before_uid = null)
+    {
+        $sid = (int) $sid;
+        $moved_uid = (int) $moved_uid;
+        $uids = $this->list_uids_ordered_for_file($sid, $fid);
+        $pos = array_search($moved_uid, $uids, true);
+        if ($pos === false) {
+            throw new Exception('Variable not found in this data file');
+        }
+        array_splice($uids, $pos, 1);
+        if ($before_uid === null || $before_uid === '') {
+            $uids[] = $moved_uid;
+        } else {
+            $before_uid = (int) $before_uid;
+            $insert_at = array_search($before_uid, $uids, true);
+            if ($insert_at === false) {
+                throw new Exception('Target position not found in this data file');
+            }
+            array_splice($uids, $insert_at, 0, array($moved_uid));
+        }
+        $this->apply_sort_order_to_uids($sid, $fid, $uids);
+        return $uids;
+    }
+
+    /**
+     * Renumber sort_order for variables in one file only (0..n-1).
+     */
+    function apply_sort_order_to_uids($sid, $fid, array $uids)
+    {
+        $sid = (int) $sid;
+        foreach ($uids as $idx => $uid) {
+            $this->db->where('sid', $sid);
+            $this->db->where('fid', $fid);
+            $this->db->where('uid', (int) $uid);
+            $this->db->update('editor_variables', array('sort_order' => (int) $idx));
+        }
+    }
+
+    /**
+     * Variable names that appear more than once in a data file.
+     *
+     * @return array{count: int, names: array<string, int>}
+     */
+    function duplicate_variable_names_in_file($sid, $fid)
+    {
+        $sql = 'SELECT name, COUNT(*) AS cnt FROM editor_variables
+            WHERE sid = ? AND fid = ?
+            GROUP BY name HAVING cnt > 1';
+        $rows = $this->db->query($sql, array((int) $sid, $fid))->result_array();
+        $names = array();
+        foreach ($rows as $row) {
+            if ($row['name'] !== null && $row['name'] !== '') {
+                $names[$row['name']] = (int) $row['cnt'];
+            }
+        }
+        return array(
+            'count' => count($names),
+            'names' => $names,
+        );
+    }
+
     function set_sort_order($sid, $values)
     {
         //delete existing sort order
@@ -1485,9 +1824,14 @@ class Editor_variable_model extends ci_model {
                         continue;
                     }
 
+                    // var_catgry lists every observed value; only labelled ones are labels.
+                    if (!isset($catgry['labl']) || trim((string)$catgry['labl'])===''){
+                        continue;
+                    }
+
                     $labels[]=array(
                         'value'=>$catgry['value'],
-                        'labl'=> isset($catgry['labl']) ? $catgry['labl'] :''
+                        'labl'=> $catgry['labl']
                     );                    
                 }
 
@@ -1593,6 +1937,214 @@ class Editor_variable_model extends ci_model {
     }
 
 
-    
+    /**
+     * Typed editor_variables row (no metadata blob). Used by Variable_service.
+     *
+     * @param int $uid
+     * @param int|null $sid
+     * @return array|false
+     */
+    function get_by_uid($uid, $sid = null)
+    {
+        $this->db->select($this->row_select_fields());
+        $this->db->where('uid', (int) $uid);
+        if ($sid !== null) {
+            $this->db->where('sid', (int) $sid);
+        }
+        $row = $this->db->get('editor_variables')->row_array();
+        if (!$row) {
+            return false;
+        }
+        return $this->decode_row($row);
+    }
+
+    /**
+     * @param int[] $uids
+     * @return array keyed by uid
+     */
+    function get_by_uids(array $uids)
+    {
+        $uids = array_values(array_unique(array_map('intval', $uids)));
+        if (!$uids) {
+            return array();
+        }
+        $this->db->select($this->row_select_fields());
+        $this->db->where_in('uid', $uids);
+        $rows = $this->db->get('editor_variables')->result_array();
+        $out = array();
+        foreach ($rows as $row) {
+            $row = $this->decode_row($row);
+            $out[(int) $row['uid']] = $row;
+        }
+        return $out;
+    }
+
+    /**
+     * Compact rows for the table-backed list (no blob, no categories).
+     *
+     * @return array{rows: array, total: int}
+     */
+    function list_rows($sid, $fid = null, $offset = 0, $limit = 200, $q = null, $is_weight = false)
+    {
+        $sid = (int) $sid;
+        $offset = max(0, (int) $offset);
+        $limit = max(1, (int) $limit);
+        $q = ($q !== null && trim((string) $q) !== '') ? trim((string) $q) : null;
+        $is_weight = !empty($is_weight);
+
+        $this->apply_list_rows_filter($sid, $fid, $q, null, $is_weight);
+        $total = $this->db->count_all_results('editor_variables');
+
+        $this->db->select(
+            'v.uid, v.sid, v.fid, v.vid, v.name, v.labl, v.field_dtype, v.is_weight, v.var_wgt_id, v.sort_order, v.is_key, '
+            . 'IFNULL(s.is_stale, 0) AS is_stale, '
+            . 'IFNULL(catcnt.category_count, 0) AS category_count, '
+            . 'IFNULL(freqcnt.frequency_count, 0) AS frequency_count, '
+            . 's.frequencies_skipped_reason, s.distinct_value_count, s.labelled_value_count',
+            false
+        );
+        $this->db->from('editor_variables v');
+        $this->db->join('variable_stats s', 's.variable_uid = v.uid', 'left');
+        $this->db->join('(SELECT variable_uid, COUNT(*) AS category_count FROM variable_categories GROUP BY variable_uid) catcnt', 'catcnt.variable_uid = v.uid', 'left', false);
+        $this->db->join('(SELECT variable_uid, COUNT(*) AS frequency_count FROM variable_frequencies GROUP BY variable_uid) freqcnt', 'freqcnt.variable_uid = v.uid', 'left', false);
+        $this->apply_list_rows_filter($sid, $fid, $q, 'v', $is_weight);
+        $this->db->order_by('v.sort_order, v.uid', 'asc');
+        $this->db->limit($limit, $offset);
+        $rows = $this->db->get()->result_array();
+
+        return array('rows' => $rows, 'total' => $total);
+    }
+
+    private function apply_list_rows_filter($sid, $fid, $q, $alias = null, $is_weight = false)
+    {
+        $col = function ($name) use ($alias) {
+            return $alias ? $alias . '.' . $name : $name;
+        };
+        $this->db->where($col('sid'), $sid);
+        if ($fid !== null && $fid !== '') {
+            $this->db->where($col('fid'), $fid);
+        }
+        if ($is_weight) {
+            $this->db->where($col('is_weight'), 1);
+        }
+        if ($q !== null && $q !== '') {
+            $this->db->group_start();
+            $this->db->like($col('name'), $q);
+            $this->db->or_like($col('labl'), $q);
+            $this->db->group_end();
+        }
+    }
+
+    function insert_row($sid, array $options)
+    {
+        $options['sid'] = (int) $sid;
+        $options = $this->encode_row($options);
+        $this->db->insert('editor_variables', $options);
+        return (int) $this->db->insert_id();
+    }
+
+    function update_row($sid, $uid, array $options)
+    {
+        $options = $this->encode_row($options);
+        unset($options['uid']);
+        $options['sid'] = (int) $sid;
+        $this->db->where('sid', (int) $sid);
+        $this->db->where('uid', (int) $uid);
+        $this->db->update('editor_variables', $options);
+        return (int) $uid;
+    }
+
+    private function row_fields()
+    {
+        return array(
+            'sid', 'fid', 'vid', 'name', 'labl', 'sort_order',
+            'user_missings', 'is_weight', 'is_key', 'field_dtype', 'field_format',
+            'var_wgt_id', 'interval_type', 'var_dcml', 'missing_codes',
+            'show_wgt', 'show_freq', 'show_missing', 'show_vald', 'show_invd',
+            'show_min', 'show_max', 'show_mean', 'show_mean_wgt', 'show_stdev', 'show_stdev_wgt',
+            'doc', 'created', 'created_by', 'changed', 'changed_by',
+        );
+    }
+
+    private function row_select_fields()
+    {
+        return 'uid,' . implode(',', $this->row_fields());
+    }
+
+    private function encode_row(array $options)
+    {
+        $out = array();
+        foreach ($this->row_fields() as $key) {
+            if (!array_key_exists($key, $options)) {
+                continue;
+            }
+            $value = $options[$key];
+            if ($key === 'missing_codes' || $key === 'doc') {
+                if ($value === null) {
+                    $out[$key] = null;
+                } else {
+                    $out[$key] = is_string($value) ? $value : json_encode($value);
+                }
+                continue;
+            }
+            if ($key === 'name' && is_string($value)) {
+                $value = trim($value);
+            }
+            if ($key === 'interval_type' && $value === '') {
+                $value = null;
+            }
+            $out[$key] = $value;
+        }
+        return $out;
+    }
+
+    private function decode_row(array $row)
+    {
+        foreach (array('missing_codes', 'doc') as $key) {
+            if (!isset($row[$key]) || $row[$key] === '' || $row[$key] === null) {
+                $row[$key] = null;
+                continue;
+            }
+            if (!is_array($row[$key])) {
+                $decoded = json_decode($row[$key], true);
+                $row[$key] = is_array($decoded) ? $decoded : null;
+            }
+        }
+        return $row;
+    }
+
+    /**
+     * Decode metadata blobs for the migrator. An empty blob comes back as metadata = null
+     * (row written by the table store); a non-empty blob that fails to decode throws.
+     *
+     * @param int $sid
+     * @return array
+     */
+    function rows_with_blob($sid)
+    {
+        $this->db->select('uid,sid,fid,vid,name,labl,sort_order,is_weight,var_wgt_id,interval_type,metadata');
+        $this->db->where('sid', (int) $sid);
+        $this->db->order_by('uid', 'asc');
+        $rows = $this->db->get('editor_variables')->result_array();
+
+        foreach ($rows as $key => $row) {
+            if ($row['metadata'] === null || trim((string) $row['metadata']) === '') {
+                $rows[$key]['metadata'] = null;
+                continue;
+            }
+            $decoded = $this->Editor_model->decode_metadata($row['metadata']);
+            if (!is_array($decoded)) {
+                $length = strlen($row['metadata']);
+                $truncated = in_array($length, array(65535, 16777215, 4294967295), true);
+                throw new Exception('VARIABLES_BLOB_DECODE_FAILED: uid ' . $row['uid']
+                    . ' (' . $row['name'] . ', ' . $length . ' bytes'
+                    . ($truncated ? ', truncated at the column size limit' : '') . ')');
+            }
+            $this->normalize_variable_metadata($decoded);
+            $rows[$key]['metadata'] = $decoded;
+        }
+
+        return $rows;
+    }
 
 }    

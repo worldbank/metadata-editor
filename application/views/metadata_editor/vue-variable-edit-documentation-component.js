@@ -176,6 +176,7 @@ Vue.component('variable-edit-documentation', {
                 delete this.variable[key];
             }
             Vue.set(this.variable,key,value);
+            this.$emit('documentation-changed');
         },
         updateSection: function (obj)
         {

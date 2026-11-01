@@ -103,97 +103,301 @@ Vue.component('variables', {
             editingNameIndex: -1,
             editingNameOld: '',
             renameErrorDialog: false,
-            renameErrorMessage: ''
+            renameErrorMessage: '',
+            // Migrated projects: server-paged list (not stored in Vuex).
+            listRows: [],
+            listTotal: 0,
+            listOffset: 0,
+            listLimit: 100,
+            listShowAll: false,
+            list_load_error: '',
+            duplicateNamesApi: { count: 0, names: {} },
+            batchDialogVariables: []
         }
     }, 
     created: async function(){
         this.fid=this.$route.params.file_id;
+        try {
+            var saved = parseInt(localStorage.getItem('variables_list_page_size'), 10);
+            if (saved === 0) {
+                this.listShowAll = true;
+            } else if (!isNaN(saved) && saved > 0) {
+                this.listLimit = saved;
+            }
+        } catch (e) { /* ignore */ }
     },
     mounted: function () {
-        var vm=this;
-        this.ensureVariablesLoaded().then(function(){
-            setTimeout(function() {
-                if (vm.variableSelectedCount() === 0) {
-                    vm.editVariable(0);
-                }
-            }, 2000);
-        });
+        this.ensureVariablesLoaded();
     },
     watch: {
         '$route.params.file_id': function(newFileId) {
             if (newFileId && newFileId !== this.fid) {
+                this.cancelPendingVariableSave();
                 this.fid = newFileId;
+                this.edit_items = [];
+                this.page_action = 'list';
                 this.ensureVariablesLoaded();
             }
         },
-        activeVariable: {            
-            deep: true,
-            handler(val,oldVal){
-                if (this.page_action!="edit"){
-                    return;
-                }
-
-                if (this.has_clicked_edit){
-                    this.has_clicked_edit=false;
-                    return;
-                }
-
-                //don't save initializing multi-variable selection
-                if (this.is_initializing_multi){
-                    return;
-                }
-
-                //don't save if navigating to a variable
-                if (this.is_navigating){
-                    return;
-                }
-
-                //don't save if val is null/undefined
-                if (!val){
-                    return;
-                }
-
-                if (this.variableSelectedCount()>1){
-                    // For multi-variable, check if any actual changes were made
-                    if (this.hasMultiVariableDataChanged(val)) {
-                        //console.log("multi-variable CHANGE DETECTED");
-                        this.saveVariableDebounce(val);
-                    } else {
-                        //console.log("multi-variable no change detected");
-                    }
-                    return;
-                }
-
-              // For single variable, compare with the original copy
-              if (JSON.stringify(val)==JSON.stringify(this.variable_copy)){
-                  //console.log("no change detected for single variable");
-              }
-              else{                
-                this.saveVariableDebounce(val);                
-              }
-            }
-          }
+        variable_search: function() {
+            this.onVariableSearchDebounced();
+        },
     },
     methods: {
+        apiErrorMessage: function(error, fallback) {
+            if (error && error.response && error.response.data) {
+                var d = error.response.data;
+                if (d.message) {
+                    return String(d.message);
+                }
+                if (d.errors && typeof d.errors === 'object') {
+                    return Object.keys(d.errors).map(function(k) {
+                        return k + ': ' + d.errors[k];
+                    }).join('; ');
+                }
+            }
+            return fallback || 'Request failed';
+        },
+        /**
+         * Fetch every variable row in the current file (does not change list paging state).
+         */
+        fetchAllVariablesInFile: function() {
+            var vm = this;
+            if (!vm.fid || !vm.ProjectID) {
+                return Promise.resolve([]);
+            }
+            var batch = 500;
+            var offset = 0;
+            var all = [];
+            var total = null;
+            var params = { limit: batch };
+            if (vm.variable_search) {
+                params.q = vm.variable_search;
+            }
+            var base = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid);
+            var fetchNext = function() {
+                params.offset = offset;
+                return axios.get(base, { params: params }).then(function(res) {
+                    var chunk = res.data.variables || [];
+                    if (total === null && res.data.total !== undefined) {
+                        total = res.data.total;
+                    }
+                    all = all.concat(chunk);
+                    offset += chunk.length;
+                    if (!chunk.length || chunk.length < batch || (total !== null && offset >= total)) {
+                        return all;
+                    }
+                    return fetchNext();
+                });
+            };
+            return fetchNext();
+        },
+        /**
+         * Stata-safe unique name within the file (untitled, untitled2, …).
+         */
+        proposeNewVariableName: function(nameSet) {
+            var base = String(this.$t('untitled') || 'untitled').trim();
+            if (!/^[_a-zA-Z][_a-zA-Z0-9]*$/.test(base) || base.length > 28) {
+                base = 'untitled';
+            }
+            var used = nameSet || {};
+            var candidate = base;
+            var n = 0;
+            while (used[candidate.toLowerCase()]) {
+                n += 1;
+                candidate = base + n;
+                if (candidate.length > 32) {
+                    candidate = 'var' + n;
+                }
+            }
+            used[candidate.toLowerCase()] = true;
+            return candidate;
+        },
+        buildNameSetFromRows: function(rows) {
+            var used = {};
+            (rows || []).forEach(function(v) {
+                if (v && v.name) {
+                    used[String(v.name).toLowerCase()] = true;
+                }
+            });
+            return used;
+        },
+        openBatchSumStatsOptionsDialog: function() {
+            var vm = this;
+            vm.fetchAllVariablesInFile()
+                .then(function(rows) {
+                    vm.batchDialogVariables = rows;
+                    vm.batchSumStatsOptionsDialog = true;
+                })
+                .catch(function(err) {
+                    console.log('load variables for batch sum-stats', err);
+                    EventBus.$emit('onFail', vm.apiErrorMessage(err, 'Could not load variables'));
+                });
+        },
+        effectiveListLimit: function() {
+            if (this.listShowAll && this.listTotal > 0) {
+                return this.listTotal;
+            }
+            return this.listLimit;
+        },
+        patchListRow: function(uid, variable) {
+            if (!uid || !variable) {
+                return;
+            }
+            for (var i = 0; i < this.listRows.length; i++) {
+                if (Number(this.listRows[i].uid) === Number(uid)) {
+                    Vue.set(this.listRows, i, Object.assign({}, this.listRows[i], variable));
+                    return;
+                }
+            }
+        },
+        fetchDuplicateNames: function() {
+            var vm = this;
+            if (!vm.fid || !vm.ProjectID) {
+                return Promise.resolve();
+            }
+            var url = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid) + '/duplicate-names';
+            return axios.get(url)
+                .then(function(res) {
+                    vm.duplicateNamesApi = {
+                        count: res.data && res.data.count ? res.data.count : 0,
+                        names: (res.data && res.data.names) ? res.data.names : {}
+                    };
+                })
+                .catch(function() {
+                    vm.duplicateNamesApi = { count: 0, names: {} };
+                });
+        },
+        loadAllListRows: function() {
+            var vm = this;
+            var batch = 500;
+            var offset = 0;
+            var all = [];
+            var total = null;
+            var params = { limit: batch };
+            if (vm.variable_search) {
+                params.q = vm.variable_search;
+            }
+            var base = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid);
+            var fetchNext = function() {
+                params.offset = offset;
+                return axios.get(base, { params: params }).then(function(res) {
+                    var chunk = res.data.variables || [];
+                    if (total === null && res.data.total !== undefined) {
+                        total = res.data.total;
+                    }
+                    all = all.concat(chunk);
+                    offset += chunk.length;
+                    if (!chunk.length || chunk.length < batch || (total !== null && offset >= total)) {
+                        vm.listRows = all;
+                        vm.listTotal = total !== null ? total : all.length;
+                        vm.listOffset = 0;
+                        return;
+                    }
+                    return fetchNext();
+                });
+            };
+            return fetchNext();
+        },
+        loadListPage: function(targetOffset) {
+            var vm = this;
+            if (!vm.fid || !vm.ProjectID) {
+                return Promise.resolve();
+            }
+            if (targetOffset !== undefined && targetOffset !== null) {
+                vm.listOffset = Math.max(0, parseInt(targetOffset, 10) || 0);
+            }
+            vm.variables_loading = true;
+            vm.list_load_error = '';
+            if (vm.listShowAll) {
+                return vm.loadAllListRows()
+                    .then(function() {
+                        vm.variables_loading = false;
+                    })
+                    .catch(function(err) {
+                        vm.variables_loading = false;
+                        vm.reportListLoadError(err);
+                    });
+            }
+            var url = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid);
+            var params = { offset: vm.listOffset, limit: vm.listLimit };
+            if (vm.variable_search) {
+                params.q = vm.variable_search;
+            }
+            return axios.get(url, { params: params })
+                .then(function(res) {
+                    vm.listRows = res.data.variables || [];
+                    vm.listTotal = res.data.total !== undefined ? res.data.total : vm.listRows.length;
+                    vm.variables_loading = false;
+                })
+                .catch(function(err) {
+                    vm.variables_loading = false;
+                    vm.listRows = [];
+                    vm.listTotal = 0;
+                    vm.reportListLoadError(err);
+                });
+        },
+        reportListLoadError: function(err) {
+            var msg = this.apiErrorMessage(err, this.$t('failed') || 'Could not load variables');
+            this.list_load_error = msg;
+            if (typeof EventBus !== 'undefined') {
+                EventBus.$emit('onFail', msg);
+            }
+        },
+        setListPageSize: function(size) {
+            if (size === 0) {
+                this.listShowAll = true;
+                localStorage.setItem('variables_list_page_size', '0');
+            } else {
+                this.listShowAll = false;
+                this.listLimit = size;
+                localStorage.setItem('variables_list_page_size', String(size));
+            }
+            this.listOffset = 0;
+            this.loadListPage(0);
+        },
+        listGoFirstPage: function() {
+            if (this.listOffset <= 0) {
+                return;
+            }
+            this.loadListPage(0);
+        },
+        listGoPrevPage: function() {
+            if (this.listOffset <= 0) {
+                return;
+            }
+            this.loadListPage(Math.max(0, this.listOffset - this.listLimit));
+        },
+        listGoNextPage: function() {
+            if (this.listOffset + this.listRows.length >= this.listTotal) {
+                return;
+            }
+            this.loadListPage(this.listOffset + this.listLimit);
+        },
+        listGoLastPage: function() {
+            if (this.listTotal <= 0) {
+                return;
+            }
+            var lastOffset = Math.floor((this.listTotal - 1) / this.listLimit) * this.listLimit;
+            this.loadListPage(lastOffset);
+        },
+        variableRankDisplay: function(index) {
+            return this.listOffset + index + 1;
+        },
         ensureVariablesLoaded: function() {
             var vm = this;
             if (!this.fid || !this.ProjectID) {
                 return Promise.resolve();
             }
-            var vars = this.$store.getters.getVariablesByFid(this.fid);
-            if (vars !== undefined && Array.isArray(vars)) {
-                vm.fetchColumnsDiff();
-                return Promise.resolve();
-            }
-            this.variables_loading = true;
-            return this.$store.dispatch('loadVariables', { dataset_id: this.ProjectID, fid: this.fid })
+            return vm.loadListPage(0)
                 .then(function() {
-                    vm.variables_loading = false;
-                    vm.fetchColumnsDiff();
+                    if (vm.variableSelectedCount() === 0 && vm.variables.length) {
+                        vm.editVariable(0);
+                    }
+                    return vm.fetchDuplicateNames();
                 })
-                .catch(function(err) {
-                    vm.variables_loading = false;
-                    console.log('error loading variables', err);
+                .then(function() {
+                    vm.fetchColumnsDiff();
                 });
         },
         fetchColumnsDiff: function() {
@@ -230,83 +434,91 @@ Vue.component('variables', {
         clearVariableSearch: function(){
             this.variable_search='';
         },
+        goToVariablesValidation: function() {
+            if (!this.fid) {
+                return;
+            }
+            this.$router.push('/variables-validation/' + this.fid);
+        },
+        onVariablesHeaderAlertClick: function() {
+            if (this.variablesHeaderAlertCount <= 0) {
+                return;
+            }
+            if (this.validationIssueCount > 0) {
+                this.goToVariablesValidation();
+            }
+        },
+        onSpreadMetadataFromMenu: function() {
+            if (!this.edit_items.length) {
+                return;
+            }
+            this.showSpreadMetadataDialog = true;
+        },
         reloadVariablesAfterBatchSumStats: function(){
             var vm = this;
             if (!vm.fid || !vm.ProjectID) return;
-            vm.$store.dispatch('loadVariables', { dataset_id: vm.ProjectID, fid: vm.fid });
+            vm.loadListPage(vm.listOffset);
         },
         scrollToVariableBottom: function(){            
             document.getElementById('variables-table').scrollTop= document.getElementById('variables-table').scrollHeight;
         },
-        scrollToVariable: function(idx=0){
-            var id=this.edit_items[0];
-
-            if (idx>0){
-                id=idx;    
-            }
-
-            this.editVariable(id);
-            
-            var myElement = document.getElementById('v-'+id);
-            var topPos = myElement.offsetTop - 100;
-
-            document.getElementById('variables-rows').scrollTop = topPos;
-            console.log("scroll to variable",id, myElement, topPos);
-        },
-        varNavigate: function(direction)
-        {
-            total_vars=this.variables.length-1;
-            this.is_navigating = true;
-
-            switch(direction) {
-                case 'first':
-                    this.edit_items=[0];
-                  break;
-                case 'prev':
-                  if (this.edit_items[0]>0){
-                    this.edit_items[0]=this.edit_items[0]-1;
-                  }
-                  break;
-                case 'next':
-                    if (this.edit_items[0]<total_vars){
-                        this.edit_items[0]=this.edit_items[0]+1;
-                    }
-                    break;  
-                case 'last':
-                    this.edit_items[0]=total_vars;
-                    break;  
-              }
-            
-            this.scrollToVariable();
-            
-            // Reset the navigation flag after a short delay
-            setTimeout(() => {
-                this.is_navigating=false;
-            }, 100);
-        },
-        spreadMetadata: async function ()
-        {
-            var vm = this;
-            var dataFiles = vm.$store.state.data_files || [];
-            var variables = vm.$store.state.variables || {};
-            var allLoaded = dataFiles.length > 0 && dataFiles.every(function (file) {
-                var vars = variables[file.file_id];
-                return Array.isArray(vars);
-            });
-            if (allLoaded) {
-                vm.showSpreadMetadataDialog = true;
+        /**
+         * Scroll the grid only when the row is not already visible (avoids jump on every click).
+         */
+        scrollToVariableRow: function(idx) {
+            var id = (idx !== undefined && idx !== null) ? idx : this.edit_items[0];
+            if (id === undefined || id === null) {
                 return;
             }
-            vm.spread_metadata_loading = true;
-            try {
-                await vm.$store.dispatch('loadAllVariables', { dataset_id: vm.ProjectID });
-                vm.showSpreadMetadataDialog = true;
-            } catch (e) {
-                console.error('Failed to load variables for spread metadata', e);
-            } finally {
-                vm.spread_metadata_loading = false;
+            var rowsEl = document.getElementById('variables-rows');
+            var rowEl = document.getElementById('v-' + id);
+            if (!rowsEl || !rowEl) {
+                return;
             }
-        },        
+            var padding = 8;
+            var containerRect = rowsEl.getBoundingClientRect();
+            var rowRect = rowEl.getBoundingClientRect();
+            if (rowRect.top >= containerRect.top + padding
+                && rowRect.bottom <= containerRect.bottom - padding) {
+                return;
+            }
+            if (rowRect.top < containerRect.top) {
+                rowsEl.scrollTop += rowRect.top - containerRect.top - padding;
+            } else if (rowRect.bottom > containerRect.bottom) {
+                rowsEl.scrollTop += rowRect.bottom - containerRect.bottom + padding;
+            }
+        },
+        varNavigatePrev: function() {
+            if (!this.varNavigatePrevEnabled) {
+                return;
+            }
+            this.varNavigateStep('prev');
+        },
+        varNavigateNext: function() {
+            if (!this.varNavigateNextEnabled) {
+                return;
+            }
+            this.varNavigateStep('next');
+        },
+        /** Previous/next within the currently loaded grid page only. */
+        varNavigateStep: function(direction) {
+            if (this.edit_items.length !== 1) {
+                return;
+            }
+            var lastIdx = this.variables.length - 1;
+            var idx = this.edit_items[0];
+            var newIdx = null;
+            if (direction === 'prev' && idx > 0) {
+                newIdx = idx - 1;
+            } else if (direction === 'next' && idx < lastIdx) {
+                newIdx = idx + 1;
+            }
+            if (newIdx === null) {
+                return;
+            }
+            this.is_navigating = true;
+            this.editVariable(newIdx);
+        },
         onVariableNameFocus: function(index) {
             this.editingNameIndex = index;
             this.editingNameOld = this.variables[index] && this.variables[index].name ? String(this.variables[index].name) : '';
@@ -336,17 +548,38 @@ Vue.component('variables', {
                 return;
             }
             variable.name = newName;
-            // Save variable via update endpoint (validates name change and rewrites CSV when name changed)
-            var url = CI.base_url + '/api/variables/' + vm.dataset_id;
-            axios.post(url, variable)
+            var renameUrl = CI.base_url + '/api/variables/rename/' + vm.dataset_id + '/' + encodeURIComponent(vm.fid);
+            axios.post(renameUrl, { renames: [{ old_name: vm.editingNameOld, new_name: newName }] })
                 .then(function (response) {
+                    var data = response.data || {};
+                    var errors = Array.isArray(data.errors) ? data.errors : [];
+                    if (errors.length) {
+                        var errMsg = errors[0].message || (vm.$t('rename_failed') || 'Failed to rename variable.');
+                        variable.name = vm.editingNameOld;
+                        vm.renameErrorMessage = errMsg;
+                        vm.renameErrorDialog = true;
+                        return;
+                    }
+                    var applied = Array.isArray(data.applied) ? data.applied : [];
+                    if (!applied.length) {
+                        variable.name = vm.editingNameOld;
+                        vm.renameErrorMessage = vm.$t('rename_failed') || 'Failed to rename variable.';
+                        vm.renameErrorDialog = true;
+                        return;
+                    }
                     EventBus.$emit('onSuccess', vm.$t('variable_renamed') || 'Variable renamed.');
                     if (vm.edit_items.length === 1 && vm.edit_items[0] === index) {
                         vm.variable_copy = _.cloneDeep(vm.variables[index]);
                     }
+                    if (variable.uid) {
+                        vm.patchListRow(variable.uid, { name: newName });
+                    }
+                    vm.fetchDuplicateNames();
                 })
                 .catch(function (error) {
-                    var msg = (error.response && error.response.data && error.response.data.message) ? error.response.data.message : (vm.$t('rename_failed') || 'Failed to rename variable.');
+                    var msg = (error.response && error.response.data && error.response.data.message)
+                        ? error.response.data.message
+                        : (vm.$t('rename_failed') || 'Failed to rename variable.');
                     variable.name = vm.editingNameOld;
                     vm.renameErrorMessage = msg;
                     vm.renameErrorDialog = true;
@@ -384,18 +617,54 @@ Vue.component('variables', {
                     vm.changeCaseUpdateStatus = "";
                 });
         },
+        /**
+         * Tab / keyboard focus into grid cells should open the variable like a row click.
+         */
+        onVariableRowFocusIn: function(event, index) {
+            if (!event || !event.target) {
+                return;
+            }
+            if (event.target.closest && event.target.closest('.var-row-select-toggle')) {
+                return;
+            }
+            if (event.target.closest && event.target.closest('.handle')) {
+                return;
+            }
+            var tag = event.target.tagName ? event.target.tagName.toLowerCase() : '';
+            if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+                return;
+            }
+            this.editVariable(index);
+        },
+        onVariableRowClick: function(event, index) {
+            if (event && event.target && event.target.closest && event.target.closest('.var-row-select-toggle')) {
+                return;
+            }
+            if (event && event.shiftKey) {
+                this.editVariableMultiple(index, 1);
+                return;
+            }
+            if (event && (event.ctrlKey || event.metaKey || event.altKey)) {
+                this.editVariableMultiple(index, 0);
+                return;
+            }
+            this.editVariable(index);
+        },
         editVariableMultiple: function(index,isShift=0)
         {
             if (isShift==1){
-                start=this.getSelectionLastVariableIndex;
-                end=index;
+                var start=this.getSelectionLastVariableIndex;
+                var end=index;
+                if (start === undefined || start === null || this.edit_items.length < 1) {
+                    start = index;
+                }
 
                 if (start>end){
                     start=index;
                     end=this.getSelectionLastVariableIndex;
                 }
 
-                for(i=start;i<=end;i++){
+                for(var i=start;i<=end;i++){
                     this.edit_items.push(i);
                 }
 
@@ -430,59 +699,169 @@ Vue.component('variables', {
             }
             return false;
         },
+        /** Tiny control in the V column — add/remove from selection without modifier keys. */
+        toggleVariableSelection: function(index) {
+            var vm = this;
+            if (vm.isVariableSelected(index)) {
+                vm.removeVariableFromSelection(index);
+                if (vm.edit_items.length === 0) {
+                    vm.exitEditMode();
+                } else if (vm.edit_items.length === 1) {
+                    vm.editVariable(vm.edit_items[0]);
+                } else {
+                    vm.page_action = 'edit';
+                    vm.has_clicked_edit = true;
+                    vm.initializeMultiVariable();
+                }
+                return;
+            }
+            if (vm.edit_items.length === 0) {
+                vm.editVariable(index);
+                return;
+            }
+            vm.edit_items.push(index);
+            vm.edit_items = [...new Set(vm.edit_items)];
+            vm.page_action = 'edit';
+            vm.has_clicked_edit = true;
+            vm.initializeMultiVariable();
+        },
         editVariable:function(index)
         {
+            var vm = this;
+            var row = this.variables[index];
+            if (!row) {
+                return;
+            }
+            if (vm.page_action === 'edit'
+                && vm.edit_items.length === 1
+                && vm.edit_items[0] === index) {
+                return;
+            }
+            vm.cancelPendingVariableSave();
             this.exitEditMode();
             this.is_navigating = true;
-            this.$nextTick().then(() => {
-                this.page_action="edit";
-                this.has_clicked_edit=true;
-                this.edit_items=[index];
-                this.variable_copy=_.cloneDeep(this.variables[index]);
-                
-                // Reset the flags after a short delay to ensure the watch doesn't trigger
-                setTimeout(() => {
-                    this.has_clicked_edit=false;
-                    this.is_navigating=false;
-                }, 100);
-            });
+
+            var openEditor = function() {
+                vm.$nextTick().then(function() {
+                    vm.page_action="edit";
+                    vm.has_clicked_edit=true;
+                    vm.edit_items=[index];
+                    vm.normalizeVariableForEdit(vm.variables[index]);
+                    return vm.$nextTick();
+                }).then(function() {
+                    return vm.$nextTick();
+                }).then(function() {
+                    vm.setVariableEditBaseline(index);
+                    vm.scrollToVariableRow(index);
+                    setTimeout(function() {
+                        vm.has_clicked_edit=false;
+                        vm.is_navigating=false;
+                    }, 150);
+                });
+            };
+
+            // Refetch on click so the open variable matches the server (multi-editor projects).
+            if (row.uid) {
+                this.$store.commit('variable_values_clear');
+                axios.get(CI.base_url + '/api/variables/single/' + vm.ProjectID, {
+                    params: {uid: row.uid, include: 'categories,frequencies', limit: 500, freq_limit: 50}
+                })
+                    .then(function (response) {
+                        var data = response.data || {};
+                        if (data.variable) {
+                            var detail = data.variable;
+                            // Older single payloads nested docs under metadata; flatten if needed.
+                            if (detail.metadata && typeof detail.metadata === 'object') {
+                                var meta = detail.metadata;
+                                delete detail.metadata;
+                                detail = Object.assign({}, detail, meta, {
+                                    name: detail.name || meta.name,
+                                    labl: detail.labl != null ? detail.labl : meta.labl,
+                                    uid: detail.uid,
+                                    fid: detail.fid
+                                });
+                            }
+                            detail._detail_loaded = true;
+                            vm.$store.commit('variable_replace', {fid: vm.fid, uid: row.uid, variable: detail});
+                            vm.patchListRow(row.uid, detail);
+                            vm.$store.commit('variable_values_set', {
+                                uid: row.uid,
+                                categories: data.categories || null,
+                                frequencies: data.frequencies || null
+                            });
+                        }
+                        openEditor();
+                    })
+                    .catch(function (error) {
+                        vm.is_navigating = false;
+                        vm.has_clicked_edit = false;
+                        if (typeof EventBus !== 'undefined') {
+                            EventBus.$emit('onFail', vm.apiErrorMessage(error, vm.$t('failed') || 'Could not load variable'));
+                        }
+                    });
+                return;
+            }
+
+            openEditor();
         },
         addVariable:function()
         {
+            var vm = this;
             this.variable_search="";
             this.page_action="edit";
 
-            let url=CI.base_url + '/api/variables/create/'+vm.dataset_id;
-            let new_var={
-                    "vid": "V" + (this.MaxVariableID+1),
-                    "sid": this.dataset_id,
-                    "file_id": this.fid,
-                    "fid":this.fid,
-                    "name": this.$t("untitled"),
-                    "labl": this.$t("untitled"),
-                    "var_format":{
-                        "type":''
-                    },
-                    "var_catgry": []
-              }
+            var url = CI.base_url + '/api/variables/' + vm.dataset_id;
 
-            axios.post(url, 
-                {
-                    "variable": new_var
-                }
-            )
-            .then(function (response) {
-                variable=response.data.variable;
-                new_var.uid=variable.uid;
-                
-                vm.scrollToVariableBottom();
-                vm.$store.commit('variable_add',{fid:vm.fid, variable:new_var});
-                newIdx=vm.variables.length -1;
-                vm.editVariable(newIdx);
-            })
-            .catch(function (error) {
-                console.log("error deleting variables",error);
-            });
+            var runCreate = function(nameSet) {
+                var name = vm.proposeNewVariableName(nameSet);
+                var new_var = {
+                    vid: 'V' + (vm.MaxVariableID + 1),
+                    sid: vm.dataset_id,
+                    file_id: vm.fid,
+                    fid: vm.fid,
+                    name: name,
+                    labl: name,
+                    var_format: { type: '' },
+                    var_catgry: []
+                };
+
+                return axios.post(url, new_var).then(function (response) {
+                    if (response.status !== 200 && response.status !== 201) {
+                        throw new Error('Unexpected HTTP ' + response.status);
+                    }
+                    var variable = response.data && response.data.variable;
+                    if (!variable || !variable.uid) {
+                        throw new Error('Create succeeded but response had no variable.uid');
+                    }
+                    var targetOffset = vm.listShowAll ? 0 : Math.max(0, Math.floor(vm.listTotal / vm.listLimit) * vm.listLimit);
+                    return vm.loadListPage(targetOffset).then(function() {
+                        var newIdx = vm.getVariableIndexByUID(variable.uid);
+                        if (newIdx < 0 && vm.variables.length) {
+                            newIdx = vm.variables.length - 1;
+                        }
+                        if (newIdx >= 0) {
+                            vm.editVariable(newIdx);
+                            vm.scrollToVariableBottom();
+                        }
+                        vm.fetchDuplicateNames();
+                    });
+                });
+            };
+
+            var nameSet = vm.buildNameSetFromRows(vm.listRows);
+            var needFullScan = vm.listTotal > vm.listRows.length;
+            var chain = needFullScan
+                ? vm.fetchAllVariablesInFile().then(function(rows) {
+                    return vm.buildNameSetFromRows(rows);
+                })
+                : Promise.resolve(nameSet);
+
+            chain
+                .then(function(fullSet) { return runCreate(fullSet); })
+                .catch(function (error) {
+                    console.log('error creating variable', error);
+                    EventBus.$emit('onFail', vm.apiErrorMessage(error, vm.$t('failed') || 'Failed to create variable'));
+                });
         },
         /** True when var_wgt_id refers to a real variable UID (not 0 / "0" / empty). */
         variableHasValidWeightId: function(v) {
@@ -491,6 +870,97 @@ Vue.component('variables', {
             }
             var n = Number(v);
             return !isNaN(n) && n > 0;
+        },
+        cancelPendingVariableSave: function() {
+            if (this.saveVariableDebounce && typeof this.saveVariableDebounce.cancel === 'function') {
+                this.saveVariableDebounce.cancel();
+            }
+        },
+        defaultSumStatsOptions: function() {
+            return {
+                wgt: true,
+                freq: true,
+                missing: true,
+                vald: true,
+                invd: true,
+                min: true,
+                max: true,
+                mean: true,
+                mean_wgt: true,
+                stdev: true,
+                stdev_wgt: true
+            };
+        },
+        /**
+         * Client-side defaults for the variable editor (matches variable-edit / variable-info).
+         * Call before snapshotting variable_copy so navigation does not look like user edits.
+         */
+        normalizeVariableForEdit: function(variable_) {
+            if (!variable_ || typeof variable_ !== 'object') {
+                return;
+            }
+            if (variable_.var_concept === undefined) {
+                Vue.set(variable_, 'var_concept', [{}]);
+            }
+            if (!variable_.var_valrng) {
+                Vue.set(variable_, 'var_valrng', {
+                    range: { min: null, max: null }
+                });
+            }
+            if (!variable_.var_invalrng) {
+                Vue.set(variable_, 'var_invalrng', { values: [] });
+            }
+            if (!variable_.var_format) {
+                Vue.set(variable_, 'var_format', { type: '' });
+            } else if (!variable_.var_format.type) {
+                Vue.set(variable_.var_format, 'type', '');
+            }
+            var _wid = variable_.var_wgt_id;
+            if (_wid === 0 || _wid === '0' || _wid === null || _wid === undefined || _wid === '' || !(Number(_wid) > 0)) {
+                Vue.set(variable_, 'var_wgt_id', '');
+            }
+            if (variable_.var_wgt && Array.isArray(variable_.var_wgt_id)) {
+                Vue.set(variable_, 'var_wgt_id', variable_.var_wgt_id[0]);
+            }
+            var defaultOptions = this.defaultSumStatsOptions();
+            if (!variable_.sum_stats_options) {
+                Vue.set(variable_, 'sum_stats_options', JSON.parse(JSON.stringify(defaultOptions)));
+            } else {
+                for (var key in defaultOptions) {
+                    if (!Object.prototype.hasOwnProperty.call(variable_.sum_stats_options, key)) {
+                        Vue.set(variable_.sum_stats_options, key, defaultOptions[key]);
+                    }
+                }
+            }
+            this.sanitizeVariableWeightFields(variable_);
+        },
+        setVariableEditBaseline: function(index) {
+            var variable_ = this.variables[index];
+            if (!variable_) {
+                return;
+            }
+            this.normalizeVariableForEdit(variable_);
+            this.variable_copy = _.cloneDeep(variable_);
+        },
+        variableHasDocumentationChanges: function(index) {
+            if (index === undefined || index === null) {
+                if (this.edit_items.length !== 1) {
+                    return false;
+                }
+                index = this.edit_items[0];
+            }
+            var variable_ = this.variables[index];
+            if (!variable_ || this.isCompactListRow(variable_)) {
+                return false;
+            }
+            if (!this.variable_copy || !this.variable_copy.uid
+                || Number(this.variable_copy.uid) !== Number(variable_.uid)) {
+                return false;
+            }
+            var working = _.cloneDeep(variable_);
+            this.sanitizeVariableWeightFields(working);
+            var patch = this.buildDocumentationPatch(working, this.variable_copy);
+            return this.documentationPatchHasChanges(patch, this.variable_copy);
         },
         /** Remove invalid weight refs; character variables may never reference a weight. */
         sanitizeVariableWeightFields: function(variable_) {
@@ -507,113 +977,203 @@ Vue.component('variables', {
                 }
             }
         },
+        /**
+         * Apply multi-select field edits onto one variable object (mutates in place).
+         * Returns true when something changed.
+         */
+        applyMultiFieldsToVariable: function(variable_)
+        {
+            var variable_copy = _.cloneDeep(variable_);
+            for (var k = 0; k < this.variableMultipleUpdateFields.length; k++) {
+                var field_name = this.variableMultipleUpdateFields[k];
+                if (this.variableMultiple[field_name] == null) {
+                    continue;
+                }
+                if (field_name === 'sum_stats_options') {
+                    if (this.variableMultiple[field_name] === null) {
+                        continue;
+                    }
+                    var sum_stats_options_ = {};
+                    var sum_stats_keys = Object.keys(this.variableMultiple[field_name]);
+                    if (variable_.sum_stats_options) {
+                        sum_stats_options_ = JSON.parse(JSON.stringify(variable_.sum_stats_options));
+                    } else {
+                        sum_stats_options_ = JSON.parse(JSON.stringify(this.variableMultipleTemplate.sum_stats_options));
+                    }
+                    for (var s = 0; s < sum_stats_keys.length; s++) {
+                        var sum_stats_key = sum_stats_keys[s];
+                        if (this.variableMultiple[field_name][sum_stats_key] !== null) {
+                            sum_stats_options_[sum_stats_key] = this.variableMultiple[field_name][sum_stats_key];
+                        }
+                    }
+                    Vue.set(variable_, 'sum_stats_options', sum_stats_options_);
+                } else {
+                    if (variable_.var_format && variable_.var_format.type === 'character') {
+                        if (field_name === 'var_wgt' || field_name === 'var_wgt_id') {
+                            continue;
+                        }
+                    }
+                    if (field_name === 'var_wgt_id') {
+                        var rawWgt = this.variableMultiple[field_name];
+                        if (this.variableHasValidWeightId(rawWgt)) {
+                            Vue.set(variable_, 'var_wgt_id', JSON.parse(JSON.stringify(rawWgt)));
+                        } else {
+                            Vue.set(variable_, 'var_wgt_id', 0);
+                        }
+                        continue;
+                    }
+                    Vue.set(variable_, field_name, JSON.parse(JSON.stringify(this.variableMultiple[field_name])));
+                }
+            }
+            this.sanitizeVariableWeightFields(variable_);
+            return JSON.stringify(variable_copy) !== JSON.stringify(variable_);
+        },
         saveMultiSelectedVariables: function()
         {
-            if(this.edit_items.length<=1){
+            if (this.edit_items.length <= 1) {
                 return;
             }
 
-            for(i=0;i<this.edit_items.length;i++){
-                variable_=this.variables[this.edit_items[i]];
-                variable_copy=_.cloneDeep(variable_);
-                //update key/values
-                for(k=0;k<this.variableMultipleUpdateFields.length;k++){
-                    field_name=this.variableMultipleUpdateFields[k];
-
-                    //key exists and is not null
-                    if(this.variableMultiple[field_name]!=null){
-
-                        if (field_name=='sum_stats_options'){
-                            // Skip if the entire sum_stats_options is null (means all variables have different values)
-                            if (this.variableMultiple[field_name] === null) {
-                                continue;
-                            }
-                            let sum_stats_options_={}
-                            sum_stats_keys=Object.keys(this.variableMultiple[field_name]);
-                            
-                            // Initialize with existing values from the variable
-                            if (variable_.sum_stats_options) {
-                                sum_stats_options_ = JSON.parse(JSON.stringify(variable_.sum_stats_options));
-                            } else {
-                                // If variable doesn't have sum_stats_options, initialize with template
-                                sum_stats_options_ = JSON.parse(JSON.stringify(this.variableMultipleTemplate.sum_stats_options));
-                            }
-                            
-                            for(s=0;s<sum_stats_keys.length;s++){
-                                sum_stats_key=sum_stats_keys[s];
-                                // Only update values that are not null (null means the values differ across variables)
-                                if (this.variableMultiple[field_name][sum_stats_key] !== null){
-                                    sum_stats_options_[sum_stats_key]=this.variableMultiple[field_name][sum_stats_key];
-                                }
-                            }
-                            Vue.set(variable_,'sum_stats_options',sum_stats_options_);
+            var vm = this;
+            var items = [];
+                for (var i = 0; i < vm.edit_items.length; i++) {
+                    var variable_ = vm.variables[vm.edit_items[i]];
+                    if (!variable_ || !variable_.uid) {
+                        continue;
+                    }
+                    if (!vm.applyMultiFieldsToVariable(variable_)) {
+                        continue;
+                    }
+                    var patch = { uid: variable_.uid, name: variable_.name, fid: variable_.fid || variable_.file_id };
+                    for (var k = 0; k < vm.variableMultipleUpdateFields.length; k++) {
+                        var field_name = vm.variableMultipleUpdateFields[k];
+                        if (vm.variableMultiple[field_name] == null) {
+                            continue;
                         }
-                        else{
-
-                            //don't apply weights to string variables
-                            if (variable_.var_format && variable_.var_format.type=='character'){
-                                if (field_name=='var_wgt' || field_name=='var_wgt_id'){
-                                    continue;
-                                }
-                            }
-
-                            if (field_name === 'var_wgt_id') {
-                                var rawWgt = this.variableMultiple[field_name];
-                                if (this.variableHasValidWeightId(rawWgt)) {
-                                    Vue.set(variable_, 'var_wgt_id', JSON.parse(JSON.stringify(rawWgt)));
-                                } else if (Object.prototype.hasOwnProperty.call(variable_, 'var_wgt_id')) {
-                                    Vue.delete(variable_, 'var_wgt_id');
-                                }
+                        if (field_name === 'sum_stats_options') {
+                            patch.sum_stats_options = variable_.sum_stats_options;
+                        } else if (field_name === 'var_wgt' || field_name === 'var_wgt_id') {
+                            if (variable_.var_format && variable_.var_format.type === 'character') {
                                 continue;
                             }
-
-                            //variable_[field_name]=JSON.parse(JSON.stringify(this.variableMultiple[field_name]));
-                            Vue.set(variable_,field_name,JSON.parse(JSON.stringify(this.variableMultiple[field_name])));
+                            if (field_name === 'var_wgt_id' && !vm.variableHasValidWeightId(vm.variableMultiple.var_wgt_id)) {
+                                patch.var_wgt_id = 0;
+                            } else if (Object.prototype.hasOwnProperty.call(variable_, field_name)) {
+                                patch[field_name] = variable_[field_name];
+                            }
+                        } else {
+                            patch[field_name] = variable_[field_name];
                         }
                     }
+                    items.push(patch);
                 }
-
-                this.sanitizeVariableWeightFields(variable_);
-
-                //skip if no changes
-                if (JSON.stringify(variable_copy)==JSON.stringify(variable_)){                    
-                    console.log("No changes detected for variable", variable_.name);
-                    continue;
+                if (!items.length) {
+                    return;
                 }
-                
-                this.saveVariable(variable_);
+                axios.post(CI.base_url + '/api/variables/' + vm.dataset_id + '/batch', { items: items })
+                    .then(function () {
+                        EventBus.$emit('onSuccess', 'Variables saved!');
+                    })
+                    .catch(function (error) {
+                        console.log(error);
+                        EventBus.$emit('onFail', 'Failed to save variables');
+                    });
+        },
+        /**
+         * Explicit documentation save (§10). Called from variable-edit, variable-info, grid labl blur.
+         */
+        onVariableDocumentationChanged: function() {
+            if (this.page_action !== 'edit') {
+                return;
+            }
+            if (this.has_clicked_edit) {
+                return;
+            }
+            if (this.is_initializing_multi) {
+                return;
+            }
+            if (this.is_navigating) {
+                return;
+            }
+            if (this.variableSelectedCount() > 1) {
+                if (this.hasMultiVariableDataChanged(this.variableMultiple)) {
+                    this.saveVariableDebounce();
+                }
+                return;
+            }
+            var data = this.activeVariable;
+            if (!data || this.isCompactListRow(data)) {
+                return;
+            }
+            if (!this.variableHasDocumentationChanges(this.edit_items[0])) {
+                return;
+            }
+            this.saveVariableDebounce(data);
+        },
+        onVariableLablBlur: function(index) {
+            if (this.page_action !== 'edit') {
+                return;
+            }
+            if (this.is_navigating) {
+                return;
+            }
+            if (this.edit_items.length === 1 && this.edit_items[0] === index) {
+                if (!this.variableHasDocumentationChanges(index)) {
+                    return;
+                }
+                this.onVariableDocumentationChanged();
             }
         },
         saveVariableDebounce: _.debounce(function(data) {
-            
-            //multiple variables selected
-            if(this.edit_items.length>1){
+            if (this.edit_items.length > 1) {
                 this.saveMultiSelectedVariables();
                 return false;
             }
-
-            //single variable
-            this.saveVariable(data);
+            var payload = data;
+            if (!payload && this.edit_items.length === 1) {
+                payload = this.variables[this.edit_items[0]];
+            }
+            this.saveVariable(payload);
         }, 500),
         saveVariable: function(data){///_.debounce(function(data) {
             vm=this;
+            if (this.isCompactListRow(data)) {
+                return;
+            }
+            if (this.edit_items.length === 1) {
+                var current = this.variables[this.edit_items[0]];
+                if (current && data && data.uid && current.uid
+                    && Number(data.uid) !== Number(current.uid)) {
+                    return;
+                }
+            }
             if (data && typeof data === 'object') {
                 vm.sanitizeVariableWeightFields(data);
             }
-            let url=CI.base_url + '/api/variables/'+vm.dataset_id;
-            axios.post(url, 
-                data
-            )
+            var payload = vm.buildDocumentationPatch(data, vm.variable_copy);
+            // Category paging/edits mutate client-only fields that are skipped in the
+            // patch. Do not POST (or toast) when nothing documentation-related changed.
+            if (!vm.documentationPatchHasChanges(payload, vm.variable_copy)) {
+                return;
+            }
+            if (!payload.uid) {
+                return;
+            }
+            let url=CI.base_url + '/api/variables/'+vm.dataset_id+'/'+payload.uid;
+            axios.patch(url, payload)
             .then(function (response) {
                 EventBus.$emit('onSuccess', 'Variable saved!');
                 // Update variable_copy only after successful save
                 if (vm.edit_items.length === 1) {
                     vm.variable_copy = _.cloneDeep(vm.variables[vm.edit_items[0]]);
+                    if (data && data.uid) {
+                        vm.patchListRow(data.uid, data);
+                    }
                 }
             })
             .catch(function (error) {
                 console.log(error);
-                EventBus.$emit('onFail', 'Failed to save variable');
+                EventBus.$emit('onFail', vm.apiErrorMessage(error, 'Failed to save variable'));
             })
             .then(function () {
                 //console.log("request completed");
@@ -621,12 +1181,78 @@ Vue.component('variables', {
         }
         //}, 100)
         ,
+        /**
+         * Migrated projects: send identity + changed documentation keys only.
+         * Never send var_catgry / var_sumstat (server ignores them; keep the request small).
+         */
+        buildDocumentationPatch: function(current, original) {
+            var skip = {
+                var_catgry: true,
+                var_catgry_labels: true,
+                var_sumstat: true,
+                var_valrng: true,
+                categories_source: true,
+                metadata: true,
+                update_required: true,
+                is_stale: true,
+                category_count: true,
+                frequency_count: true,
+                frequencies_skipped_reason: true,
+                distinct_value_count: true,
+                labelled_value_count: true,
+                _detail_loaded: true,
+                sort_order: true
+            };
+            var patch = {
+                uid: current.uid,
+                fid: current.fid || current.file_id,
+                file_id: current.fid || current.file_id,
+                vid: current.vid,
+                name: current.name
+            };
+            if (!current || !original) {
+                return patch;
+            }
+            Object.keys(current).forEach(function(key) {
+                if (skip[key] || Object.prototype.hasOwnProperty.call(patch, key)) {
+                    return;
+                }
+                if (JSON.stringify(current[key]) !== JSON.stringify(original[key])) {
+                    patch[key] = current[key];
+                }
+            });
+            // Explicit clears for weight when removed
+            if (Object.prototype.hasOwnProperty.call(original, 'var_wgt_id') && !Object.prototype.hasOwnProperty.call(current, 'var_wgt_id')) {
+                patch.var_wgt_id = 0;
+            }
+            return patch;
+        },
+        /**
+         * True when the migrated documentation patch carries something beyond identity.
+         * Category list fields are skipped on purpose — they save through PATCH categories.
+         */
+        documentationPatchHasChanges: function(patch, original) {
+            if (!patch || typeof patch !== 'object') {
+                return false;
+            }
+            var skip = {uid: true, fid: true, file_id: true, vid: true};
+            return Object.keys(patch).some(function(key) {
+                if (skip[key]) {
+                    return false;
+                }
+                if (key === 'name') {
+                    return !!(original && patch.name !== original.name);
+                }
+                return true;
+            });
+        },
         exitEditMode: function()
         {
             if (!this.edit_items[0]){
                 return;
             }
 
+            this.cancelPendingVariableSave();
             this.page_action="list";
             this.edit_items=[];
         },
@@ -635,7 +1261,8 @@ Vue.component('variables', {
             return JSON.stringify(this.variables[this.edit_items[0]])!==JSON.stringify(this.variable_copy);
         },
         hasMultiVariableDataChanged: function(val) {
-            // Check if any of the editable fields have been modified from template
+            // Check if any of the editable fields have been modified from template.
+            // A cleared weight is stored as 0, which differs from the template "".
             for (let field of this.variableMultipleUpdateFields) {
                 if (val[field] !== null && val[field] !== undefined && 
                     JSON.stringify(val[field]) !== JSON.stringify(this.variableMultipleTemplate[field])) {
@@ -673,20 +1300,16 @@ Vue.component('variables', {
                 }
             )
             .then(function (response) {
-                //need to sort in descending order to delete from the end of the array
-                let edit_items_descending=vm.edit_items.sort(function(a, b){return b-a});
-
-                edit_items_descending.forEach((item) => {
-                    vm.$store.commit('variable_remove',{fid:vm.fid, idx:item});
+                var prevIdx = vm.edit_items.length ? Math.min.apply(null, vm.edit_items) : 0;
+                vm.edit_items = [];
+                vm.loadListPage(vm.listOffset).then(function() {
+                    vm.fetchDuplicateNames();
+                    if (!vm.variables.length) {
+                        return;
+                    }
+                    var newIdx = Math.min(prevIdx, vm.variables.length - 1);
+                    vm.editVariable(newIdx);
                 });
-                vm.edit_items=[];
-
-                //select item before the deleted item or after the deleted item
-                let newIdx=edit_items_descending[0]-1;
-                if (newIdx<0){
-                    newIdx=edit_items_descending[0]+1;
-                }
-                vm.editVariable(newIdx);
             })
             .catch(function (error) {
                 if (error.response && error.response.data && error.response.data.message){
@@ -803,10 +1426,14 @@ Vue.component('variables', {
                 }
             }
 
-            // Clear the flag after initialization is complete
-            this.$nextTick(() => {
-                console.log("Multi-variable initialization complete");
-                this.is_initializing_multi = false;
+            // Ignore documentation-changed from the init render, then accept user edits
+            // (including weight). has_clicked_edit must be cleared or multi saves never run.
+            var vm = this;
+            this.$nextTick(function() {
+                setTimeout(function() {
+                    vm.is_initializing_multi = false;
+                    vm.has_clicked_edit = false;
+                }, 150);
             });
 
         },        
@@ -946,9 +1573,10 @@ Vue.component('variables', {
             }
         },
         reloadDataFileVariables: async function(){
-            var result = await this.$store.dispatch('loadVariables',{dataset_id:this.ProjectID, fid:this.fid});
+            await this.loadListPage(this.listOffset);
+            await this.fetchDuplicateNames();
             this.fetchColumnsDiff();
-            return result;
+            return this.listRows;
         },
         sleep: function(ms) {
             return new Promise(resolve => setTimeout(resolve, ms));
@@ -992,64 +1620,150 @@ Vue.component('variables', {
                 Vue.set (this.variables, this.edit_items[i], variable);
             }
         },
-        onVariableKeydown: function(event,idx,field_name){
-            let UP = 38;
-            let DOWN = 40;
+        onVariableKeydown: function(event, idx, field_name) {
+            var UP = 38;
+            var DOWN = 40;
 
-            if (idx<0 || idx>=this.variables.length){
+            if (idx < 0 || idx >= this.variables.length) {
                 return;
             }
 
-            let mv_idx=idx;
-
-            if (event.keyCode==UP){
-                mv_idx=idx-1;
-            }else if (event.keyCode==DOWN){
-                mv_idx=idx+1;
+            if (event.keyCode !== UP && event.keyCode !== DOWN) {
+                return;
             }
-            
-            let el =this.$refs[field_name][mv_idx];
-            if (el){
+            event.preventDefault();
+
+            var mv_idx = idx;
+            if (event.keyCode === UP) {
+                mv_idx = idx - 1;
+            } else if (event.keyCode === DOWN) {
+                mv_idx = idx + 1;
+            }
+            if (mv_idx < 0 || mv_idx >= this.variables.length) {
+                return;
+            }
+
+            var refList = this.$refs[field_name];
+            var el = Array.isArray(refList) ? refList[mv_idx] : refList;
+            if (el) {
                 this.editVariable(mv_idx);
                 el.focus();
             }
         },
         onVariableDrag: function(event)
         {
-            console.log("onVariableDrag",event);
-
-            this.editVariable(event.newIndex);
-            
-            let sorted_variables=[];
-            let vm=this;
-                        
-            this.variables.forEach((item, index) => {
-                sorted_variables.push(item.uid);                
-            });
-
-            console.log("sorted_variables",JSON.stringify(sorted_variables));
-            this.updateVariablesOrder(sorted_variables);
-        },
-        updateVariablesOrder: function(sorted_variables)
-        {
-            let vm=this;
-            let formData = {
-                "sorted_uid":sorted_variables
+            var vm = this;
+            var newIndex = event.newIndex;
+            var oldIndex = event.oldIndex;
+            if (newIndex === oldIndex) {
+                return;
             }
 
-            let url=CI.base_url + '/api/variables/order/'+this.ProjectID + '/' + this.fid;
-            axios.post(url, formData,{
-                headers: {
-                    'Content-Type': 'application/json'
-                    }
-            }).then(function(response) {
-                console.log("variables order updated",response);                
-            })
-            .catch(function(response) {
-                alert("Error updateVariablesOrder");
-                console.log("updateVariablesOrder error",response);
+            if (vm.variable_search) {
+                vm.loadListPage(vm.listOffset);
+                return;
+            }
+            var moved_uid = vm.listRows[newIndex] && vm.listRows[newIndex].uid;
+            var before_uid = (newIndex < vm.listRows.length - 1 && vm.listRows[newIndex + 1])
+                ? vm.listRows[newIndex + 1].uid
+                : null;
+            if (!moved_uid) {
+                vm.loadListPage(vm.listOffset);
+                return;
+            }
+            var url = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid) + '/move';
+            axios.post(url, { uid: moved_uid, before_uid: before_uid })
+                .then(function() {
+                    vm.loadListPage(vm.listOffset).then(function() {
+                        vm.editVariable(newIndex);
+                    });
+                })
+                .catch(function(err) {
+                    console.log('move variable error', err);
+                    vm.loadListPage(vm.listOffset);
+                    EventBus.$emit('onFail', 'Failed to reorder variables');
+                });
+        },
+        /**
+         * A list row that has not been hydrated yet. Migrated detail payloads carry no categories,
+         * so hydration is tracked with an explicit flag rather than the presence of var_catgry.
+         */
+        isCompactListRow: function(variable) {
+            if (!variable || !Object.prototype.hasOwnProperty.call(variable, 'category_count')) {
+                return false;
+            }
+            return !variable._detail_loaded && !variable.var_catgry;
+        },
+        frequencyCount: function(variable) {
+            if (!variable) {
+                return 0;
+            }
+            if (variable.frequency_count > 0) {
+                return Number(variable.frequency_count);
+            }
+            if (variable.var_catgry && variable.var_catgry.length) {
+                return variable.var_catgry.length;
+            }
+            return 0;
+        },
+        categoryCount: function(variable) {
+            if (!variable) {
+                return 0;
+            }
+            if (variable.category_count > 0) {
+                return Number(variable.category_count);
+            }
+            if (variable.var_catgry_labels && variable.var_catgry_labels.length) {
+                return variable.var_catgry_labels.length;
+            }
+            return 0;
+        },
+        /** More than one default page of the categories/frequencies API. */
+        isLargeValueList: function(count) {
+            return Number(count) > 200;
+        },
+        /**
+         * Actionable frequency skips only — not_labelled is the ordinary case and would
+         * mark most of the file.
+         */
+        hasFrequencyIssue: function(variable) {
+            var reason = variable && variable.frequencies_skipped_reason;
+            var labelled = variable && variable.labelled_value_count;
+            if (!(labelled > 0)) {
+                return false;
+            }
+            return reason === 'over_auto_limit'
+                || reason === 'over_max_limit'
+                || reason === 'labels_did_not_cover';
+        },
+        frequencyIssueTitle: function(variable) {
+            if (!this.hasFrequencyIssue(variable)) {
+                return '';
+            }
+            var limits = (typeof CI !== 'undefined' && CI.variable_frequency_limits) || {};
+            var freqOn = !!(variable.sum_stats_options && variable.sum_stats_options.freq);
+            var known = {
+                over_auto_limit: freqOn
+                    ? 'frequencies_over_auto_limit_regenerate_message'
+                    : 'frequencies_over_auto_limit_message',
+                over_max_limit: 'frequencies_over_max_limit_message',
+                labels_did_not_cover: freqOn
+                    ? 'frequencies_not_computed_regenerate_message'
+                    : 'frequencies_not_computed_message'
+            };
+            return this.$t(known[variable.frequencies_skipped_reason], {
+                auto_limit: limits.frequency_auto_limit || 0,
+                max_limit: limits.frequency_max_limit || 0
             });
-        }
+        },
+        onVariableSearchDebounced: _.debounce(function() {
+            var vm = this;
+            if (!vm.fid || !vm.ProjectID) {
+                return;
+            }
+            vm.listOffset = 0;
+            vm.loadListPage(0);
+        }, 300)
 
     },
     computed: {
@@ -1081,13 +1795,7 @@ Vue.component('variables', {
 
             //for single variable selected
             if (this.edit_items.length==1){
-                let variable_= this.variables[this.edit_items[0]];
-                if (variable_ && !variable_.var_invalrng){
-                    Vue.set(variable_, 'var_invalrng', {
-                        "values":[]
-                    });
-                }
-                return variable_;
+                return this.variables[this.edit_items[0]];
             }
         },        
         selectedVariables: function(){
@@ -1100,34 +1808,8 @@ Vue.component('variables', {
         MaxVariableID(){
             return this.$store.getters["getMaxVariableId"];
         },
-        variables(){    
-            vars=this.$store.getters.getVariablesByFid(this.fid);
-            
-            if (vars==undefined){
-                return [];
-            }
-
-            if (this.variable_search!==''){
-                let tmpVars = vars;
-        
-                tmpVars = tmpVars.filter((item) => {
-                    return (item.name + item.labl)
-                        .toUpperCase()
-                        .includes(this.variable_search.toUpperCase())
-                })
-                
-                return tmpVars;
-            }
-
-            if (!Array.isArray(vars)){
-                return [];
-            }
-
-            return vars;
-        },
-        variablesAllForFile(){
-            var vars = this.$store.getters.getVariablesByFid(this.fid);
-            return Array.isArray(vars) ? vars : [];
+        variables(){
+            return this.listRows;
         },
         columnsDiffCount(){
             if (!this.columns_diff || this.columns_diff.in_sync) return 0;
@@ -1164,40 +1846,109 @@ Vue.component('variables', {
             }
             return parts.length ? parts.join('; ') : '';
         },
+        variablesListTotal: function() {
+            return this.listTotal;
+        },
+        listPageStartDisplay: function() {
+            if (!(this.listTotal > 0) || !this.listRows.length) {
+                return 0;
+            }
+            return this.listOffset + 1;
+        },
+        listPageEndDisplay: function() {
+            if (!(this.listTotal > 0)) {
+                return 0;
+            }
+            return this.listOffset + this.listRows.length;
+        },
+        listHasPrevPage: function() {
+            return !this.listShowAll && this.listOffset > 0 && !this.variables_loading;
+        },
+        listHasNextPage: function() {
+            return !this.listShowAll && (this.listOffset + this.listRows.length < this.listTotal) && !this.variables_loading;
+        },
+        /** Footer only when there is more than one page at the current per-page limit. */
+        listFooterVisible: function() {
+            if (!(this.listTotal > 0) || this.variables_loading) {
+                return false;
+            }
+            var limit = this.listLimit > 0 ? this.listLimit : 50;
+            return this.listTotal > limit;
+        },
+        listPageSizeOptions: function() {
+            var allLabel = this.$t('all') || 'All';
+            return [
+                { text: '50', value: 50 },
+                { text: '100', value: 100 },
+                { text: '200', value: 200 },
+                { text: '500', value: 500 },
+                { text: allLabel, value: 0 }
+            ];
+        },
+        listPageSizeMenuLabel: function() {
+            if (this.listShowAll) {
+                return this.$t('all') || 'All';
+            }
+            return String(this.listLimit);
+        },
+        varNavigatePrevEnabled: function() {
+            return this.isSingleVariableSelected && this.edit_items[0] > 0;
+        },
+        varNavigateNextEnabled: function() {
+            return this.isSingleVariableSelected
+                && this.variables.length > 0
+                && this.edit_items[0] < this.variables.length - 1;
+        },
+        selectionToggleTitle: function() {
+            if (this.$te && this.$te('toggle_selection')) {
+                return this.$t('toggle_selection');
+            }
+            return 'Toggle selection';
+        },
+        variablesHeaderAlertCount: function() {
+            var n = 0;
+            if (this.duplicateVariableNamesCount > 0) {
+                n += this.duplicateVariableNamesCount;
+            }
+            if (this.validationIssueCount > 0) {
+                n += this.validationIssueCount;
+            }
+            return n;
+        },
+        variablesHeaderAlertTitle: function() {
+            if (this.variablesHeaderAlertCount <= 0) {
+                return this.$t('actions') || 'Actions';
+            }
+            var parts = [];
+            if (this.validationTooltip) {
+                parts.push(this.validationTooltip);
+            }
+            if (this.duplicateVariableNamesCount > 0) {
+                parts.push(this.$t('duplicate_variables_count', { count: this.duplicateVariableNamesCount }));
+            }
+            return parts.join('; ');
+        },
+        variablesHeaderIssuesLabel: function() {
+            var n = this.variablesHeaderAlertCount;
+            if (this.$te && this.$te('variables_issues_count')) {
+                return this.$t('variables_issues_count', { count: n });
+            }
+            return n + ' issues';
+        },
         duplicateVariableNamesCount(){
-            return Object.keys(this.duplicateVariableNames).length;
+            return this.duplicateNamesApi.count || 0;
         },
         duplicateVariableNames(){
-            let names={};
-            
-            if (Array.isArray(this.variables)==false){
-                return names;
-            }
-
-            this.variables.forEach((variable)=>{
-                let name=variable.name;
-
-                if (!name){
-                    return;
-                }
-
-                //lowercase variable names and trim
-                name=name.toLowerCase().trim();
-
-                if (names[name]){
-                    names[name]++;
-                }else{
-                names[name]=1;
-                }
+            var names = {};
+            var src = this.duplicateNamesApi.names || {};
+            Object.keys(src).forEach(function(k) {
+                names[k.toLowerCase().trim()] = src[k];
             });
-
-            //only return names that are duplicated
-            for (let name in names){
-                if (names[name]==1){
-                    delete names[name];
-                }
-            }
             return names;
+        },
+        /** Full file list for batch sum-stats (loaded when the dialog opens). */
+        variablesAllForFile(){
+            return this.batchDialogVariables.length ? this.batchDialogVariables : this.listRows;
         }
     },
     template: `
@@ -1210,85 +1961,124 @@ Vue.component('variables', {
                     <div  class="border section-list-container ">
                         <!--variables-header-->
                         <div class="section-list-header">
-                            <div class="row no-gutters section-title p-1 bg-variable" style="font-size:small;position:relative;">
+                            <div class="row no-gutters section-title section-list-header var-pane-header" style="position:relative;">
                                 <div class="col-2">
                                     <div class="p-1">
                                     <strong>{{$t("variables")}}</strong>
-                                    <span v-if="variables" class="badge badge-light">{{variables.length}}</span>                                    
+                                    <span v-if="variablesListTotal" class="badge badge-light">{{variablesListTotal}}</span>                                    
                                     </div>
                                 </div>
 
-                                <div class="col-3">
-                                    <div class="input-group">
-                                        <input type="text" class="bg-light form-control form-control-xs" :placeholder="$t('search')" v-model="variable_search">
-                                        <div class="input-group-append">
-                                        <button class="btn btn-secondary btn-sm btn-xs" type="button">
-                                            <i class="fa fa-search"></i>
-                                        </button>
-
-                                        <button class="btn btn-link-outline btn-sm btn-xs" type="button" v-show="variable_search.length>0" @click="clearVariableSearch">
-                                        {{$t("clear")}}
-                                        </button>
-                                        
+                                <div class="col variables-header-middle">
+                                    <div class="d-flex align-items-center variables-header-search-row">
+                                        <div class="variables-header-search-wrap">
+                                            <div class="variables-header-search">
+                                                <v-icon small class="variables-header-search-icon" aria-hidden="true">mdi-magnify</v-icon>
+                                                <input
+                                                    type="search"
+                                                    class="variables-header-search-input"
+                                                    :placeholder="$t('search')"
+                                                    v-model="variable_search"
+                                                    autocomplete="off"
+                                                />
+                                                <button
+                                                    v-show="variable_search.length > 0"
+                                                    type="button"
+                                                    class="variables-header-search-clear"
+                                                    :title="$t('clear')"
+                                                    :aria-label="$t('clear')"
+                                                    @click="clearVariableSearch"
+                                                >
+                                                    <v-icon x-small>mdi-close-circle</v-icon>
+                                                </button>
+                                            </div>
                                         </div>
+                                        <button
+                                            v-if="variablesHeaderAlertCount > 0"
+                                            type="button"
+                                            class="variables-header-issues-link"
+                                            :class="{'variables-header-issues-link--clickable': validationIssueCount > 0}"
+                                            :title="variablesHeaderAlertTitle"
+                                            :aria-label="variablesHeaderAlertTitle"
+                                            @click="onVariablesHeaderAlertClick"
+                                        >
+                                            <v-icon small class="variables-header-issues-icon">mdi-alert</v-icon>
+                                            <span>{{ variablesHeaderIssuesLabel }}</span>
+                                        </button>
                                     </div>
                                 </div>
 
+                                <div class="col-auto">
+                                    <div class="variables-header-actions">
+                                        <v-menu offset-y left :close-on-content-click="true">
+                                            <template v-slot:activator="{ on, attrs }">
+                                                    <v-btn
+                                                        icon
+                                                        small
+                                                        class="variables-header-menu-btn"
+                                                        v-bind="attrs"
+                                                        v-on="on"
+                                                        :title="$t('actions') || 'Actions'"
+                                                    >
+                                                        <v-icon small>mdi-dots-vertical</v-icon>
+                                                    </v-btn>
+                                            </template>
+                                            <v-list dense class="variables-header-menu py-0">
+                                                <v-list-item v-if="columns_diff_loading" disabled>
+                                                    <v-list-item-icon><v-icon small class="fa-spin">mdi-sync</v-icon></v-list-item-icon>
+                                                    <v-list-item-title>{{$t('loading')}}...</v-list-item-title>
+                                                </v-list-item>
+                                                <v-list-item
+                                                    v-if="!columns_diff_loading && validationIssueCount > 0"
+                                                    @click="goToVariablesValidation"
+                                                >
+                                                    <v-list-item-icon><v-icon small color="error">mdi-alert-box</v-icon></v-list-item-icon>
+                                                    <v-list-item-title>{{ validationTooltip }}</v-list-item-title>
+                                                </v-list-item>
+                                                <v-list-item v-if="duplicateVariableNamesCount > 0" disabled>
+                                                    <v-list-item-icon><v-icon small color="error">mdi-alert-box</v-icon></v-list-item-icon>
+                                                    <v-list-item-title>{{$t('duplicate_variables_count', {count: duplicateVariableNamesCount})}}</v-list-item-title>
+                                                </v-list-item>
+                                                <v-divider v-if="(columns_diff_loading || validationIssueCount > 0 || duplicateVariableNamesCount > 0) && (edit_items.length > 0 || variablesListTotal > 0)"></v-divider>
 
-                                <div class="col">
-                                
-                                    <div class="float-right" >
-                                    
-                                        
-                                        <span v-if="duplicateVariableNamesCount>0">
-                                            <v-icon :title="$t('duplicate_variables_count', {count: duplicateVariableNamesCount})" aria-hidden="false" class="var-icon" style="color:red">mdi-alert-box</v-icon>                                            
-                                        </span>
+                                                <v-list-item :disabled="edit_items.length < 1" @click="refreshSummaryStats">
+                                                    <v-list-item-icon><v-icon small>mdi-database-sync</v-icon></v-list-item-icon>
+                                                    <v-list-item-title>{{$t('refresh_stats')}}</v-list-item-title>
+                                                </v-list-item>
+                                                <v-list-item :disabled="edit_items.length < 1" @click="changeCaseDialog = true">
+                                                    <v-list-item-icon><v-icon small>mdi-format-letter-case</v-icon></v-list-item-icon>
+                                                    <v-list-item-title>{{$t('change_case')}}</v-list-item-title>
+                                                </v-list-item>
+                                                <v-list-item :disabled="edit_items.length < 1" @click="onSpreadMetadataFromMenu">
+                                                    <v-list-item-icon>
+                                                        <v-icon small>mdi-content-copy</v-icon>
+                                                    </v-list-item-icon>
+                                                    <v-list-item-title>{{$t('spread_metadata')}}</v-list-item-title>
+                                                </v-list-item>
+                                                <v-list-item :disabled="edit_items.length < 1" @click="deleteVariable">
+                                                    <v-list-item-icon><v-icon small>mdi-trash-can-outline</v-icon></v-list-item-icon>
+                                                    <v-list-item-title>{{$t('delete_selection')}}</v-list-item-title>
+                                                </v-list-item>
 
-                                        <span v-show="edit_items.length>0">
-
-                                            <span v-if="columns_diff_loading" class="mr-1">
-                                                <v-icon class="var-icon" style="opacity:0.6">mdi-sync</v-icon>
-                                            </span>
-                                            <span v-else-if="validationIssueCount>0" @click="$router.push('/variables-validation/' + fid)" style="cursor:pointer;">
-                                            <v-tooltip bottom color="red">
-                                                <template v-slot:activator="{ on, attrs }">
-                                                    <v-icon aria-hidden="false" class="var-icon" style="color:red" v-bind="attrs" v-on="on">mdi-alert-box</v-icon>
-                                                </template>
-                                                <span>{{ validationTooltip }}</span>
-                                            </v-tooltip>
-                                            </span>
-
-                                            <span @click="refreshSummaryStats" :title="$t('refresh_stats')">
-                                                <v-icon aria-hidden="false" class="var-icon">mdi-database-sync</v-icon>
-                                            </span>
-
-                                            <span @click="changeCaseDialog=true" :title="$t('change_case')">
-                                                <v-icon aria-hidden="false" class="var-icon">mdi-format-letter-case</v-icon>
-                                            </span>
-
-                                            <span @click="spread_metadata_loading ? null : spreadMetadata()" :title="$t('spread_metadata')" :class="{ 'opacity-50': spread_metadata_loading }">
-                                                <v-icon v-if="spread_metadata_loading" class="var-icon fa-spin">mdi-sync</v-icon>
-                                                <v-icon v-else aria-hidden="false" class="var-icon">mdi-content-copy</v-icon>
-                                            </span>
-
-                                            <span @click="deleteVariable" :title="$t('delete_selection')">
-                                                <v-icon aria-hidden="false" class="var-icon">mdi-trash-can-outline</v-icon>
-                                            </span>
-                                        </span>
-                                        <span v-show="variablesAllForFile.length > 0" class="ml-2">
-                                            <span @click="exportDictionaryCsv" :title="$t('export_data_dictionary')">
-                                                <v-icon aria-hidden="false" class="var-icon">mdi-book-open-variant</v-icon>
-                                            </span>
-                                            <span @click="exportVariableDocumentationCsv" :title="$t('export_variable_documentation')">
-                                                <v-icon aria-hidden="false" class="var-icon">mdi-file-document-outline</v-icon>
-                                            </span>
-                                            <span @click="openImportVariableDocumentationDialog" :title="$t('import_variable_documentation')">
-                                                <v-icon aria-hidden="false" class="var-icon">mdi-file-upload-outline</v-icon>
-                                            </span>
-                                            <span @click="batchSumStatsOptionsDialog = true" :title="$t('batch_sum_stats_options')">
-                                                <v-icon aria-hidden="false" class="var-icon">mdi-tune-variant</v-icon>
-                                            </span>
-                                        </span>
+                                                <v-divider v-if="variablesListTotal > 0"></v-divider>
+                                                <v-list-item v-if="variablesListTotal > 0" @click="exportDictionaryCsv">
+                                                    <v-list-item-icon><v-icon small>mdi-book-open-variant</v-icon></v-list-item-icon>
+                                                    <v-list-item-title>{{$t('export_data_dictionary')}}</v-list-item-title>
+                                                </v-list-item>
+                                                <v-list-item v-if="variablesListTotal > 0" @click="exportVariableDocumentationCsv">
+                                                    <v-list-item-icon><v-icon small>mdi-file-document-outline</v-icon></v-list-item-icon>
+                                                    <v-list-item-title>{{$t('export_variable_documentation')}}</v-list-item-title>
+                                                </v-list-item>
+                                                <v-list-item v-if="variablesListTotal > 0" @click="openImportVariableDocumentationDialog">
+                                                    <v-list-item-icon><v-icon small>mdi-file-upload-outline</v-icon></v-list-item-icon>
+                                                    <v-list-item-title>{{$t('import_variable_documentation')}}</v-list-item-title>
+                                                </v-list-item>
+                                                <v-list-item v-if="variablesListTotal > 0" @click="openBatchSumStatsOptionsDialog">
+                                                    <v-list-item-icon><v-icon small>mdi-tune-variant</v-icon></v-list-item-icon>
+                                                    <v-list-item-title>{{$t('batch_sum_stats_options')}}</v-list-item-title>
+                                                </v-list-item>
+                                            </v-list>
+                                        </v-menu>
                                     </div>
                                 </div>
 
@@ -1303,58 +2093,114 @@ Vue.component('variables', {
                                     <v-progress-circular indeterminate color="primary" size="48"></v-progress-circular>
                                     <span class="ml-3">{{$t("loading")}} {{$t("variables")}}...</span>
                                 </div>
-                                <div v-else id="variables-rows" class="section-rows variable-rows">
+                                <div v-else class="variables-list-shell">
+                                <div v-if="list_load_error" class="alert alert-danger m-2 mb-0">{{ list_load_error }}</div>
+                                <div id="variables-rows" class="section-rows variable-rows">
                                 <table id="variables-table" class="table table-striped table-bordered table-sm table-hover table-variables">                                    
                                     <tbody is="draggable" :list="variables" tag="tbody" handle=".handle" @end="onVariableDrag">
                                     <tr v-for="(variable, index) in variables"  
-                                        @click.alt.exact="editVariableMultiple(index)" 
-                                        @click.ctrl.exact="editVariableMultiple(index)" 
-                                        @click.shift.exact="editVariableMultiple(index,1)" 
-                                        @click.exact="editVariable(index)"                                         
-                                        
+                                        @click="onVariableRowClick($event, index)"
+                                        @focusin="onVariableRowFocusIn($event, index)"
                                         :class="variableActiveClass(index,variable.name)"                                         
                                         :id="'v-'+index"
                                     >
-                                        <td class="var-vid-td bg-secondary handle">V{{index+1}}</td>
+                                        <td class="var-vid-td bg-secondary">
+                                            <div class="var-vid-cell-inner">
+                                                <span
+                                                    class="var-row-select-toggle"
+                                                    :class="{'var-row-select-toggle-on': isVariableSelected(index)}"
+                                                    role="button"
+                                                    tabindex="-1"
+                                                    :title="selectionToggleTitle"
+                                                    @click.stop="toggleVariableSelection(index)"
+                                                    @keydown.enter.stop.prevent="toggleVariableSelection(index)"
+                                                    @keydown.space.stop.prevent="toggleVariableSelection(index)"
+                                                >
+                                                    <v-icon x-small class="var-row-select-icon">{{ isVariableSelected(index) ? 'mdi-check-circle' : 'mdi-circle-outline' }}</v-icon>
+                                                </span>
+                                                <span class="var-vid-drag handle">V{{variableRankDisplay(index, variable)}}</span>
+                                            </div>
+                                        </td>
 
                                         <td class="var-name-edit">
                                             <input
                                                 class="var-labl-edit"
                                                 type="text"
                                                 v-model="variable.name"
+                                                :ref="'var_name'"
                                                 @focus="onVariableNameFocus(index)"
                                                 @blur="onVariableNameBlur(index)"
                                                 @keydown.enter="$event.target.blur()"
+                                                @keydown="onVariableKeydown($event, index, 'var_name')"
                                             />
                                         </td>
                                         <td>
-                                            <div><input vonkeydown="onVariableKeydown($event,index,'var_labl')"  class="var-labl-edit" type="text" v-model="variable.labl" ref="var_labl"/></div>
+                                            <div><input @keydown="onVariableKeydown($event,index,'var_labl')" class="var-labl-edit" type="text" v-model="variable.labl" ref="var_labl" @blur="onVariableLablBlur(index)"/></div>
                                         </td>
                                         <td>
-                                            <span v-if="variable.var_format && variable.var_format.type">
-                                                <span v-if="variable.var_format.type=='character' || variable.var_format.type=='fixed'" :title="$t(variable.var_format.type)">
+                                            <span v-if="(variable.var_format && variable.var_format.type) || variable.field_dtype">
+                                                <span v-if="(variable.var_format && (variable.var_format.type=='character' || variable.var_format.type=='fixed')) || variable.field_dtype=='character' || variable.field_dtype=='fixed'" :title="$t(variable.var_format && variable.var_format.type ? variable.var_format.type : variable.field_dtype)">
                                                     <v-icon aria-hidden="false" class="vdar-icon">mdi-alpha-a-box-outline</v-icon>
                                                 </span>
-                                                <span v-if="variable.var_format.type=='numeric'" :title="$t(variable.var_format.type)">
+                                                <span v-if="(variable.var_format && variable.var_format.type=='numeric') || variable.field_dtype=='numeric'" :title="$t('numeric')">
                                                     <v-icon aria-hidden="false" class="vdar-icon">mdi-numeric-1-box-outline</v-icon>
                                                 </span>                                                
 
                                             </span>
-                                            <span v-if="variable.var_catgry && variable.var_catgry.length>0" :title="$t('frequencies') + ' (' + variable.var_catgry.length + ')'">
-                                                <v-icon aria-hidden="false" class="vdar-icon">mdi-chart-bar</v-icon>
+                                            <span v-if="frequencyCount(variable) > 0" :title="$t('frequencies') + ' (' + frequencyCount(variable) + ')'">
+                                                <v-icon aria-hidden="false" class="vdar-icon" :class="{'deep-orange--text': isLargeValueList(frequencyCount(variable))}">mdi-chart-bar</v-icon>
                                             </span>
-                                            <span v-if="variable.var_catgry_labels && variable.var_catgry_labels.length>0" :title="$t('categories') + ' (' + variable.var_catgry_labels.length + ')'">
-                                                <v-icon aria-hidden="false" class="vdar-icon">mdi-format-list-numbered</v-icon>
+                                            <span v-if="categoryCount(variable) > 0" :title="$t('categories') + ' (' + categoryCount(variable) + ')'">
+                                                <v-icon aria-hidden="false" class="vdar-icon" :class="{'text-info': isLargeValueList(categoryCount(variable))}">mdi-format-list-numbered</v-icon>
                                             </span>
-                                            <v-icon :title="$t('weight_variable')" v-if="Number(variable.var_wgt)===1" aria-hidden="false" class="vdar-icon">mdi-alpha-w</v-icon>
+                                            <v-icon :title="$t('weight_variable')" v-if="Number(variable.var_wgt)===1 || Number(variable.is_weight)===1" aria-hidden="false" class="vdar-icon">mdi-alpha-w</v-icon>
                                             <v-icon :title="$t('weighted')" v-if="variable.var_wgt_id != null && variable.var_wgt_id !== '' && Number(variable.var_wgt_id) > 0" aria-hidden="false" class="vdar-icon">mdi-scale-balance</v-icon>
-                                            <v-icon :title="$t('require_stats_update')" v-if="variable.update_required" aria-hidden="false" class="vdar-icon text-danger">mdi-sync-alert</v-icon>
+                                            <v-icon :title="$t('require_stats_update')" v-if="variable.update_required || variable.is_stale" aria-hidden="false" class="vdar-icon text-danger">mdi-sync-alert</v-icon>
+                                            <v-icon :title="frequencyIssueTitle(variable)" v-if="hasFrequencyIssue(variable)" aria-hidden="false" class="vdar-icon text-warning">mdi-alert-outline</v-icon>
                                             <v-icon :title="$t('variable_is_a_key')" class="vdar-cion" v-if="variable.is_key && variable.is_key==1">mdi-key-outline</v-icon>
                                         </td>                                        
                                     </tr>
                                     </tbody>
                                 </table>
-                                
+
+                                <div v-if="listFooterVisible" class="variables-grid-footer categories-grid-footer thead-light d-flex align-items-center px-1 flex-nowrap">
+                                    <span class="text-secondary text-nowrap variables-grid-footer-range">
+                                        {{$t('showing_n_of_m', { from: listPageStartDisplay, to: listPageEndDisplay, total: listTotal })}}
+                                    </span>
+                                    <v-menu offset-y left nudge-bottom="2" :close-on-content-click="true">
+                                        <template v-slot:activator="{ on, attrs }">
+                                            <v-btn
+                                                x-small
+                                                text
+                                                class="variables-grid-footer-pagesize-btn"
+                                                v-bind="attrs"
+                                                v-on="on"
+                                                :title="$t('rows_per_page') || 'Rows per page'"
+                                            >
+                                                {{ listPageSizeMenuLabel }}
+                                                <v-icon x-small class="ml-0">mdi-menu-down</v-icon>
+                                            </v-btn>
+                                        </template>
+                                        <v-list dense class="variables-page-size-menu py-0">
+                                            <v-list-item
+                                                v-for="opt in listPageSizeOptions"
+                                                :key="'vps-'+opt.value"
+                                                @click="setListPageSize(opt.value)"
+                                                :class="{'variables-page-size-menu-active': (opt.value === 0 && listShowAll) || (opt.value !== 0 && !listShowAll && opt.value === listLimit)}"
+                                            >
+                                                <v-list-item-title>{{ opt.text }}</v-list-item-title>
+                                            </v-list-item>
+                                        </v-list>
+                                    </v-menu>
+                                    <div v-if="!listShowAll" class="ml-auto d-flex align-items-center categories-grid-nav">
+                                        <v-btn icon x-small :disabled="!listHasPrevPage" @click="listGoFirstPage"><v-icon x-small>mdi-page-first</v-icon></v-btn>
+                                        <v-btn icon x-small :disabled="!listHasPrevPage" @click="listGoPrevPage"><v-icon x-small>mdi-chevron-left</v-icon></v-btn>
+                                        <v-btn icon x-small :disabled="!listHasNextPage" @click="listGoNextPage"><v-icon x-small>mdi-chevron-right</v-icon></v-btn>
+                                        <v-btn icon x-small :disabled="!listHasNextPage" @click="listGoLastPage"><v-icon x-small>mdi-page-last</v-icon></v-btn>
+                                    </div>
+                                </div>
+
+                                </div>
 
                                 <spread-metadata v-if="showSpreadMetadataDialog" v-model="showSpreadMetadataDialog" :variables="selectedVariables"></spread-metadata>
                                 </div>
@@ -1367,25 +2213,33 @@ Vue.component('variables', {
                     <!--documentation-->
                     <div class="section-list-container variable-documentation-container" >
 
-                        <div class="section-title p-1 bg-variable">
-                            <div class="row no-gutters">
-                                <div class="col">
-                                    <div class="pt-1" v-if="activeVariable">{{activeVariable.name}} - <span v-if="activeVariable.labl">{{activeVariable.labl.substring(0,50)}}</span> </div>
+                        <div class="section-title var-pane-header">
+                            <div class="row no-gutters align-items-center flex-grow-1 w-100">
+                                <div class="col min-width-0">
+                                    <div class="text-truncate mb-0" v-if="activeVariable">{{activeVariable.name}} - <span v-if="activeVariable.labl">{{activeVariable.labl.substring(0,50)}}</span> </div>
                                 </div>
-                                <div class="col-3 pr-3">
-                                    <div class="float-right">
-                                        <span @click="varNavigate('first')"><v-icon aria-hidden="false" class="var-icon">mdi-chevron-double-left</v-icon></span>
-                                        <span @click="varNavigate('prev')"><v-icon aria-hidden="false" class="var-icon">mdi-chevron-left</v-icon></span>
-                                        <span @click="varNavigate('next')"><v-icon aria-hidden="false" class="var-icon">mdi-chevron-right</v-icon></span>
-                                        <span @click="varNavigate('last')"><v-icon aria-hidden="false" class="var-icon">mdi-chevron-double-right</v-icon></span>
-                                    </div>
+                                <div class="col-auto pr-2" v-if="isSingleVariableSelected">
+                                    <span
+                                        @click="varNavigatePrev"
+                                        :title="$t('previous')"
+                                        :class="{'var-nav-disabled': !varNavigatePrevEnabled}"
+                                    >
+                                        <v-icon aria-hidden="false" class="var-icon">mdi-chevron-left</v-icon>
+                                    </span>
+                                    <span
+                                        @click="varNavigateNext"
+                                        :title="$t('next')"
+                                        :class="{'var-nav-disabled': !varNavigateNextEnabled}"
+                                    >
+                                        <v-icon aria-hidden="false" class="var-icon">mdi-chevron-right</v-icon>
+                                    </span>
                                 </div>
                             </div>
                         </div>
                             <div class="p-1 border" style="height:inherit;overflow:auto;background:white;">
                                 <div v-show="page_action=='edit' " >
                                     <div v-if="activeVariable">
-                                        <variable-edit  :variable="activeVariable" @input="OnVariableUpdate" :multi_key="edit_items"  :index_key="SingleVariableIndex" ></variable-edit>
+                                        <variable-edit  :variable="activeVariable" @documentation-changed="onVariableDocumentationChanged" :multi_key="edit_items"  :index_key="SingleVariableIndex" ></variable-edit>
                                     </div>
                                 </div>                                
                             </div>
@@ -1396,20 +2250,11 @@ Vue.component('variables', {
                 </splitpanes>
             </pane>
             <pane max-size="60" size="30">
-                <splitpanes horizontal>
-                <pane size="60" min-size="10">
-                    <!--categories-->
-                    <div style="height:100%;" class="border">
-                    <variable-categories v-if="isSingleVariableSelected" :edit_index="SingleVariableIndex"  :value="activeVariable" ></variable-categories>
-                    </div>
-                    <!--categories-end-->
-                </pane>
-                <pane size="40" min-size="10">
-                    <div style="height:100%;overflow:auto;" >
-                        <variable-info v-if="isSingleVariableSelected" :edit_index="SingleVariableIndex"  :value="activeVariable" />
-                    </div>
-                </pane>
-                </splitpanes>
+                <!-- One scrolling column: value labels (+ missing values), then variable information -->
+                <div class="variable-right-column border">
+                    <variable-categories v-if="isSingleVariableSelected" :edit_index="SingleVariableIndex"  :value="activeVariable" @documentation-changed="onVariableDocumentationChanged"></variable-categories>
+                    <variable-info v-if="isSingleVariableSelected" :edit_index="SingleVariableIndex"  :value="activeVariable" @documentation-changed="onVariableDocumentationChanged" />
+                </div>
             </pane>
             </splitpanes>
 
@@ -1436,7 +2281,7 @@ Vue.component('variables', {
                     <v-card-actions class="px-4 pb-4 pt-0">
                         <v-spacer></v-spacer>
                         <v-btn color="primary" text @click="renameErrorDialog = false">
-                            {{ $t('ok') || 'OK' }}
+                            {{ $te('ok') ? $t('ok') : 'OK' }}
                         </v-btn>
                     </v-card-actions>
                 </v-card>

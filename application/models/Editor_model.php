@@ -23,6 +23,12 @@ class Editor_model extends CI_Model {
 	const PROJECT_STATUS_COMPLETE = 'complete';
 	const PROJECT_STATUS_ARCHIVED = 'archived';
 
+	/**
+	 * Storage layout new projects are created in (editor_projects.data_version).
+	 * Bump together with a new step in Project_data_migrator.
+	 */
+	const PROJECT_DATA_VERSION = 3;
+
 	private $storage_path='datafiles/editor';
 	private $tmp_storage_path='datafiles/editor';
 	/** @var string|null Cached absolute storage root */
@@ -64,6 +70,18 @@ class Editor_model extends CI_Model {
 	}
 
 	/**
+	 * @return bool
+	 */
+	public function editor_projects_has_data_version_column()
+	{
+		static $cached = null;
+		if ($cached === null) {
+			$cached = $this->db->field_exists('data_version', 'editor_projects');
+		}
+		return $cached;
+	}
+
+	/**
 	 * @param array|null $fields
 	 * @return array
 	 */
@@ -72,11 +90,15 @@ class Editor_model extends CI_Model {
 		if ($fields === null) {
 			$fields = $this->listing_fields;
 		}
-		if ($this->editor_projects_has_status_column()) {
+		$omit = array();
+		if (!$this->editor_projects_has_status_column()) {
+			$omit[] = 'status';
+		}
+		if (!$omit) {
 			return $fields;
 		}
-		return array_values(array_filter($fields, function ($field) {
-			return $field !== 'status';
+		return array_values(array_filter($fields, function ($field) use ($omit) {
+			return !in_array($field, $omit, true);
 		}));
 	}
 
@@ -517,6 +539,9 @@ class Editor_model extends CI_Model {
 			$select .= ",status";
 		}
 		$select .= ",created,changed, template_uid, is_locked, version_number, version_created, version_created_by, version_created";
+		if ($this->editor_projects_has_data_version_column()) {
+			$select .= ",data_version";
+		}
 		if ($this->db->field_exists('language', 'editor_projects')) {
 			$select .= ",language";
 		}
@@ -603,6 +628,10 @@ class Editor_model extends CI_Model {
 			unset($options['status']);
 		}
 
+		if ($this->editor_projects_has_data_version_column()) {
+			$options['data_version'] = self::PROJECT_DATA_VERSION;
+		}
+
 		$this->db->insert('editor_projects',$options);
 		$new_id=$this->db->insert_id();
 
@@ -671,6 +700,126 @@ class Editor_model extends CI_Model {
 			throw new Exception("PROJECT_IS_LOCKED: This project is locked and cannot be edited.");
 		}
 		return true;
+	}
+
+	/**
+	 * Microdata (and legacy survey) projects own variable rows. Other types do not migrate.
+	 *
+	 * @param string|null $type
+	 * @return bool
+	 */
+	function is_microdata_project_type($type)
+	{
+		if ($type === 'survey' || $type === 'microdata') {
+			return true;
+		}
+		return $this->resolve_canonical_type($type) === 'microdata';
+	}
+
+	/**
+	 * Storage layout version of a project (editor_projects.data_version).
+	 * Read by the migrator only; the app always reads the current layout.
+	 *
+	 * @param int $sid
+	 * @return int
+	 */
+	/**
+	 * Stored layout version from the DB (null = never set / legacy before tracking).
+	 *
+	 * @param mixed $stored
+	 * @return int Effective version for migrator comparison (null → 1 blob era)
+	 */
+	public function effective_data_version_value($stored)
+	{
+		if ($stored === null || $stored === '') {
+			return 1;
+		}
+		return (int) $stored;
+	}
+
+	/**
+	 * @param int $sid
+	 * @param array|null $project_row Row that includes `type` and optionally `data_version`
+	 * @return array{data_version: int|null, project_data_version_required: int, project_needs_data_upgrade: bool}
+	 */
+	public function project_data_version_context($sid, array $project_row = null)
+	{
+		$required = self::PROJECT_DATA_VERSION;
+		if (!$this->editor_projects_has_data_version_column()) {
+			return array(
+				'data_version' => null,
+				'project_data_version_required' => $required,
+				'project_needs_data_upgrade' => false,
+			);
+		}
+
+		if ($project_row === null || !array_key_exists('data_version', $project_row)) {
+			$this->db->select('data_version, type');
+			$this->db->where('id', (int) $sid);
+			$project_row = $this->db->get('editor_projects')->row_array();
+			if (!$project_row) {
+				throw new Exception("PROJECT_NOT_FOUND: Project with ID $sid not found");
+			}
+		}
+
+		$stored = $project_row['data_version'];
+		$effective = $this->effective_data_version_value($stored);
+		$needs = $this->is_microdata_project_type(isset($project_row['type']) ? $project_row['type'] : '')
+			&& $effective < $required;
+
+		return array(
+			'data_version' => ($stored === null || $stored === '') ? null : (int) $stored,
+			'project_data_version_required' => $required,
+			'project_needs_data_upgrade' => $needs,
+		);
+	}
+
+	function get_data_version($sid)
+	{
+		if (!$this->editor_projects_has_data_version_column()) {
+			throw new Exception('data_version column is missing; run database migrations');
+		}
+
+		$this->db->select('data_version');
+		$this->db->where('id', (int) $sid);
+		$row = $this->db->get('editor_projects')->row_array();
+		if (!$row) {
+			throw new Exception("PROJECT_NOT_FOUND: Project with ID $sid not found");
+		}
+		return $this->effective_data_version_value($row['data_version']);
+	}
+
+	/**
+	 * @param int $sid
+	 * @param int $version
+	 * @return bool
+	 */
+	function set_data_version($sid, $version)
+	{
+		if (!$this->editor_projects_has_data_version_column()) {
+			throw new Exception('data_version column is missing; run database migrations');
+		}
+
+		$this->db->where('id', (int) $sid);
+		$this->db->update('editor_projects', array('data_version' => (int) $version));
+		return true;
+	}
+
+	/**
+	 * @param int $sid
+	 * @return bool
+	 */
+	function is_microdata_sid($sid)
+	{
+		static $cache = array();
+		$sid = (int) $sid;
+		if (!array_key_exists($sid, $cache)) {
+			$this->db->select('type');
+			$this->db->where('id', $sid);
+			$row = $this->db->get('editor_projects')->row_array();
+			$cache[$sid] = $row && $this->is_microdata_project_type($row['type']);
+		}
+		return $cache[$sid];
 	}
 
 	function update_project($type,$id,$options=array(),$validate=false)
@@ -1641,39 +1790,15 @@ class Editor_model extends CI_Model {
 
 
 
+    public function variable_insert($sid,$options)
+    {
+        return $this->Editor_variable_model->insert($sid, $options);
+    }
+
     public function variable_update($sid,$uid,$options)
     {
         $this->check_project_editable($sid);
-
-        $valid_fields=array(
-            'name',
-            'labl',
-            'qstn',
-            'catgry',
-            'keywords',
-            'sid',
-            'fid',
-            'vid',
-            'metadata'
-        );
-
-        foreach($options as $key=>$value){
-            if(!in_array($key,$valid_fields)){
-                unset($options[$key]);
-            }
-        }
-
-        $options['sid']=$sid;
-
-        //metadata
-        if(isset($options['metadata'])){            
-            $options['metadata']=$this->encode_metadata($options['metadata']);
-        }
-
-        $this->db->where('sid',$sid);
-        $this->db->where('uid',$uid);
-        $this->db->update("editor_variables",$options);
-        return $uid;
+        return $this->Editor_variable_model->update($sid, $uid, $options);
     }
 
 
@@ -1790,10 +1915,12 @@ class Editor_model extends CI_Model {
         //import variables
         //$variables_imported=$this->import_variables($sid,$data_files, 
 		$this->load->library('DDI_Utils');
+		$this->load->library('Variable_service');
 		$variable_iterator=$parser->get_variable_iterator();
 		$vid_to_uid = array();
 		$pending_wgt_updates = array();
 		$variable_warnings = array(); //surfaced to API response
+		$used_vids = $this->variable_service->load_used_vids($sid);
 
 		foreach($variable_iterator as $var_obj){
 			if($parseOnly){
@@ -1840,12 +1967,14 @@ class Editor_model extends CI_Model {
 				$variable['file_id']=$fid_token;
 				$variable['fid']=$fid_token;
 				$variable['var_catgry_labels']=$this->get_variable_category_value_labels($variable);
+				$original_vid = isset($base_variable['vid']) ? trim((string) $base_variable['vid']) : '';
+				$variable['vid'] = $this->variable_service->resolve_import_vid($sid, $original_vid, $fid_token, $used_vids);
 				$variable['metadata']=$variable;
 
 				$insert_id = $this->Editor_variable_model->insert($sid,$variable);
 
-				// Key by fid|vid so the same VID in different data files maps to the correct UID
-				$vid_key = $variable['fid'] . '|' . strtoupper(trim($variable['vid']));
+				// Key by fid|original document vid so weight refs still resolve after prefix/mint.
+				$vid_key = $variable['fid'] . '|' . strtoupper($original_vid !== '' ? $original_vid : $variable['vid']);
 				$vid_to_uid[$vid_key] = $insert_id;
 				if ($var_wgt_ref !== null) {
 					$pending_wgt_updates[] = array('uid' => $insert_id, 'vid_ref' => $var_wgt_ref, 'fid' => $variable['fid']);
@@ -1896,9 +2025,8 @@ class Editor_model extends CI_Model {
 		$groups=$parser->get_variable_groups();
 		$this->Editor_variable_groups_model->import_from_interchange($sid, is_array($groups) ? $groups : array());
 
-		// After groups resolve DDI vids to UIDs, remint reused codebook IDs
-		// so export/publish stay unique per study (NADA UNIQUE(vid, sid)).
-		$this->Editor_variable_model->ensure_unique_vids($sid);
+		// VIDs were resolved at insert; export must not rewrite.
+		$this->variable_service->assert_vids_unique($sid);
 	
 		return $output;
 		

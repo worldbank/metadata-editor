@@ -184,8 +184,11 @@
             echo $this->load->view("metadata_editor/vue-variable-edit-documentation-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-variables-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-variables-validation-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-paged-frequencies-grid-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-variable-edit-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-variable-weights-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-paged-categories-grid-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-variable-missing-values-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-variable-categories-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-variable-info-edit-component.js",null,true);
 
@@ -304,7 +307,6 @@
         let project_idno='<?php echo isset($idno) ? $idno : '';?>';
         let project_type='<?php echo isset($type) ? $type : '';?>';
         let user_has_edit_access=<?php echo $user_has_edit_access ? 'true' : 'false';?>;
-
         function editorTemplateHasItems(ft) {
             return !!(ft && ft.template && Array.isArray(ft.template.items));
         }
@@ -497,8 +499,19 @@
                 variables:{
                     "F1":{}
                 },
+                // Category/frequency pages for the variable currently open. Filled by the single
+                // detail request on click and cleared when another variable is opened, so nothing
+                // is reused across variables or across edits by other users.
+                variable_values:{
+                    uid:null,
+                    categories:null,
+                    frequencies:null
+                },
                 project_isloading:false,
                 project_is_locked:false,
+                project_needs_data_upgrade:false,
+                project_data_version:null,
+                project_data_version_required:2,
                 project_version_info:null,
                 template_structure_valid: false,
                 template_isloading: false,
@@ -824,6 +837,13 @@
                                 
                                 store.state.project_is_locked = parseInt(response.data.project.is_locked, 10) === 1;
 
+                                var p = response.data.project;
+                                store.state.project_needs_data_upgrade = !!p.project_needs_data_upgrade;
+                                store.state.project_data_version = (p.data_version === null || p.data_version === undefined)
+                                    ? null
+                                    : parseInt(p.data_version, 10);
+                                store.state.project_data_version_required = parseInt(p.project_data_version_required, 10) || 2;
+
                                 store.state.project_version_info={
                                     version_number:response.data.project.version_number,
                                     version_created:response.data.project.version_created,
@@ -878,15 +898,22 @@
                         await store.dispatch('loadVariables',{dataset_id:options.dataset_id, fid:file.file_id});
                     }
                 },
-                async loadVariables({commit}, options) {//options {dataset_idno,fid}
-                    // Load variables in batches to improve performance
-                    const BATCH_SIZE = 500; // Number of variables to load per request
+                async loadVariables({commit, state}, options) {//options {dataset_idno,fid,q}
+                    const compact = true;
+                    const BATCH_SIZE = compact ? 200 : 500;
                     let offset = 0;
                     let allVariables = [];
                     let total = null;
+                    const q = options.q ? String(options.q) : '';
                     
                     do {
-                        let url = CI.base_url + '/api/variables/' + options.dataset_id + '/' + options.fid + '?detailed=1&offset=' + offset + '&limit=' + BATCH_SIZE;
+                        let url = CI.base_url + '/api/variables/' + options.dataset_id + '/' + options.fid + '?offset=' + offset + '&limit=' + BATCH_SIZE;
+                        if (!compact) {
+                            url += '&detailed=1';
+                        }
+                        if (q) {
+                            url += '&q=' + encodeURIComponent(q);
+                        }
                         
                         try {
                             let response = await axios.get(url);
@@ -1106,11 +1133,33 @@
 
                     let new_idx=state.variables[data.fid].push(data.variable)-1;
                 },
+                variable_replace(state,data){
+                    var list = state.variables[data.fid];
+                    if (!list || !data.variable) {
+                        return;
+                    }
+                    for (var i = 0; i < list.length; i++) {
+                        if (list[i] && Number(list[i].uid) === Number(data.uid)) {
+                            Vue.set(list, i, data.variable);
+                            return;
+                        }
+                    }
+                },
                 variable_remove(state,data){
                     if (state.variables[data.fid]==undefined){
                         return;
                     }
                     state.variables[data.fid].splice(data.idx, 1);
+                },
+                variable_values_set(state,data){
+                    Vue.set(state,'variable_values',{
+                        uid: data && data.uid ? Number(data.uid) : null,
+                        categories: data && data.categories ? data.categories : null,
+                        frequencies: data && data.frequencies ? data.frequencies : null
+                    });
+                },
+                variable_values_clear(state){
+                    Vue.set(state,'variable_values',{uid:null,categories:null,frequencies:null});
                 },
                 variables_active_tab(state,data){
                     state.variables_active_tab=data;

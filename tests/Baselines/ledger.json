@@ -1,0 +1,180 @@
+{
+	"_about": "Intended differences between before (B) and after (A/C). A diff line matching a rule is reported under its id instead of as unexplained. Paths use | between parts: variables|F1/q_ext|categories|1|freq. Strategy doc §4.4.",
+	"rules": [
+		{
+			"id": "F-21",
+			"title": "Open finding: the editor cannot store missing ranges, so a range FastAPI reports is dropped (legacy kept it in the metadata blob)",
+			"path": "^variables\\|[^|]+\\|invalrng$",
+			"before_matches": "range:",
+			"after_not_matches": "range:"
+		},
+		{
+			"id": "L-01",
+			"title": "Labelled variable with many unlabelled values, or over the auto limit: frequency list skipped (labels_did_not_cover / over_auto_limit)",
+			"path": "^variables\\|[^|]+\\|(categories|category_count)",
+			"after_var": {
+				"frequencies_skipped_reason": [
+					"labels_did_not_cover",
+					"over_auto_limit"
+				]
+			}
+		},
+		{
+			"id": "L-02",
+			"title": "Over the max limit: list skipped instead of truncated to the top 1,000 (over_max_limit)",
+			"path": "^variables\\|[^|]+\\|(categories|category_count)",
+			"after_var": {
+				"frequencies_skipped_reason": [
+					"over_max_limit"
+				]
+			}
+		},
+		{
+			"id": "L-07",
+			"title": "Ticked (categorical) variables over 1,000 values: before cut to the top 1,000, now the full list up to the max limit",
+			"path": "^variables\\|[^|]+\\|(categories|category_count)",
+			"before_var": {
+				"category_count": [
+					1000
+				]
+			}
+		},
+		{
+			"id": "L-06",
+			"title": "New diagnostic fields: skip reason, distinct and labelled value counts",
+			"kinds": [
+				"added"
+			],
+			"path": "^variables\\|[^|]+\\|(frequencies_skipped_reason|distinct_value_count|labelled_value_count)$"
+		},
+		{
+			"id": "L-08",
+			"title": "DDI import keeps a same-file weight (wgt-var); legacy dropped it. Cross-file and dangling weights are still dropped in both",
+			"kinds": [
+				"changed"
+			],
+			"path": "^variables\\|[^|]+\\|weight$",
+			"after_weight_same_file": true
+		},
+		{
+			"id": "L-09",
+			"title": "Category percent now exported in project JSON and DDI catStat (denominator still open: review P2-6)",
+			"kinds": [
+				"added"
+			],
+			"path": "^variables\\|[^|]+\\|categories\\|[^|]+\\|percent$"
+		},
+		{
+			"id": "L-10",
+			"title": "SPSS declared missings (discrete and ranges) now read from the .sav and excluded from stats; var_invalrng lists them (F-20)",
+			"fixture": "^spss_",
+			"path": "^variables\\|[^|]+\\|(sumstat|range|invalrng|categories\\|[^|]+\\|missing$)"
+		},
+		{
+			"id": "L-14",
+			"title": "Sysmiss row is the real system missing count (sysmiss_count), not invd (F-09 fixed)",
+			"path": "^variables\\|[^|]+\\|categories\\|Sysmiss\\|freq$"
+		},
+		{
+			"id": "L-13",
+			"title": "Declared missing codes keep their frequency rows, flagged missing (F-18 fixed): rows added, or (older snapshots) removed",
+			"kinds": [
+				"removed",
+				"changed"
+			],
+			"path": "^variables\\|[^|]+\\|categories\\|[^|]+\\|(freq|freq_wgtd|percent|labl|missing)$",
+			"category_in_after_invalrng": true
+		},
+		{
+			"id": "L-13",
+			"title": "Declared missing codes keep their frequency rows, flagged missing (F-18 fixed): rows added, or (older snapshots) removed",
+			"fixture": "^spss_",
+			"path": "^variables\\|[^|]+\\|category_count$",
+			"after_var_has_invalrng": true
+		},
+		{
+			"id": "L-11",
+			"title": "Stata extended missings are written \".a\" in exports (stored as kind=extended 'a'; missing-values-model.md)",
+			"path": "^variables\\|[^|]+\\|invalrng$",
+			"after_matches": "(^\\[|, |item:)\\.[a-z](,|\\]| )"
+		},
+		{
+			"id": "L-11",
+			"title": "Stata extended missing categories keyed \".a\" instead of \"a\"",
+			"kinds": [
+				"added",
+				"removed"
+			],
+			"path": "^variables\\|[^|]+\\|categories\\|\\.?[a-z]\\|"
+		},
+		{
+			"id": "L-12",
+			"title": "DDI <invalrng> items and ranges are read on import and written on export (F-10)",
+			"path": "^variables\\|[^|]+\\|invalrng$",
+			"after_matches": "item:|range:"
+		},
+		{
+			"id": "L-12",
+			"title": "DDI <invalrng> items and ranges read on import (DDI fixture)",
+			"fixture": "^ddi_",
+			"path": "^variables\\|[^|]+\\|invalrng$"
+		},
+		{
+			"id": "L-14",
+			"title": "Sysmiss row is the real system missing count (sysmiss_count), not invd (F-09 fixed)",
+			"path": "^variables\\|[^|]+\\|categories\\|Sysmiss\\|"
+		},
+		{
+			"id": "L-13",
+			"title": "Declared missing codes keep their frequency rows, flagged missing (F-18 fixed)",
+			"kinds": [
+				"added"
+			],
+			"path": "^variables\\|[^|]+\\|categories\\|[^|]+\\|(freq|freq_wgtd|percent|labl|missing)$",
+			"category_in_after_invalrng": true
+		},
+		{
+			"id": "L-13",
+			"title": "Category count includes declared missing codes",
+			"path": "^variables\\|[^|]+\\|category_count$",
+			"after_var_has_invalrng": true
+		},
+		{
+			"id": "L-14",
+			"title": "New field sysmiss_count (stats service)",
+			"kinds": [
+				"added"
+			],
+			"path": "^variables\\|[^|]+\\|sysmiss_count$"
+		},
+		{
+			"id": "L-14",
+			"title": "sysmiss_count is not exported in project JSON (the Sysmiss row carries it); legacy exported the stats service's raw field",
+			"kinds": [
+				"removed"
+			],
+			"path": "^variables\\|[^|]+\\|sysmiss_count$"
+		},
+		{
+			"id": "F-31",
+			"title": "Known FastAPI gap: a lone letter in a text column of digits (str_mixed 'x') is read as a Stata extended missing; now visible as a missing row",
+			"fixture": "^stata_",
+			"path": "^variables\\|[^|]*str_mixed\\|(category_count|categories)"
+		}
+	],
+	"documented_only": [
+		{
+			"id": "L-03",
+			"title": "Categories (labels) and frequencies stored separately; a deleted label stays deleted after recompute (plan §3.4–3.6)"
+		},
+		{
+			"id": "L-04",
+			"title": "Duplicate VIDs across files prefixed at import (F2_V1) (review P0-11)"
+		},
+		{
+			"id": "L-05",
+			"title": "Compact variable list API without var_catgry (plan §8)"
+		}
+	],
+	"known_bugs_note": "Rules whose id starts with F- tag differences caused by an open finding (FINDINGS.md), so they are visible but not counted as unexplained."
+}

@@ -213,10 +213,37 @@ class DdiVariable
                 }
             }
         }
-        if (!empty($missing_values)) {
-            $output['var_invalrng'] = array('values' => array_values(array_unique($missing_values)));
-        } else {
-            $output['var_invalrng'] = array('values' => array());
+        // <invalrng>: <item VALUE> codes and <range min max> ranges (exclusive bounds are
+        // read as inclusive — the editor stores inclusive ranges).
+        $missing_ranges = array();
+        $invalrng = $this->get_simple_element('invalrng');
+        if (!empty($invalrng)) {
+            foreach ((array) $this->get_repeatable_element('item', $invalrng) as $item) {
+                $value = $this->get_attribute_value($item, 'VALUE');
+                if ($value !== null && $value !== '') {
+                    $missing_values[] = (string) $value;
+                }
+            }
+            foreach ((array) $this->get_repeatable_element('range', $invalrng) as $range) {
+                $min = $this->get_attribute_value($range, 'min');
+                $max = $this->get_attribute_value($range, 'max');
+                if ($min === null || $min === '') {
+                    $min = $this->get_attribute_value($range, 'minExclusive');
+                }
+                if ($max === null || $max === '') {
+                    $max = $this->get_attribute_value($range, 'maxExclusive');
+                }
+                $min = ($min === null || $min === '' || !is_numeric($min)) ? null : $min + 0;
+                $max = ($max === null || $max === '' || !is_numeric($max)) ? null : $max + 0;
+                if ($min !== null || $max !== null) {
+                    $missing_ranges[] = array('min' => $min, 'max' => $max);
+                }
+            }
+        }
+
+        $output['var_invalrng'] = array('values' => array_values(array_unique($missing_values)));
+        if ($missing_ranges) {
+            $output['var_invalrng']['ranges'] = $missing_ranges;
         }
 
         $output["var_codinstr"] = $this->get_element_value('codInstr');

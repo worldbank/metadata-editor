@@ -721,6 +721,23 @@ $lang['code_list'] = "Kod ro'yxati";
 $lang['code_list_reference'] = "Kod ro'yxati havolasi";
 $lang['uri'] = "URI";
 
+/* Missing values (docs/variable-subsystem/missing-values-model.md) — English placeholders, to translate */
+$lang['declared_missing']="Declared missing";
+$lang['declared_missing_help']="Cases with a value declared missing (codes, ranges, Stata .a–.z).";
+$lang['missing_values']="Missing values";
+$lang['missing_codes']="Missing codes";
+$lang['missing_code_placeholder']="e.g. 98 or .a";
+$lang['filter']="Filter";
+$lang['drag_disabled_filtered']="Filtered — drag disabled";
+$lang['missing_ranges']="Missing ranges";
+$lang['range_low']="LO (open)";
+$lang['range_high']="HI (open)";
+$lang['add_missing_range']="Add range";
+$lang['missing_values_help']="Codes such as 98, or .a for Stata. Ranges apply to numeric variables; leave a bound empty for LO / HI.";
+$lang['missing_ranges_numeric_only']="Missing ranges apply to numeric variables only.";
+$lang['missing_system_and_declared']="Missing (system and declared)";
+$lang['missing_system_and_declared_help']="All missing cases: system missing plus declared missing codes and ranges.";
+
 /* End of file project_lang.php */
 /* Location: ./application/language/uzbek/project_lang.php */
 

@@ -845,5 +845,22 @@ $lang['code_list'] = "Liste de codes";
 $lang['code_list_reference'] = "Référence de liste de codes";
 $lang['uri'] = "URI";
 
+/* Missing values (docs/variable-subsystem/missing-values-model.md) */
+$lang['declared_missing']="Manquants déclarés";
+$lang['declared_missing_help']="Cas dont la valeur est déclarée manquante (codes, plages, Stata .a–.z).";
+$lang['missing_values']="Valeurs manquantes";
+$lang['missing_codes']="Codes manquants";
+$lang['missing_code_placeholder']="ex. 98 ou .a";
+$lang['filter']="Filtrer";
+$lang['drag_disabled_filtered']="Filtré — glisser désactivé";
+$lang['missing_ranges']="Plages manquantes";
+$lang['range_low']="LO (ouverte)";
+$lang['range_high']="HI (ouverte)";
+$lang['add_missing_range']="Ajouter une plage";
+$lang['missing_values_help']="Codes tels que 98, ou .a pour Stata. Les plages s'appliquent aux variables numériques ; laisser une borne vide pour LO / HI.";
+$lang['missing_ranges_numeric_only']="Les plages manquantes ne s'appliquent qu'aux variables numériques.";
+$lang['missing_system_and_declared']="Manquants (système et déclarés)";
+$lang['missing_system_and_declared_help']="Tous les cas manquants : manquants du système plus codes et plages manquants déclarés.";
+
 /* End of file project_lang.php */
 /* Location: ./application/language/french/project_lang.php */

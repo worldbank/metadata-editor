@@ -429,6 +429,32 @@ class Editor_DDI_Writer
             $writer->endElement();
         }
 
+        // <invalrng>: declared missing codes and ranges (DDI 2.5 order: after qstn/valrng,
+        // before universe).
+        $inval_values = isset($var['var_invalrng']['values']) && is_array($var['var_invalrng']['values'])
+            ? $var['var_invalrng']['values'] : array();
+        $inval_ranges = isset($var['var_invalrng']['ranges']) && is_array($var['var_invalrng']['ranges'])
+            ? $var['var_invalrng']['ranges'] : array();
+        if ($inval_values || $inval_ranges) {
+            $writer->startElement('invalrng');
+            foreach ($inval_ranges as $r) {
+                $writer->startElement('range');
+                if (isset($r['min']) && $r['min'] !== null) {
+                    $writer->writeAttribute('min', (string) $r['min']);
+                }
+                if (isset($r['max']) && $r['max'] !== null) {
+                    $writer->writeAttribute('max', (string) $r['max']);
+                }
+                $writer->endElement();
+            }
+            foreach ($inval_values as $code) {
+                $writer->startElement('item');
+                $writer->writeAttribute('VALUE', (string) $code);
+                $writer->endElement();
+            }
+            $writer->endElement();
+        }
+
         $this->write_xml_text_element($writer, 'universe', $var['var_universe'] ?? '');
 
         if (isset($var['var_sumstat']) && is_array($var['var_sumstat'])) {
@@ -463,8 +489,9 @@ class Editor_DDI_Writer
                     continue;
                 }
                 $cat_value = isset($cat['value']) ? (string)$cat['value'] : '';
-                $is_missing = $cat_value !== '' && !empty($missing_values)
-                    && in_array($cat_value, $missing_values, true);
+                // Assembled categories carry is_missing (codes and ranges); fall back to values.
+                $is_missing = $cat_value !== '' && (!empty($cat['is_missing'])
+                    || (!empty($missing_values) && in_array($cat_value, $missing_values, true)));
 
                 $writer->startElement('catgry');
                 if ($is_missing) {

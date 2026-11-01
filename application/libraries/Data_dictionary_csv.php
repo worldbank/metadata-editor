@@ -33,6 +33,7 @@ class Data_dictionary_csv
 		$this->ci =& get_instance();
 		$this->ci->load->model('Editor_datafile_model');
 		$this->ci->load->model('Editor_variable_model');
+		$this->ci->load->model('Editor_model');
 	}
 
 	/**
@@ -136,6 +137,7 @@ class Data_dictionary_csv
 		foreach ($db_rows as $row) {
 			$db_by_name[(string) $row['name']] = $row;
 		}
+		$is_microdata = $this->ci->Editor_model->is_microdata_sid($sid);
 
 		foreach ($variables as $key => $variable) {
 			$name = isset($variable['name']) ? (string) $variable['name'] : '';
@@ -146,7 +148,9 @@ class Data_dictionary_csv
 			if (isset($db_row['field_dtype']) && trim((string) $db_row['field_dtype']) !== '') {
 				$variables[$key]['field_dtype'] = (string) $db_row['field_dtype'];
 			}
-			if (isset($db_row['user_missings'])) {
+			// Microdata variables are assembled from the variable tables and already carry
+			// var_invalrng; user_missings is no longer written for them and may be stale.
+			if (isset($db_row['user_missings']) && !$is_microdata) {
 				$variables[$key]['user_missings'] = (string) $db_row['user_missings'];
 			}
 		}
@@ -338,20 +342,28 @@ class Data_dictionary_csv
 			return trim((string) $variable['user_missings']);
 		}
 
+		$vals = array();
 		if (isset($variable['var_invalrng']['values']) && is_array($variable['var_invalrng']['values'])) {
-			$vals = array();
 			foreach ($variable['var_invalrng']['values'] as $v) {
 				$v = trim((string) $v);
 				if ($v !== '') {
 					$vals[] = $v;
 				}
 			}
-			if (!empty($vals)) {
-				return implode(',', $vals);
+		}
+		// Ranges after the codes, e.g. "98,99,-9..-1"; an open end is LO / HI.
+		if (isset($variable['var_invalrng']['ranges']) && is_array($variable['var_invalrng']['ranges'])) {
+			if (!class_exists('Variable_service', false)) {
+				$this->ci->load->library('Variable_service');
+			}
+			foreach ($variable['var_invalrng']['ranges'] as $r) {
+				$min = isset($r['min']) && $r['min'] !== null ? Variable_service::value_key($r['min']) : 'LO';
+				$max = isset($r['max']) && $r['max'] !== null ? Variable_service::value_key($r['max']) : 'HI';
+				$vals[] = $min . '..' . $max;
 			}
 		}
 
-		return '';
+		return implode(',', $vals);
 	}
 
 	/**

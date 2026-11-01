@@ -88,15 +88,35 @@ class Project_json_writer
 			try {
 				$offset = 0;
 				$batch = 200;
+				$writer->ci->load->library('Variable_service');
 				do {
-					$writer->ci->db->select('uid,sid,fid,name,labl,metadata');
+					$writer->ci->db->select('uid');
 					$writer->ci->db->where('sid', (int)$sid);
 					$writer->ci->db->where('fid', $file_id);
 					$writer->ci->db->order_by('sort_order, uid');
 					$writer->ci->db->limit($batch, $offset);
-					$rows = $writer->ci->db->get('editor_variables')->result_array();
+					$id_rows = $writer->ci->db->get('editor_variables')->result_array();
+					$uids = array();
+					foreach ($id_rows as $id_row) {
+						$uids[] = (int) $id_row['uid'];
+					}
+					$assembled = $uids ? $writer->ci->variable_service->assembleMany($uids) : array();
+					$rows = array();
+					foreach ($uids as $uid) {
+						if (!isset($assembled[$uid])) {
+							continue;
+						}
+						$meta = $assembled[$uid];
+						$rows[] = array(
+							'uid' => $uid,
+							'sid' => (int) $sid,
+							'fid' => $file_id,
+							'name' => isset($meta['name']) ? $meta['name'] : '',
+							'labl' => isset($meta['labl']) ? $meta['labl'] : '',
+							'metadata' => $meta,
+						);
+					}
 					foreach ($rows as $row) {
-						$row['metadata'] = $writer->ci->Editor_model->decode_metadata(isset($row['metadata']) ? $row['metadata'] : '');
 						$transformed = $writer->transform_variable($row);
 						yield $transformed['metadata'];
 					}
@@ -523,8 +543,29 @@ class Project_json_writer
 			}
 		}
 
-		// When sumStat reports invalid cases but var_catgry has no explicit Sysmiss row (common after label-only edits)
-		if ($invd_count_for_sysmiss !== null
+		// System missing row: the stored count when known (stats service / import), else invd
+		// minus the cases already listed under declared missing codes — never invd alone,
+		// which double counts them (FINDINGS F-09).
+		$sysmiss_count = null;
+		if (isset($variable['metadata']['sysmiss_count']) && is_numeric($variable['metadata']['sysmiss_count'])) {
+			$sysmiss_count = (int) $variable['metadata']['sysmiss_count'];
+		} elseif ($invd_count_for_sysmiss !== null) {
+			$declared = 0;
+			foreach (isset($variable['metadata']['var_catgry']) && is_array($variable['metadata']['var_catgry']) ? $variable['metadata']['var_catgry'] : array() as $cat) {
+				if (empty($cat['is_missing']) || $cat['is_missing'] === '0' || strcasecmp((string) $cat['value'], 'Sysmiss') === 0) {
+					continue;
+				}
+				foreach (isset($cat['stats']) && is_array($cat['stats']) ? $cat['stats'] : array() as $st) {
+					if (isset($st['type']) && $st['type'] === 'freq' && empty($st['wgtd']) && is_numeric($st['value'])) {
+						$declared += (int) $st['value'];
+					}
+				}
+			}
+			$sysmiss_count = max(0, (int) $invd_count_for_sysmiss - $declared);
+		}
+		unset($variable['metadata']['sysmiss_count']);
+
+		if ($sysmiss_count !== null && $sysmiss_count > 0
 			&& $this->var_intrvl_allows_sysmiss_category($variable['metadata'])) {
 			if (!isset($variable['metadata']['var_catgry']) || !is_array($variable['metadata']['var_catgry'])) {
 				$variable['metadata']['var_catgry'] = array();
@@ -533,7 +574,7 @@ class Project_json_writer
 				$variable['metadata']['var_catgry'][] = array(
 					'value' => 'Sysmiss',
 					'labl' => '',
-					'stats' => array(array('type' => 'freq', 'value' => $invd_count_for_sysmiss, 'wgtd' => null))
+					'stats' => array(array('type' => 'freq', 'value' => $sysmiss_count, 'wgtd' => null))
 				);
 				if (!in_array('Sysmiss', $missing_values, true)) {
 					$missing_values[] = 'Sysmiss';

@@ -702,6 +702,7 @@ class DataUtils
 
 	function import_variables($sid,$fileid,$variables)
 	{
+		$this->ci->load->model('Editor_variable_model');
 		$valid_data_files=$this->ci->Editor_datafile_model->list($sid);
 
 		$max_variable_id=$this->get_max_vid($sid);
@@ -722,13 +723,15 @@ class DataUtils
 			$variable['fid']=$variable['file_id'];
 
 			$this->ci->Editor_model->validate_variable($variable);
+			$this->ci->load->library('Variable_service');
+			$variable = $this->ci->variable_service->attach_categories_source($variable);
 			$variable['metadata']=$variable;
 
 			if($uid){
-				$this->ci->Editor_model->variable_update($sid,$uid,$variable);
+				$this->ci->Editor_variable_model->update($sid,$uid,$variable);
 			}
 			else{						
-				$this->ci->Editor_model->variable_insert($sid,$variable);
+				$this->ci->Editor_variable_model->insert($sid,$variable);
 			}
 
 			$result[]=$variable['vid'];
@@ -782,15 +785,19 @@ class DataUtils
             throw new Exception("Data file not found");
         }
 		
-		//get variables data types, missing, weights info, and metadata (for sum_stats_options.freq)
-        $this->ci->db->select("name,field_dtype,user_missings,is_weight,var_wgt_id, interval_type, metadata");
+		//get variables: weights/dtypes, plus show_freq from typed columns
+        $this->ci->db->select("name,field_dtype,is_weight,var_wgt_id, interval_type, show_freq");
         $this->ci->db->where("sid",$sid);
         $this->ci->db->where("fid",$fid);        
         $variables=$this->ci->db->get("editor_variables")->result_array();
 
+
         $params=array(
             'datafile'=> realpath($datafile_path)
         );
+
+		// The stats service cannot read this config, so the editor states the limits.
+		$params=array_merge($params, variable_frequency_limits());
 
         $dtype_map=array(
             //'numeric'=>'float',
@@ -811,21 +818,6 @@ class DataUtils
                     'weight_field'=>$this->ci->Editor_variable_model->get_name_by_var_wgt_id($sid,$variable['var_wgt_id'])
                 );
             }
-            /*if ($variable['user_missings']!=''){
-                $params['missings'][]=array(
-                    "field"=>$variable['name'],
-                    "missings"=> explode(",",$variable['user_missings'])
-                );
-            }*/
-
-            if ($variable['user_missings']!=''){
-				$missings=explode(",",$variable['user_missings']);
-				foreach($missings as $missing){
-					if (!empty($missing)){
-						$params['missings'][trim($variable['name'])][]=$missing;
-					}					
-				}
-            }
 
             if ($variable['field_dtype']!=''){
                 if (isset($dtype_map[$variable['field_dtype']])){
@@ -833,22 +825,39 @@ class DataUtils
                 }
             }
 
-			//interval type [categorical - for enabling frequencies]
-			// Strict opt-in: include only when user explicitly enabled freq.
-			$include_categorical = false;
-			if (!empty($variable['metadata'])) {
-				$meta = $this->ci->Editor_model->decode_metadata($variable['metadata']);
-				if (isset($meta['sum_stats_options']['freq']) && $meta['sum_stats_options']['freq'] === true) {
-					$include_categorical = true;
-				}
-			}
-			// If user explicitly enables frequencies, include regardless of variable type.
+			$include_categorical = !empty($variable['show_freq']);
 			if ($include_categorical){
 				$params['categorical'][]=$variable['name'];
 			}
         }
 
+        $missings=$this->data_api_missings($sid,$fid);
+        if ($missings){
+            $params['missings']=$missings;
+        }
+
         return $params;
+    }
+
+    /**
+     * Declared missing codes for every variable of a data file, in the shape the stats
+     * service takes: {variable name: [codes]}.
+     *
+     * Always send the whole file's list. Once `missings` is non-empty the stats service
+     * stops reading the file's own declared missings, so a partial list would drop them;
+     * missings declared in the file were stored in variable_missing at import. Codes go
+     * as values, Stata extended missings as letters, ranges as {lo, hi}.
+     */
+    public function data_api_missings($sid,$fid)
+    {
+        $this->ci->load->library('Variable_service');
+        $out=array();
+        foreach($this->ci->variable_service->missing_declarations_by_name($sid,$fid) as $name=>$entry){
+            if (!empty($entry['rows'])){
+                $out[$name]=Variable_service::missing_for_data_api($entry['rows'],$entry['field_dtype']);
+            }
+        }
+        return $out;
     }
 
 }

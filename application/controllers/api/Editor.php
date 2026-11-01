@@ -156,6 +156,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			array_walk($result, 'unix_date_to_gmt_row',array('created','changed'));
+			$result = array_merge($result, $this->Editor_model->project_data_version_context($sid, $result));
 
 			$response=array(
 				'status'=>'success',
@@ -192,6 +193,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			$result['has_thumbnail'] = (bool) $this->Editor_model->get_thumbnail_file($sid);
+			$result = array_merge($result, $this->Editor_model->project_data_version_context($sid, $result));
 
 			$response=array(
 				'status'=>'success',
@@ -738,6 +740,60 @@ class Editor extends MY_REST_Controller
 				'message' => $e->getMessage(),
 			);
 			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+	/**
+	 * Upgrade one project to the current data_version (edit access). Same runner, lock and
+	 * log as `php index.php cli/migrate_variables/project/{sid}`.
+	 *
+	 * POST /api/editor/migrate_variables/{sid}
+	 * Optional body: { "dry_run": true, "force": true }
+	 */
+	function migrate_variables_post($sid = null)
+	{
+		try {
+			$sid = $this->get_sid($sid);
+			$user_id = $this->get_api_user_id();
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user());
+
+			$body = (array) $this->raw_json_input();
+			$dry_run = !empty($body['dry_run']);
+			$force = !empty($body['force']);
+
+			$this->load->library('Project_data_migrator');
+			$report = $this->project_data_migrator->run_project($sid, array(
+				'dry_run' => $dry_run,
+				'force' => $force,
+			));
+
+			$this->audit_log->log_event(
+				$obj_type = 'project',
+				$obj_id = $sid,
+				$action = $dry_run ? 'migrate_variables_dry_run' : 'migrate_variables',
+				$metadata = array(
+					'from_version' => $report['from_version'],
+					'data_version' => $report['data_version'],
+					'status' => $report['status'],
+					'reason' => $report['reason'],
+					'dry_run' => $dry_run ? 1 : 0,
+					'force' => $force ? 1 : 0,
+				),
+				$user_id = $user_id
+			);
+
+			$failed = $report['status'] === 'failed';
+			$response = array(
+				'status' => $failed ? 'failed' : 'success',
+				'report' => $report,
+			);
+			$code = $failed ? REST_Controller::HTTP_BAD_REQUEST : REST_Controller::HTTP_OK;
+			$this->set_response($response, $code);
+		} catch (Exception $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), REST_Controller::HTTP_BAD_REQUEST);
 		}
 	}
 

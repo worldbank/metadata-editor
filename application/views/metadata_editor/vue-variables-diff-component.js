@@ -91,49 +91,26 @@ Vue.component('variables-diff', {
             this.confirmRemove = true;
         },
         confirmRemoveSubmit: function() {
-                var vm = this;
-                vm.actionLoading = true;
-                vm.actionError = '';
-                vm.$store.dispatch('loadVariables', { dataset_id: vm.projectId, fid: vm.fid })
-                    .then(function() {
-                        var vars = vm.$store.getters.getVariablesByFid(vm.fid);
-                        if (!Array.isArray(vars)) {
-                            vm.actionError = vm.$t('variables_not_loaded') || 'Variables not loaded';
-                            vm.actionLoading = false;
-                            return;
-                        }
-                        var namesToRemove = vm.columnsInDbNotInCsv;
-                        var uids = [];
-                        vars.forEach(function(v) {
-                            if (v.name && namesToRemove.indexOf(v.name) !== -1) {
-                                uids.push(v.uid);
-                            }
-                        });
-                        if (uids.length === 0) {
-                            vm.actionError = vm.$t('no_variables_to_remove') || 'No matching variables found';
-                            vm.actionLoading = false;
-                            return;
-                        }
-                        var url = CI.base_url + '/api/variables/delete/' + vm.projectId;
-                        return axios.post(url, { uid: uids });
-                    })
-                    .then(function(response) {
-                        vm.actionLoading = false;
-                        vm.confirmRemove = false;
-                        vm.$store.dispatch('loadVariables', { dataset_id: vm.projectId, fid: vm.fid }).then(function() {
-                            vm.fetchColumnsDiff();
-                        });
-                        if (typeof EventBus !== 'undefined') {
-                            EventBus.$emit('onSuccess', (vm.$t('variables_removed') || 'Variables removed from metadata.'));
-                        }
-                    })
-                    .catch(function(err) {
-                        vm.actionLoading = false;
-                        vm.actionError = (err.response && err.response.data && err.response.data.message) ? err.response.data.message : (vm.$t('failed') || 'Failed');
-                        if (typeof EventBus !== 'undefined') {
-                            EventBus.$emit('onFail', vm.actionError);
-                        }
-                    });
+            var vm = this;
+            vm.actionLoading = true;
+            vm.actionError = '';
+            var url = CI.base_url + '/api/datafiles/remove_metadata_columns/' + vm.projectId + '/' + encodeURIComponent(vm.fid);
+            axios.post(url)
+                .then(function() {
+                    vm.actionLoading = false;
+                    vm.confirmRemove = false;
+                    vm.fetchColumnsDiff();
+                    if (typeof EventBus !== 'undefined') {
+                        EventBus.$emit('onSuccess', (vm.$t('variables_removed') || 'Variables removed from metadata.'));
+                    }
+                })
+                .catch(function(err) {
+                    vm.actionLoading = false;
+                    vm.actionError = (err.response && err.response.data && err.response.data.message) ? err.response.data.message : (vm.$t('failed') || 'Failed');
+                    if (typeof EventBus !== 'undefined') {
+                        EventBus.$emit('onFail', vm.actionError);
+                    }
+                });
         },
         cancelRemove: function() {
             this.confirmRemove = false;

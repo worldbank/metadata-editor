@@ -1,6 +1,16 @@
 //vue table-grid component
 Vue.component('table-grid-component', {
-    props:['value','columns', 'field','enums'],
+    props: {
+        value: {default: null},
+        columns: {default: null},
+        field: {default: null},
+        enums: {default: null},
+        allowDrag: {type: Boolean, default: true},
+        // When false, column-header sort rearranges the view without emitting input
+        // (so a parent can treat it as temporary and not persist order).
+        emitOnSort: {type: Boolean, default: true},
+        showAddRow: {type: Boolean, default: true}
+    },
     data: function () {    
         return {
             sort_field:'',
@@ -341,6 +351,8 @@ Vue.component('table-grid-component', {
         {
             if (this.sort_field==column_key){
                 this.sort_asc=!this.sort_asc;
+            } else {
+                this.sort_asc = true;
             }
 
             this.sort_field = column_key;
@@ -361,6 +373,17 @@ Vue.component('table-grid-component', {
                       });
                 });                
             }
+            if (this.emitOnSort) {
+                this.$emit('input', JSON.parse(JSON.stringify(this.local)));
+            }
+            this.$emit('sort', {key: column_key, asc: this.sort_asc});
+        },
+        onDragEnd: function() {
+            if (!this.allowDrag) {
+                return;
+            }
+            this.$emit('input', JSON.parse(JSON.stringify(this.local)));
+            this.$emit('drag-end', JSON.parse(JSON.stringify(this.local)));
         },
         fieldDisplayType(field)
         {
@@ -472,9 +495,10 @@ Vue.component('table-grid-component', {
                 </thead>
 
                 <!--start-v-for-->
-                <tbody is="draggable" :list="local" tag="tbody" handle=".handle">
+                <tbody is="draggable" :list="local" tag="tbody" handle=".handle" :disabled="!allowDrag || isFieldReadOnly" @end="onDragEnd">
                 <tr  v-for="(item,index) in local">
-                    <td><span class="move-row handle" ><i class="fas fa-grip-vertical"></i></span></td>
+                    <td v-if="allowDrag"><span class="move-row handle" ><i class="fas fa-grip-vertical"></i></span></td>
+                    <td v-else style="width:8px"></td>
                     <td v-for="(column,idx_col) in localColumns" scope="row">
                         <div v-if="fieldDisplayType(column)=='textarea'" >
                             <textarea class="form-control form-control-sm"
@@ -528,7 +552,7 @@ Vue.component('table-grid-component', {
                 </tbody>
             </table>
 
-            <div class="d-flex justify-content-center" v-if="!isFieldReadOnly">                
+            <div class="d-flex justify-content-center" v-if="showAddRow && !isFieldReadOnly">                
                 <v-btn @click="addRow" class="m-2" text small ><v-icon>mdi-plus</v-icon>{{ $t("add_row") }}</v-btn>
             </div>
 

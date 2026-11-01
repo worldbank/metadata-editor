@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">
+<rdf:Description rdf:about="Survey Questionnaire.pdf"><rdf:label><![CDATA[Survey Questionnaire]]></rdf:label><dc:title><![CDATA[Survey Questionnaire]]></dc:title><dc:creator><![CDATA[John Doe]]></dc:creator><dc:format><![CDATA[PDF]]></dc:format><dc:type><![CDATA[Document, Questionnaire [doc/qst]]]></dc:type></rdf:Description>
+<rdf:Description rdf:about="synthetic_survey_info.xlsx"><rdf:label><![CDATA[Info on Survey]]></rdf:label><dc:title><![CDATA[Info on Survey]]></dc:title><dc:format><![CDATA[STATA]]></dc:format><dc:type><![CDATA[Document, Technical [doc/tec]]]></dc:type></rdf:Description>
+<rdf:Description rdf:about="WLD_2023_SYNTH-SVY-EN_v01_M.zip"><rdf:label><![CDATA[Microdata in Stata 12 format]]></rdf:label><dc:title><![CDATA[Microdata in Stata 12 format]]></dc:title><dc:type><![CDATA[Microdata File [dat/micro]]]></dc:type></rdf:Description>
+</rdf:RDF>

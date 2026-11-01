@@ -1258,6 +1258,8 @@ class ImportJsonMetadata
     {
         // Batch load existing variables to avoid individual lookups
         $existing_vars_lookup = array();
+        $this->ci->load->library('Variable_service');
+        $used_vids = $this->ci->variable_service->load_used_vids($sid);
         
         // Get unique fids from this batch
         $batch_fids = array();
@@ -1317,6 +1319,15 @@ class ImportJsonMetadata
             $fid=$file_id_mappings[$variable['fid']];
             $variable['fid']=$fid;
 
+            // Keep the system missing count before the Sysmiss category is dropped below
+            // (stored as variable_stats.sysmiss_count, not as a frequency row).
+            if (!isset($variable['sysmiss_count'])) {
+                $sysmiss = $this->sysmiss_category_freq($variable);
+                if ($sysmiss !== null) {
+                    $variable['sysmiss_count'] = $sysmiss;
+                }
+            }
+
             // Drop missing-flagged Sysmiss categories (use invd for system missing); then drop Sysmiss when invd present
             $this->sanitize_variable_categories_for_import($variable);
 
@@ -1345,11 +1356,13 @@ class ImportJsonMetadata
                         }
                     }
                 }
-                if (!empty($missing_values)) {
-                    $variable['var_invalrng'] = array('values' => array_values(array_unique($missing_values)));
-                } else if (!isset($variable['var_invalrng'])) {
+                // Merge with var_invalrng: codes without a category row and ranges must stay.
+                if (!isset($variable['var_invalrng']) || !is_array($variable['var_invalrng'])) {
                     $variable['var_invalrng'] = array('values' => array());
                 }
+                $existing = isset($variable['var_invalrng']['values']) && is_array($variable['var_invalrng']['values'])
+                    ? array_map('strval', $variable['var_invalrng']['values']) : array();
+                $variable['var_invalrng']['values'] = array_values(array_unique(array_merge($existing, $missing_values)));
 
                 // Remove is_missing from categories (single source of truth is var_invalrng.values)
                 foreach($variable['var_catgry'] as &$cat) {
@@ -1372,10 +1385,15 @@ class ImportJsonMetadata
             $variable['metadata']=$variable;
 
             if ($variable_info){
+                // Keep stored vid on update; do not adopt a colliding document vid.
+                $variable['vid'] = $variable_info['vid'];
+                $variable['metadata']['vid'] = $variable_info['vid'];
                 $this->ci->Editor_variable_model->update($sid, $variable_info['uid'],$variable);
             }
             else{
-                //if not exists, insert
+                $desired = isset($variable['vid']) ? $variable['vid'] : '';
+                $variable['vid'] = $this->ci->variable_service->resolve_import_vid($sid, $desired, $fid, $used_vids);
+                $variable['metadata']['vid'] = $variable['vid'];
                 $this->ci->Editor_variable_model->insert($sid,$variable);
             }
             $this->import_stats['variables_imported']++;
@@ -1455,6 +1473,24 @@ class ImportJsonMetadata
     /**
      * When a category has missing set and value Sysmiss, do not import it — system missing is carried by sumStat invd.
      */
+    /**
+     * Unweighted freq of a "Sysmiss" category, or null.
+     */
+    private function sysmiss_category_freq($variable)
+    {
+        foreach (isset($variable['var_catgry']) && is_array($variable['var_catgry']) ? $variable['var_catgry'] : array() as $cat) {
+            if (!isset($cat['value']) || !$this->is_sysmiss_category_value($cat['value'])) {
+                continue;
+            }
+            foreach (isset($cat['stats']) && is_array($cat['stats']) ? $cat['stats'] : array() as $st) {
+                if (isset($st['type']) && $st['type'] === 'freq' && empty($st['wgtd']) && isset($st['value']) && is_numeric($st['value'])) {
+                    return (int) $st['value'];
+                }
+            }
+        }
+        return null;
+    }
+
     private function strip_sysmiss_category_when_marked_missing(&$variable)
     {
         $stripped_missing_sysmiss = false;
@@ -1582,18 +1618,30 @@ class ImportJsonMetadata
         return strcasecmp(trim((string)$value), 'Sysmiss') === 0;
     }
 
+    /**
+     * Recover the value/label list from an exported var_catgry.
+     *
+     * Export merges labels and frequencies into var_catgry (DDI's catgry does the same), so on the
+     * way back in only the entries that actually carry a label are labels. Copying the rest would
+     * turn every observed value into a blank category.
+     */
     function get_variable_category_value_labels($variable)
     {
         $labels=[];
 
         if (isset($variable['var_catgry'])){
             foreach($variable['var_catgry'] as $category){
-                if (isset($category['value'])){                    
-                    $labels[]=array(
-                        'value'=>$category['value'],
-                        'labl'=>isset($category['labl']) ? $category['labl'] : ''
-                    );
+                if (!isset($category['value'])){
+                    continue;
                 }
+                $labl=isset($category['labl']) ? trim((string)$category['labl']) : '';
+                if ($labl===''){
+                    continue;
+                }
+                $labels[]=array(
+                    'value'=>$category['value'],
+                    'labl'=>$category['labl']
+                );
             }
         }
 

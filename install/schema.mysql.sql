@@ -508,6 +508,7 @@ CREATE TABLE `editor_data_files` (
   `source_attached_by` int DEFAULT NULL COMMENT 'User id who uploaded or attached the source file',
   `created` int DEFAULT NULL,
   `changed` int DEFAULT NULL,
+  `data_changed` int DEFAULT NULL,
   `created_by` int DEFAULT NULL,
   `changed_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -549,9 +550,11 @@ CREATE TABLE `editor_projects` (
   `version_notes` varchar(500) DEFAULT NULL,
   `attributes` json DEFAULT NULL,
   `language` varchar(10) DEFAULT NULL,
+  `data_version` smallint NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`),
   UNIQUE KEY `unq_idno` (`idno`,`version_number`),
   KEY `idx_editor_projects_status` (`status`),
+  KEY `idx_editor_projects_data_version` (`data_version`),
   FULLTEXT KEY `ft_projects` (`title`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 
@@ -614,8 +617,8 @@ CREATE TABLE `editor_variables` (
   `sid` int NOT NULL,
   `fid` varchar(45)  DEFAULT NULL,
   `vid` varchar(45)  DEFAULT '',
-  `name` varchar(100)  DEFAULT '',
-  `labl` varchar(255)  DEFAULT '',
+  `name` varchar(255)  DEFAULT '',
+  `labl` varchar(300)  DEFAULT '',
   `metadata` mediumtext ,
   `sort_order` int DEFAULT '0',
   `user_missings` varchar(300) DEFAULT NULL,
@@ -625,10 +628,118 @@ CREATE TABLE `editor_variables` (
   `var_wgt_id` int DEFAULT NULL,
   `is_key` int DEFAULT NULL,
   `interval_type` enum('discrete','contin') DEFAULT NULL,
-  PRIMARY KEY (`uid`)
+  `var_dcml` tinyint DEFAULT NULL,
+  `missing_codes` json DEFAULT NULL,
+  `show_wgt` tinyint(1) NOT NULL DEFAULT 0,
+  `show_freq` tinyint(1) NOT NULL DEFAULT 0,
+  `show_missing` tinyint(1) NOT NULL DEFAULT 1,
+  `show_vald` tinyint(1) NOT NULL DEFAULT 1,
+  `show_invd` tinyint(1) NOT NULL DEFAULT 1,
+  `show_min` tinyint(1) NOT NULL DEFAULT 0,
+  `show_max` tinyint(1) NOT NULL DEFAULT 0,
+  `show_mean` tinyint(1) NOT NULL DEFAULT 0,
+  `show_mean_wgt` tinyint(1) NOT NULL DEFAULT 0,
+  `show_stdev` tinyint(1) NOT NULL DEFAULT 0,
+  `show_stdev_wgt` tinyint(1) NOT NULL DEFAULT 0,
+  `doc` json DEFAULT NULL,
+  `created` int DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `changed` int DEFAULT NULL,
+  `changed_by` int DEFAULT NULL,
+  PRIMARY KEY (`uid`),
+  KEY `idx_var_file_order` (`fid`,`sort_order`,`uid`),
+  KEY `idx_var_labl` (`sid`,`labl`(64))
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 
 CREATE INDEX idx_sid_fid_name ON editor_variables (sid, fid, name);
+
+
+CREATE TABLE `variable_stats` (
+  `variable_uid` int NOT NULL,
+  `sid` int NOT NULL,
+  `sum_stats` json DEFAULT NULL,
+  `min_value` varchar(100) DEFAULT NULL,
+  `max_value` varchar(100) DEFAULT NULL,
+  `distinct_value_count` bigint DEFAULT NULL,
+  `labelled_value_count` bigint DEFAULT NULL,
+  `sysmiss_count` bigint DEFAULT NULL,
+  `frequencies_skipped_reason` varchar(40) DEFAULT NULL,
+  `source` enum('computed','imported') NOT NULL DEFAULT 'computed',
+  `computed_weight_uid` int DEFAULT NULL,
+  `is_stale` tinyint(1) NOT NULL DEFAULT 0,
+  `created` int DEFAULT NULL,
+  `changed` int DEFAULT NULL,
+  PRIMARY KEY (`variable_uid`),
+  KEY `idx_stats_stale` (`sid`,`is_stale`),
+  CONSTRAINT `fk_stats_variable` FOREIGN KEY (`variable_uid`)
+    REFERENCES `editor_variables` (`uid`) ON DELETE CASCADE,
+  CONSTRAINT `fk_stats_weight` FOREIGN KEY (`computed_weight_uid`)
+    REFERENCES `editor_variables` (`uid`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+CREATE TABLE `variable_categories` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `variable_uid` int NOT NULL,
+  `sid` int NOT NULL,
+  `value` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `labl` varchar(300) DEFAULT NULL,
+  `txt` text,
+  `is_missing` tinyint(1) NOT NULL DEFAULT 0,
+  `sort_order` int NOT NULL DEFAULT 0,
+  `created` int DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `changed` int DEFAULT NULL,
+  `changed_by` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cat_value` (`variable_uid`,`value`),
+  KEY `idx_cat_order` (`variable_uid`,`sort_order`,`id`),
+  KEY `idx_cat_labl` (`variable_uid`,`labl`(64)),
+  CONSTRAINT `fk_cat_variable` FOREIGN KEY (`variable_uid`)
+    REFERENCES `editor_variables` (`uid`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+CREATE TABLE `variable_categories_source` (
+  `variable_uid` int NOT NULL,
+  `sid` int NOT NULL,
+  `value` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `labl` varchar(300) DEFAULT NULL,
+  PRIMARY KEY (`variable_uid`,`value`),
+  CONSTRAINT `fk_catsrc_variable` FOREIGN KEY (`variable_uid`)
+    REFERENCES `editor_variables` (`uid`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+CREATE TABLE `variable_missing` (
+  `id`            INT          NOT NULL AUTO_INCREMENT,
+  `variable_uid`  INT          NOT NULL,
+  `sid`           INT          NOT NULL,
+  `kind`          ENUM('value','range','extended') NOT NULL,
+  `value`         VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+  `range_min`     DOUBLE       NULL,
+  `range_max`     DOUBLE       NULL,
+  `sort_order`    INT          NOT NULL DEFAULT 0,
+  `created`       INT          NULL,
+  `changed`       INT          NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_missing_value` (`variable_uid`, `kind`, `value`),
+  KEY `idx_missing_sid` (`sid`),
+  CONSTRAINT `fk_missing_variable` FOREIGN KEY (`variable_uid`)
+    REFERENCES `editor_variables` (`uid`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `variable_frequencies` (
+  `variable_uid` int NOT NULL,
+  `sid` int NOT NULL,
+  `value` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `freq` bigint NOT NULL,
+  `freq_wgtd` double DEFAULT NULL,
+  PRIMARY KEY (`variable_uid`,`value`),
+  KEY `idx_freq_top` (`variable_uid`,`freq`),
+  CONSTRAINT `fk_freq_variable` FOREIGN KEY (`variable_uid`)
+    REFERENCES `editor_variables` (`uid`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 
 CREATE TABLE `editor_templates` (

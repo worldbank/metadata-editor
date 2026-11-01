@@ -139,6 +139,36 @@ class Datafiles extends MY_REST_Controller
 	}
 
 	/**
+	 * Delete metadata variables that are not columns in the CSV.
+	 * POST api/datafiles/remove_metadata_columns/{sid}/{file_id}
+	 */
+	function remove_metadata_columns_post($sid = null, $file_id = null)
+	{
+		try {
+			$sid = $this->get_sid($sid);
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+
+			if (!$file_id) {
+				throw new Exception('Missing required parameter: file_id');
+			}
+
+			$datafile = $this->Editor_datafile_model->data_file_by_id($sid, $file_id);
+			if (!$datafile) {
+				throw new Exception('Data file not found');
+			}
+
+			$result = $this->Editor_datafile_model->remove_variables_not_in_csv($sid, $file_id);
+			$result['status'] = 'success';
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+	/**
 	 * Get invalid variable names (Stata/SPSS rules) for a data file.
 	 * GET api/datafiles/invalid_variable_names/{sid}/{file_id}
 	 */

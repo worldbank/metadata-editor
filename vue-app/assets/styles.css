@@ -258,6 +258,10 @@ html {
      border: 1px solid rgb(0 0 0 / 12%);
  }
 
+ #variables-table.table-variables td {
+     vertical-align: middle;
+ }
+
  .table-responsive-sticky {
      height: 400px;
      overflow: scroll;
@@ -303,6 +307,59 @@ html {
      border-radius: .2rem;
  }
 
+ /* Categories grid: toolbar + table + footer as one unit */
+ .categories-grid-shell {
+     background: #fff;
+     overflow: hidden;
+ }
+ .categories-grid-toolbar,
+ .categories-grid-footer {
+     min-height: 28px;
+     background-color: #e9ecef;
+     gap: 4px;
+ }
+ .categories-grid-toolbar {
+     border-bottom: 1px solid #dee2e6;
+ }
+ .categories-grid-footer {
+     border-top: 1px solid #dee2e6;
+ }
+ .categories-grid-search {
+     height: 22px !important;
+     padding: 0 6px !important;
+     font-size: 12px !important;
+     line-height: 22px !important;
+     max-width: 140px;
+     border-radius: 2px;
+ }
+ .categories-grid-nav .v-btn {
+     margin: 0 !important;
+ }
+ .categories-grid-table.table-grid-component,
+ .categories-grid-shell .table-grid-component {
+     margin: 0 !important;
+     padding: 0 !important;
+     border: 0 !important;
+     box-shadow: none !important;
+ }
+ .categories-grid-shell .table-grid-component > .table,
+ .paged-categories-grid .categories-grid-shell > .table {
+     margin-bottom: 0;
+     border: 0;
+ }
+ .categories-grid-shell .table-grid-component > .table thead th,
+ .paged-categories-grid .categories-grid-shell > .table thead th {
+     border-top: 0;
+ }
+ .paged-categories-grid .categories-grid-shell > .table td {
+     vertical-align: middle;
+ }
+ .paged-categories-grid .form-control-sm {
+     height: 26px;
+     padding: 2px 6px;
+     font-size: 12px;
+ }
+
 
  .var-labl-edit {
      width: 100%;
@@ -311,12 +368,23 @@ html {
      border-color: transparent;
  }
 
+ #variables-table .var-labl-edit {
+     display: inline-block;
+     width: 100%;
+     max-width: 100%;
+     vertical-align: middle;
+     box-sizing: border-box;
+     margin: 0;
+     line-height: 1.35;
+ }
+
  .activeRow .var-labl-edit {
      color: white;
  }
 
  .var-name-edit {
      width: 150px;
+     vertical-align: middle;
  }
 
 
@@ -670,6 +738,38 @@ html {
      background: #526cc742;
  }
 
+ /* Variables workspace pane headers */
+ .var-pane-header {
+     flex: none;
+     display: flex;
+     align-items: center;
+     min-height: 32px;
+     box-sizing: border-box;
+     padding: 4px 8px !important;
+     background-color: #dee2e6;
+     border-bottom: 1px solid #adb5bd;
+     color: #343a40;
+     font-size: 12px;
+     font-weight: 600;
+     line-height: 1.25;
+ }
+ .var-pane-header > .row {
+     flex: 1 1 auto;
+     width: 100%;
+     margin-left: 0;
+     margin-right: 0;
+ }
+ .var-pane-header .var-pane-header-actions {
+     display: flex;
+     align-items: center;
+     flex-shrink: 0;
+     margin-left: auto;
+ }
+ .var-pane-header .var-icon {
+     font-size: 22px;
+     padding: 2px;
+ }
+
  .var-icon {
      font-size: 24px;
      padding: 3px;
@@ -687,6 +787,40 @@ html {
      flex-flow: column nowrap;
  }
 
+ /* Variable editor right column: one scrolling section (value labels, missing values,
+    variable information) instead of split panes. Sections take their natural height;
+    their headers stay visible while scrolling. */
+ .variable-right-column {
+     height: 100%;
+     overflow-y: auto;
+     overflow-x: hidden;
+     background-color: #fff;
+ }
+ .variable-right-column .section-list-container,
+ .variable-right-column .section-list-container .section-list-body {
+     height: auto;
+ }
+ .variable-right-column .section-list-container .section-list-body .section-rows {
+     overflow-y: visible;
+ }
+ .variable-right-column .var-pane-header {
+     position: sticky;
+     top: 0;
+     z-index: 3;
+ }
+ .variable-right-column .missing-codes-table td {
+     padding: 1px 4px;
+     vertical-align: middle;
+ }
+ .categories-grid-filters th {
+     padding: 2px 4px !important;
+     background-color: #f8f9fa;
+ }
+ .categories-grid-filters input {
+     height: 22px !important;
+     font-size: 11px;
+ }
+
  .section-list-container .section-list-header {
      flex: none;
  }
@@ -699,12 +833,194 @@ html {
      font-size: small;
      position: relative;
  }
+ .section-list-container .section-list-body > .variables-list-shell {
+     flex: 1 1 auto;
+     min-height: 0;
+ }
 
  .section-list-container .section-list-body .section-rows {
      flex: 1 1 auto;
      overflow-y: auto;
      min-height: 0px;
      position: relative;
+ }
+
+ /* Variables list: table + pagination footer scroll together */
+ .variables-list-shell {
+     display: flex;
+     flex-direction: column;
+     flex: 1 1 auto;
+     min-height: 0;
+     height: 100%;
+ }
+ .variables-list-shell > .variable-rows {
+     flex: 1 1 auto;
+     min-height: 0;
+     overflow-y: auto;
+ }
+ .variables-grid-footer {
+     min-height: 22px !important;
+     max-height: 24px;
+     padding-top: 0 !important;
+     padding-bottom: 0 !important;
+     gap: 2px;
+     background-color: rgba(82, 108, 199, 0.10) !important;
+     border-top: 1px solid #dee2e6;
+ }
+ .variables-grid-footer-range {
+     font-size: 10px;
+     line-height: 1.2;
+ }
+ .variables-grid-footer-pagesize-btn {
+     min-width: auto !important;
+     height: 22px !important;
+     font-size: 10px !important;
+     padding: 0 2px 0 4px !important;
+     margin-left: 2px;
+     letter-spacing: 0;
+ }
+ .variables-page-size-menu .v-list-item {
+     min-height: 28px !important;
+     font-size: 12px;
+ }
+ .variables-page-size-menu-active {
+     background: rgba(0, 0, 0, 0.06);
+ }
+ .variables-grid-footer .categories-grid-nav .v-btn--icon.v-size--x-small {
+     width: 22px !important;
+     height: 22px !important;
+ }
+
+ .variables-header-middle {
+     min-width: 0;
+     padding-left: 0 !important;
+     padding-right: 0 !important;
+ }
+ .variables-header-search-row {
+     width: 100%;
+     gap: 12px;
+     padding: 2px 0;
+     min-width: 0;
+ }
+ .variables-header-search-wrap {
+     flex: 0 1 260px;
+     min-width: 140px;
+     max-width: 280px;
+     margin-left: -6px;
+ }
+ .variables-header-search {
+     display: flex;
+     align-items: center;
+     width: 100%;
+     min-width: 0;
+     max-width: 100%;
+     height: 28px;
+     padding: 0 8px 0 10px;
+     gap: 6px;
+     background: #fff;
+     border: 1px solid #c5cdd6;
+     border-radius: 8px;
+     box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+     transition: border-color 0.15s ease, box-shadow 0.15s ease;
+ }
+ .variables-header-search:focus-within {
+     border-color: #526cc7;
+     box-shadow: 0 0 0 2px rgba(82, 108, 199, 0.18);
+ }
+ .variables-header-search-input {
+     flex: 1 1 auto;
+     min-width: 0;
+     width: 100%;
+     margin: 0;
+     padding: 0;
+     border: 0;
+     background: transparent;
+     font-size: 12px;
+     line-height: 1.35;
+     color: #343a40;
+     outline: none;
+     box-shadow: none;
+ }
+ .variables-header-search-input::placeholder {
+     color: #8a939e;
+     opacity: 1;
+ }
+ .variables-header-search-input::-webkit-search-cancel-button {
+     display: none;
+ }
+ .variables-header-search-icon {
+     flex: none;
+     color: #6c757d !important;
+     font-size: 18px !important;
+ }
+ .variables-header-search-clear {
+     flex: none;
+     display: inline-flex;
+     align-items: center;
+     justify-content: center;
+     margin: 0;
+     padding: 0;
+     border: 0;
+     background: transparent;
+     color: #6c757d;
+     line-height: 0;
+     cursor: pointer;
+     border-radius: 50%;
+ }
+ .variables-header-search-clear:hover,
+ .variables-header-search-clear:focus {
+     color: #343a40;
+     outline: none;
+ }
+ .variables-header-issues-link {
+     flex: none;
+     display: inline-flex;
+     align-items: center;
+     gap: 4px;
+     margin: 0 8px 0 auto;
+     padding: 2px 6px;
+     border: none;
+     background: transparent;
+     color: #b45309;
+     font-size: 11px;
+     font-weight: 600;
+     line-height: 1.2;
+     white-space: nowrap;
+ }
+ .variables-header-issues-icon {
+     color: #d97706 !important;
+     font-size: 18px !important;
+ }
+ .variables-header-issues-link--clickable {
+     cursor: pointer;
+ }
+ .variables-header-issues-link--clickable:hover,
+ .variables-header-issues-link--clickable:focus {
+     color: #92400e;
+     text-decoration: underline;
+     outline: none;
+ }
+ .variables-header-actions {
+     padding: 2px 4px 2px 0;
+ }
+ .variables-header-menu-btn {
+     margin: 0 !important;
+ }
+ .variables-header-menu .v-list-item {
+     min-height: 36px !important;
+ }
+ .variables-header-menu .v-list-item__title {
+     font-size: 13px;
+ }
+ .variables-header-menu .v-list-item__icon {
+     margin-right: 12px !important;
+     min-width: 28px !important;
+ }
+
+ .var-nav-disabled {
+     opacity: 0.35;
+     cursor: default;
+     pointer-events: none;
  }
 
  .variable-documentation-container {
@@ -723,8 +1039,60 @@ html {
 
 
  .var-vid-td {
-     width: 50px;
+     width: 56px;
+     max-width: 56px;
      font-size: small;
+     padding: 0 3px !important;
+ }
+ .var-vid-cell-inner {
+     /* inline-flex so the cell's vertical-align: middle centers the control row */
+     display: inline-flex;
+     align-items: center;
+     justify-content: center;
+     gap: 1px;
+     max-width: 100%;
+     min-width: 0;
+     vertical-align: middle;
+     line-height: 1.2;
+ }
+ .var-row-select-toggle {
+     flex: none;
+     display: inline-flex;
+     align-items: center;
+     justify-content: center;
+     width: 16px;
+     height: 16px;
+     cursor: pointer;
+     line-height: 0;
+     opacity: 0.35;
+     border-radius: 2px;
+ }
+ .var-row-select-icon {
+     display: inline-flex !important;
+     align-items: center;
+     justify-content: center;
+ }
+ #variables-table .var-vid-td .v-icon {
+     margin-top: 0;
+     margin-bottom: 0;
+ }
+ .var-row-select-toggle:hover,
+ .var-row-select-toggle:focus,
+ .var-row-select-toggle-on {
+     opacity: 1;
+ }
+ #variables-table tbody tr:hover .var-row-select-toggle {
+     opacity: 0.85;
+ }
+ #variables-table tbody tr:hover .var-row-select-toggle-on,
+ .activeRow .var-row-select-toggle {
+     opacity: 1;
+ }
+ .var-vid-drag.handle {
+     flex: 1;
+     text-align: center;
+     cursor: grab;
+     user-select: none;
  }
 
  .datafile-actions .btn {

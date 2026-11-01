@@ -13,19 +13,16 @@ Vue.component('variable-info', {
                 "contin": this.$t("contin"),
                 "discrete": this.$t("discrete")
             },
-            missing_template:[
-                {
-                    "key": "value",
-                    "title": this.$t("value"),
-                    "type": "text"
-                }
-            ],
         }
     },
     methods: {
+        notifyDocumentationChanged: function() {
+            this.$emit('documentation-changed');
+        },
         OnValueUpdate: function () {
           this.variable.update_required = true;
           this.$emit('input', this.variable);
+          this.notifyDocumentationChanged();
         },
         GetFieldTitle: function (code, default_title='') {
             let template_field=this.FindTemplateByItemKey(this.VariableTemplate.items,code);
@@ -90,7 +87,7 @@ Vue.component('variable-info', {
         <div class="variable-categories-edit-component" style="height:100vh" v-if="variable">
             <!--var-format-->
             <div style="font-size:small;" class="mb-2" >
-                <div class="section-title p-1 bg-variable"><strong>{{$t("variable_information")}}</strong></div>
+                <div class="section-title var-pane-header"><strong class="mb-0">{{$t("variable_information")}}</strong></div>
 
                 <div class="p-2" v-if="variable">
 
@@ -101,6 +98,7 @@ Vue.component('variable-info', {
                     :label="GetFieldTitle('variable.is_key',$t('is_key_variable'))"
                     true-value="1"
                     false-value="0"
+                    @change="notifyDocumentationChanged"
                     ></v-switch>
                 </div>
 
@@ -111,6 +109,7 @@ Vue.component('variable-info', {
                     :label="GetFieldTitle('variable.var_wgt',$t('is_weight_variable'))"
                     :true-value="1"
                     :false-value="0"
+                    @change="notifyDocumentationChanged"
                     ></v-switch>
                 </div>
 
@@ -120,7 +119,8 @@ Vue.component('variable-info', {
                     <select 
                         v-model="variable.var_intrvl" 
                         class="form-control  form-control-sm form-field-dropdown"
-                        id="variable_intervals" 
+                        id="variable_intervals"
+                        @change="notifyDocumentationChanged"
                     >
                         <option value="">-</option>
                         <option v-for="(option_key,option_value) in variable_intervals" v-bind:value="option_value">
@@ -134,7 +134,8 @@ Vue.component('variable-info', {
                     <select 
                         v-model="variable.var_format.type" 
                         class="form-control  form-control-sm form-field-dropdown"
-                        id="var_format_type" 
+                        id="var_format_type"
+                        @change="notifyDocumentationChanged"
                     >
                         <option value="">-</option>
                         <option v-for="(option_key,option_value) in variable_formats" v-bind:value="option_value">
@@ -147,28 +148,17 @@ Vue.component('variable-info', {
                     <div class="row no-gutters">
                         <div class="col">
                             <label>{{GetFieldTitle('variable.var_valrng.range.min',$t("min"))}}</label>
-                            <input type="number" class="form-control form-control-sm form-control-xs" v-model="variable.var_valrng.range.min" />
+                            <input type="number" class="form-control form-control-sm form-control-xs" v-model="variable.var_valrng.range.min" @change="notifyDocumentationChanged" />
                         </div>
                         <div class="col mr-1 ml-1">
                             <label>{{GetFieldTitle('variable.var_valrng.range.max',$t("max"))}}</label>
-                            <input type="number" class="form-control form-control-sm form-control-xs" v-model="variable.var_valrng.range.max" />
+                            <input type="number" class="form-control form-control-sm form-control-xs" v-model="variable.var_valrng.range.max" @change="notifyDocumentationChanged" />
                         </div>
                         <div class="col">
                             <label>{{GetFieldTitle('variable.var_dcml',$t("decimals"))}}</label>
-                            <input type="number" class="form-control form-control-sm form-control-xs" v-model="variable.var_dcml" />
+                            <input type="number" class="form-control form-control-sm form-control-xs" v-model="variable.var_dcml" @change="notifyDocumentationChanged" />
                         </div>
                     </div>    
-                </div>
-
-                <div class="form-group form-field" v-if="variable.var_invalrng">
-                    <label>{{GetFieldTitle('variable.var_invalrng.values',$t("missing"))}}</label>
-                    
-                        <repeated-field
-                                @input="OnValueUpdate"  
-                                v-model="variable.var_invalrng.values"
-                                :field="missing_template"
-                            >
-                        </repeated-field>
                 </div>
 
                 </div>

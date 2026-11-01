@@ -246,11 +246,13 @@ class Editor_partial_import
 							}
 						}
 					}
-					if (!empty($missing_values)) {
-						$variable['var_invalrng'] = array('values' => array_values(array_unique($missing_values)));
-					} else if (!isset($variable['var_invalrng'])) {
+					// Merge with var_invalrng: codes without a category row and ranges must stay.
+					if (!isset($variable['var_invalrng']) || !is_array($variable['var_invalrng'])) {
 						$variable['var_invalrng'] = array('values' => array());
 					}
+					$existing = isset($variable['var_invalrng']['values']) && is_array($variable['var_invalrng']['values'])
+						? array_map('strval', $variable['var_invalrng']['values']) : array();
+					$variable['var_invalrng']['values'] = array_values(array_unique(array_merge($existing, $missing_values)));
 
 					// Remove is_missing from categories
 					foreach($variable['var_catgry'] as &$cat) {
@@ -294,9 +296,9 @@ class Editor_partial_import
 							continue;
 						}
 
-						// Generate new variable ID
-						$max_vid = $this->ci->Editor_variable_model->get_max_vid($sid);
-						$new_vid = 'V' . ($max_vid + 1);
+						// Generate new variable ID (server mint; unique per project)
+						$this->ci->load->library('Variable_service');
+						$new_vid = $this->ci->variable_service->mint_vid($sid);
 
 						$var_wgt_ref = isset($variable['var_wgt_ref']) ? trim($variable['var_wgt_ref']) : '';
 						unset($variable['var_wgt_ref']);
@@ -435,8 +437,17 @@ class Editor_partial_import
 			return $var_catgry_labels;
 		}
 
+		// var_catgry carries observed values as well as labelled ones; only the labelled
+		// entries are value labels.
 		foreach($variable['var_catgry'] as $catgry)
 		{
+			if (!isset($catgry['value'])){
+				continue;
+			}
+			$labl=isset($catgry['labl']) ? trim((string)$catgry['labl']) : '';
+			if ($labl===''){
+				continue;
+			}
 			$var_catgry_labels[]=array(
 				'value'=>$catgry['value'],
 				'labl'=>$catgry['labl']

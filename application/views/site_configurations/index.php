@@ -177,6 +177,26 @@ h2{font-size:1.2em;font-weight:bold;border-bottom:1px solid gainsboro;padding-bo
 	</div>
 
 	<div class="field">
+		<label><?php echo t('variable_frequency_auto_limit');?></label>
+		<input type="number" name="variable_frequency_auto_limit" min="0" step="1"
+			value="<?php echo isset($variable_frequency_auto_limit) ? (int) $variable_frequency_auto_limit : 5000; ?>"
+			style="width:120px;">
+		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
+			<?php echo t('variable_frequency_auto_limit_note');?>
+		</div>
+	</div>
+
+	<div class="field">
+		<label><?php echo t('variable_frequency_max_limit');?></label>
+		<input type="number" name="variable_frequency_max_limit" min="0" step="1"
+			value="<?php echo isset($variable_frequency_max_limit) ? (int) $variable_frequency_max_limit : 10000; ?>"
+			style="width:120px;">
+		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
+			<?php echo t('variable_frequency_max_limit_note');?>
+		</div>
+	</div>
+
+	<div class="field">
 		<label><?php echo t('notifications_retention_days');?></label>
 		<input type="number" name="notifications_retention_days" min="1" max="365" step="1"
 			value="<?php echo isset($notifications_retention_days) ? (int) $notifications_retention_days : 30; ?>"

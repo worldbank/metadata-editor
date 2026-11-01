@@ -43,10 +43,26 @@ class Editor_datafile_model extends CI_Model {
 		'changed_by'
 	);
 		
-
 	private $encoded_fields=array(
 		"metadata"
 	);
+
+	/**
+	 * Public data-file row. Omits columns the app does not use yet (e.g. data_changed).
+	 *
+	 * @param array $file
+	 * @return array
+	 */
+	private function public_datafile_row(array $file)
+	{
+		$out = array();
+		foreach ($this->data_file_fields as $key) {
+			if (array_key_exists($key, $file)) {
+				$out[$key] = $file[$key];
+			}
+		}
+		return $out;
+	}
 
  
     public function __construct()
@@ -519,6 +535,46 @@ class Editor_datafile_model extends CI_Model {
 		return $result;
 	}
 
+	/**
+	 * Delete variables that are in metadata but not in the CSV header.
+	 * Recomputes the diff. A variable used as a weight is refused by Editor_variable_model::delete.
+	 *
+	 * @param int $sid
+	 * @param string $file_id
+	 * @return array{removed: string[], count: int}
+	 */
+	function remove_variables_not_in_csv($sid, $file_id)
+	{
+		$diff = $this->get_columns_out_of_sync($sid, $file_id, false);
+		if (empty($diff['csv_exists'])) {
+			throw new Exception('CSV data file was not found');
+		}
+		$names = isset($diff['columns_in_db_not_in_csv']) ? $diff['columns_in_db_not_in_csv'] : array();
+		if (!$names) {
+			return array('removed' => array(), 'count' => 0);
+		}
+
+		$this->db->select('uid, name');
+		$this->db->where('sid', (int) $sid);
+		$this->db->where('fid', $file_id);
+		$this->db->where_in('name', $names);
+		$rows = $this->db->get('editor_variables')->result_array();
+		$uids = array();
+		$removed = array();
+		foreach ($rows as $row) {
+			$uids[] = (int) $row['uid'];
+			$removed[] = $row['name'];
+		}
+		if (!$uids) {
+			return array('removed' => array(), 'count' => 0);
+		}
+
+		$this->load->model('Editor_variable_model');
+		$this->Editor_variable_model->delete($sid, $uids);
+
+		return array('removed' => $removed, 'count' => count($uids));
+	}
+
 	function get_tmp_file_info($sid,$fid,$type)
 	{
 		$datafile=$this->data_file_by_id($sid,$fid);
@@ -776,6 +832,7 @@ class Editor_datafile_model extends CI_Model {
 		//add file_id as key
 		$output=array();
 		foreach($files as $file){
+			$file=$this->public_datafile_row($file);
 			$output[$file['file_id']]=$file;
 			//add varcounts
 			$output[$file['file_id']]['var_count']=isset($varcounts[$file['file_id']]) ? $varcounts[$file['file_id']] : 0;
@@ -1439,21 +1496,21 @@ class Editor_datafile_model extends CI_Model {
 
 		// Copy variables: load all for source file, assign new vids, insert for new file, then fix var_wgt_id
 		$this->load->model('Editor_variable_model');
+		$this->load->library('Variable_service');
 		$this->db->select('*');
 		$this->db->where('sid', $sid);
 		$this->db->where('fid', $source_file_id);
 		$this->db->order_by('sort_order, uid');
 		$variables = $this->db->get('editor_variables')->result_array();
 
-		$max_vid = $this->Editor_variable_model->get_max_vid($sid);
+		$used_vids = $this->variable_service->load_used_vids($sid);
 		$uid_map = array(); // old_uid => new_uid
 		$var_wgt_updates = array(); // new_uid => old_var_wgt_id (to update to new uid later)
 
 		foreach ($variables as $idx => $row) {
 			$old_uid = (int)$row['uid'];
 			$old_var_wgt_id = isset($row['var_wgt_id']) ? (int)$row['var_wgt_id'] : 0;
-			$max_vid++;
-			$new_vid = 'V' . $max_vid;
+			$new_vid = $this->variable_service->mint_vid($sid, $used_vids);
 
 			$metadata = $this->Editor_model->decode_metadata(isset($row['metadata']) ? $row['metadata'] : '');
 			if (is_array($metadata)) {

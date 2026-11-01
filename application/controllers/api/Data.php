@@ -498,11 +498,30 @@ class Data extends MY_REST_Controller
 				throw new Exception("Invalid var_names parameter");
 			}
 
+			// Unlike the file-wide path, these options come straight from the client, so the
+			// limits are stated here rather than taken on trust.
+			$options=array_merge($options, variable_frequency_limits());
+
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+
 			$datafile_path=$this->Editor_datafile_model->get_file_path($sid,$file_id);
 
 			if (!$datafile_path){
 				throw new Exception("Data file not found");
+			}
+
+			// Weights, missing codes, data types and the frequency opt-in as stored in the
+			// editor (same as the whole-file recompute), unless the caller states its own.
+			$stored=$this->datautils->prepare_data_dictionary_params($sid,$file_id,$datafile_path);
+			if (!empty($stored['weights'])){
+				$stored['weights']=array_values(array_filter($stored['weights'],function($w) use ($options){
+					return in_array($w['field'],$options['var_names'],true);
+				}));
+			}
+			foreach(array('weights','missings','dtypes','categorical') as $key){
+				if (empty($options[$key]) && !empty($stored[$key])){
+					$options[$key]=$stored[$key];
+				}
 			}
 
 			//get file basic metadata [rows, columns, variable name and label]

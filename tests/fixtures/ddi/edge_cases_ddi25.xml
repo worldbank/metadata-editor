@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Hand-written DDI 2.5 edge cases for the variable subsystem (test plan §1.3, D1–D4).
+  Two files; every case is one variable. Counts are fixed so tests can assert them.
+
+  F1 (200 cases)
+    V1 hhid         character id, no stats
+    V2 q_resp       discrete; 8/9 catgry@missing="Y"; invalrng items 8, 9
+    V3 income       contin; invalrng range -9..-1 plus item 999 (SPSS-style); no categories
+    V4 region       leading-zero codes 01/02/10; "10" labelled but not in data (no catStat); UTF-8 labels
+    V5 q_ext        Stata extended missings: .a/.b labelled + missing="Y", .c unlabelled missing
+    V6 hhweight     weight variable (wgt="wgt")
+    V7 consumption  contin, weighted by V6 (same file), weighted sumStat
+  F2 (300 cases) — reuses V1..V3 IDs from F1 (duplicate VIDs, D2)
+    V1 pid          character id
+    V2 sex          discrete, wgt-var="V6": V6 is in F1 → cross-file weight (D4)
+    V3 age          contin, wgt-var="V99": dangling weight (D4)
+-->
+<codeBook version="2.5" ID="DDI_EDGE_CASES_01" xml-lang="en" xmlns="ddi:codebook:2_5" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="ddi:codebook:2_5 http://www.ddialliance.org/Specification/DDI-Codebook/2.5/XMLSchema/codebook.xsd">
+<docDscr>
+  <citation>
+    <titlStmt>
+      <titl>DDI edge cases fixture</titl>
+      <IDNo>DDI_EDGE_CASES_01</IDNo>
+    </titlStmt>
+  </citation>
+</docDscr>
+<stdyDscr>
+  <citation>
+    <titlStmt>
+      <titl>DDI edge cases fixture</titl>
+      <IDNo>DDI_EDGE_CASES_01</IDNo>
+    </titlStmt>
+  </citation>
+  <stdyInfo>
+    <abstract>Synthetic study used by the editor's variable subsystem tests.</abstract>
+  </stdyInfo>
+</stdyDscr>
+<fileDscr ID="F1">
+  <fileTxt>
+    <fileName>households</fileName>
+    <dimensns>
+      <caseQnty>200</caseQnty>
+      <varQnty>7</varQnty>
+    </dimensns>
+  </fileTxt>
+</fileDscr>
+<fileDscr ID="F2">
+  <fileTxt>
+    <fileName>persons</fileName>
+    <dimensns>
+      <caseQnty>300</caseQnty>
+      <varQnty>3</varQnty>
+    </dimensns>
+  </fileTxt>
+</fileDscr>
+<dataDscr>
+<var ID="V1" name="hhid" files="F1" intrvl="discrete">
+  <location width="8"/>
+  <labl>Household ID</labl>
+  <sumStat type="vald">200</sumStat>
+  <sumStat type="invd">0</sumStat>
+  <varFormat type="character"/>
+</var>
+<var ID="V2" name="q_resp" files="F1" intrvl="discrete">
+  <location width="2"/>
+  <labl>Response with numeric missing codes</labl>
+  <qstn><qstnLit>Did you receive the benefit?</qstnLit></qstn>
+  <invalrng>
+    <item VALUE="8"/>
+    <item VALUE="9"/>
+  </invalrng>
+  <sumStat type="vald">180</sumStat>
+  <sumStat type="invd">20</sumStat>
+  <sumStat type="min">1</sumStat>
+  <sumStat type="max">2</sumStat>
+  <sumStat type="mean">1.3333333333333</sumStat>
+  <sumStat type="stdev">0.47271214720235</sumStat>
+  <catgry><catValu>1</catValu><labl>Yes</labl><catStat type="freq">120</catStat></catgry>
+  <catgry><catValu>2</catValu><labl>No</labl><catStat type="freq">60</catStat></catgry>
+  <catgry missing="Y"><catValu>8</catValu><labl>Don't know</labl><catStat type="freq">15</catStat></catgry>
+  <catgry missing="Y"><catValu>9</catValu><labl>Refused</labl><catStat type="freq">5</catStat></catgry>
+  <varFormat type="numeric"/>
+</var>
+<var ID="V3" name="income" files="F1" intrvl="contin">
+  <location width="8"/>
+  <labl>Monthly income (missing range -9..-1, and 999)</labl>
+  <invalrng>
+    <range min="-9" max="-1"/>
+    <item VALUE="999"/>
+  </invalrng>
+  <sumStat type="vald">184</sumStat>
+  <sumStat type="invd">16</sumStat>
+  <sumStat type="min">100</sumStat>
+  <sumStat type="max">2090</sumStat>
+  <sumStat type="mean">1095.0543478261</sumStat>
+  <sumStat type="stdev">574.68530431912</sumStat>
+  <varFormat type="numeric"/>
+</var>
+<var ID="V4" name="region" files="F1" intrvl="discrete">
+  <location width="2"/>
+  <labl>Région (codes with leading zeros)</labl>
+  <sumStat type="vald">200</sumStat>
+  <sumStat type="invd">0</sumStat>
+  <catgry><catValu>01</catValu><labl>Île-de-France</labl><catStat type="freq">120</catStat></catgry>
+  <catgry><catValu>02</catValu><labl>Provence-Alpes-Côte d'Azur</labl><catStat type="freq">80</catStat></catgry>
+  <catgry><catValu>10</catValu><labl>Région non observée</labl></catgry>
+  <varFormat type="character"/>
+</var>
+<var ID="V5" name="q_ext" files="F1" intrvl="discrete">
+  <location width="8"/>
+  <labl>Stata extended missings</labl>
+  <invalrng>
+    <item VALUE=".a"/>
+    <item VALUE=".b"/>
+    <item VALUE=".c"/>
+  </invalrng>
+  <sumStat type="vald">140</sumStat>
+  <sumStat type="invd">60</sumStat>
+  <sumStat type="min">1</sumStat>
+  <sumStat type="max">2</sumStat>
+  <sumStat type="mean">1.4285714285714</sumStat>
+  <catgry><catValu>1</catValu><labl>Yes</labl><catStat type="freq">80</catStat></catgry>
+  <catgry><catValu>2</catValu><labl>No</labl><catStat type="freq">60</catStat></catgry>
+  <catgry missing="Y"><catValu>.a</catValu><labl>Refused</labl><catStat type="freq">20</catStat></catgry>
+  <catgry missing="Y"><catValu>.b</catValu><labl>Don't know</labl><catStat type="freq">15</catStat></catgry>
+  <catgry missing="Y"><catValu>.c</catValu><catStat type="freq">5</catStat></catgry>
+  <varFormat type="numeric"/>
+</var>
+<var ID="V6" name="hhweight" files="F1" intrvl="contin" wgt="wgt">
+  <location width="10"/>
+  <labl>Household weight</labl>
+  <sumStat type="vald">200</sumStat>
+  <sumStat type="invd">0</sumStat>
+  <sumStat type="min">10.5</sumStat>
+  <sumStat type="max">250.25</sumStat>
+  <sumStat type="mean">98.765</sumStat>
+  <varFormat type="numeric"/>
+</var>
+<var ID="V7" name="consumption" files="F1" intrvl="contin" wgt-var="V6">
+  <location width="10"/>
+  <labl>Annual consumption (weighted by hhweight)</labl>
+  <sumStat type="vald">200</sumStat>
+  <sumStat type="invd">0</sumStat>
+  <sumStat type="min">500</sumStat>
+  <sumStat type="max">95000</sumStat>
+  <sumStat type="mean">12345.678</sumStat>
+  <sumStat type="mean" wgtd="wgtd">13001.5</sumStat>
+  <sumStat type="stdev">8000.25</sumStat>
+  <sumStat type="stdev" wgtd="wgtd">8100.75</sumStat>
+  <varFormat type="numeric"/>
+</var>
+<var ID="V1" name="pid" files="F2" intrvl="discrete">
+  <location width="10"/>
+  <labl>Person ID (duplicate var ID with F1)</labl>
+  <sumStat type="vald">300</sumStat>
+  <varFormat type="character"/>
+</var>
+<var ID="V2" name="sex" files="F2" intrvl="discrete" wgt-var="V6">
+  <location width="1"/>
+  <labl>Sex (weight variable is in another file)</labl>
+  <sumStat type="vald">300</sumStat>
+  <sumStat type="invd">0</sumStat>
+  <catgry><catValu>1</catValu><labl>Male</labl><catStat type="freq">140</catStat></catgry>
+  <catgry><catValu>2</catValu><labl>Female</labl><catStat type="freq">160</catStat></catgry>
+  <varFormat type="numeric"/>
+</var>
+<var ID="V3" name="age" files="F2" intrvl="contin" wgt-var="V99">
+  <location width="3"/>
+  <labl>Age (weight points at a missing variable)</labl>
+  <sumStat type="vald">300</sumStat>
+  <sumStat type="min">0</sumStat>
+  <sumStat type="max">95</sumStat>
+  <sumStat type="mean">31.2</sumStat>
+  <varFormat type="numeric"/>
+</var>
+</dataDscr>
+</codeBook>

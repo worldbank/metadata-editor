@@ -35,10 +35,16 @@ class Datafile_export
             throw new Exception("Data file CSV not found");
         }
 			
-        $this->ci->db->select("name,field_dtype,user_missings,is_weight,var_wgt_id,metadata");
+        if ($this->ci->Editor_model->is_microdata_sid($sid)) {
+            $this->ci->load->model('Editor_variable_category_model');
+        }
+
+        $this->ci->db->select("uid,name,labl,field_dtype,is_weight,var_wgt_id");
         $this->ci->db->where("sid",$sid);
         $this->ci->db->where("fid",$fid);        
         $variables=$this->ci->db->get("editor_variables")->result_array();
+        $this->ci->load->library('Variable_service');
+        $missing_decls=$this->ci->variable_service->missing_declarations_by_name($sid,$fid);
 
         $params=array(
             'file_path'=> realpath($datafile_path),
@@ -75,48 +81,13 @@ class Datafile_export
                 );
             }
             
-            /*
-            // we cannot export user defined missings
-            // user defined missings should be added a as category value/labels
-            // this is because STATA/SPSS, won't recognize user defined missings
-            */
-
-            if (trim($variable['user_missings'])!=''){
-                // Validate user_missings for Stata export
-                if ($this->validate_user_missings_for_stata($variable, $format)) {
-                    $missings=explode(",",$variable['user_missings']);
-                    foreach($missings as $idx=>$missing){
-                        $missing = trim($missing);
-                        
-                        // For Stata export, only include valid missing values
-                        if ($format === 'dta') {
-                            if ($this->is_valid_stata_missing_value($missing)) {
-                                // Convert numeric missing values to proper format for Stata
-                                if ($missing === '.') {
-                                    $params['missings'][trim($variable['name'])][] = '.';
-                                } else {
-                                    // Single letters a-z are already valid
-                                    $params['missings'][trim($variable['name'])][] = $missing;
-                                }
-                            }
-                        } else {
-                            // For other formats, use original logic
-                            if ($variable['field_dtype']!='character'){
-                                if (!$this->is_string_value($missing)){
-                                    // Convert to numeric if possible, otherwise keep as string
-                                    if (is_numeric($missing)) {
-                                        $params['missings'][trim($variable['name'])][]=$missing+0;
-                                    } else {
-                                        $params['missings'][trim($variable['name'])][]=$missing;
-                                    }
-                                }
-                            }else{	
-                                $params['missings'][trim($variable['name'])][]=$missing;
-                            }
-                        }
-                    }
+            // Declared missing values this format can store (see missings_for_format()).
+            $decl = isset($missing_decls[trim($variable['name'])]) ? $missing_decls[trim($variable['name'])]['rows'] : array();
+            if ($decl) {
+                $fit = $this->missings_for_format($decl, $variable['field_dtype'], $format);
+                if ($fit['missings']) {
+                    $params['missings'][trim($variable['name'])] = $fit['missings'];
                 }
-                // For character field_dtype in Stata, user_missings are excluded
             }
 
             if ($variable['field_dtype']!=''){
@@ -126,9 +97,29 @@ class Datafile_export
             }
 
 			//value/labels
-			$variable['metadata']=$this->ci->Editor_model->decode_metadata($variable['metadata']);
-			if (isset($variable['metadata']['var_catgry_labels']) && is_array($variable['metadata']['var_catgry_labels']) && count($variable['metadata']['var_catgry_labels'])>0){
-				$catgry_labels=(array)$variable['metadata']['var_catgry_labels'];
+			$catgry_labels = array();
+			if ($this->ci->Editor_model->is_microdata_sid($sid)) {
+				$cats = $this->ci->Editor_variable_category_model->list_categories_all((int) $variable['uid']);
+				foreach ($cats as $cat) {
+					$catgry_labels[] = array(
+						'value' => $cat['value'],
+						'labl' => isset($cat['labl']) ? $cat['labl'] : '',
+					);
+				}
+				$variable['metadata'] = array(
+					'labl' => isset($variable['labl']) ? $variable['labl'] : '',
+					'var_catgry_labels' => $catgry_labels,
+				);
+			} else {
+				$this->ci->db->select('metadata');
+				$this->ci->db->where('uid', (int) $variable['uid']);
+				$meta_row = $this->ci->db->get('editor_variables')->row_array();
+				$variable['metadata'] = $this->ci->Editor_model->decode_metadata(isset($meta_row['metadata']) ? $meta_row['metadata'] : '');
+				if (isset($variable['metadata']['var_catgry_labels']) && is_array($variable['metadata']['var_catgry_labels'])) {
+					$catgry_labels = $variable['metadata']['var_catgry_labels'];
+				}
+			}
+			if (is_array($catgry_labels) && count($catgry_labels)>0){
 
                 $tmp_code_labels=new stdClass();
                 $has_code_labels=false;			
@@ -178,10 +169,16 @@ class Datafile_export
      */
     function validate_datafile_export($sid, $fid, $format, $stop_on_first_error = true)
     {
-        $this->ci->db->select("name,field_dtype,user_missings,is_weight,var_wgt_id,metadata");
+        $is_microdata = $this->ci->Editor_model->is_microdata_sid($sid);
+        $this->ci->db->select("uid,name,field_dtype,is_weight,var_wgt_id" . ($is_microdata ? "" : ",metadata"));
         $this->ci->db->where("sid", $sid);
         $this->ci->db->where("fid", $fid);        
         $variables = $this->ci->db->get("editor_variables")->result_array();
+        $this->ci->load->library('Variable_service');
+        $missing_decls = $this->ci->variable_service->missing_declarations_by_name($sid, $fid);
+        if ($is_microdata) {
+            $this->ci->load->model('Editor_variable_category_model');
+        }
 
         $validation_results = array(
             'valid' => true,
@@ -195,40 +192,31 @@ class Datafile_export
 
         foreach ($variables as $variable) {
             $validation_results['variables_checked']++;            
-            $variable['metadata'] = $this->ci->Editor_model->decode_metadata($variable['metadata']);
-
-            // Validate user_missings
-            if (trim($variable['user_missings']) != '') {
+            // Value labels: variable tables for microdata, the metadata blob otherwise.
+            if ($is_microdata) {
+                $labels = array();
+                foreach ($this->ci->Editor_variable_category_model->list_categories_all((int) $variable['uid']) as $cat) {
+                    $labels[] = array('value' => $cat['value'], 'labl' => isset($cat['labl']) ? $cat['labl'] : '');
+                }
+                $variable['metadata'] = array('var_catgry_labels' => $labels);
+            } else {
+                $variable['metadata'] = $this->ci->Editor_model->decode_metadata($variable['metadata']);
+            }
+            // Validate missing values: anything the format cannot store is an error.
+            $decl = isset($missing_decls[trim($variable['name'])]) ? $missing_decls[trim($variable['name'])]['rows'] : array();
+            if ($decl) {
                 $validation_results['variables_with_missings']++;
-                
-                if (!$this->validate_user_missings_for_stata($variable, $format)) {
+                $fit = $this->missings_for_format($decl, $variable['field_dtype'], $format);
+                if ($fit['problems']) {
                     $validation_results['valid'] = false;
-                    
-                    if ($variable['field_dtype'] === 'character') {
-                        $error_message = "Variable '{$variable['name']}' has field_dtype 'character' and contains user_missings which are not allowed for Stata export.";
-                    } else {
-                        $invalid_missings = array();
-                        $missings = explode(",", $variable['user_missings']);
-                        foreach ($missings as $missing) {
-                            $missing = trim($missing);
-                            if (!$this->is_valid_stata_missing_value($missing)) {
-                                $invalid_missings[] = $missing;
-                            }
-                        }
-                        $invalid_missings_str = implode(', ', $invalid_missings);
-                        $error_message = "Variable '{$variable['name']}' contains invalid missing values [{$invalid_missings_str}] for Stata export. Only '.' and single letters 'a' to 'z' are allowed.";
-                    }
-                    
                     $error_data = array(
                         'variable_name' => $variable['name'],
                         'field_dtype' => $variable['field_dtype'],
-                        'error' => $error_message,
+                        'error' => "Variable '{$variable['name']}': " . implode(' ', $fit['problems']),
                         'error_type' => 'missing_values'
                     );
-                    
                     $validation_results['errors'][] = $error_data;
                     $validation_results['missing_value_errors'][] = $error_data;
-                    
                     if ($stop_on_first_error) {
                         break;
                     }
@@ -359,64 +347,93 @@ class Datafile_export
     }
 
     /**
-     * Validate user_missings for Stata export
-     * 
-     * For Stata export:
-     * 1. Variables with field_dtype "character" cannot have user_missings
-     * 2. Only valid Stata missing values are allowed: "." and letters "a" to "z"
-     * 
-     * @param array $variable - variable array containing field_dtype and user_missings
-     * @param string $format - export format (dta, sav)
-     * @return bool - true if user_missings are valid for the format, false otherwise
+     * What one variable's missing declarations become in an exported data file.
+     *
+     * Stata (.dta): only extended missings .a–.z; codes and ranges cannot be stored (the
+     *   values stay ordinary data) and string variables cannot have missing values.
+     * SPSS (.sav): numeric variables up to 3 codes, or 1 range + 1 code; string variables
+     *   up to 3 codes, no ranges. Stata letters become system missing. Over the limit, the
+     *   variable's missings are left out so the export still runs.
+     * CSV: everything is passed through (the data are written as values).
+     *
+     * @param array $rows variable_missing rows
+     * @return array{missings: array, problems: string[]}
      */
-    private function validate_user_missings_for_stata($variable, $format)
+    private function missings_for_format(array $rows, $field_dtype, $format)
     {
-        if ($format !== 'dta') {
-            return true; // Only validate for Stata export
-        }
-        
-        // If field_dtype is "character", user_missings should be excluded for Stata
-        if ($variable['field_dtype'] === 'character') {
-            return false;
-        }
-        
-        // Validate individual missing values for Stata compatibility
-        if (trim($variable['user_missings']) != '') {
-            $missings = explode(",", $variable['user_missings']);
-            foreach ($missings as $missing) {
-                $missing = trim($missing);
-                if (!$this->is_valid_stata_missing_value($missing)) {
-                    return false;
-                }
+        $is_string = $field_dtype === 'character';
+        $values = array();
+        $ranges = array();
+        $extended = array();
+        foreach ($rows as $row) {
+            if ($row['kind'] === 'range') {
+                $ranges[] = $row;
+            } elseif ($row['kind'] === 'extended') {
+                $extended[] = $row;
+            } else {
+                $values[] = $row;
             }
         }
-        
-        return true;
-    }
+        $label = function ($list) {
+            $out = array();
+            foreach ($list as $r) {
+                if ($r['kind'] === 'range') {
+                    $out[] = ($r['range_min'] === null ? 'LO' : Variable_service::value_key($r['range_min']))
+                        . '..' . ($r['range_max'] === null ? 'HI' : Variable_service::value_key($r['range_max']));
+                } else {
+                    $out[] = ($r['kind'] === 'extended' ? '.' : '') . $r['value'];
+                }
+            }
+            return implode(', ', $out);
+        };
+        $problems = array();
 
-    /**
-     * Check if a missing value is valid for Stata export
-     * 
-     * Stata only accepts:
-     * - "." (dot) for numeric missing values
-     * - Single letters "a" to "z" for extended missing values
-     * 
-     * @param string $value - the missing value to check
-     * @return bool - true if valid Stata missing value, false otherwise
-     */
-    private function is_valid_stata_missing_value($value)
-    {
-        // Stata accepts "." for numeric missing values
-        if ($value === '.') {
-            return true;
+        if ($format === 'dta') {
+            if ($is_string) {
+                return array('missings' => array(), 'problems' => array(
+                    'Stata cannot store missing values for string variables (' . $label($rows) . ').',
+                ));
+            }
+            if ($values || $ranges) {
+                $problems[] = 'Stata only stores missing values .a to .z; ' . $label(array_merge($values, $ranges))
+                    . ' will be written as ordinary values.';
+            }
+            return array('missings' => Variable_service::missing_for_data_api($extended, $field_dtype), 'problems' => $problems);
         }
-        
-        // Stata accepts single letters a-z for extended missing values
-        if (strlen($value) === 1 && preg_match('/^[a-z]$/', $value)) {
-            return true;
+
+        if ($format === 'sav') {
+            if ($is_string) {
+                if ($ranges) {
+                    $problems[] = 'SPSS string variables cannot have missing ranges (' . $label($ranges) . ').';
+                }
+                if (count($values) > 3) {
+                    $problems[] = 'SPSS allows at most 3 missing values (' . $label($values) . ').';
+                    return array('missings' => array(), 'problems' => $problems);
+                }
+                return array('missings' => Variable_service::missing_for_data_api($values, $field_dtype), 'problems' => $problems);
+            }
+            $non_numeric = array();
+            foreach ($values as $k => $v) {
+                if (!is_numeric($v['value'])) {
+                    $non_numeric[] = $v;
+                    unset($values[$k]);
+                }
+            }
+            if ($non_numeric) {
+                $problems[] = 'SPSS numeric variables cannot have text missing values (' . $label($non_numeric) . ').';
+            }
+            $values = array_values($values);
+            if (count($ranges) > 1 || ($ranges && count($values) > 1) || count($values) > 3) {
+                $problems[] = 'SPSS allows 3 missing values, or 1 range and 1 value (' . $label(array_merge($values, $ranges)) . ').';
+                return array('missings' => array(), 'problems' => $problems);
+            }
+            return array(
+                'missings' => Variable_service::missing_for_data_api(array_merge($values, $ranges, $extended), $field_dtype),
+                'problems' => $problems,
+            );
         }
-        
-        return false;
+
+        return array('missings' => Variable_service::missing_for_data_api($rows, $field_dtype), 'problems' => array());
     }
 
     private function is_valid_missing_value($value, $format)

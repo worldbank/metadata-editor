@@ -88,7 +88,9 @@
           'site_url': '<?php echo site_url();?>',
           'base_url': '<?php echo site_url();?>',
           'base_asset_url': '<?php echo base_url();?>',
-          'user_info': <?php echo json_encode($user_info); ?>
+          'user_info': <?php echo json_encode($user_info); ?>,
+          // So a variable skipped for being too large can name the limit it exceeded.
+          'variable_frequency_limits': <?php echo json_encode(variable_frequency_limits()); ?>
         }; 
         let sid='<?php echo $sid;?>';
         let project_template_uid=<?php echo json_encode(isset($template_uid) ? $template_uid : ''); ?>;

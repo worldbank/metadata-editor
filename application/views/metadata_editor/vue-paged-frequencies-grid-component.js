@@ -1,0 +1,336 @@
+/**
+ * Server-paged read-only frequency table for migrated variables.
+ */
+Vue.component('paged-frequencies-grid', {
+    props: {
+        sid: {type: [Number, String], required: true},
+        uid: {type: [Number, String], required: true},
+        pageLimit: {type: Number, default: 50},
+        isWeighted: {type: Boolean, default: false},
+        showWeighted: {type: Boolean, default: false},
+        invalrngValues: {type: Array, default: function() { return []; }}
+    },
+    data: function() {
+        return {
+            rows: [],
+            total: 0,
+            loading: false,
+            pagingBusy: false,
+            pageIndex: 0,
+            pageCursors: [null],
+            nextCursor: null,
+            listSort: 'freq',
+            listDir: 'desc',
+            pageFreqSum: 0,
+            pageFreqWgtdSum: 0
+        };
+    },
+    mounted: function() {
+        this.bootstrap();
+    },
+    watch: {
+        uid: function(newUid, oldUid) {
+            if (newUid && String(newUid) !== String(oldUid)) {
+                this.resetPaging();
+                this.bootstrap();
+            }
+        }
+    },
+    methods: {
+        apiBase: function() {
+            return CI.base_url + '/api/variables/' + this.sid + '/' + this.uid + '/frequencies';
+        },
+        resetPaging: function() {
+            this.pageIndex = 0;
+            this.pageCursors = [null];
+            this.nextCursor = null;
+            this.listSort = 'freq';
+            this.listDir = 'desc';
+        },
+        bootstrap: function() {
+            var block = this.$store.state.variable_values;
+            var uid = Number(this.uid);
+            if (block && Number(block.uid) === uid && block.frequencies
+                && this.pageIndex === 0) {
+                var storeSort = block.frequencies.sort || 'freq';
+                var storeDir = block.frequencies.dir || (storeSort === 'value' ? 'asc' : 'desc');
+                var storeItems = block.frequencies.items || [];
+                if (this.listSort === storeSort && this.listDir === storeDir
+                    && storeItems.length <= this.pageLimit) {
+                    this.applyPage(block.frequencies);
+                    return;
+                }
+            }
+            this.loadPage();
+        },
+        reload: function() {
+            this.resetPaging();
+            return this.loadPage();
+        },
+        applyPage: function(page) {
+            this.rows = (page.items || []).map(function(row) {
+                return {
+                    value: row.value,
+                    labl: row.labl || null,
+                    freq: row.freq,
+                    freq_wgtd: row.freq_wgtd,
+                    is_missing: row.is_missing ? 1 : 0
+                };
+            });
+            this.total = page.total || this.rows.length;
+            this.nextCursor = page.next_cursor || null;
+            if (page.sort) {
+                this.listSort = page.sort;
+            }
+            if (page.dir) {
+                this.listDir = page.dir;
+            }
+            this.recalcPageTotals();
+            this.loading = false;
+            this.$emit('total', this.total);
+        },
+        recalcPageTotals: function() {
+            var freqSum = 0;
+            var wgtdSum = 0;
+            var rows = this.rows || [];
+            for (var i = 0; i < rows.length; i++) {
+                var row = rows[i];
+                if (row.is_missing || this.isMissingValue(row.value)) {
+                    continue;
+                }
+                freqSum += Number(row.freq) || 0;
+                if (row.freq_wgtd !== undefined && row.freq_wgtd !== null) {
+                    wgtdSum += Number(row.freq_wgtd) || 0;
+                }
+            }
+            this.pageFreqSum = freqSum;
+            this.pageFreqWgtdSum = wgtdSum;
+        },
+        loadPage: function() {
+            var vm = this;
+            if (!vm.sid || !vm.uid) {
+                return Promise.resolve();
+            }
+            vm.loading = true;
+            var params = {
+                with_labels: 1,
+                limit: vm.pageLimit,
+                sort: vm.listSort,
+                dir: vm.listDir
+            };
+            var cursor = vm.pageCursors[vm.pageIndex];
+            if (cursor) {
+                params.cursor = cursor;
+            }
+            return axios.get(vm.apiBase(), {params: params})
+                .then(function(response) {
+                    vm.applyPage(response.data || {});
+                })
+                .catch(function(err) {
+                    vm.loading = false;
+                    vm.rows = [];
+                    vm.total = 0;
+                    console.log('paged frequencies load failed', err);
+                });
+        },
+        loadPageByIndex: function(targetIndex) {
+            var vm = this;
+            if (vm.pagingBusy) {
+                return Promise.resolve();
+            }
+            targetIndex = Math.max(0, targetIndex);
+            vm.pagingBusy = true;
+            vm.pageIndex = 0;
+            vm.pageCursors = [null];
+            vm.nextCursor = null;
+
+            var step = function() {
+                return vm.loadPage().then(function() {
+                    if (vm.pageIndex >= targetIndex || !vm.nextCursor) {
+                        vm.pagingBusy = false;
+                        return;
+                    }
+                    vm.pageCursors = vm.pageCursors.slice(0, vm.pageIndex + 1);
+                    vm.pageCursors.push(vm.nextCursor);
+                    vm.pageIndex++;
+                    return step();
+                }).catch(function() {
+                    vm.pagingBusy = false;
+                });
+            };
+            return step();
+        },
+        goFirstPage: function() {
+            this.loadPageByIndex(0);
+        },
+        goLastPage: function() {
+            this.loadPageByIndex(this.lastPageIndex);
+        },
+        goNextPage: function() {
+            if (!this.nextCursor || this.pagingBusy) {
+                return;
+            }
+            this.pageCursors = this.pageCursors.slice(0, this.pageIndex + 1);
+            this.pageCursors.push(this.nextCursor);
+            this.pageIndex++;
+            this.loadPage();
+        },
+        goPrevPage: function() {
+            if (this.pageIndex < 1 || this.pagingBusy) {
+                return;
+            }
+            this.pageIndex--;
+            this.loadPage();
+        },
+        setListSort: function(sort, dir) {
+            this.listSort = sort;
+            this.listDir = dir;
+            this.pageIndex = 0;
+            this.pageCursors = [null];
+            this.nextCursor = null;
+            this.loadPage();
+        },
+        sortByValueHeader: function() {
+            if (this.listSort === 'value') {
+                this.setListSort('value', this.listDir === 'asc' ? 'desc' : 'asc');
+                return;
+            }
+            this.setListSort('value', 'asc');
+        },
+        sortByFreqHeader: function() {
+            if (this.listSort === 'freq') {
+                this.setListSort('freq', this.listDir === 'asc' ? 'desc' : 'asc');
+                return;
+            }
+            this.setListSort('freq', 'desc');
+        },
+        isMissingValue: function(value) {
+            var vals = this.invalrngValues || [];
+            for (var i = 0; i < vals.length; i++) {
+                if (vals[i] == value) {
+                    return true;
+                }
+            }
+            return false;
+        },
+        rowIsMissing: function(row) {
+            return row.is_missing == 1 || this.isMissingValue(row.value);
+        },
+        rowPercent: function(row) {
+            if (this.rowIsMissing(row) || !this.pageFreqSum) {
+                return 0;
+            }
+            var percent = (Number(row.freq) / this.pageFreqSum) * 100;
+            return Number.isInteger(percent) ? percent : percent.toFixed(1);
+        },
+        rowPercentWeighted: function(row) {
+            if (this.rowIsMissing(row) || !this.pageFreqWgtdSum) {
+                return 0;
+            }
+            var percent = (Number(row.freq_wgtd) / this.pageFreqWgtdSum) * 100;
+            return Number.isInteger(percent) ? percent : percent.toFixed(1);
+        }
+    },
+    computed: {
+        pageStartIndex: function() {
+            return this.pageIndex * this.pageLimit;
+        },
+        pageStartDisplay: function() {
+            if (!(this.total > 0) || !this.rows.length) {
+                return 0;
+            }
+            return this.pageStartIndex + 1;
+        },
+        pageEndDisplay: function() {
+            if (!(this.total > 0)) {
+                return 0;
+            }
+            return this.pageStartIndex + this.rows.length;
+        },
+        lastPageIndex: function() {
+            return Math.max(0, Math.ceil(this.total / this.pageLimit) - 1);
+        },
+        hasPrevPage: function() {
+            return this.pageIndex > 0 && !this.pagingBusy;
+        },
+        hasNextPage: function() {
+            return !!this.nextCursor && !this.pagingBusy;
+        },
+        hasFirstPage: function() {
+            return this.hasPrevPage;
+        },
+        hasLastPage: function() {
+            return this.pageIndex < this.lastPageIndex && !this.pagingBusy;
+        },
+        /** Hide the range and page buttons when every frequency fits on one page. */
+        footerVisible: function() {
+            if (!(this.total > 0)) {
+                return false;
+            }
+            return this.total > this.pageLimit || this.pageIndex > 0 || !!this.nextCursor;
+        },
+        valueSortIcon: function() {
+            if (this.listSort !== 'value') {
+                return '';
+            }
+            return this.listDir === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down';
+        },
+        freqSortIcon: function() {
+            if (this.listSort !== 'freq') {
+                return '';
+            }
+            return this.listDir === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down';
+        }
+    },
+    template: `
+        <div class="paged-frequencies-grid mb-3">
+            <div class="categories-grid-shell border">
+                <div v-if="loading && !rows.length" class="p-3 text-center text-secondary">{{$t('loading')}}...</div>
+                <table v-else class="table table-sm variable-frequencies mb-0">
+                    <thead class="thead-light">
+                        <tr>
+                            <th role="button" style="cursor:pointer;user-select:none" @click="sortByValueHeader">{{$t('value')}}<v-icon v-if="valueSortIcon" x-small class="ml-1">{{valueSortIcon}}</v-icon></th>
+                            <th>{{$t('label')}}</th>
+                            <th role="button" style="cursor:pointer;user-select:none" @click="sortByFreqHeader">{{$t('cases')}}<v-icon v-if="freqSortIcon" x-small class="ml-1">{{freqSortIcon}}</v-icon></th>
+                            <th v-if="isWeighted">{{$t('weighted')}}</th>
+                            <th>&nbsp;</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="row in rows" :key="'freq-'+row.value">
+                            <td>{{row.value}}</td>
+                            <td>{{row.labl}}</td>
+                            <td>{{row.freq}}</td>
+                            <td v-if="isWeighted">{{row.freq_wgtd}}</td>
+                            <td style="min-width:80px;">
+                                <div v-if="rowIsMissing(row)">{{$t('missing')}}</div>
+                                <div v-else>
+                                    <div class="progress" v-if="!isWeighted || !showWeighted">
+                                        <div class="progress-bar progress-bar bg-warning" role="progressbar" :style="'width: ' + rowPercent(row) + '%'" :aria-valuenow="rowPercent(row)" aria-valuemin="0" aria-valuemax="100"></div>
+                                        <span class="progress-text">{{rowPercent(row)}}%</span>
+                                    </div>
+                                    <div class="progress" v-if="isWeighted && showWeighted">
+                                        <div class="progress-bar progress-bar bg-warning" role="progressbar" :style="'width: ' + rowPercentWeighted(row) + '%'" :aria-valuenow="rowPercentWeighted(row)" aria-valuemin="0" aria-valuemax="100"></div>
+                                        <span class="progress-text">{{rowPercentWeighted(row)}}%</span>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div v-if="footerVisible" class="categories-grid-footer thead-light d-flex align-items-center px-2">
+                    <span class="text-secondary text-nowrap" style="font-size:11px;">
+                        {{$t('showing_n_of_m', { from: pageStartDisplay, to: pageEndDisplay, total: total })}}
+                    </span>
+                    <div class="ml-auto d-flex align-items-center categories-grid-nav">
+                        <v-btn icon x-small :disabled="!hasFirstPage" :title="$t('first') || 'First'" @click="goFirstPage"><v-icon small>mdi-page-first</v-icon></v-btn>
+                        <v-btn icon x-small :disabled="!hasPrevPage" :title="$t('previous') || 'Previous'" @click="goPrevPage"><v-icon small>mdi-chevron-left</v-icon></v-btn>
+                        <v-btn icon x-small :disabled="!hasNextPage" :title="$t('next') || 'Next'" @click="goNextPage"><v-icon small>mdi-chevron-right</v-icon></v-btn>
+                        <v-btn icon x-small :disabled="!hasLastPage" :title="$t('last') || 'Last'" @click="goLastPage"><v-icon small>mdi-page-last</v-icon></v-btn>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `
+});
