@@ -11,12 +11,14 @@ Manual UI checks stay in the plan §14 checklist. This folder covers the exchang
 | Path | Purpose |
 |---|---|
 | `fixtures/MICRODATA_TEST_PROJECT/` | Packager export used as seed data: JSON, DDI, `.dta`/CSV, 49 variables (categories, frequencies, weights). Not a live `sid` — tests import a copy every run. |
-| `Scenarios/run.php` | A1–A8 API scenarios. Creates throwaway projects and deletes them. |
+| `Scenarios/run.php` | API scenarios A1–A44 (full list in `Scenarios/README.md`). Creates throwaway projects and deletes them. |
 | `Scenarios/lib.php` | HTTP client, zip, JSON normalize. |
 | `Scenarios/golden/` | Normalized export snapshots (A2). Compare after code changes; `--record` updates them. |
 | `Scenarios/config.local.php` | Local URL + API key. **Gitignored.** Copy from `config.local.php.example`. |
 | `Data_structure_csv_import_test.php` | Standalone helper tests for indicator DSD CSV import (not microdata variables). |
 | `Variable_value_key_test.php` | ValueKey (category/frequency join key). No database. |
+| `Variable_missing_test.php` | Missing-value rules (canonical codes, `.a`, ranges, declarations → `var_invalrng`, data-API shape). No database. |
+| `Baselines/` | Before/after runner: legacy vs feature editor, old vs current FastAPI (`Baselines/README.md`). |
 | `fixtures/microdata/stata_extended_missings.dta` | Stata `.a/.b/.c`, numeric 98/99, string letters, leading zeros, date, weight. Used by A15; generated in the FastAPI repo. |
 | `fixtures/microdata/spss_user_missings.sav` | SPSS discrete user missings 8/9, missing range −9..−1 plus 999, ordinal, string id, date. Copy of the FastAPI fixture; for A17 (not written yet). |
 | `fixtures/ddi/edge_cases_ddi25.xml` | Hand-written DDI 2.5: `catgry@missing`, `invalrng` items and range, leading-zero codes, code not in data, `.a/.b/.c`, UTF-8 labels, same-file / cross-file / dangling `wgt-var`, duplicate var IDs across two files. For A24/A25 (not written yet). |
@@ -39,7 +41,7 @@ php tests/Scenarios/run.php A8
 
 Details: `tests/Scenarios/README.md`.
 
-## Scenarios (A1–A8)
+## Scenarios (A1–A8, early set — see `Scenarios/README.md` for A9–A44)
 
 | ID | Purpose |
 |---|---|

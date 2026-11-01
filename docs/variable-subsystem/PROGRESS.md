@@ -1,69 +1,102 @@
 # Progress
 
-Last updated: **2026-11-01**. Nothing on `develop-variables` is committed yet.
+Last updated: **2026-11-01**. Read this first when resuming; then FINDINGS.md.
+
+## Where the code is
+
+| Repo | Branch | Commits (newest first) | Uncommitted on purpose |
+|---|---|---|---|
+| Editor `/Volumes/webdev/metadata-editor-feature` | `develop-variables` (no remote tracking; never push from here) | `4f98fe8b` lock checks (F-16) · `b083ae8e` recompute with Stata letters (F-04) · `a4de4ce8` variable subsystem + missing-values model + tests + docs | `application/config/editor.php` (local storage path + unrelated settings, review P0-15); small unrelated edits (Issues label key, create-revision dialog, `Project_search.php` comma, DSD CSV test); credential copies, zips, logs, scratch files (P0-16, P0-17); 42 MB `tests/fixtures/microdata/PAK_…json` (P0-18); `cli/Rerun_import_microdata.php` |
+| FastAPI `/Volumes/webdev/metadata-editor-fastapi` | `feature/missing-values` (from `develop` 70955ff) | `8ff4bb7` SPSS declared missings, missing-code frequencies, `sysmiss_count`, SPSS string missings | `tests/` is gitignored (F-15): new / updated tests live only on disk (`tests/test_declared_missings.py`, `tests/test_missing_values_fixtures.py`); notebooks, job files, notes |
+
+Commit rules (user): no Claude attribution, never push.
 
 ## Where things stand
 
 | Area | State | Evidence |
 |---|---|---|
-| DB model, `Variable_service`, upgrade CLI | built | plan §15.2 |
-| Vue UI (paged grids, field-level save) | built, not manually tested | plan §15.3; test-plan §3 M1–M7 not run |
-| FastAPI frequency rules (skip, never trim) | built, on FastAPI `develop` | baseline B→C |
-| Import + JSON/DDI export | **matches legacy** except F-08 (precision) | baseline C→A, 7 fixtures |
-| Edits + recompute | **fixed** F-02, F-03, F-04 | A22, A22B, A22C pass |
-| Missing values end to end | **new model, slice 1 built** (`variable_missing`, data_version 3): fixed F-01, F-06, F-07, F-10 (invalrng), F-19, F-20, F-21, F-22, F-23. Open: UI (F-25, F-26), FastAPI (F-18, F-09, F-27), F-24 | missing-values-model.md §8; A15, A17, A44 pass; A23 only F-18 |
-| Duplicate file / project / version | duplicate file **broken** (F-05); others untested | A16 |
-| Lock, permissions, v1 guard | lock **fixed** for variable writes (F-16, A33); groups / data files open (F-32); permissions untested; v1 guard open (F-17) | review P0-6, P0-10 |
-| Upgrade 1 → 2 on real data | not rehearsed | test-strategy §4.5 |
-| Release blockers | 14 P0 items in review-checklist.md; P0-1, P0-4, P0-8, P0-9 ticked. **New ops step:** `migrate/latest` + `migrate_variables/all` (2 → 3) | |
+| Storage (variable tables, `Variable_service`, upgrade CLI 1 → 2 → 3) | built | plan §15; local v2 projects upgraded to 3 |
+| Import + JSON / DDI export | matches legacy except F-08 (min/max / weighted freq precision) | baseline C→A |
+| Edits + recompute | fixed (F-02, F-03, F-04) | A22, A22B, A22C |
+| Missing values (codes, ranges, Stata .a–.z, SPSS user missings) | **done** — model slices 1–3 (backend, UI, FastAPI); UI verified by the user | missing-values-model.md §8; A15, A17, A23, A44 |
+| Variable editor UI | built; right column = categories grid (labels, Value / Label filters) → Missing values section → Variable information | user-verified 2026-11-01 |
+| Project lock | fixed for variable writes (F-16); groups / data-file endpoints open (F-32) | A33 |
+| Duplicate data file | **broken** (F-05, review P0-2) | A16 |
+| v1 (un-upgraded) projects | export zero variables instead of an error (F-17, P0-10) | code |
+| Permissions (view-only, no access) | untested | test-plan A34 |
+| Upgrade on real data | rehearsed only on 4 local projects (2 → 3) | test-strategy §4.5 |
+| Review blockers | P0-1, 4, 6, 8, 9 done; **open:** P0-2, 3, 5, 7, 10–18 | review-checklist.md |
 
-Automated results now:
+## Automated results (2026-11-01)
 
-| Suite | Pass | Fail | Notes |
-|---|---|---|---|
-| Scenarios A1–A4, A6–A9, A11–A13, A15, A17, A22, A22B, A22C, A23, A44 | 18 | 0 | |
-| Scenario A16 | 0 | 1 | F-05 (duplicate data file) |
-| Scenario A33 (lock) | 1 | 0 | writes DB directly to lock |
-| Unit `Variable_missing_test.php`, `Variable_value_key_test.php`, `Data_dictionary_csv_test.php` | all | 0 | |
-| Scenarios A5, A10, A14 | — | — | write DB / site config directly; disposable DB only |
-| Baselines B→C / C→A / B→A | — | — | unexplained: 2 / 0 / 2 (all D-01); ledger L-11 (`.a`), L-12 (DDI invalrng) added |
-| FastAPI pytest | 161 | 1 | + 2 collection errors (F-15); 4 strict xfails left |
+| Suite | Result | Notes |
+|---|---|---|
+| Scenarios A1–A4, A6–A9, A11–A13, A15, A17, A22, A22B, A22C, A23, A33, A44 | 19 pass | need FastAPI on 8000 + a worker |
+| Scenario A16 | fail | F-05 |
+| Scenarios A5, A10, A14 | not run | write DB / site config directly; disposable DB only |
+| Unit `tests/Variable_missing_test.php`, `Variable_value_key_test.php`, `Data_dictionary_csv_test.php` | pass | `php tests/<file>` |
+| Baselines B→C / C→A / B→A | only D-01 unexplained (2 items) | ledger L-01 … L-14, F-31 tags |
+| FastAPI pytest | 161 pass, 1 fail (F-15 `/tmp`), 2 collection errors, 4 strict xfails | `.venv/bin/python -m pytest --ignore=tests/test_stata_underscore_export.py --ignore=tests/test_timeseries_chart_year_gaps.py` |
 
-## Next steps
+## Next steps (in order)
 
-1. Decide D-01 … D-05 (FINDINGS.md).
-2. ~~F-01~~, ~~F-02 / F-03~~ done 2026-11-01.
-3. Missing values: slices 1–3 done. Left: F-24 (CSV NA tokens), F-31 (FastAPI letter inference), column drop after all projects ≥ 3.
-4. ~~F-04~~ done 2026-11-01.
-4. Add baseline step **S4** (scripted edits + recompute) and **S5** (export DTA/SAV/CSV and re-read) — the steps that would have caught F-01…F-04 in the before/after diff.
-5. Write scenarios A33/A34 (lock, permissions) and A42 (v1 guard); fix F-16 / F-17.
-6. FastAPI hygiene (F-15): put `tests/` in git, fix the 3 broken tests, then endpoint-level tests (test-strategy §5).
-7. Use-case catalogue v1 (test-strategy §3) — routes diff, FastAPI parameter matrix, legacy UI walk.
-8. Upgrade rehearsal on a copy of `editor_release3` (test-strategy §4.5).
-9. Manual sessions M1–M7 (test-plan §3) once the P0s are closed.
+1. **F-32** — lock checks on variable groups and data-file endpoints (finish P0-6).
+2. **F-17 / P0-10** — refuse export / publish / reports for projects below `data_version` 3 (`PROJECT_NEEDS_DATA_UPGRADE`); scenario A42.
+3. **F-05 / P0-2** — duplicate data file (copy variable tables, remap weights); A16.
+4. **P0-3** partial import, **P0-5** remaining blob readers, **P0-7** atomic `persist()`, **P0-11…14** upgrade edge cases.
+5. **Hygiene P0-15…18** before any merge: local config, credential copies, junk files, 42 MB fixture.
+6. Decisions **D-01** (interval flip; plan §4.1 says bug), D-02, D-03 (percent denominator), D-05.
+7. Missing values leftovers: **F-24** (CSV NA tokens), **F-31** (letter inference), drop old columns once all projects ≥ 3.
+8. FastAPI hygiene **F-15** (version `tests/`, fix 3 broken tests), endpoint tests (test-strategy §5).
+9. Baseline steps S4 (edits + recompute) and S5 (export + re-read); upgrade rehearsal on a copy of `editor_release3`; manual sessions M1–M7.
 
 ## How to resume
 
+**Services**
+
+| What | Where | Start |
+|---|---|---|
+| Editor (feature) | Apache: `http://localhost/metadata-editor-feature/index.php` | always on |
+| Editor (legacy) | Apache: `http://localhost/metadata-editor-release/index.php` | always on |
+| FastAPI current | `/Volumes/webdev/metadata-editor-fastapi` on :8000 (branch `feature/missing-values`) | `cd … && HOST=127.0.0.1 PORT=8000 ./start.sh` (`./stop.sh`) |
+| FastAPI before (pinned `ac543ee`) | `/Volumes/webdev/metadata-editor-fastapi-before` on :8001 (git worktree; README-BEFORE.md) | `cd … && HOST=127.0.0.1 PORT=8001 ./start.sh` |
+| Job worker (per editor) | — | `php index.php cli/worker/run --poll-interval=2` (`snapshot.php` starts its own) |
+
 ```bash
-php tests/Baselines/env.php status                       # FastAPI 8000/8001 up? legacy on which? keys?
-cd /Volumes/webdev/metadata-editor-fastapi-before && PORT=8001 HOST=127.0.0.1 ./start.sh   # if 8001 is down
-php tests/Scenarios/run.php A1 A2 A3 A4 A6 A7 A8 A9 A11 A12 A13 A16 A22 A22B A22C A23   # needs FastAPI 8000 + a worker
-php tests/Baselines/snapshot.php A && php tests/Baselines/diff.php B A                  # after any change
+php tests/Baselines/env.php status                                  # FastAPIs up? legacy on B or C? keys present?
+php tests/Scenarios/run.php A1 A2 A3 A4 A6 A7 A8 A9 A11 A12 A13 A15 A16 A17 A22 A22B A22C A23 A33 A44
+php tests/Baselines/snapshot.php A && php tests/Baselines/diff.php B A   # after a change; report in tests/Baselines/out/
 ```
 
-A worker for scenario runs: `php index.php cli/worker/run --poll-interval=2` (`snapshot.php` starts its own). Keys live in `tests/Scenarios/config.local.php` and `tests/Baselines/envs.local.php` (both gitignored). B is recorded; re-record it only if fixtures change (`env.php use B`, `snapshot.php B`, `env.php use C`).
+**Local-only files (gitignored / git-excluded; keep them)**
+
+| File | Holds |
+|---|---|
+| `tests/Scenarios/config.local.php` | editor URL + API key for scenarios / env A |
+| `tests/Baselines/envs.local.php` | URLs + legacy API key for envs B / C |
+| `application/config/production/config.php` | `sess_cookie_name = nadaeditor_feature` (F-30; listed in `.git/info/exclude`) |
+| `.claude/launch.json` | optional PHP built-in server on :8091 (needs a scratch router; Apache is simpler) |
+| `tests/Baselines/out/` | recorded snapshots B (keep — true baseline), C, A and diff reports |
+
+**Databases:** feature `nada_editor`, legacy `editor_release3`. Migrations applied locally up to `20261101130000`. Local test project 1664 ("UI check: missing values") is safe to delete. The feature editor shows an "upgrade needed" page (`project_upgrade_blocked.php`) for projects below `data_version` 3 — run `php index.php cli/migrate_variables/project/{sid}` (152k local variables in v1 projects were deliberately not upgraded).
+
+**Deploy order (when it gets there):** FastAPI `feature/missing-values` together with the editor; `php index.php cli/migrate/latest`; `php index.php cli/migrate_variables/all` (maintenance window); `pending` must be 0.
 
 ## Log
+
+### 2026-11-01 (hand-off)
+- Removed the Claude attribution from the earlier local commits (history rewritten, never pushed): editor 07e40557 → a4de4ce8, db57dcd9 → b083ae8e, e73ea1ef → 4f98fe8b; FastAPI 31ea32e → 8ff4bb7. File contents unchanged.
+- Refreshed this file, README, test docs and the memory notes for a later restart.
 
 ### 2026-11-01 (F-16 lock)
 - Lock enforced on all variable writes (service guard + model delete / reorder + create before validation); 409 `PROJECT_IS_LOCKED`. New scenario A33. Found F-32 (groups / data-file endpoints). Commits now made without Claude attribution and never pushed (user preference).
 
 ### 2026-11-01 (commits, F-04)
-- Commits: FastAPI `feature/missing-values` 31ea32e (src only; FastAPI `tests/` still gitignored, F-15). Editor `develop-variables` 07e40557 (111 files: variable subsystem, tests, fixtures, docs). Left uncommitted on purpose: `application/config/editor.php` (local storage path, review P0-15), unrelated small edits (Issues label key, create-revision dialog, `Project_search` comma, DSD CSV test), credential copies / zips / scratch files (P0-16, P0-17), the 42 MB `PAK_…json` fixture (P0-18), `Rerun_import_microdata` CLI.
+- Commits: FastAPI `feature/missing-values` 31ea32e → now 8ff4bb7 (src only; FastAPI `tests/` still gitignored, F-15). Editor `develop-variables` 07e40557 → now a4de4ce8 (111 files: variable subsystem, tests, fixtures, docs). Left uncommitted on purpose: `application/config/editor.php` (local storage path, review P0-15), unrelated small edits (Issues label key, create-revision dialog, `Project_search` comma, DSD CSV test), credential copies / zips / scratch files (P0-16, P0-17), the 42 MB `PAK_…json` fixture (P0-18), `Rerun_import_microdata` CLI.
 - Fixed F-04 (declare float only for numeric variables with Stata letters; declaring all numeric columns broke text dates — caught by the strengthened A22C).
 
 ### 2026-11-01 (missing-values model, slice 3 — FastAPI)
-- FastAPI (uncommitted): `MissingTally` gives frequency rows for declared missing codes (F-18) and `sysmiss_count` (F-09) on full, chunked and CSV reads; SPSS export keeps string-variable codes (F-27). Tests: 3 pinned tests updated to the new contract, 5 added; 161 pass. FastAPI on 8000 restarted.
+- FastAPI: `MissingTally` gives frequency rows for declared missing codes (F-18) and `sysmiss_count` (F-09) on full, chunked and CSV reads; SPSS export keeps string-variable codes (F-27). Tests: 3 pinned tests updated to the new contract, 5 added; 161 pass. FastAPI on 8000 restarted.
 - Editor: `variable_stats.sysmiss_count` (migration `20261101130000`, applied locally), import from `Sysmiss` rows, JSON / DDI `Sysmiss` from the real count (fallback for old stats), Statistics split rows (F-25).
 - Tests: 17 scenarios pass (A23 now passes; A15 checks q_ext sums to 200). Baselines re-recorded (C, A); ledger L-13, L-14, F-31; only D-01 unexplained. Found F-31.
 
@@ -93,7 +126,7 @@ A worker for scenario runs: `php index.php cli/worker/run --poll-interval=2` (`s
 - Inventory of every field, code path and UI place that stores or shows missing information → missing-values-model.md (proposal: one `variable_missing` table with kinds value / range / extended; category flag, `var_invalrng`, frequencies derived; `sysmiss_count` stored; upgrade step 2 → 3; drop `missing_codes`, `variable_categories.is_missing`, `user_missings`). New findings F-25…F-28, decision D-08. No code changed.
 
 ### 2026-11-01 (F-20)
-- Fixed F-20 in FastAPI (`metadata-editor-fastapi`, uncommitted): `src/utils/declared_missings.py`; `DataDictionary` (full + chunked reads, `var_invalrng`), `DataDictionaryCsv` and `ExportDatafile` accept ranges. Tests: `tests/test_declared_missings.py` (new), `test_missing_values_fixtures.py` (2 xfails removed, range-by-caller and chunked tests added). FastAPI on 8000 restarted to load it.
+- Fixed F-20 in FastAPI (`metadata-editor-fastapi`): `src/utils/declared_missings.py`; `DataDictionary` (full + chunked reads, `var_invalrng`), `DataDictionaryCsv` and `ExportDatafile` accept ranges. Tests: `tests/test_declared_missings.py` (new), `test_missing_values_fixtures.py` (2 xfails removed, range-by-caller and chunked tests added). FastAPI on 8000 restarted to load it.
 - Editor: scenario A17 (SPSS upload → recompute → `.sav` export). Baselines C and A re-recorded; ledger gained L-10 (intended) and known-bug tags F-18, F-21; S1 snapshots now record ranges.
 - Learned: the legacy editor keeps SPSS ranges in its blob; the feature editor drops them (F-21 is now a regression vs legacy for ranges).
 

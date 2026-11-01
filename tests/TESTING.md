@@ -17,7 +17,7 @@ Two repos are involved:
 | PHPUnit suite | Editor | No | `cd tests && ./vendor/bin/phpunit` |
 | Standalone PHP test scripts | Editor | No (a few load CI files) | `php tests/<Name>_test.php` |
 | Standalone JS tests | Editor | No | `node tests/<Name>_test.js` |
-| API scenario tests (A1–A15) | Editor | Editor; A15 also FastAPI + job worker | `php tests/Scenarios/run.php` |
+| API scenario tests (A1–A44) | Editor | Editor; A15 also FastAPI + job worker | `php tests/Scenarios/run.php` |
 | Fixture generators | Both | No | see §5 |
 
 ---
@@ -155,6 +155,7 @@ Variable-subsystem related:
 | File | What it covers |
 |---|---|
 | `Variable_value_key_test.php` | `ValueKey` normalization: `1`/`"1"`/`1.0` join, `"01"` stays distinct, missing letters, length limits |
+| `Variable_missing_test.php` | Missing-value rules in `Variable_service` (no DB) |
 | `Data_dictionary_csv_test.php` | `Data_dictionary_csv` helper |
 | `Data_structure_csv_import_test.php` | Indicator DSD CSV import (not microdata variables) |
 
@@ -196,7 +197,13 @@ php tests/Scenarios/run.php --record   # refresh A2 golden
 | A9 | Batch docs, categories copy-to, batch sum-stats | No |
 | A10–A13 | Further table-backed save / frequency-limit cases (see `run.php`) | No |
 | A14 | Over-max frequency list refused whole; `freq` forced off; refresh leaves skip state | No |
-| A15 | Upload a `.dta` with Stata `.a/.b/.c` → import job → check stats, `var_invalrng`, freqs → Stata export request must carry `missings` and `.a` label → export job finishes | **Yes**, plus job worker |
+| A15 | Upload a `.dta` with Stata `.a/.b/.c` → import job → stats, `var_invalrng` (`.a/.b/.c`), freqs incl. missing rows and Sysmiss (sum = 200) → Stata export request carries `missings` and the `.a` label → export job finishes | **Yes**, plus job worker |
+| A17 | SPSS user missings (8/9, range −9..−1, 999) through upload, recompute, `.sav` export; slim single response carries `var_invalrng` | Yes + worker |
+| A22 / A22B | Whole-file / per-variable recompute keep every user edit | Yes + worker |
+| A22C | Weighted variable with `.a–.z` recomputes; unweighted stats unchanged by recompute | Yes + worker |
+| A23 | Editor-declared 98/99: stale, recompute, frequencies, `.dta`/`.sav` export requests, export validation, one owner of "missing" | Yes + worker |
+| A33 | Locked project refuses 16 variable writes; unlocked they succeed | Yes (recompute step) |
+| A44 | DDI `<invalrng>` items / ranges round trip | No |
 
 A15 prints `SKIP` (it does not fail) when FastAPI is unreachable or the import job sits pending for 30 s because no worker is running. To run it:
 
@@ -208,7 +215,7 @@ php index.php cli/worker/run --max-jobs=1 --poll-interval=2
 php tests/Scenarios/run.php A15
 ```
 
-> **A15 currently fails:** `export request missings.q_ext should be a/b/c, got null`. For microdata projects, `Editor_variable_model::insert()`/`update()` no longer write `editor_variables.user_missings`, but `Datafile_export::get_export_params` and `DataUtils::prepare_data_dictionary_params` still read it. Together with the FastAPI gap `test_stata_export_without_missings_keeps_numeric`, exporting a Stata file with `.a` writes numeric variables as strings. Import, stats and frequencies pass.
+> Status 2026-11-01: all scenarios pass except A16 (duplicate data file, FINDINGS F-05). Current results and next steps: `docs/variable-subsystem/PROGRESS.md`.
 
 ---
 

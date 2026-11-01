@@ -1,4 +1,4 @@
-# Variable scenario tests (A1–A10)
+# Variable scenario tests (A1–A44)
 
 Black-box tests against a **running editor** and its API. They create throwaway projects, then delete them.
 
@@ -36,7 +36,7 @@ php tests/Scenarios/run.php A5 A6 A7 A8 A9 A10
 | A2 | Import the fixture zip; assert 49 vars, `urbrur` freqs/labels/derived percent, weights, assembled export contract; **spot checks** on `urbrur`, `bank`, `bedrooms`, `hhsize`, `hhweight` (pinned freqs + summary stats on 8000 rows); unique DDI IDs. Full JSON golden only with `--record` (not required for pass) |
 | A3 | Import fixture; migrate; change `urbrur` label via table-backed save; export — categories/frequencies unchanged |
 | A4 | Import fixture → export JSON → new project `import_metadata` → exports match when normalized |
-| A5 | New projects start at `data_version` 2 (migrate skips). Empty and fixture projects rewritten to the legacy blob layout (v1): `pending` lists them; dry-run leaves v1; migrate copies 49 vars, bumps to v2, logs an `ok` JSONL event; remigrate skips; export core unchanged. Blob plus existing table rows fails `tables_not_empty`, stays v1, logs `failed`; `force` succeeds |
+| A5 | New projects start at the current `data_version` (3; migrate skips). Empty and fixture projects rewritten to the legacy blob layout (v1): `pending` lists them; dry-run leaves v1; migrate copies 49 vars, bumps to v2, logs an `ok` JSONL event; remigrate skips; export core unchanged. Blob plus existing table rows fails `tables_not_empty`, stays v1, logs `failed`; `force` succeeds |
 | A6 | After migrate, `GET /api/variables/{sid}/{fid}` is rows only (`category_count`, no `var_catgry`); `offset`/`limit`/`q`; `is_weight=1` returns weight-flagged vars only (e.g. `hhweight`) |
 | A7 | After migrate, documentation POST updates docs only; `var_catgry` in body ignored |
 | A7b | After migrate, change case on `labl` only — categories/frequencies unchanged |
