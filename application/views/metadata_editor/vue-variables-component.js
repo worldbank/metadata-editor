@@ -65,6 +65,10 @@ Vue.component('variables', {
             // Multi-edit state right after initializeMultiVariable: a save sends only what
             // differs from it (review P1-2).
             variableMultipleInitial: null,
+            // Opening a variable (review P1-10): a token per open, so a late reply for an
+            // earlier click is ignored, and the row being opened (click + focusin both ask).
+            navigation_token: 0,
+            opening_index: null,
             variableMultipleUpdateFields: //fields to be updated for multiple selection
             [
                 "var_txt",
@@ -119,23 +123,32 @@ Vue.component('variables', {
         }
     }, 
     created: async function(){
+        // Not in data(): no reactivity needed, and it must keep lodash's flush / cancel.
+        this.saveVariableDebounced = _.debounce(this.saveVariableNow, 500);
         this.fid=this.$route.params.file_id;
         try {
             var saved = parseInt(localStorage.getItem('variables_list_page_size'), 10);
             if (saved === 0) {
                 this.listShowAll = true;
             } else if (!isNaN(saved) && saved > 0) {
-                this.listLimit = saved;
+                // The list API returns at most 500 rows (review P1-15).
+                this.listLimit = Math.min(saved, 500);
             }
         } catch (e) { /* ignore */ }
     },
     mounted: function () {
         this.ensureVariablesLoaded();
     },
+    beforeDestroy: function () {
+        // Leaving the page (e.g. another tab of the editor): save what is pending.
+        if (this.saveVariableDebounced) {
+            this.saveVariableDebounced.flush();
+        }
+    },
     watch: {
         '$route.params.file_id': function(newFileId) {
             if (newFileId && newFileId !== this.fid) {
-                this.cancelPendingVariableSave();
+                this.flushPendingVariableSave();
                 this.fid = newFileId;
                 this.edit_items = [];
                 this.page_action = 'list';
@@ -740,11 +753,21 @@ Vue.component('variables', {
                 && vm.edit_items[0] === index) {
                 return;
             }
-            vm.cancelPendingVariableSave();
+            // A click on a cell with an input also fires focusin: open each row once.
+            if (vm.opening_index === index) {
+                return;
+            }
+            // Save what is pending for the variable being left; do not drop it (P1-10).
+            vm.flushPendingVariableSave();
             this.exitEditMode();
             this.is_navigating = true;
+            var token = ++vm.navigation_token;
+            vm.opening_index = index;
 
             var openEditor = function() {
+                if (token !== vm.navigation_token) {
+                    return; // a later click won
+                }
                 vm.$nextTick().then(function() {
                     vm.page_action="edit";
                     vm.has_clicked_edit=true;
@@ -757,8 +780,18 @@ Vue.component('variables', {
                     vm.setVariableEditBaseline(index);
                     vm.scrollToVariableRow(index);
                     setTimeout(function() {
+                        if (token !== vm.navigation_token) {
+                            return;
+                        }
                         vm.has_clicked_edit=false;
                         vm.is_navigating=false;
+                        vm.opening_index = null;
+                        // Changes made while the editor was opening were ignored by
+                        // onVariableDocumentationChanged; save them now (P1-10).
+                        if (vm.edit_items.length === 1 && vm.edit_items[0] === index
+                            && vm.variableHasDocumentationChanges(index)) {
+                            vm.onVariableDocumentationChanged();
+                        }
                     }, 150);
                 });
             };
@@ -770,6 +803,9 @@ Vue.component('variables', {
                     params: {uid: row.uid, include: 'categories,frequencies', limit: 500, freq_limit: 50}
                 })
                     .then(function (response) {
+                        if (token !== vm.navigation_token) {
+                            return; // reply for an earlier click; a later one is in flight
+                        }
                         var data = response.data || {};
                         if (data.variable) {
                             var detail = data.variable;
@@ -796,8 +832,12 @@ Vue.component('variables', {
                         openEditor();
                     })
                     .catch(function (error) {
+                        if (token !== vm.navigation_token) {
+                            return;
+                        }
                         vm.is_navigating = false;
                         vm.has_clicked_edit = false;
+                        vm.opening_index = null;
                         if (typeof EventBus !== 'undefined') {
                             EventBus.$emit('onFail', vm.apiErrorMessage(error, vm.$t('failed') || 'Could not load variable'));
                         }
@@ -874,9 +914,13 @@ Vue.component('variables', {
             var n = Number(v);
             return !isNaN(n) && n > 0;
         },
-        cancelPendingVariableSave: function() {
-            if (this.saveVariableDebounce && typeof this.saveVariableDebounce.cancel === 'function') {
-                this.saveVariableDebounce.cancel();
+        /**
+         * Run a debounced save now instead of dropping it (review P1-10): called before the
+         * selection changes, so the save still targets the variable(s) being left.
+         */
+        flushPendingVariableSave: function() {
+            if (this.saveVariableDebounced) {
+                this.saveVariableDebounced.flush();
             }
         },
         defaultSumStatsOptions: function() {
@@ -1136,7 +1180,13 @@ Vue.component('variables', {
                 this.onVariableDocumentationChanged();
             }
         },
-        saveVariableDebounce: _.debounce(function(data) {
+        // Debounced per instance (created()): a debounced function declared as a Vue method
+        // is bound by Vue and loses lodash's flush / cancel, so a pending save could not be
+        // flushed before the selection changed and was then dropped (review P1-10).
+        saveVariableDebounce: function(data) {
+            this.saveVariableDebounced(data);
+        },
+        saveVariableNow: function(data) {
             if (this.edit_items.length > 1) {
                 this.saveMultiSelectedVariables();
                 return false;
@@ -1146,7 +1196,7 @@ Vue.component('variables', {
                 payload = this.variables[this.edit_items[0]];
             }
             this.saveVariable(payload);
-        }, 500),
+        },
         saveVariable: function(data){///_.debounce(function(data) {
             vm=this;
             if (this.isCompactListRow(data)) {
@@ -1172,12 +1222,16 @@ Vue.component('variables', {
                 return;
             }
             let url=CI.base_url + '/api/variables/'+vm.dataset_id+'/'+payload.uid;
+            // Baseline after the save = what was sent, not what is on screen when the reply
+            // comes: edits made meanwhile must still count as changes (review P1-10).
+            var sent_snapshot = (vm.edit_items.length === 1) ? _.cloneDeep(vm.variables[vm.edit_items[0]]) : null;
             axios.patch(url, payload)
             .then(function (response) {
                 EventBus.$emit('onSuccess', 'Variable saved!');
                 // Update variable_copy only after successful save
-                if (vm.edit_items.length === 1) {
-                    vm.variable_copy = _.cloneDeep(vm.variables[vm.edit_items[0]]);
+                if (vm.edit_items.length === 1 && sent_snapshot
+                    && Number(sent_snapshot.uid) === Number(vm.variables[vm.edit_items[0]] && vm.variables[vm.edit_items[0]].uid)) {
+                    vm.variable_copy = sent_snapshot;
                     if (data && data.uid) {
                         vm.patchListRow(data.uid, data);
                     }
@@ -1260,11 +1314,12 @@ Vue.component('variables', {
         },
         exitEditMode: function()
         {
-            if (!this.edit_items[0]){
+            // edit_items[0] can be 0 (first row): test the length (review P1-4).
+            if (!this.edit_items.length){
                 return;
             }
 
-            this.cancelPendingVariableSave();
+            this.flushPendingVariableSave();
             this.page_action="list";
             this.edit_items=[];
         },
