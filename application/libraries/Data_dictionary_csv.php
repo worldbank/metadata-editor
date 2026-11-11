@@ -167,6 +167,8 @@ class Data_dictionary_csv
 	private function _build_export_rows($sid, $fid)
 	{
 		$sid = (int) $sid;
+		$this->ci->load->model('Editor_model');
+		$this->ci->Editor_model->check_project_data_current($sid);
 		$fid = (string) $fid;
 
 		$datafile = $this->ci->Editor_datafile_model->data_file_by_id($sid, $fid);

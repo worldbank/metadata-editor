@@ -95,7 +95,9 @@ class Variable_documentation_csv
 	 */
 	public function export_csv($sid, $fid, array $options = array())
 	{
-		$profile = $this->normalize_profile(isset($options['profile']) ? $options['profile'] : self::PROFILE_DOCUMENTATION);
+		$this->ci->load->model('Editor_model');
+		$this->ci->Editor_model->check_project_data_current((int) $sid);
+		$profile =$this->normalize_profile(isset($options['profile']) ? $options['profile'] : self::PROFILE_DOCUMENTATION);
 		$columns = $this->columns_for_profile($profile);
 		$variables = $this->_load_variables($sid, $fid);
 		$rows = array();

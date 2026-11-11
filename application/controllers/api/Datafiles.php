@@ -61,7 +61,7 @@ class Datafiles extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -95,7 +95,7 @@ class Datafiles extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -134,7 +134,7 @@ class Datafiles extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -199,7 +199,7 @@ class Datafiles extends MY_REST_Controller
 			$this->set_response(array(
 				'status' => 'failed',
 				'message' => $e->getMessage()
-			), REST_Controller::HTTP_BAD_REQUEST);
+			), $this->project_write_error_code($e));
 		}
 	}
 
@@ -280,7 +280,7 @@ class Datafiles extends MY_REST_Controller
 				'message'=>$e->getMessage(),
 				'errors'=>$e->GetValidationErrors()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 		catch(Exception $e){
 			$error_output=array(
@@ -349,7 +349,7 @@ class Datafiles extends MY_REST_Controller
 				'message'=>$e->getMessage(),
 				'errors'=>$e->GetValidationErrors()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 		catch(Exception $e){
 			$error_output=array(
@@ -409,6 +409,7 @@ class Datafiles extends MY_REST_Controller
 				throw new Exception("Missing required parameter: file_id");
 			}
 			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
+			$this->project_data_current_or_throw($sid);
 
 			$this->load->library('Project_json_writer');
 			$this->project_json_writer->download_datafile_metadata_json($sid, $file_id);			
@@ -418,7 +419,7 @@ class Datafiles extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -731,6 +732,7 @@ class Datafiles extends MY_REST_Controller
 				throw new Exception("Project not found");
 			}
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->project_data_current_or_throw($sid);
 
 			$body = $this->raw_json_input();
 			if (!is_array($body)) {
@@ -822,7 +824,7 @@ class Datafiles extends MY_REST_Controller
 			$this->set_response(array(
 				'status' => 'failed',
 				'message' => $e->getMessage()
-			), REST_Controller::HTTP_BAD_REQUEST);
+			), $this->project_write_error_code($e));
 		}
 	}
 
@@ -860,7 +862,7 @@ class Datafiles extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -891,7 +893,7 @@ class Datafiles extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 

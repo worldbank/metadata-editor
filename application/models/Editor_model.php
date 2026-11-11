@@ -703,6 +703,34 @@ class Editor_model extends CI_Model {
 	}
 
 	/**
+	 * Refuse to export, publish, report on or edit the variables of a microdata project
+	 * whose variables still live in the old layout (data_version below
+	 * PROJECT_DATA_VERSION). Without this guard the new readers return every variable
+	 * with no documentation, categories, statistics or missing values, and exports and
+	 * publications silently lose that content (FINDINGS F-17, review P0-10).
+	 * Non-microdata projects always pass.
+	 *
+	 * @param int $sid
+	 * @param array|null $project_row Row with `type` (and `data_version`) when already loaded
+	 * @return true
+	 * @throws Exception PROJECT_NEEDS_DATA_UPGRADE
+	 */
+	function check_project_data_current($sid, ?array $project_row = null)
+	{
+		$ctx = $this->project_data_version_context((int) $sid, $project_row);
+		if (!empty($ctx['project_needs_data_upgrade'])) {
+			$have = $ctx['data_version'] === null ? 1 : (int) $ctx['data_version'];
+			throw new Exception(
+				"PROJECT_NEEDS_DATA_UPGRADE: Project $sid stores its variables in data layout version $have; "
+				. "version {$ctx['project_data_version_required']} is required. Upgrade the project "
+				. "(open it in the editor, or run cli/migrate_variables/project/$sid) before exporting, "
+				. "publishing or editing variables."
+			);
+		}
+		return true;
+	}
+
+	/**
 	 * Microdata (and legacy survey) projects own variable rows. Other types do not migrate.
 	 *
 	 * @param string|null $type
@@ -2129,6 +2157,7 @@ class Editor_model extends CI_Model {
 
 	function generate_project_ddi($sid)
 	{
+		$this->check_project_data_current($sid);
 		$this->load->library("Editor_DDI_Writer");
         $project=$this->get_row($sid);
 
@@ -2153,6 +2182,7 @@ class Editor_model extends CI_Model {
 
 	function generate_project_pdf($sid, $options=array())
 	{
+		$this->check_project_data_current($sid);
 		$this->load->library("Pdf_report");
         $pdf_path=$this->get_pdf_path($sid);
 

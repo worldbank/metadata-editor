@@ -424,13 +424,15 @@ class Variable_service
 	}
 
 	/**
-	 * Refuse writes to a locked project (PROJECT_IS_LOCKED). Used by every user-facing
-	 * write; not by the data-layout upgrade or project copy / version, which must still
-	 * write to locked version projects.
+	 * Refuse writes to a locked project (PROJECT_IS_LOCKED) or to one whose variables
+	 * are still in the old layout (PROJECT_NEEDS_DATA_UPGRADE, F-17). Used by every
+	 * user-facing write; not by the data-layout upgrade or project copy / version, which
+	 * must still write to locked or not-yet-upgraded projects.
 	 */
 	private function assert_editable($sid)
 	{
 		$this->ci->Editor_model->check_project_editable((int) $sid);
+		$this->ci->Editor_model->check_project_data_current((int) $sid);
 	}
 
 	/**

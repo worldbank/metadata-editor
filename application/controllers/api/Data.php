@@ -326,7 +326,7 @@ class Data extends MY_REST_Controller
 				'result'=>realpath($datafile_path),
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}*/
 
@@ -598,7 +598,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 
@@ -632,6 +632,7 @@ class Data extends MY_REST_Controller
 			$export_options=isset($options['export_options']) && is_array($options['export_options']) ? $options['export_options'] : null;
 
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+			$this->project_data_current_or_throw($sid);
 
 			$api_response=$this->datautils->export_datafile_queue($sid,$file_id,$format,$export_options);
 			$status_code=$api_response['status_code'];
@@ -650,7 +651,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 
@@ -694,7 +695,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 
@@ -755,7 +756,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1199,6 +1200,7 @@ class Data extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+			$this->project_data_current_or_throw($sid);
 
 			$this->load->library("Datafile_export");
 			$validation_result = $this->datafile_export->validate_datafile_export($sid, $file_id, $format, $stop_on_first_error);
@@ -1272,7 +1274,7 @@ class Data extends MY_REST_Controller
 					'validation_passed' => false
 				)
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 

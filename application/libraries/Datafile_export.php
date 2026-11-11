@@ -29,6 +29,7 @@ class Datafile_export
      */
     function get_export_params($sid, $fid, $format, $options = array())
     {
+        $this->ci->Editor_model->check_project_data_current((int) $sid);
         $datafile_path=$this->ci->Editor_datafile_model->get_file_csv_path($sid,$fid);
 
         if (!$datafile_path){
@@ -169,7 +170,8 @@ class Datafile_export
      */
     function validate_datafile_export($sid, $fid, $format, $stop_on_first_error = true)
     {
-        $is_microdata = $this->ci->Editor_model->is_microdata_sid($sid);
+        $this->ci->Editor_model->check_project_data_current((int) $sid);
+        $is_microdata =$this->ci->Editor_model->is_microdata_sid($sid);
         $this->ci->db->select("uid,name,field_dtype,is_weight,var_wgt_id" . ($is_microdata ? "" : ",metadata"));
         $this->ci->db->where("sid", $sid);
         $this->ci->db->where("fid", $fid);        

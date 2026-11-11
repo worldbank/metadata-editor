@@ -39,6 +39,8 @@ class Html_Report{
 	 */
 	function generate($sid, $options=array())
     {
+		$this->ci->load->model('Editor_model');
+		$this->ci->Editor_model->check_project_data_current((int) $sid);
 		$this->pdf_mode = isset($options['pdf_mode']) && $options['pdf_mode'] === true;
 		$this->ci->pagepreview->exclude_maps = !empty($options['exclude_maps']);
 

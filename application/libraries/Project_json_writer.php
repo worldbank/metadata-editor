@@ -55,7 +55,9 @@ class Project_json_writer
 	 */
 	function download_datafile_metadata_json($sid, $file_id)
 	{
-		$datafile = $this->ci->Editor_datafile_model->data_file_by_id($sid, $file_id);
+		$this->ci->load->model('Editor_model');
+		$this->ci->Editor_model->check_project_data_current((int) $sid);
+		$datafile =$this->ci->Editor_datafile_model->data_file_by_id($sid, $file_id);
 		if (!$datafile) {
 			throw new Exception("Data file not found: " . $file_id);
 		}
@@ -219,6 +221,8 @@ class Project_json_writer
 	function generate_project_json($sid, $options=array())
 	{
 		set_time_limit(0);
+		$this->ci->load->model('Editor_model');
+		$this->ci->Editor_model->check_project_data_current((int) $sid);
 		$exclude_private_fields=isset($options['exclude_private_fields']) ? $options['exclude_private_fields'] : 0;
 		$external_resources=[];
 		$admin_metadata=[];

@@ -831,7 +831,7 @@ class Editor extends MY_REST_Controller
 			$this->set_response($output, REST_Controller::HTTP_OK);			
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -904,7 +904,7 @@ class Editor extends MY_REST_Controller
 			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -973,6 +973,7 @@ class Editor extends MY_REST_Controller
 			);
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view',$this->api_user);			
+			$this->project_data_current_or_throw($sid);
 			$this->project_json_writer->download_project_json($sid,$options);
 			die();
 		}
@@ -981,7 +982,7 @@ class Editor extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1114,6 +1115,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->project_data_current_or_throw($sid);
 			$this->load->library('ProjectPackage');
 			$this->projectpackage->run_stage($sid, 'json');
 
@@ -1124,7 +1126,7 @@ class Editor extends MY_REST_Controller
 			$this->set_response($output, REST_Controller::HTTP_OK);
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -1146,11 +1148,12 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->project_data_current_or_throw($sid);
 			$this->Editor_model->download_project_ddi($sid);
 			die();
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -1170,6 +1173,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->project_data_current_or_throw($sid);
 			$this->load->library('ProjectPackage');
 			$this->projectpackage->run_stage($sid, 'ddi');
 
@@ -1180,7 +1184,7 @@ class Editor extends MY_REST_Controller
 			$this->set_response($output, REST_Controller::HTTP_OK);
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -1206,6 +1210,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view',$this->api_user);
+			$this->project_data_current_or_throw($sid);
 			$this->load->library("html_report");
 			$html_options = array(
 				'exclude_private_fields' => $exclude_private_fields,
@@ -1225,7 +1230,7 @@ class Editor extends MY_REST_Controller
 			die();
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	
 	}
@@ -1247,11 +1252,12 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view', $user=$this->api_user());
+			$this->project_data_current_or_throw($sid);
 			$this->Editor_model->download_project_pdf($sid);
 			die();
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -1298,6 +1304,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view', $user=$this->api_user());
+			$this->project_data_current_or_throw($sid);
 			$result=$this->Editor_model->generate_project_pdf($sid, $pdf_options=array(
 				'include_private_fields'=>$include_private_fields,
 				'template_uid'=>$template_uid,
@@ -1318,7 +1325,7 @@ class Editor extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1383,6 +1390,7 @@ class Editor extends MY_REST_Controller
 		try{
 			$sid=$this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->project_data_current_or_throw($sid);
 
 			$options=$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
@@ -1407,7 +1415,7 @@ class Editor extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1444,7 +1452,7 @@ class Editor extends MY_REST_Controller
 			$this->set_response($output, REST_Controller::HTTP_OK);			
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -1809,7 +1817,7 @@ class Editor extends MY_REST_Controller
 			die();
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 

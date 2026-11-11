@@ -34,7 +34,7 @@ class Variables extends MY_REST_Controller
 	{
 		$msg = $e->getMessage();
 		// 409, not 423: CodeIgniter's set_status_header() has no text for 423 and fails.
-		if (strpos($msg, 'PROJECT_IS_LOCKED') === 0) {
+		if (strpos($msg, 'PROJECT_IS_LOCKED') === 0 || strpos($msg, 'PROJECT_NEEDS_DATA_UPGRADE') === 0) {
 			return REST_Controller::HTTP_CONFLICT;
 		}
 		if (strpos($msg, 'VARIABLES_MIGRATION_REQUIRED') === 0
@@ -810,6 +810,7 @@ class Variables extends MY_REST_Controller
 	{
 		try{
 			$this->editor_acl->user_has_project_access($sid,$permission='view', $this->api_user);
+			$this->project_data_current_or_throw($sid);
 			$user_id=$this->get_api_user_id();
 
 			if (!$sid || !$fid) {
@@ -866,6 +867,7 @@ class Variables extends MY_REST_Controller
 	{
 		try {
 			$this->editor_acl->user_has_project_access($sid, $permission='view', $this->api_user);
+			$this->project_data_current_or_throw($sid);
 
 			if (!$sid || !$fid) {
 				throw new Exception('Project ID and file ID are required');
