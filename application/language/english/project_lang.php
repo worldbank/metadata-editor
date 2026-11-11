@@ -879,6 +879,8 @@ $lang['rename_failed'] = "Failed to rename variable.";
 $lang['target_variables'] = "target variables";
 $lang['spreading_metadata'] = "Spreading metadata...";
 $lang['failed_to_spread_metadata'] = "Failed to spread metadata";
+$lang['variables_saved_with_errors'] = "{saved} variable(s) saved, {failed} failed: {details}";
+$lang['spread_partial'] = "Metadata spread to {count} variable(s); {skipped} skipped (not found, same file or different name).";
 $lang['source_variable_not_found'] = "Source variable not found";
 $lang['discrete'] = "Discrete";
 

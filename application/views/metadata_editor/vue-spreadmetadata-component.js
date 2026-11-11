@@ -97,8 +97,15 @@ Vue.component('spread-metadata', {
                 groups: vm.options
             }).then(function(response) {
                 var skipped = response.data && response.data.skipped ? response.data.skipped : [];
-                if (skipped.length && !(response.data && response.data.count)) {
+                var count = (response.data && response.data.count) || 0;
+                if (skipped.length && !count) {
                     EventBus.$emit('onFail', vm.$t('failed_to_spread_metadata') || 'Failed to spread metadata');
+                    return;
+                }
+                // Some targets skipped: say so instead of plain success (review P1-5).
+                if (skipped.length) {
+                    EventBus.$emit('onFail', vm.$t('spread_partial', { count: count, skipped: skipped.length }));
+                    vm.$emit('input', false);
                     return;
                 }
                 EventBus.$emit('onSuccess', vm.$t('spreading_metadata') || 'Metadata spread');

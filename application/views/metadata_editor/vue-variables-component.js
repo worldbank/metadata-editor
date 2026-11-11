@@ -62,6 +62,9 @@ Vue.component('variables', {
                 "time_stamp":0
               },
             variableMultiple:{},
+            // Multi-edit state right after initializeMultiVariable: a save sends only what
+            // differs from it (review P1-2).
+            variableMultipleInitial: null,
             variableMultipleUpdateFields: //fields to be updated for multiple selection
             [
                 "var_txt",
@@ -981,52 +984,40 @@ Vue.component('variables', {
          * Apply multi-select field edits onto one variable object (mutates in place).
          * Returns true when something changed.
          */
-        applyMultiFieldsToVariable: function(variable_)
+        /**
+         * Fields the user changed in the multi-edit form since initializeMultiVariable, with
+         * the value to send. For sum_stats_options only the changed option keys (the
+         * server merges them), so options the user did not touch keep each variable's own
+         * value (review P1-2). Null means "mixed / unknown" and is never sent.
+         */
+        multiChangedFields: function()
         {
-            var variable_copy = _.cloneDeep(variable_);
+            var changes = {};
+            var initial = this.variableMultipleInitial || {};
             for (var k = 0; k < this.variableMultipleUpdateFields.length; k++) {
-                var field_name = this.variableMultipleUpdateFields[k];
-                if (this.variableMultiple[field_name] == null) {
+                var field = this.variableMultipleUpdateFields[k];
+                var cur = this.variableMultiple[field];
+                if (cur === null || cur === undefined) {
                     continue;
                 }
-                if (field_name === 'sum_stats_options') {
-                    if (this.variableMultiple[field_name] === null) {
-                        continue;
-                    }
-                    var sum_stats_options_ = {};
-                    var sum_stats_keys = Object.keys(this.variableMultiple[field_name]);
-                    if (variable_.sum_stats_options) {
-                        sum_stats_options_ = JSON.parse(JSON.stringify(variable_.sum_stats_options));
-                    } else {
-                        sum_stats_options_ = JSON.parse(JSON.stringify(this.variableMultipleTemplate.sum_stats_options));
-                    }
-                    for (var s = 0; s < sum_stats_keys.length; s++) {
-                        var sum_stats_key = sum_stats_keys[s];
-                        if (this.variableMultiple[field_name][sum_stats_key] !== null) {
-                            sum_stats_options_[sum_stats_key] = this.variableMultiple[field_name][sum_stats_key];
+                if (field === 'sum_stats_options') {
+                    var before = initial.sum_stats_options || {};
+                    var opts = {};
+                    Object.keys(cur).forEach(function (key) {
+                        if (cur[key] !== null && cur[key] !== undefined && cur[key] !== before[key]) {
+                            opts[key] = cur[key];
                         }
+                    });
+                    if (Object.keys(opts).length) {
+                        changes.sum_stats_options = opts;
                     }
-                    Vue.set(variable_, 'sum_stats_options', sum_stats_options_);
-                } else {
-                    if (variable_.var_format && variable_.var_format.type === 'character') {
-                        if (field_name === 'var_wgt' || field_name === 'var_wgt_id') {
-                            continue;
-                        }
-                    }
-                    if (field_name === 'var_wgt_id') {
-                        var rawWgt = this.variableMultiple[field_name];
-                        if (this.variableHasValidWeightId(rawWgt)) {
-                            Vue.set(variable_, 'var_wgt_id', JSON.parse(JSON.stringify(rawWgt)));
-                        } else {
-                            Vue.set(variable_, 'var_wgt_id', 0);
-                        }
-                        continue;
-                    }
-                    Vue.set(variable_, field_name, JSON.parse(JSON.stringify(this.variableMultiple[field_name])));
+                    continue;
+                }
+                if (JSON.stringify(cur) !== JSON.stringify(initial[field])) {
+                    changes[field] = cur;
                 }
             }
-            this.sanitizeVariableWeightFields(variable_);
-            return JSON.stringify(variable_copy) !== JSON.stringify(variable_);
+            return changes;
         },
         saveMultiSelectedVariables: function()
         {
@@ -1035,49 +1026,70 @@ Vue.component('variables', {
             }
 
             var vm = this;
+            var changes = vm.multiChangedFields();
+            var fields = Object.keys(changes);
+            if (!fields.length) {
+                return;
+            }
             var items = [];
-                for (var i = 0; i < vm.edit_items.length; i++) {
-                    var variable_ = vm.variables[vm.edit_items[i]];
-                    if (!variable_ || !variable_.uid) {
-                        continue;
+            var names = {};
+            for (var i = 0; i < vm.edit_items.length; i++) {
+                var variable_ = vm.variables[vm.edit_items[i]];
+                if (!variable_ || !variable_.uid) {
+                    continue;
+                }
+                var is_character = (variable_.var_format && variable_.var_format.type === 'character')
+                    || variable_.field_dtype === 'character';
+                var patch = { uid: variable_.uid, name: variable_.name, fid: variable_.fid || variable_.file_id };
+                var sent = 0;
+                fields.forEach(function (field_name) {
+                    if ((field_name === 'var_wgt' || field_name === 'var_wgt_id') && is_character) {
+                        return;
                     }
-                    if (!vm.applyMultiFieldsToVariable(variable_)) {
-                        continue;
+                    var value = changes[field_name];
+                    if (field_name === 'var_wgt_id' && !vm.variableHasValidWeightId(value)) {
+                        value = 0;
                     }
-                    var patch = { uid: variable_.uid, name: variable_.name, fid: variable_.fid || variable_.file_id };
-                    for (var k = 0; k < vm.variableMultipleUpdateFields.length; k++) {
-                        var field_name = vm.variableMultipleUpdateFields[k];
-                        if (vm.variableMultiple[field_name] == null) {
-                            continue;
-                        }
-                        if (field_name === 'sum_stats_options') {
-                            patch.sum_stats_options = variable_.sum_stats_options;
-                        } else if (field_name === 'var_wgt' || field_name === 'var_wgt_id') {
-                            if (variable_.var_format && variable_.var_format.type === 'character') {
-                                continue;
-                            }
-                            if (field_name === 'var_wgt_id' && !vm.variableHasValidWeightId(vm.variableMultiple.var_wgt_id)) {
-                                patch.var_wgt_id = 0;
-                            } else if (Object.prototype.hasOwnProperty.call(variable_, field_name)) {
-                                patch[field_name] = variable_[field_name];
-                            }
-                        } else {
-                            patch[field_name] = variable_[field_name];
-                        }
+                    patch[field_name] = JSON.parse(JSON.stringify(value));
+                    sent++;
+                    // Keep the loaded row in step for the UI (options merge into its own).
+                    if (field_name === 'sum_stats_options') {
+                        Vue.set(variable_, 'sum_stats_options', Object.assign({}, variable_.sum_stats_options || {}, value));
+                    } else {
+                        Vue.set(variable_, field_name, JSON.parse(JSON.stringify(value)));
                     }
+                });
+                if (sent) {
                     items.push(patch);
+                    names[variable_.uid] = variable_.name;
                 }
-                if (!items.length) {
-                    return;
-                }
-                axios.post(CI.base_url + '/api/variables/' + vm.dataset_id + '/batch', { items: items })
-                    .then(function () {
-                        EventBus.$emit('onSuccess', 'Variables saved!');
-                    })
-                    .catch(function (error) {
-                        console.log(error);
-                        EventBus.$emit('onFail', 'Failed to save variables');
-                    });
+            }
+            if (!items.length) {
+                return;
+            }
+            // What was sent is the new baseline: later debounced saves send only new edits.
+            vm.variableMultipleInitial = JSON.parse(JSON.stringify(vm.variableMultiple));
+            axios.post(CI.base_url + '/api/variables/' + vm.dataset_id + '/batch', { items: items })
+                .then(function (response) {
+                    // 200 with per-row errors: report them, not success (review P1-5).
+                    var errors = (response.data && response.data.errors) ? response.data.errors : [];
+                    if (errors.length) {
+                        var detail = errors.slice(0, 3).map(function (e) {
+                            return (names[e.uid] || e.uid) + ': ' + e.message;
+                        }).join('; ');
+                        EventBus.$emit('onFail', vm.$t('variables_saved_with_errors', {
+                            saved: (response.data && response.data.count) || 0,
+                            failed: errors.length,
+                            details: detail
+                        }));
+                        return;
+                    }
+                    EventBus.$emit('onSuccess', 'Variables saved!');
+                })
+                .catch(function (error) {
+                    console.log(error);
+                    EventBus.$emit('onFail', vm.apiErrorMessage(error, 'Failed to save variables'));
+                });
         },
         /**
          * Explicit documentation save (§10). Called from variable-edit, variable-info, grid labl blur.
@@ -1261,15 +1273,9 @@ Vue.component('variables', {
             return JSON.stringify(this.variables[this.edit_items[0]])!==JSON.stringify(this.variable_copy);
         },
         hasMultiVariableDataChanged: function(val) {
-            // Check if any of the editable fields have been modified from template.
-            // A cleared weight is stored as 0, which differs from the template "".
-            for (let field of this.variableMultipleUpdateFields) {
-                if (val[field] !== null && val[field] !== undefined && 
-                    JSON.stringify(val[field]) !== JSON.stringify(this.variableMultipleTemplate[field])) {
-                    return true;
-                }
-            }
-            return false;
+            // Changed since the form was initialised (not since the template: template
+            // defaults are not the selected variables' values, review P1-2).
+            return Object.keys(this.multiChangedFields()).length > 0;
         },
         titleCase: function(str) {
             return str.replace(
@@ -1425,6 +1431,17 @@ Vue.component('variables', {
                     }
                 }
             }
+
+            // Compact list rows carry no sum_stats_options: then nothing is known about the
+            // selected variables' options, so show them as mixed (null) instead of the
+            // template defaults (review P1-2).
+            var any_options = this.selectedVariables.some(function (v) { return v && v.sum_stats_options; });
+            if (!any_options && this.variableMultiple.sum_stats_options) {
+                var unknown = {};
+                Object.keys(this.variableMultiple.sum_stats_options).forEach(function (key) { unknown[key] = null; });
+                this.variableMultiple.sum_stats_options = unknown;
+            }
+            this.variableMultipleInitial = JSON.parse(JSON.stringify(this.variableMultiple));
 
             // Ignore documentation-changed from the init render, then accept user edits
             // (including weight). has_clicked_edit must be cleared or multi saves never run.

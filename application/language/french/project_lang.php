@@ -727,6 +727,8 @@ $lang['rename_failed'] = "Échec du renommage de la variable.";
 $lang['target_variables'] = "variables cibles";
 $lang['spreading_metadata'] = "Diffusion des métadonnées...";
 $lang['failed_to_spread_metadata'] = "Échec de la diffusion des métadonnées";
+$lang['variables_saved_with_errors'] = "{saved} variable(s) enregistrée(s), {failed} en échec : {details}";
+$lang['spread_partial'] = "Métadonnées copiées vers {count} variable(s) ; {skipped} ignorée(s) (introuvable, même fichier ou nom différent).";
 $lang['source_variable_not_found'] = "Variable source introuvable";
 $lang['discrete'] = "Discret";
 
