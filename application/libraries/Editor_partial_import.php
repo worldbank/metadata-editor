@@ -45,6 +45,11 @@ class Editor_partial_import
 			$import_new_data=true;
 		}
 
+		// Fail before anything is written: variable updates go through Variable_service,
+		// which refuses locked and not-yet-upgraded projects.
+		$this->ci->Editor_model->check_project_editable($sid);
+		$this->ci->Editor_model->check_project_data_current($sid);
+
 		$parser_params=array(
 			'file_type'=>'survey',
 			'file_path'=>$ddi_path
@@ -80,45 +85,47 @@ class Editor_partial_import
 			$this->ci->Editor_model->update_project($type='survey',$sid,$project_db['metadata'],$validate=true);
 		}
 
-		if (in_array("data_files",$import_options)){
-					
-			//get list of data files
-			$files=(array)$parser->get_data_files();
+		//get list of data files: always read, because variables are matched to the
+		//project's data files through it; data files themselves are only updated or
+		//created when "data_files" is selected (FINDINGS F-35).
+		$files=(array)$parser->get_data_files();
 
-			//check if data file is empty
-			foreach($files as $idx =>$file){
-				$is_null=true;
-				foreach(array_keys($file) as $file_field){
-					if(!empty($file[$file_field])){
-						$is_null=false;
-					}
-				}
-				if($is_null){
-					//remove empty data file
-					unset($files[$idx]);
+		//check if data file is empty
+		foreach($files as $idx =>$file){
+			$is_null=true;
+			foreach(array_keys($file) as $file_field){
+				if(!empty($file[$file_field])){
+					$is_null=false;
 				}
 			}
+			if($is_null){
+				//remove empty data file
+				unset($files[$idx]);
+			}
+		}
 
-			// import data files		
+		$data_files=array();
+		foreach($files as $file){
+			if(trim($file['id'])=='' && trim($file['file_id'])!='' ){
+				$file['id']=$file['file_id'];
+			}
+			$data_files[$file['id']]=array(
+				'file_id'       =>$file['id'],
+				'file_name'     =>str_replace(".NSDstat","",$file['filename']),
+				'file_type'		=>$file['filetype'],
+				'description'   =>$file['fileCont'],
+				'case_count'    =>$file['caseQnty'],
+				'var_count'     =>$file['varQnty']
+			);
+		}
+
+		if (in_array("data_files",$import_options)){
+			// import data files
 			// - match by data file name
 			// - if exists: update only the description field
 			// - if not exists: create new data file entry (only if $import_new_data is true)
 
-			$data_files=array();
-			foreach($files as $file){
-				if(trim($file['id'])=='' && trim($file['file_id'])!='' ){
-					$file['id']=$file['file_id'];
-				}
-				$data_file=array(
-					'file_id'       =>$file['id'],
-					'file_name'     =>str_replace(".NSDstat","",$file['filename']),
-					'file_type'		=>$file['filetype'],
-					'description'   =>$file['fileCont'],
-					'case_count'    =>$file['caseQnty'],
-					'var_count'     =>$file['varQnty']
-				);
-				$data_files[$file['id']]=$data_file;
-
+			foreach($data_files as $data_file){
 				// Skip if file_name is empty
 				if (empty($data_file['file_name'])) {
 					continue;
@@ -264,23 +271,10 @@ class Editor_partial_import
 				}
 
 				if ($variable_db) {
-					// Update existing variable metadata
-					$variable_db['metadata']=$this->update_variable_metadata($variable_db['metadata'], $variable, $import_options);
-
-					// Resolve weight variable reference (VID -> UID) when importing variable_weights
-					if (in_array("variable_weights", $import_options)) {
-						$ref = isset($variable['var_wgt_ref']) ? trim($variable['var_wgt_ref']) : '';
-						if ($ref !== '') {
-							$wgt_uid = $this->ci->Editor_variable_model->uid_by_vid($sid, $ref);
-							$variable_db['var_wgt_id'] = ($wgt_uid !== false) ? $wgt_uid : 0;
-						} else {
-							$variable_db['var_wgt_id'] = 0;
-						}
-					}
-
-					//update db
+					// Update only what the selected options cover; statistics, frequencies and
+					// every field the options leave out stay as they are (review P0-3).
 					try {
-						$this->ci->Editor_variable_model->update($sid,$variable_db['uid'],$variable_db);
+						$this->update_existing_variable($sid, (int) $variable_db['uid'], $variable, $import_options);
 						$inserted_tokens[]=$fid_token;
 					} catch (Exception $e) {
 						log_message('error', "Failed to update variable '{$variable['name']}': " . $e->getMessage());
@@ -370,10 +364,109 @@ class Editor_partial_import
 	}
 
 	/**
-	 * 
-	 * 
+	 * Apply the selected parts of an imported DDI variable to an existing variable through
+	 * Variable_service, so nothing the import does not cover is touched. Replaces the old
+	 * blob merge (update_variable_metadata + full persist), which on upgraded projects
+	 * started from an empty blob and wiped categories, statistics and documentation.
+	 *
+	 * - variable_info: label
+	 * - variable_questions: pre-question, literal question, post-question, interviewer instructions
+	 * - variable_documentation: universe, definition, concepts, notes, format, ... and the
+	 *   missing-value declarations (codes and ranges are replaced). Min / max (var_valrng)
+	 *   belong to the statistics and are not imported.
+	 * - variable_weights: "is a weight" flag and the weight variable (by vid)
+	 * - variable_categories: value labels are replaced by the imported labelled values;
+	 *   descriptions of values that stay are kept
+	 */
+	function update_existing_variable($sid, $uid, array $variable, array $import_options)
+	{
+		$this->ci->load->library('Variable_service');
+		$patch = array();
+		$value = function ($key) use ($variable) {
+			return isset($variable[$key]) ? $variable[$key] : '';
+		};
+
+		if (in_array("variable_info", $import_options)) {
+			$patch['labl'] = $value('labl');
+		}
+
+		if (in_array("variable_questions", $import_options)) {
+			$patch['var_qstn_preqtxt'] = $value('var_qstn_preqtxt');
+			$patch['var_qstn_qstnlit'] = $value('var_qstn_qstnlit');
+			$patch['var_qstn_postqtxt'] = $value('var_qstn_postqtxt');
+			$patch['var_qstn_ivulnstr'] = isset($variable['var_qstn_ivulnstr']) ? $variable['var_qstn_ivulnstr']
+				: (isset($variable['var_qstn_ivuinstr']) ? $variable['var_qstn_ivuinstr'] : '');
+		}
+
+		if (in_array("variable_documentation", $import_options)) {
+			foreach (array('var_imputation', 'var_security', 'var_resp_unit', 'var_analysis_unit', 'var_universe',
+				'var_txt', 'var_codinstr', 'var_concept', 'var_notes') as $key) {
+				$patch[$key] = $value($key);
+			}
+			if (isset($variable['var_format']) && is_array($variable['var_format'])) {
+				// Merge: the DDI carries type / format name only; keys it leaves empty
+				// (dtype and schema from the data file) are kept.
+				$current = $this->ci->variable_service->assemble_summary($uid);
+				$format = isset($current['var_format']) && is_array($current['var_format']) ? $current['var_format'] : array();
+				foreach ($variable['var_format'] as $k => $v) {
+					if ($v !== null && $v !== '' && $v !== array()) {
+						$format[$k] = $v;
+					}
+				}
+				if ($format) {
+					$patch['var_format'] = $format;
+				}
+			}
+			$inval = isset($variable['var_invalrng']) && is_array($variable['var_invalrng']) ? $variable['var_invalrng'] : array();
+			$patch['var_invalrng'] = array(
+				'values' => isset($inval['values']) && is_array($inval['values']) ? $inval['values'] : array(),
+				'ranges' => isset($inval['ranges']) && is_array($inval['ranges']) ? $inval['ranges'] : array(),
+			);
+		}
+
+		if (in_array("variable_weights", $import_options)) {
+			$patch['var_wgt'] = isset($variable['var_wgt']) ? (int) $variable['var_wgt'] : 0;
+			$ref = isset($variable['var_wgt_ref']) ? trim($variable['var_wgt_ref']) : '';
+			$wgt_uid = $ref !== '' ? $this->ci->Editor_variable_model->uid_by_vid($sid, $ref) : false;
+			$patch['var_wgt_id'] = ($wgt_uid !== false) ? (int) $wgt_uid : 0;
+		}
+
+		if ($patch) {
+			$this->ci->variable_service->update_documentation($sid, $uid, $patch);
+		}
+
+		if (in_array("variable_categories", $import_options)) {
+			$row = $this->ci->Editor_variable_model->get_by_uid($uid, $sid);
+			$dtype = isset($row['field_dtype']) ? $row['field_dtype'] : null;
+			$labels = isset($variable['var_catgry_labels']) ? $variable['var_catgry_labels'] : $this->get_variable_category_value_labels($variable);
+			$upsert = array();
+			$keep = array();
+			foreach ($labels as $cat) {
+				$key = Variable_service::canonical_code($cat['value'], $dtype);
+				if ($key === null) {
+					continue;
+				}
+				$keep[$key] = true;
+				$upsert[] = array('value' => $cat['value'], 'labl' => $cat['labl']);
+			}
+			$delete = array();
+			foreach ($this->ci->Editor_variable_category_model->list_categories_all($uid) as $current) {
+				if (!isset($keep[(string) $current['value']])) {
+					$delete[] = $current['value'];
+				}
+			}
+			if ($upsert || $delete) {
+				$this->ci->variable_service->patch_categories($sid, $uid, array('upsert' => $upsert, 'delete' => $delete));
+			}
+		}
+	}
+
+	/**
+	 *
+	 *
 	 * Update/merge variable metadata depending on the options
-	 * 
+	 * @deprecated blob-era merge; existing variables now go through update_existing_variable()
+	 *
 	 */
 	function update_variable_metadata($variable_db, $variable_import, $import_options)
 	{

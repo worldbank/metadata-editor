@@ -1875,7 +1875,8 @@ class Editor_variable_model extends ci_model {
     {
         $this->db->select("v.*");
         $this->db->from("editor_variables v");
-        $this->db->join("editor_data_files f","f.file_id=v.fid");
+        // file ids (F1, F2…) repeat across projects: join on the project too.
+        $this->db->join("editor_data_files f","f.file_id=v.fid AND f.sid=v.sid");
         $this->db->where("v.sid",$sid);
         $this->db->where("f.file_name",$file_name);
         $this->db->where("v.name",$var_name);
