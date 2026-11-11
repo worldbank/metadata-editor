@@ -124,6 +124,70 @@ class Variable_service
 	}
 
 	/**
+	 * Give every variable a vid that is unique in its project (review P0-11). Within a
+	 * duplicate group the first variable (data file, then file order) keeps its vid; the
+	 * others are renamed the way imports resolve a clash (file-prefixed F2_V5, then a
+	 * suffix). An empty vid gets the next free V{n}. Run by the migration that adds
+	 * UNIQUE(sid, vid) and by `cli/migrate_variables/repair_vids` (dry run).
+	 *
+	 * @param int|null $sid one project, or null for all
+	 * @param bool $dry_run report only
+	 * @return array list of renames: sid, uid, fid, name, old, new
+	 */
+	public function repair_duplicate_vids($sid = null, $dry_run = false)
+	{
+		$db = $this->ci->db;
+		$filter = $sid !== null ? ' AND sid = ' . (int) $sid : '';
+		$sids = array();
+		foreach ($db->query("SELECT DISTINCT sid FROM editor_variables WHERE (vid IS NULL OR TRIM(vid) = '')" . $filter)->result_array() as $r) {
+			$sids[(int) $r['sid']] = true;
+		}
+		foreach ($db->query("SELECT sid FROM editor_variables WHERE vid IS NOT NULL AND TRIM(vid) <> ''" . $filter . ' GROUP BY sid, vid HAVING COUNT(*) > 1')->result_array() as $r) {
+			$sids[(int) $r['sid']] = true;
+		}
+		ksort($sids);
+
+		$renames = array();
+		foreach (array_keys($sids) as $project) {
+			$rows = $db->select('uid, fid, vid, name')->where('sid', $project)
+				->order_by('fid, sort_order, uid')->get('editor_variables')->result_array();
+			$used = array();
+			$fix = array();
+			foreach ($rows as $row) {
+				$vid = trim((string) $row['vid']);
+				if ($vid === '' || isset($used[$vid])) {
+					$fix[] = $row;
+				} else {
+					$used[$vid] = true;
+				}
+			}
+			$project_renames = array();
+			foreach ($fix as $row) {
+				$old = trim((string) $row['vid']);
+				$new = $old === '' ? $this->mint_vid($project, $used) : $this->resolve_import_vid($project, $old, $row['fid'], $used);
+				$project_renames[] = array(
+					'sid' => $project, 'uid' => (int) $row['uid'], 'fid' => $row['fid'],
+					'name' => $row['name'], 'old' => $old, 'new' => $new,
+				);
+			}
+			if (!$dry_run && $project_renames) {
+				$db->trans_begin();
+				foreach ($project_renames as $r) {
+					$db->where('uid', $r['uid'])->update('editor_variables', array('vid' => $r['new']));
+				}
+				if ($db->trans_status() === false) {
+					$err = $db->error();
+					$db->trans_rollback();
+					throw new Exception('VID_REPAIR_FAILED: project ' . $project . ': ' . $err['message']);
+				}
+				$db->trans_commit();
+			}
+			$renames = array_merge($renames, $project_renames);
+		}
+		return $renames;
+	}
+
+	/**
 	 * Fail if the project has duplicate vids. Export must not rewrite.
 	 *
 	 * @param int $sid
@@ -141,9 +205,17 @@ class Variable_service
 		if (!$dupes) {
 			return;
 		}
+		// Name the variables behind each duplicate so the user can find them (P0-11).
+		$vids = array_slice(array_column($dupes, 'vid'), 0, 20);
+		$who = array();
+		$rows = $this->ci->db->select('vid, fid, name')->where('sid', $sid)->where_in('vid', $vids)
+			->order_by('vid, fid, sort_order, uid')->get('editor_variables')->result_array();
+		foreach ($rows as $r) {
+			$who[$r['vid']][] = $r['fid'] . '/' . $r['name'];
+		}
 		$names = array();
 		foreach ($dupes as $row) {
-			$names[] = $row['vid'] . ' (x' . (int) $row['c'] . ')';
+			$names[] = $row['vid'] . ' (' . (isset($who[$row['vid']]) ? implode(', ', $who[$row['vid']]) : 'x' . (int) $row['c']) . ')';
 		}
 		throw new Exception(
 			'DUPLICATE_VID: Project has duplicate variable IDs (vid must be unique per project). '

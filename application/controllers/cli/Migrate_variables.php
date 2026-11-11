@@ -50,6 +50,7 @@ class Migrate_variables extends CI_Controller {
 		echo "  php index.php cli/migrate_variables/repersist_project/{sid} [dry-run]\n";
 		echo "  php index.php cli/migrate_variables/failed\n";
 		echo "  php index.php cli/migrate_variables/cleanup_blank_categories/[{sid}] [dry-run]\n";
+		echo "  php index.php cli/migrate_variables/repair_vids/[{sid}|all] [apply]   (preview without apply)\n";
 	}
 
 	public function pending()
@@ -132,6 +133,43 @@ class Migrate_variables extends CI_Controller {
 		if ($result['status'] === 'failed') {
 			exit(1);
 		}
+	}
+
+	/**
+	 * Duplicate / empty variable IDs (review P0-11). Lists what would be renamed; pass
+	 * `apply` to rename. The migration 20261110120000 (UNIQUE(sid, vid)) runs the same
+	 * repair for every project, so this is for previewing an environment first.
+	 *
+	 *   php index.php cli/migrate_variables/repair_vids/[{sid}|all] [apply]
+	 */
+	public function repair_vids($sid = null, $flag = null)
+	{
+		if ($sid === 'apply') {
+			$flag = $sid;
+			$sid = null;
+		}
+		$sid = ($sid === null || $sid === 'all') ? null : (int) $sid;
+		$apply = ($flag === 'apply');
+		$renames = $this->variable_service->repair_duplicate_vids($sid, !$apply);
+		if ($apply) {
+			foreach ($renames as $r) {
+				$this->project_data_migrator->log_event(array(
+					'event' => 'vid_repair', 'sid' => $r['sid'], 'uid' => $r['uid'], 'fid' => $r['fid'],
+					'name' => $r['name'], 'old_vid' => $r['old'], 'new_vid' => $r['new'],
+				));
+			}
+		}
+		$projects = array();
+		foreach ($renames as $r) {
+			$projects[$r['sid']] = isset($projects[$r['sid']]) ? $projects[$r['sid']] + 1 : 1;
+		}
+		$this->output_json(array(
+			'sid' => $sid === null ? 'all' : $sid,
+			'applied' => $apply,
+			'renames' => count($renames),
+			'projects' => $projects,
+			'sample' => array_slice($renames, 0, 20),
+		));
 	}
 
 	/**

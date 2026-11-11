@@ -137,10 +137,14 @@ class Variable_groups extends MY_REST_Controller
 				throw new Exception("Invalid `file_id`: valid values are: ". implode(", ", $valid_data_files ));
 			}
 
-			if (!isset($variable['vid']) ){
-				throw new Exception("`vid` is required");
+			// vid is optional: the server keeps a free one and assigns one otherwise, so a
+			// client cannot create a duplicate (review P0-11).
+			$variable['vid'] = isset($variable['vid']) ? trim((string) $variable['vid']) : '';
+			if ($variable['vid'] === '') {
+				$this->load->library('Variable_service');
+				$variable['vid'] = $this->variable_service->mint_vid($sid);
 			}
-				
+
 			$variable['fid']=$variable['file_id'];
 			$this->Editor_model->validate_variable($variable);
 			

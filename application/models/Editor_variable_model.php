@@ -1475,6 +1475,22 @@ class Editor_variable_model extends ci_model {
             }
         }
 
+        // vid is unique per project (review P0-11): an empty vid gets a new one, a vid
+        // already used is resolved the way imports do (file prefix, then a suffix).
+        // Callers that resolve their own vids (imports) pass free ones; this is one
+        // indexed lookup for them.
+        $this->load->library('Variable_service');
+        $vid = isset($options['vid']) ? trim((string) $options['vid']) : '';
+        if ($vid === '') {
+            $options['vid'] = $this->variable_service->mint_vid($sid);
+        } else {
+            $taken = $this->db->select('uid')->where('sid', (int) $sid)->where('vid', $vid)->limit(1)
+                ->get('editor_variables')->row_array();
+            $options['vid'] = $taken
+                ? $this->variable_service->resolve_import_vid($sid, $vid, isset($options['fid']) ? $options['fid'] : null)
+                : $vid;
+        }
+
         $this->db->insert("editor_variables",$options);
         $insert_id=$this->db->insert_id();
 

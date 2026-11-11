@@ -64,6 +64,15 @@ class Project_data_migrator
 	}
 
 	/**
+	 * Append one event to the data-migrations log (used by schema migrations that change
+	 * project data, e.g. the vid repair).
+	 */
+	public function log_event(array $event)
+	{
+		$this->log($event);
+	}
+
+	/**
 	 * @return array<int, array<string, mixed>>
 	 */
 	public function pending_projects()

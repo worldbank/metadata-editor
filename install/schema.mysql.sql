@@ -648,7 +648,8 @@ CREATE TABLE `editor_variables` (
   `changed_by` int DEFAULT NULL,
   PRIMARY KEY (`uid`),
   KEY `idx_var_file_order` (`fid`,`sort_order`,`uid`),
-  KEY `idx_var_labl` (`sid`,`labl`(64))
+  KEY `idx_var_labl` (`sid`,`labl`(64)),
+  UNIQUE KEY `uq_var_sid_vid` (`sid`,`vid`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 
 CREATE INDEX idx_sid_fid_name ON editor_variables (sid, fid, name);
