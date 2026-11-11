@@ -3030,16 +3030,21 @@ class Variable_service
 			return array('copied' => false, 'reason' => 'empty_uid_map');
 		}
 
-		// Remap var_wgt_id on the target (source uids were copied as-is).
+		// Remap var_wgt_id on the copied rows only (source uids were copied as-is). Limited to
+		// the new uids so a copy inside one project never rewrites the source's weights.
+		$new_uids = array_values(array_filter(array_map('intval', $uid_map)));
 		foreach ($uid_map as $old_uid => $new_uid) {
 			$old_uid = (int) $old_uid;
 			$new_uid = (int) $new_uid;
 			if ($old_uid < 1 || $new_uid < 1) {
 				continue;
 			}
-			$this->ci->db->where('sid', $target_sid);
-			$this->ci->db->where('var_wgt_id', $old_uid);
-			$this->ci->db->update('editor_variables', array('var_wgt_id' => $new_uid));
+			foreach (array_chunk($new_uids, 1000) as $chunk) {
+				$this->ci->db->where('sid', $target_sid);
+				$this->ci->db->where('var_wgt_id', $old_uid);
+				$this->ci->db->where_in('uid', $chunk);
+				$this->ci->db->update('editor_variables', array('var_wgt_id' => $new_uid));
+			}
 		}
 
 		// The copy takes the source's layout: a legacy source's blobs were copied with the
@@ -3050,6 +3055,30 @@ class Variable_service
 			return array('copied' => false, 'reason' => 'source_legacy', 'weights_remapped' => true, 'data_version' => $source_version);
 		}
 
+		return array(
+			'copied' => true,
+			'counts' => $this->copy_variable_children($source_sid, $target_sid, $uid_map),
+			'weights_remapped' => true,
+			'data_version' => $source_version,
+		);
+	}
+
+	/**
+	 * Copy the child rows (stats, frequencies, value labels, original labels, missing-value
+	 * declarations) of the variables in $uid_map onto their copies. Used by project copy /
+	 * version and by data-file duplicate; source and target may be the same project.
+	 * Does not touch editor_variables, weights or data_version, and does no lock check
+	 * (callers check what applies to them).
+	 *
+	 * @param int $source_sid
+	 * @param int $target_sid
+	 * @param array $uid_map old_uid => new_uid
+	 * @return array rows copied per table
+	 */
+	public function copy_variable_children($source_sid, $target_sid, array $uid_map)
+	{
+		$source_sid = (int) $source_sid;
+		$target_sid = (int) $target_sid;
 		$counts = array(
 			'variable_stats' => 0,
 			'variable_frequencies' => 0,
@@ -3057,49 +3086,56 @@ class Variable_service
 			'variable_categories_source' => 0,
 			'variable_missing' => 0,
 		);
-
-		if ($this->ci->db->table_exists('variable_stats')) {
-			$stats = $this->ci->db->where('sid', $source_sid)->get('variable_stats')->result_array();
-			foreach ($stats as $row) {
-				$old = (int) $row['variable_uid'];
-				if (!isset($uid_map[$old])) {
-					continue;
-				}
-				unset($row['id']);
-				$row['variable_uid'] = (int) $uid_map[$old];
-				$row['sid'] = $target_sid;
-				if (!empty($row['computed_weight_uid'])) {
-					$w = (int) $row['computed_weight_uid'];
-					$row['computed_weight_uid'] = isset($uid_map[$w]) ? (int) $uid_map[$w] : null;
-				}
-				$this->ci->db->replace('variable_stats', $row);
-				$counts['variable_stats']++;
-			}
+		$old_uids = array_values(array_filter(array_map('intval', array_keys($uid_map))));
+		if (!$old_uids) {
+			return $counts;
 		}
 
-		foreach (array('variable_frequencies', 'variable_categories', 'variable_categories_source', 'variable_missing') as $table) {
+		foreach (array_keys($counts) as $table) {
 			if (!$this->ci->db->table_exists($table)) {
 				continue;
 			}
-			$rows = $this->ci->db->where('sid', $source_sid)->get($table)->result_array();
-			foreach ($rows as $row) {
-				$old = (int) $row['variable_uid'];
-				if (!isset($uid_map[$old])) {
+			foreach (array_chunk($old_uids, 500) as $chunk) {
+				$rows = $this->ci->db
+					->where('sid', $source_sid)
+					->where_in('variable_uid', $chunk)
+					->get($table)
+					->result_array();
+				$batch = array();
+				foreach ($rows as $row) {
+					$old = (int) $row['variable_uid'];
+					if (!isset($uid_map[$old])) {
+						continue;
+					}
+					unset($row['id']);
+					$row['variable_uid'] = (int) $uid_map[$old];
+					$row['sid'] = $target_sid;
+					if ($table === 'variable_stats' && !empty($row['computed_weight_uid'])) {
+						$w = (int) $row['computed_weight_uid'];
+						$row['computed_weight_uid'] = isset($uid_map[$w]) ? (int) $uid_map[$w] : null;
+					}
+					$batch[] = $row;
+				}
+				if (!$batch) {
 					continue;
 				}
-				unset($row['id']);
-				$row['variable_uid'] = (int) $uid_map[$old];
-				$row['sid'] = $target_sid;
-				$this->ci->db->insert($table, $row);
-				$counts[$table]++;
+				// variable_stats has one row per variable; replace keeps a re-run idempotent.
+				if ($table === 'variable_stats') {
+					foreach ($batch as $row) {
+						$this->ci->db->replace($table, $row);
+					}
+				} else {
+					foreach (array_chunk($batch, 500) as $part) {
+						if (!$this->ci->db->insert_batch($table, $part)) {
+							$err = $this->ci->db->error();
+							throw new Exception('VARIABLE_COPY_FAILED: ' . $table . ': ' . $err['message']);
+						}
+					}
+				}
+				$counts[$table] += count($batch);
 			}
 		}
 
-		return array(
-			'copied' => true,
-			'counts' => $counts,
-			'weights_remapped' => true,
-			'data_version' => $source_version,
-		);
+		return $counts;
 	}
 }

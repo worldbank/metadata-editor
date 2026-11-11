@@ -665,12 +665,13 @@ class Editor_model extends CI_Model {
 	{
 		$this->db->where('id', $sid);
 		$this->db->update('editor_projects', array('is_locked' => 0));
-		
-		// Check if update was successful
-		if ($this->db->affected_rows() == 0) {
+
+		// MySQL counts only changed rows, so 0 also means "was already unlocked" (as every
+		// new project copy is). Only a missing project is an error (FINDINGS F-34).
+		if ($this->db->affected_rows() == 0 && !$this->check_id_exists($sid)) {
 			throw new Exception("PROJECT_NOT_FOUND: Project with ID $sid not found");
 		}
-		
+
 		return true;
 	}
 

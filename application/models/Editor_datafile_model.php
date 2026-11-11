@@ -1402,9 +1402,13 @@ class Editor_datafile_model extends CI_Model {
 
 
 	/**
-	 * Duplicate a data file: create a new data file, copy the CSV file, and copy all variables.
-	 * New file_id and file_name are generated. Variable vids are reassigned (project-wide unique).
-	 * Weight variable references (var_wgt_id) are remapped to the new variable uids.
+	 * Duplicate a data file: create a new data file, copy its variables with everything
+	 * they own (documentation, value labels, original labels, statistics, frequencies,
+	 * missing-value declarations), then copy the source and CSV files.
+	 * New file_id and file_name are generated. Variable vids are reassigned (project-wide
+	 * unique). Weight references (var_wgt_id, computed_weight_uid) point to the copies.
+	 * All database work is one transaction; any failure, including a failed file copy,
+	 * leaves the project as it was (FINDINGS F-05, review P0-2).
 	 *
 	 * @param int $sid Project ID
 	 * @param string $source_file_id Source data file ID (e.g. F1)
@@ -1414,6 +1418,8 @@ class Editor_datafile_model extends CI_Model {
 	function duplicate_datafile($sid, $source_file_id, $user_id = null)
 	{
 		$this->Editor_model->check_project_editable($sid);
+		// Copies the variable tables, so the project must be on the current layout (F-17).
+		$this->Editor_model->check_project_data_current($sid);
 
 		$source = $this->data_file_by_id($sid, $source_file_id);
 		if (!$source) {
@@ -1463,11 +1469,103 @@ class Editor_datafile_model extends CI_Model {
 			'created_by' => $user_id,
 			'changed_by' => $user_id,
 		);
-		$this->db->insert('editor_data_files', $options);
-		$new_pk_id = $this->db->insert_id();
-		if (!$new_pk_id) {
-			throw new Exception("Failed to insert duplicate data file");
+
+		$this->load->library('Variable_service');
+		$copied_files = array();
+		$this->db->trans_begin();
+		try {
+			if (!$this->db->insert('editor_data_files', $options) || !$this->db->insert_id()) {
+				$err = $this->db->error();
+				throw new Exception("Failed to insert duplicate data file: " . $err['message']);
+			}
+
+			$uid_map = $this->duplicate_variable_rows($sid, $source_file_id, $new_file_id, $user_id, $now);
+			$this->variable_service->copy_variable_children($sid, $sid, $uid_map);
+
+			if ($this->db->trans_status() === false) {
+				$err = $this->db->error();
+				throw new Exception("DATAFILE_DUPLICATE_FAILED: " . $err['message']);
+			}
+
+			$copied_files = $this->duplicate_datafile_files($sid, $source_file_id, $data_folder, $new_file_physical_name, $new_csv_name);
+			$this->db->trans_commit();
+		} catch (Exception $e) {
+			$this->db->trans_rollback();
+			foreach ($copied_files as $path) {
+				@unlink($path);
+			}
+			throw $e;
 		}
+
+		return $this->data_file_by_id($sid, $new_file_id);
+	}
+
+	/**
+	 * Copy a data file's editor_variables rows to a new file id: every column except
+	 * uid, new vids, weights pointing to the copies. user_missings is not copied (the
+	 * declarations live in variable_missing). Part of duplicate_datafile's transaction.
+	 *
+	 * @return array old_uid => new_uid
+	 */
+	private function duplicate_variable_rows($sid, $source_file_id, $new_file_id, $user_id, $now)
+	{
+		$this->db->select('*');
+		$this->db->where('sid', $sid);
+		$this->db->where('fid', $source_file_id);
+		$this->db->order_by('sort_order, uid');
+		$variables = $this->db->get('editor_variables')->result_array();
+
+		$used_vids = $this->variable_service->load_used_vids($sid);
+		$uid_map = array();
+		$weights = array(); // new_uid => old weight uid
+
+		foreach ($variables as $row) {
+			$old_uid = (int) $row['uid'];
+			$old_wgt = isset($row['var_wgt_id']) ? (int) $row['var_wgt_id'] : 0;
+			unset($row['uid']);
+			$row['sid'] = (int) $sid;
+			$row['fid'] = $new_file_id;
+			$row['vid'] = $this->variable_service->mint_vid($sid, $used_vids);
+			$row['var_wgt_id'] = 0;
+			if (array_key_exists('user_missings', $row)) {
+				$row['user_missings'] = null;
+			}
+			if (array_key_exists('created', $row)) {
+				$row['created'] = $now;
+				$row['changed'] = $now;
+				$row['created_by'] = $user_id;
+				$row['changed_by'] = $user_id;
+			}
+			if (!$this->db->insert('editor_variables', $row)) {
+				$err = $this->db->error();
+				throw new Exception("Failed to copy variable " . $row['name'] . ": " . $err['message']);
+			}
+			$new_uid = (int) $this->db->insert_id();
+			$uid_map[$old_uid] = $new_uid;
+			if ($old_wgt > 0) {
+				$weights[$new_uid] = $old_wgt;
+			}
+		}
+
+		// Weights are always in the same file, so every weight has a copy.
+		foreach ($weights as $new_uid => $old_wgt) {
+			$this->db->where('uid', $new_uid);
+			$this->db->update('editor_variables', array(
+				'var_wgt_id' => isset($uid_map[$old_wgt]) ? $uid_map[$old_wgt] : 0,
+			));
+		}
+
+		return $uid_map;
+	}
+
+	/**
+	 * Copy the source data file and its working CSV for duplicate_datafile.
+	 *
+	 * @return string[] paths written (for clean-up if the duplicate is rolled back)
+	 */
+	private function duplicate_datafile_files($sid, $source_file_id, $data_folder, $new_file_physical_name, $new_csv_name)
+	{
+		$written = array();
 
 		// Copy source file when present (keep file_physical_name as source, not CSV)
 		$source_physical_path = null;
@@ -1484,6 +1582,7 @@ class Editor_datafile_model extends CI_Model {
 				if (!copy($source_physical_path, $dest_physical_path)) {
 					throw new Exception("Failed to copy source data file to " . $new_file_physical_name);
 				}
+				$written[] = $dest_physical_path;
 			}
 		}
 
@@ -1495,66 +1594,16 @@ class Editor_datafile_model extends CI_Model {
 			$src_phys_real = ($source_physical_path && file_exists($source_physical_path)) ? realpath($source_physical_path) : false;
 			if ($src_csv_real === false || $src_phys_real === false || $src_csv_real !== $src_phys_real) {
 				if (!copy($source_csv_path, $dest_csv_path)) {
+					foreach ($written as $path) {
+						@unlink($path);
+					}
 					throw new Exception("Failed to copy data file to " . $new_csv_name);
 				}
+				$written[] = $dest_csv_path;
 			}
 		}
 
-		// Copy variables: load all for source file, assign new vids, insert for new file, then fix var_wgt_id
-		$this->load->model('Editor_variable_model');
-		$this->load->library('Variable_service');
-		$this->db->select('*');
-		$this->db->where('sid', $sid);
-		$this->db->where('fid', $source_file_id);
-		$this->db->order_by('sort_order, uid');
-		$variables = $this->db->get('editor_variables')->result_array();
-
-		$used_vids = $this->variable_service->load_used_vids($sid);
-		$uid_map = array(); // old_uid => new_uid
-		$var_wgt_updates = array(); // new_uid => old_var_wgt_id (to update to new uid later)
-
-		foreach ($variables as $idx => $row) {
-			$old_uid = (int)$row['uid'];
-			$old_var_wgt_id = isset($row['var_wgt_id']) ? (int)$row['var_wgt_id'] : 0;
-			$new_vid = $this->variable_service->mint_vid($sid, $used_vids);
-
-			$metadata = $this->Editor_model->decode_metadata(isset($row['metadata']) ? $row['metadata'] : '');
-			if (is_array($metadata)) {
-				$metadata['fid'] = $new_file_id;
-				$metadata['file_id'] = $new_file_id;
-				$metadata['vid'] = $new_vid;
-			}
-
-			$insert_opts = array(
-				'sid' => $sid,
-				'fid' => $new_file_id,
-				'vid' => $new_vid,
-				'name' => $row['name'],
-				'labl' => $row['labl'],
-				'sort_order' => isset($row['sort_order']) ? (int)$row['sort_order'] : 0,
-				'user_missings' => $row['user_missings'],
-				'is_weight' => isset($row['is_weight']) ? (int)$row['is_weight'] : 0,
-				'is_key' => isset($row['is_key']) ? (int)$row['is_key'] : 0,
-				'field_dtype' => $row['field_dtype'],
-				'field_format' => isset($row['field_format']) ? $row['field_format'] : null,
-				'var_wgt_id' => 0,
-				'interval_type' => isset($row['interval_type']) ? $row['interval_type'] : null,
-				'metadata' => $metadata,
-			);
-			$new_uid = $this->Editor_variable_model->insert($sid, $insert_opts);
-			$uid_map[$old_uid] = $new_uid;
-			if ($old_var_wgt_id > 0) {
-				$var_wgt_updates[$new_uid] = $old_var_wgt_id;
-			}
-		}
-
-		// Update var_wgt_id on new variables to point to new uids
-		foreach ($var_wgt_updates as $new_uid => $old_var_wgt_id) {
-			$new_var_wgt_id = isset($uid_map[$old_var_wgt_id]) ? $uid_map[$old_var_wgt_id] : 0;
-			$this->Editor_variable_model->update($sid, $new_uid, array('var_wgt_id' => $new_var_wgt_id));
-		}
-
-		return $this->data_file_by_id($sid, $new_file_id);
+		return $written;
 	}
 
 	function get_varcount($sid)

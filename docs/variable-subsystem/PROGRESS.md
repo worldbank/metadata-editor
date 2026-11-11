@@ -22,7 +22,7 @@ Commit rules (user): no Claude attribution, never push.
 | Missing values (codes, ranges, Stata .a–.z, SPSS user missings) | **done** — model slices 1–3 (backend, UI, FastAPI); UI verified by the user | missing-values-model.md §8; A15, A17, A23, A44 |
 | Variable editor UI | built; right column = categories grid (labels, Value / Label filters) → Missing values section → Variable information | user-verified 2026-11-01 |
 | Project lock | **done** — variable writes (F-16), groups and data-file endpoints incl. files on disk (F-32) | A33, A33B |
-| Duplicate data file | **broken** (F-05, review P0-2) | A16 |
+| Duplicate data file / copy project / version | **done** — full copy of variable tables in one transaction (F-05); copy project fixed (F-34) | A16, A31, A32 |
 | v1 (un-upgraded) projects | **done** — exports, publish, reports and variable writes refused with 409 `PROJECT_NEEDS_DATA_UPGRADE` (F-17, P0-10) | A42 |
 | Permissions (view-only, no access) | untested | test-plan A34 |
 | Upgrade on real data | rehearsed only on 4 local projects (2 → 3) | test-strategy §4.5 |
@@ -45,7 +45,7 @@ Commit rules (user): no Claude attribution, never push.
 The full route to merge-ready is **finish-plan.md** (approved 2026-11-10): Phase 0 housekeeping → Phase 1 P0 blockers (the list below) → Phase 2 P1 UI + Playwright → Phase 3 P2 correctness → Phase 4 decision gate → Phase 5 coverage matrix → Phase 6 hygiene. Tick phases there; keep this list as the immediate queue.
 
 1. ~~F-17 / P0-10~~ done 2026-11-10 (A42).
-2. **F-05 / P0-2** — duplicate data file (copy variable tables, remap weights); A16. Plan: finish-plan.md 1.2.
+2. ~~F-05 / P0-2~~ done 2026-11-10 (A16, A31, A32; found and fixed F-34).
 3. **F-33** — `sequence_post`: load each file with `data_file_by_pk_id($id, $sid)` (one line; add to A34). Plan 1.3.
 4. **P0-3** partial import, **P0-5** remaining blob readers, **P0-7** atomic `persist()`, **P0-11…14** upgrade edge cases.
 5. **Hygiene P0-15…18** before any merge: local config, credential copies, junk files, 42 MB fixture.
@@ -93,6 +93,7 @@ php Baselines/snapshot.php A && php Baselines/diff.php B A   # after a change; r
 - Resumed after 9 days. Wrote finish-plan.md (phases 0–6, coverage method §5.0) from the review checklist, plan §15, test-plan and FINDINGS; approved by the user.
 - Tests moved to their own repo `/Volumes/webdev/metadata-editor-tests` (first commit `22ff625`; PAK fixture gitignored → P0-18 resolved as "keep local"). Editor `.gitignore` now ignores `/tests/`.
 - Committed the F-32 work (`f2b2f64c`). Re-pointed tracker docs at the tests repo. Sanity run before any change: 20 pass, A16 fails (F-05) — same as 2026-11-01.
+- **F-05 fixed** (plan 1.2): `duplicate_datafile` rewritten (all columns + child tables via new `Variable_service::copy_variable_children`, one transaction, files last); project-copy weight remap limited to the copied rows. A16 now compares the whole copy; new **A31** (copy project) and **A32** (new version). A31 found **F-34** (copy project always failed, old bug) — fixed.
 - **F-17 fixed** (plan 1.1): `check_project_data_current()` guard in 19 API paths + the export libraries + `Variable_service::assert_editable`; new scenario **A42** (DB-direct). Decision recorded: variable reads are not gated (UI already blocked; migrator needs them).
 
 ### 2026-11-01 (F-32 lock on groups / data files)
