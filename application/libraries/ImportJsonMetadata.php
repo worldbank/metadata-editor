@@ -1414,6 +1414,8 @@ class ImportJsonMetadata
      */
     public function replace_datafile_metadata($sid, $file_id, $payload, $validate = true, $user_id = null)
     {
+        $this->ci->Editor_model->check_project_editable($sid);
+
         if (!isset($payload['datafile']) || !is_array($payload['datafile'])) {
             throw new Exception("Payload must contain 'datafile' object.");
         }

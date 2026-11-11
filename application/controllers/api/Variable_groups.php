@@ -75,6 +75,7 @@ class Variable_groups extends MY_REST_Controller
 	{
 		try{
 			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			$this->project_editable_or_throw($sid);
 
 			$options=(array)$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
@@ -105,7 +106,7 @@ class Variable_groups extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -115,6 +116,7 @@ class Variable_groups extends MY_REST_Controller
 	{
 		try{
 			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			$this->project_editable_or_throw($sid);
 			$options=$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
 
@@ -171,7 +173,7 @@ class Variable_groups extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -187,6 +189,7 @@ class Variable_groups extends MY_REST_Controller
 	{
 		try{
 			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			$this->project_editable_or_throw($sid);
 			$options=(array)$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
 
@@ -218,7 +221,7 @@ class Variable_groups extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 

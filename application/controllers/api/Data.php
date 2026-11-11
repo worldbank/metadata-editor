@@ -119,6 +119,7 @@ class Data extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+			$this->project_editable_or_throw($sid);
 			$result=$this->Editor_datafile_model->upload_create(
 				$sid,
 				$overwrite,
@@ -142,7 +143,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 
@@ -201,6 +202,7 @@ class Data extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+			$this->project_editable_or_throw($sid);
 			
 			// Step 1: Upload file (multipart or completed resumable upload)
 			$upload_result=$this->Editor_datafile_model->upload_create(
@@ -275,7 +277,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 
@@ -352,6 +354,7 @@ class Data extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+			$this->project_editable_or_throw($sid);
 		
 			$data_file_var_count=$this->Editor_datafile_model->get_file_varcount($sid,$file_id);//if not 0 then use CSV
 
@@ -395,7 +398,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 
@@ -471,7 +474,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 
@@ -503,6 +506,7 @@ class Data extends MY_REST_Controller
 			$options=array_merge($options, variable_frequency_limits());
 
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+			$this->project_editable_or_throw($sid);
 
 			$datafile_path=$this->Editor_datafile_model->get_file_path($sid,$file_id);
 
@@ -552,7 +556,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 
@@ -771,6 +775,7 @@ class Data extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid, 'edit', $this->api_user());
+			$this->project_editable_or_throw($sid);
 
 			if (!$file_id) {
 				throw new Exception("Missing required parameter: file_id");
@@ -898,7 +903,7 @@ class Data extends MY_REST_Controller
 			$this->set_response(array(
 				'status' => 'failed',
 				'message' => $e->getMessage()
-			), REST_Controller::HTTP_BAD_REQUEST);
+			), $this->project_write_error_code($e));
 		}
 	}
 
@@ -986,6 +991,7 @@ class Data extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+			$this->project_editable_or_throw($sid);
 
 			//upload file to a temporary location
 			$result=$this->Editor_datafile_model->temp_upload_file($sid);
@@ -1008,7 +1014,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1035,6 +1041,7 @@ class Data extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+			$this->project_editable_or_throw($sid);
 
 			$result=$this->Editor_datafile_model->temp_upload_file($sid);
 			if (!isset($result['uploaded_path'])){
@@ -1068,7 +1075,7 @@ class Data extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($response, $this->project_write_error_code($e));
 		}
 	}
 

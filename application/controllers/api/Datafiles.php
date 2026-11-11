@@ -147,6 +147,7 @@ class Datafiles extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->project_editable_or_throw($sid);
 
 			if (!$file_id) {
 				throw new Exception('Missing required parameter: file_id');
@@ -164,7 +165,7 @@ class Datafiles extends MY_REST_Controller
 			$this->set_response(array(
 				'status' => 'failed',
 				'message' => $e->getMessage(),
-			), REST_Controller::HTTP_BAD_REQUEST);
+			), $this->project_write_error_code($e));
 		}
 	}
 
@@ -213,6 +214,7 @@ class Datafiles extends MY_REST_Controller
 		try{
 			$sid=$this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user);
+			$this->project_editable_or_throw($sid);
 
 			$options=$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
@@ -285,7 +287,7 @@ class Datafiles extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -301,6 +303,7 @@ class Datafiles extends MY_REST_Controller
 		try{
 			$sid=$this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid,$permission='edit', $this->api_user);
+			$this->project_editable_or_throw($sid);
 
 			$options=$this->raw_json_input();
 			$user_id=$this->get_api_user_id();			
@@ -353,7 +356,7 @@ class Datafiles extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -368,6 +371,7 @@ class Datafiles extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->project_editable_or_throw($sid);
 
 			if (!$file_id) {
 				throw new Exception("Missing required parameter: file_id");
@@ -386,7 +390,7 @@ class Datafiles extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -431,6 +435,7 @@ class Datafiles extends MY_REST_Controller
 				throw new Exception("Missing required parameter: file_id");
 			}
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->project_editable_or_throw($sid);
 
 			$payload = null;
 			if (!empty($_FILES['file']['tmp_name']) && is_uploaded_file($_FILES['file']['tmp_name'])) {
@@ -469,7 +474,7 @@ class Datafiles extends MY_REST_Controller
 			$this->set_response(array(
 				'status' => 'failed',
 				'message' => $e->getMessage()
-			), REST_Controller::HTTP_BAD_REQUEST);
+			), $this->project_write_error_code($e));
 		}
 	}
 
@@ -484,6 +489,7 @@ class Datafiles extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->project_editable_or_throw($sid);
 
 			if ($this->Editor_datafile_model->delete_physical_file($sid, $file_id) === false) {
 				throw new Exception("Failed to delete the data file or file not found.");
@@ -500,7 +506,7 @@ class Datafiles extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -514,6 +520,7 @@ class Datafiles extends MY_REST_Controller
 		try{
 			$sid=$this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user);
+			$this->project_editable_or_throw($sid);
 			//$this->Editor_datafile_model->cleanup($sid,$file_id);
 			$this->Editor_datafile_model->delete_physical_file($sid,$file_id);
 			$this->Editor_datafile_model->delete($sid,$file_id);
@@ -529,7 +536,7 @@ class Datafiles extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 	
@@ -904,6 +911,7 @@ class Datafiles extends MY_REST_Controller
 			$user_id=$this->get_api_user_id();
 
 			$this->editor_acl->user_has_project_access($sid,$permission='edit', $this->api_user);
+			$this->project_editable_or_throw($sid);
 			$result=$this->Editor_datafile_model->cleanup($sid, $file_id);
 
 			$response=array(
@@ -918,7 +926,7 @@ class Datafiles extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 

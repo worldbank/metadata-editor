@@ -14,6 +14,9 @@ class Datafile_update
 
 	function update($sid,$file_id,$datafile_path,$user_id=null) 
 	{
+		$this->ci->load->model('Editor_model');
+		$this->ci->Editor_model->check_project_editable($sid);
+
 		$file_ext=strtolower(pathinfo($datafile_path,PATHINFO_EXTENSION));
 
 		//file info

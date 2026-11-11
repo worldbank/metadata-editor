@@ -8,6 +8,7 @@ Last updated: **2026-11-01**. Read this first when resuming; then FINDINGS.md.
 |---|---|---|---|
 | Editor `/Volumes/webdev/metadata-editor-feature` | `develop-variables` (no remote tracking; never push from here) | `4f98fe8b` lock checks (F-16) · `b083ae8e` recompute with Stata letters (F-04) · `a4de4ce8` variable subsystem + missing-values model + tests + docs | `application/config/editor.php` (local storage path + unrelated settings, review P0-15); small unrelated edits (Issues label key, create-revision dialog, `Project_search.php` comma, DSD CSV test); credential copies, zips, logs, scratch files (P0-16, P0-17); 42 MB `tests/fixtures/microdata/PAK_…json` (P0-18); `cli/Rerun_import_microdata.php` |
 | FastAPI `/Volumes/webdev/metadata-editor-fastapi` | `feature/missing-values` (from `develop` 70955ff) | `8ff4bb7` SPSS declared missings, missing-code frequencies, `sysmiss_count`, SPSS string missings | `tests/` is gitignored (F-15): new / updated tests live only on disk (`tests/test_declared_missings.py`, `tests/test_missing_values_fixtures.py`); notebooks, job files, notes |
+| Tests `/Volumes/webdev/metadata-editor-tests` | `main` (own repo, git init 2026-11-10, nothing committed yet) | none | Moved out of the editor on 2026-11-10. Run every command from that folder; `editor_root.php` finds the editor (`EDITOR_ROOT` env, `editor_root.local.php`, or sibling `metadata-editor-feature`). `tests/` paths in older notes below now mean that repo. |
 
 Commit rules (user): no Claude attribution, never push.
 
@@ -20,29 +21,30 @@ Commit rules (user): no Claude attribution, never push.
 | Edits + recompute | fixed (F-02, F-03, F-04) | A22, A22B, A22C |
 | Missing values (codes, ranges, Stata .a–.z, SPSS user missings) | **done** — model slices 1–3 (backend, UI, FastAPI); UI verified by the user | missing-values-model.md §8; A15, A17, A23, A44 |
 | Variable editor UI | built; right column = categories grid (labels, Value / Label filters) → Missing values section → Variable information | user-verified 2026-11-01 |
-| Project lock | fixed for variable writes (F-16); groups / data-file endpoints open (F-32) | A33 |
+| Project lock | **done** — variable writes (F-16), groups and data-file endpoints incl. files on disk (F-32) | A33, A33B |
 | Duplicate data file | **broken** (F-05, review P0-2) | A16 |
 | v1 (un-upgraded) projects | export zero variables instead of an error (F-17, P0-10) | code |
 | Permissions (view-only, no access) | untested | test-plan A34 |
 | Upgrade on real data | rehearsed only on 4 local projects (2 → 3) | test-strategy §4.5 |
 | Review blockers | P0-1, 4, 6, 8, 9 done; **open:** P0-2, 3, 5, 7, 10–18 | review-checklist.md |
+| Cross-project write | `api/datafiles/sequence` does not check the file belongs to the project (F-33) | code |
 
 ## Automated results (2026-11-01)
 
 | Suite | Result | Notes |
 |---|---|---|
-| Scenarios A1–A4, A6–A9, A11–A13, A15, A17, A22, A22B, A22C, A23, A33, A44 | 19 pass | need FastAPI on 8000 + a worker |
+| Scenarios A1–A4, A6–A9, A11–A13, A15, A17, A22, A22B, A22C, A23, A33, A33B, A44 | 20 pass | need FastAPI on 8000 + a worker |
 | Scenario A16 | fail | F-05 |
 | Scenarios A5, A10, A14 | not run | write DB / site config directly; disposable DB only |
-| Unit `tests/Variable_missing_test.php`, `Variable_value_key_test.php`, `Data_dictionary_csv_test.php` | pass | `php tests/<file>` |
+| Unit `Variable_missing_test.php`, `Variable_value_key_test.php`, `Data_dictionary_csv_test.php` | pass | `php <file>` |
 | Baselines B→C / C→A / B→A | only D-01 unexplained (2 items) | ledger L-01 … L-14, F-31 tags |
 | FastAPI pytest | 161 pass, 1 fail (F-15 `/tmp`), 2 collection errors, 4 strict xfails | `.venv/bin/python -m pytest --ignore=tests/test_stata_underscore_export.py --ignore=tests/test_timeseries_chart_year_gaps.py` |
 
 ## Next steps (in order)
 
-1. **F-32** — lock checks on variable groups and data-file endpoints (finish P0-6).
-2. **F-17 / P0-10** — refuse export / publish / reports for projects below `data_version` 3 (`PROJECT_NEEDS_DATA_UPGRADE`); scenario A42.
-3. **F-05 / P0-2** — duplicate data file (copy variable tables, remap weights); A16.
+1. **F-17 / P0-10** — refuse export / publish / reports for projects below `data_version` 3 (`PROJECT_NEEDS_DATA_UPGRADE`); scenario A42.
+2. **F-05 / P0-2** — duplicate data file (copy variable tables, remap weights); A16.
+3. **F-33** — `sequence_post`: load each file with `data_file_by_pk_id($id, $sid)` (one line; add to A34).
 4. **P0-3** partial import, **P0-5** remaining blob readers, **P0-7** atomic `persist()`, **P0-11…14** upgrade edge cases.
 5. **Hygiene P0-15…18** before any merge: local config, credential copies, junk files, 42 MB fixture.
 6. Decisions **D-01** (interval flip; plan §4.1 says bug), D-02, D-03 (percent denominator), D-05.
@@ -63,26 +65,31 @@ Commit rules (user): no Claude attribution, never push.
 | Job worker (per editor) | — | `php index.php cli/worker/run --poll-interval=2` (`snapshot.php` starts its own) |
 
 ```bash
-php tests/Baselines/env.php status                                  # FastAPIs up? legacy on B or C? keys present?
-php tests/Scenarios/run.php A1 A2 A3 A4 A6 A7 A8 A9 A11 A12 A13 A15 A16 A17 A22 A22B A22C A23 A33 A44
-php tests/Baselines/snapshot.php A && php tests/Baselines/diff.php B A   # after a change; report in tests/Baselines/out/
+cd /Volumes/webdev/metadata-editor-tests
+php Baselines/env.php status                                  # FastAPIs up? legacy on B or C? keys present?
+php Scenarios/run.php A1 A2 A3 A4 A6 A7 A8 A9 A11 A12 A13 A15 A16 A17 A22 A22B A22C A23 A33 A33B A44
+php Baselines/snapshot.php A && php Baselines/diff.php B A   # after a change; report in Baselines/out/
 ```
 
 **Local-only files (gitignored / git-excluded; keep them)**
 
 | File | Holds |
 |---|---|
-| `tests/Scenarios/config.local.php` | editor URL + API key for scenarios / env A |
-| `tests/Baselines/envs.local.php` | URLs + legacy API key for envs B / C |
+| `metadata-editor-tests/Scenarios/config.local.php` | editor URL + API key for scenarios / env A |
+| `metadata-editor-tests/Baselines/envs.local.php` | URLs + legacy API key for envs B / C |
 | `application/config/production/config.php` | `sess_cookie_name = nadaeditor_feature` (F-30; listed in `.git/info/exclude`) |
 | `.claude/launch.json` | optional PHP built-in server on :8091 (needs a scratch router; Apache is simpler) |
-| `tests/Baselines/out/` | recorded snapshots B (keep — true baseline), C, A and diff reports |
+| `metadata-editor-tests/Baselines/out/` | recorded snapshots B (keep — true baseline), C, A and diff reports |
 
 **Databases:** feature `nada_editor`, legacy `editor_release3`. Migrations applied locally up to `20261101130000`. Local test project 1664 ("UI check: missing values") is safe to delete. The feature editor shows an "upgrade needed" page (`project_upgrade_blocked.php`) for projects below `data_version` 3 — run `php index.php cli/migrate_variables/project/{sid}` (152k local variables in v1 projects were deliberately not upgraded).
 
 **Deploy order (when it gets there):** FastAPI `feature/missing-values` together with the editor; `php index.php cli/migrate/latest`; `php index.php cli/migrate_variables/all` (maintenance window); `pending` must be 0.
 
 ## Log
+
+### 2026-11-01 (F-32 lock on groups / data files)
+- Lock refused right after the edit-access check in 18 group / data-file endpoints (`MY_REST_Controller::project_editable_or_throw`, 409 via `project_write_error_code`), plus model / library guards on the writers that touch disk. Exports, CSV generation and validate-export stay open; version copy (`remap_variable_uids`) exempt.
+- New scenario A33B (17 writes, snapshot includes groups and files on disk). Without the fix 6 went through, incl. `delete_file` deleting the CSV of a locked project. 20 scenarios pass, A16 only F-05; unit tests pass. Found F-33 (`sequence_post` cross-project). Not committed yet.
 
 ### 2026-11-01 (hand-off)
 - Removed the Claude attribution from the earlier local commits (history rewritten, never pushed): editor 07e40557 → a4de4ce8, db57dcd9 → b083ae8e, e73ea1ef → 4f98fe8b; FastAPI 31ea32e → 8ff4bb7. File contents unchanged.

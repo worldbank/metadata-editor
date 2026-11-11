@@ -286,6 +286,31 @@ abstract class MY_REST_Controller extends REST_Controller {
 	}
 
 	/**
+	 * Refuse a write to a locked project (throws PROJECT_IS_LOCKED). Call after the
+	 * access check and before anything is written, files on disk included.
+	 */
+	protected function project_editable_or_throw($sid)
+	{
+		$this->load->model("Editor_model");
+		$this->Editor_model->check_project_editable((int) $sid);
+	}
+
+	/**
+	 * HTTP status for a failed project write: 409 for PROJECT_IS_LOCKED (not 423:
+	 * CodeIgniter's set_status_header() has no text for 423 and fails), else 400.
+	 *
+	 * @param Throwable $e
+	 * @return int
+	 */
+	protected function project_write_error_code($e)
+	{
+		if (strpos($e->getMessage(), 'PROJECT_IS_LOCKED') === 0) {
+			return REST_Controller::HTTP_CONFLICT;
+		}
+		return REST_Controller::HTTP_BAD_REQUEST;
+	}
+
+	/**
 	 * 
 	 * Disable project sharing
 	 * 

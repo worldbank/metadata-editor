@@ -118,6 +118,8 @@ class Editor_datafile_model extends CI_Model {
 	 */
 	function upload_create($sid,$overwrite=false, $store_data=null,$user_id=null,$upload_id=null,$metadata=null)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		$metadata = is_array($metadata) ? $metadata : array();
 		$meta_patch = $this->normalize_datafile_upload_metadata($metadata);
 		$upload_id = ($upload_id !== null && $upload_id !== '') ? trim((string)$upload_id) : '';
@@ -1066,6 +1068,8 @@ class Editor_datafile_model extends CI_Model {
 	 */
 	function cleanup($sid, $file_id=null)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		$files=[];
 		if ($file_id){
 
@@ -1198,6 +1202,8 @@ class Editor_datafile_model extends CI_Model {
 	 */
 	function delete_physical_file($sid,$file_id)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		$datafile = $this->data_file_by_id($sid, $file_id);
 		if (!$datafile) {
 			return false;
