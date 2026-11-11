@@ -37,12 +37,30 @@ Vue.component('paged-categories-grid', {
             nextRowCid: 1
         };
     },
+    created: function() {
+        // Per instance, so flush / cancel work (a debounced Vue method is bound by Vue and
+        // loses them; review P1-4 / P1-10).
+        this.cellInputDebounced = _.debounce(this.saveCellEdits, 500);
+        this.pendingCellsUid = null;
+    },
     mounted: function() {
         this.bootstrap();
+    },
+    beforeDestroy: function() {
+        if (this.cellInputDebounced) {
+            this.cellInputDebounced.flush();
+        }
     },
     watch: {
         uid: function(newUid, oldUid) {
             if (newUid && String(newUid) !== String(oldUid)) {
+                // Save a pending cell edit for the variable being left while its rows are
+                // still here, then show nothing of it under the new one (review P1-4).
+                if (this.cellInputDebounced) {
+                    this.cellInputDebounced.flush();
+                }
+                this.rows = [];
+                this.pageValueKeys = {};
                 this.valueFilter = '';
                 this.labelFilter = '';
                 this.resetPaging();
@@ -51,8 +69,8 @@ Vue.component('paged-categories-grid', {
         }
     },
     methods: {
-        apiBase: function() {
-            return CI.base_url + '/api/variables/' + this.sid + '/' + this.uid + '/categories';
+        apiBase: function(uid) {
+            return CI.base_url + '/api/variables/' + this.sid + '/' + (uid || this.uid) + '/categories';
         },
         resetPaging: function() {
             this.pageIndex = 0;
@@ -158,8 +176,12 @@ Vue.component('paged-categories-grid', {
             if (lablQ) {
                 params.labl_q = lablQ;
             }
+            var requestUid = String(vm.uid);
             return axios.get(vm.apiBase(), {params: params})
                 .then(function(response) {
+                    if (String(vm.uid) !== requestUid) {
+                        return; // the grid moved to another variable meanwhile
+                    }
                     vm.applyPage(response.data || {});
                 })
                 .catch(function(err) {
@@ -302,10 +324,16 @@ Vue.component('paged-categories-grid', {
         patch: function(body, options) {
             var vm = this;
             options = options || {};
+            // options.uid: save for that variable (an edit flushed after the grid moved on).
+            var uid = options.uid || vm.uid;
+            var other = String(uid) !== String(vm.uid);
             vm.save_status = 'saving';
-            return axios.post(vm.apiBase(), body)
+            return axios.post(vm.apiBase(uid), body)
                 .then(function(response) {
                     vm.save_status = 'saved';
+                    if (other) {
+                        return response; // nothing on screen belongs to that variable now
+                    }
                     if (body.delete_all) {
                         vm.resetPaging();
                         vm.rows = [];
@@ -364,10 +392,16 @@ Vue.component('paged-categories-grid', {
                 });
             }
         },
-        onCellInput: _.debounce(function() {
+        onCellInput: function() {
+            this.pendingCellsUid = this.uid;
+            this.cellInputDebounced();
+        },
+        saveCellEdits: function() {
             if (this.savingOrder) {
                 return;
             }
+            var uid = this.pendingCellsUid || this.uid;
+            this.pendingCellsUid = null;
             var previous = this.pageValueKeys || {};
             var upsert = [];
             var seen = {};
@@ -403,10 +437,12 @@ Vue.component('paged-categories-grid', {
                 return;
             }
             var vm = this;
-            this.patch(body, {skipReload: true, silent: true}).then(function() {
-                vm.pageValueKeys = seen;
+            this.patch(body, {skipReload: true, silent: true, uid: uid}).then(function() {
+                if (String(uid) === String(vm.uid)) {
+                    vm.pageValueKeys = seen;
+                }
             });
-        }, 500),
+        },
         onDragEnd: function() {
             if (!this.allowDrag || this.savingOrder) {
                 return;
