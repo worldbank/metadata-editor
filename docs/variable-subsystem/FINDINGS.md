@@ -59,7 +59,7 @@ Last updated: 2026-11-10 (F-17, F-05, F-33, F-36 fixed; F-34, F-35 found and fix
 | D-06 | ~~How to model missing ranges~~ **decided 2026-11-01**: missing-values-model.md (table `variable_missing`, kinds value / range / extended) | built (slice 1) |
 | D-07 | ~~Canonical spelling of Stata extended missings~~ **decided**: kind `extended`, stored `a`, shown / exported `.a` | built (slice 1) |
 | D-08 | Store `sysmiss_count`; stop inventing `Sysmiss`; meaning of `show_missing` vs `show_invd` | F-09, F-25; missing-values-model.md §2 |
-| D-09 | ~~Partial DDI import with "variable documentation": replace, keep or merge the variable's missing values when the DDI declares none?~~ **decided 2026-11-10 by the user: replace** (same as legacy) — the DDI's `<invalrng>` + `catgry missing="Y"` become the full set; a DDI with none clears them | F-36, A26 |
+| D-09 | ~~Partial DDI import with "variable documentation": replace, keep or merge the variable's missing values when the DDI declares none?~~ **kept as replace for now (user, 2026-11-10); review again later with A26** (same as legacy) — the DDI's `<invalrng>` + `catgry missing="Y"` become the full set; a DDI with none clears them | F-36, A26 |
 
 ## Verified OK / not a regression
 

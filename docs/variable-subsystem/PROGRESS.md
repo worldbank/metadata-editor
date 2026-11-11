@@ -48,6 +48,7 @@ The full route to merge-ready is **finish-plan.md** (approved 2026-11-10): Phase
 2. ~~F-05 / P0-2~~ done 2026-11-10 (A16, A31, A32; found and fixed F-34).
 3. ~~F-33~~ done 2026-11-10 (A34). Rest of P2-4 still open: `populate_category_labels_get` writes on GET, `generate_summary_stats_variable_post` leaks project existence, no batch-size caps.
 4. ~~P0-3 partial import~~ done 2026-11-10 (A26). **P0-5** remaining blob readers, **P0-7** atomic `persist()`, **P0-11…14** upgrade edge cases.
+4b. **Later review:** D-09 (DDI documentation import replaces missing values; a DDI with none clears them) — user wants to look at it again with scenario A26.
 5. **Hygiene P0-15…18** before any merge: local config, credential copies, junk files, 42 MB fixture.
 6. Decisions **D-01** (interval flip; plan §4.1 says bug), D-02, D-03 (percent denominator), D-05.
 7. Missing values leftovers: **F-24** (CSV NA tokens), **F-31** (letter inference), drop old columns once all projects ≥ 3.
