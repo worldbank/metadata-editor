@@ -1124,6 +1124,11 @@ class Editor_variable_model extends ci_model {
 		$this->db->where("name",$name);
         $variable=$this->db->get("editor_variables")->row_array();
 
+		if ($variable && $metadata_detailed==true && $this->Editor_model->is_microdata_sid($sid)) {
+			// Microdata variables live in the variable tables (review P0-5).
+			return $this->variable($sid, (int) $variable['uid'], true);
+		}
+
 		if(isset($variable['metadata']) && $metadata_detailed==true){
 			$variable['metadata']=$this->Editor_model->decode_metadata($variable['metadata']);
 			$this->normalize_variable_metadata($variable['metadata']);
@@ -1139,6 +1144,22 @@ class Editor_variable_model extends ci_model {
         $this->db->where("fid",$fid);
 		$this->db->where_in("name",$var_names);
         $variables=$this->db->get("editor_variables")->result_array();
+
+		if ($metadata_detailed==true && $this->Editor_model->is_microdata_sid($sid)) {
+			// Microdata variables live in the variable tables (review P0-5): same flat shape
+			// as below (row columns + exchange fields), built from the tables.
+			$this->load->library('Variable_service');
+			$assembled = $this->variable_service->assembleMany(array_map(function ($v) {
+				return (int) $v['uid'];
+			}, $variables));
+			$out = array();
+			foreach ($variables as $variable) {
+				$uid = (int) $variable['uid'];
+				unset($variable['metadata']);
+				$out[] = array_merge($variable, isset($assembled[$uid]) ? $assembled[$uid] : array());
+			}
+			return $out;
+		}
 
 		$exclude_metadata=[];
         if ($metadata_detailed==true){
@@ -1794,11 +1815,19 @@ class Editor_variable_model extends ci_model {
      * 
      */
     function populate_categry_labels($sid)
-    {     
+    {
         $output=[
             'skipped'=>[],
             'updated'=>[],
         ];
+
+        // Blob-era repair. Microdata value labels are rows in variable_categories, so
+        // there is nothing to populate; running the loop would persist every assembled
+        // variable back over itself (review P0-5 / P2-4).
+        if ($this->Editor_model->is_microdata_sid($sid)) {
+            $output['note'] = 'Not needed: value labels are stored per category.';
+            return $output;
+        }
         foreach($this->chunk_reader_generator($sid) as $variable){
 
             if (isset($variable['metadata']['var_catgry_labels']) && 
@@ -1881,6 +1910,12 @@ class Editor_variable_model extends ci_model {
         $this->db->where("f.file_name",$file_name);
         $this->db->where("v.name",$var_name);
         $variable=$this->db->get()->row_array();
+
+        // Microdata: the blob is not the variable any more; callers use the uid.
+        if ($variable && $this->Editor_model->is_microdata_sid($sid)) {
+            unset($variable['metadata']);
+            return $variable;
+        }
 
         if(isset($variable['metadata'])){
 			$variable['metadata']=$this->Editor_model->decode_metadata($variable['metadata']);

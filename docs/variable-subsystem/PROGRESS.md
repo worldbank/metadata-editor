@@ -36,7 +36,7 @@ Commit rules (user): no Claude attribution, never push.
 | Scenarios A1–A4, A6–A9, A11–A13, A15, A17, A22, A22B, A22C, A23, A33, A33B, A44 | 20 pass | need FastAPI on 8000 + a worker |
 | Scenario A16 | fail | F-05 |
 | Scenarios A5, A10, A14 | not run | write DB / site config directly; disposable DB only |
-| Unit `Variable_missing_test.php`, `Variable_value_key_test.php`, `Data_dictionary_csv_test.php` | pass | `php <file>` |
+| Unit `Variable_missing_test.php`, `Variable_value_key_test.php`, `Data_dictionary_csv_test.php`, `Blob_readers_test.php` | pass | `php <file>` (no DB) |
 | Baselines B→C / C→A / B→A | only D-01 unexplained (2 items) | ledger L-01 … L-14, F-31 tags |
 | FastAPI pytest | 161 pass, 1 fail (F-15 `/tmp`), 2 collection errors, 4 strict xfails | `.venv/bin/python -m pytest --ignore=tests/test_stata_underscore_export.py --ignore=tests/test_timeseries_chart_year_gaps.py` |
 
@@ -47,7 +47,7 @@ The full route to merge-ready is **finish-plan.md** (approved 2026-11-10): Phase
 1. ~~F-17 / P0-10~~ done 2026-11-10 (A42).
 2. ~~F-05 / P0-2~~ done 2026-11-10 (A16, A31, A32; found and fixed F-34).
 3. ~~F-33~~ done 2026-11-10 (A34). Rest of P2-4 still open: `populate_category_labels_get` writes on GET, `generate_summary_stats_variable_post` leaks project existence, no batch-size caps.
-4. ~~P0-3 partial import~~ done 2026-11-10 (A26). **P0-5** remaining blob readers, **P0-7** atomic `persist()`, **P0-11…14** upgrade edge cases.
+4. ~~P0-3 partial import~~ done 2026-11-10 (A26). ~~P0-5 blob readers~~ done 2026-11-10 (A37, `Blob_readers_test.php`). **P0-7** atomic `persist()`, **P0-11…14** upgrade edge cases.
 4b. **Later review:** D-09 (DDI documentation import replaces missing values; a DDI with none clears them) — user wants to look at it again with scenario A26.
 5. **Hygiene P0-15…18** before any merge: local config, credential copies, junk files, 42 MB fixture.
 6. Decisions **D-01** (interval flip; plan §4.1 says bug), D-02, D-03 (percent denominator), D-05.
@@ -94,6 +94,7 @@ php Baselines/snapshot.php A && php Baselines/diff.php B A   # after a change; r
 - Resumed after 9 days. Wrote finish-plan.md (phases 0–6, coverage method §5.0) from the review checklist, plan §15, test-plan and FINDINGS; approved by the user.
 - Tests moved to their own repo `/Volumes/webdev/metadata-editor-tests` (first commit `22ff625`; PAK fixture gitignored → P0-18 resolved as "keep local"). Editor `.gitignore` now ignores `/tests/`.
 - Committed the F-32 work (`f2b2f64c`). Re-pointed tracker docs at the tests repo. Sanity run before any change: 20 pass, A16 fails (F-05) — same as 2026-11-01.
+- **P0-5 fixed** (plan 1.5, F-37): last blob readers on microdata moved to the tables (by-name API, legacy `Editor_model` readers, group variable create); `populate_category_labels` no longer rewrites variables and needs edit access. New scenario **A37** and no-DB guard **`Blob_readers_test.php`** (16 reviewed `decode_metadata` calls; a new one fails the test). Next: plan 1.6 (P0-7 atomic `persist()`).
 - **P0-3 fixed** (plan 1.4, F-36): partial DDI import updates existing variables through `Variable_service` per option; nothing else changes. Found and fixed **F-35** (variables ignored unless "data files" ticked). New scenario **A26** (3 imports; against the old code it fails exactly where users would). Next: plan 1.5 (P0-5 blob readers).
 - **F-33 fixed** (plan 1.3): `sequence_post` checks every file belongs to the project before writing (404 otherwise), one transaction. New scenario **A34** (permissions; creates throwaway users + keys in the DB): view-only and no-access users refused on all 33 writes, editor of P cannot touch Q. A33 / A33B / A34 now share the write lists (`scenarios_variable_writes`, `scenarios_datafile_writes` in `Scenarios/lib.php`), so a new write added there is tested for lock and permissions.
 - Fixed a doc slip from the F-05 commit: the F-33 row in FINDINGS.md had been overwritten by a script placeholder.

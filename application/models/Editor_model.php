@@ -1672,69 +1672,6 @@ class Editor_model extends CI_Model {
 		return $output;
 	}
 
-    /**
-     * 
-     * 
-     * get all variables attached to a study
-     * 
-     * @metadata_detailed = true|false - include detailed metadata
-     * 
-     **/
-    function variables($sid,$file_id=null,$metadata_detailed=false)
-    {
-        if ($metadata_detailed==true){
-            $fields="uid,sid,fid,vid,name,labl,metadata";
-        }else{
-            $fields="uid,sid,fid,vid,name,labl";
-        }
-        
-        $this->db->select($fields);
-        $this->db->where("sid",$sid);
-
-        if($file_id){
-            $this->db->where("fid",$file_id);
-        }
-
-        $variables=$this->db->get("editor_variables")->result_array();
-
-        /*$exclude_metadata=array(
-            'var_format',
-            'var_sumstat',
-            'var_val_range',
-            'loc_start_pos',
-            'loc_end_pos',
-            'loc_width',
-            'loc_rec_seg_no',
-        );*/
-
-        $exclude_metadata=[];
-
-        if ($metadata_detailed==true){
-            foreach($variables as $key=>$variable){
-                if(isset($variable['metadata'])){
-                    $db_name = $variable['name'];
-                    $db_labl = isset($variable['labl']) ? $variable['labl'] : '';
-                    $var_metadata=$this->decode_metadata($variable['metadata']);
-                    unset($variable['metadata']);
-                    foreach($exclude_metadata as $ex){
-                        if (array_key_exists($ex, $var_metadata)){
-                            unset($var_metadata[$ex]);
-                        }
-                    }
-                    if (isset($variable['var_catgry']['stats'])){
-                        unset($variable['var_catgry']['stats']);
-                    }
-                    $variables[$key]=array_merge($variable,$var_metadata);
-                    $variables[$key]['name'] = $db_name;
-                    $variables[$key]['labl'] = $db_labl;
-                }
-            }
-        }
-
-        return $variables;
-    }
-
-
 	function variable_uid_by_vid($sid,$vid)
     {
         $this->db->select("uid");
@@ -1768,21 +1705,13 @@ class Editor_model extends CI_Model {
 
 
 	/**
-	 * 
-	 * Get variable by UID
-	 * 
+	 * Get variable by UID. Kept for old callers; Editor_variable_model::variable() is the
+	 * reader (it assembles microdata variables from the variable tables, P0-5).
 	 */
 	function variable($sid,$uid,$metadata_detailed=false)
     {
-        $this->db->select("*");
-        $this->db->where("sid",$sid);
-		$this->db->where("uid",$uid);
-        $variable=$this->db->get("editor_variables")->row_array();
-
-		if(isset($variable['metadata']) && $metadata_detailed==true){
-			$variable['metadata']=$this->decode_metadata($variable['metadata']);			
-		}
-		return $variable;
+		$this->load->model('Editor_variable_model');
+		return $this->Editor_variable_model->variable($sid, $uid, $metadata_detailed);
     }
 
 	/**

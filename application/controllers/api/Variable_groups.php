@@ -151,7 +151,8 @@ class Variable_groups extends MY_REST_Controller
 				throw new Exception("Failed to create variable");
 			}
 
-			$variable=$this->Editor_model->variable($sid,$uid);
+			// Detailed: the variable as stored (tables for microdata), not the raw row.
+			$variable=$this->Editor_variable_model->variable($sid,$uid,true);
 			
 			$response=array(
 				'status'=>'success',

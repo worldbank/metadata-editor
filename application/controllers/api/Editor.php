@@ -1496,9 +1496,12 @@ class Editor extends MY_REST_Controller
 	{
 		try{
 			$sid=$this->get_sid($sid);
-			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			// It writes variables: edit access, not view (review P2-4).
+			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user);
+			$this->project_editable_or_throw($sid);
+			$this->project_data_current_or_throw($sid);
 
-			$result=$this->Editor_variable_model->populate_categry_labels($sid);			
+			$result=$this->Editor_variable_model->populate_categry_labels($sid);
 				
 			if(!$result){
 				throw new Exception("PROJECT_NOT_FOUND");
@@ -1515,7 +1518,7 @@ class Editor extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
