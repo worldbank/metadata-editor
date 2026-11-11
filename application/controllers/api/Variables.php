@@ -405,6 +405,26 @@ class Variables extends MY_REST_Controller
 
 		$variable['fid'] = $fid;
 		$variable['file_id'] = $fid;
+		if (!empty($variable['name_auto'])) {
+			// First free "<base>", "<base>1", … in the file (review P1-13: the UI used to load
+			// every variable of the file to pick one).
+			$base = isset($variable['name']) && preg_match('/^[_a-zA-Z][_a-zA-Z0-9]{0,27}$/', (string) $variable['name'])
+				? (string) $variable['name'] : 'untitled';
+			$this->db->select('LOWER(name) AS n', false);
+			$this->db->where('sid', (int) $sid);
+			$this->db->where('fid', $fid);
+			$this->db->like('name', $base, 'after');
+			$taken = array_flip(array_column($this->db->get('editor_variables')->result_array(), 'n'));
+			$candidate = $base;
+			for ($n = 1; isset($taken[strtolower($candidate)]); $n++) {
+				$candidate = $base . $n;
+			}
+			$variable['name'] = $candidate;
+			if (!isset($variable['labl']) || $variable['labl'] === '' || !empty($variable['labl_auto'])) {
+				$variable['labl'] = $candidate;
+			}
+		}
+		unset($variable['name_auto'], $variable['labl_auto']);
 		if (!isset($variable['name']) || trim((string) $variable['name']) === '') {
 			throw new Exception('`name` is required');
 		}
@@ -579,8 +599,10 @@ class Variables extends MY_REST_Controller
 			} else {
 				$before_uid = null;
 			}
+			// after_uid: put it right after that variable (drop on the last slot of a page).
+			$after_uid = isset($options['after_uid']) && $options['after_uid'] !== '' ? (int) $options['after_uid'] : null;
 			$this->load->library('Variable_service');
-			$result = $this->variable_service->move_variable_in_file($sid, $fid, (int) $options['uid'], $before_uid);
+			$result = $this->variable_service->move_variable_in_file($sid, $fid, (int) $options['uid'], $before_uid, $after_uid);
 			$this->set_response($result, REST_Controller::HTTP_OK);
 		}
 		catch (Exception $e) {

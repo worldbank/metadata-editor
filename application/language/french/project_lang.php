@@ -730,6 +730,10 @@ $lang['failed_to_spread_metadata'] = "Échec de la diffusion des métadonnées";
 $lang['variables_saved_with_errors'] = "{saved} variable(s) enregistrée(s), {failed} en échec : {details}";
 $lang['spread_partial'] = "Métadonnées copiées vers {count} variable(s) ; {skipped} ignorée(s) (introuvable, même fichier ou nom différent).";
 $lang['valrng_from_data'] = "Issu des données : recalculer les statistiques pour mettre à jour";
+$lang['first_page'] = "Première page";
+$lang['previous_page'] = "Page précédente";
+$lang['next_page'] = "Page suivante";
+$lang['last_page'] = "Dernière page";
 $lang['source_variable_not_found'] = "Variable source introuvable";
 $lang['discrete'] = "Discret";
 

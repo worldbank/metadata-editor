@@ -1721,7 +1721,11 @@ class Editor_variable_model extends ci_model {
      * Move one variable within a file: insert $moved_uid immediately before $before_uid.
      * When $before_uid is null, append to the end of the file's order.
      */
-    function move_variable_in_file($sid, $fid, $moved_uid, $before_uid = null)
+    /**
+     * Move a variable before $before_uid, or right after $after_uid (a drop on the last slot
+     * of a page that is not the last page, review P1-7); with neither, to the end of the file.
+     */
+    function move_variable_in_file($sid, $fid, $moved_uid, $before_uid = null, $after_uid = null)
     {
         $sid = (int) $sid;
         $moved_uid = (int) $moved_uid;
@@ -1731,7 +1735,13 @@ class Editor_variable_model extends ci_model {
             throw new Exception('Variable not found in this data file');
         }
         array_splice($uids, $pos, 1);
-        if ($before_uid === null || $before_uid === '') {
+        if (($before_uid === null || $before_uid === '') && $after_uid !== null && $after_uid !== '') {
+            $after_at = array_search((int) $after_uid, $uids, true);
+            if ($after_at === false) {
+                throw new Exception('Target position not found in this data file');
+            }
+            array_splice($uids, $after_at + 1, 0, array($moved_uid));
+        } elseif ($before_uid === null || $before_uid === '') {
             $uids[] = $moved_uid;
         } else {
             $before_uid = (int) $before_uid;

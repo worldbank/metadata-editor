@@ -350,6 +350,12 @@ Vue.component('variables', {
                     vm.listRows = res.data.variables || [];
                     vm.listTotal = res.data.total !== undefined ? res.data.total : vm.listRows.length;
                     vm.variables_loading = false;
+                    // The page is past the end (its rows were deleted): show the last page
+                    // that exists (review P1-13).
+                    if (!vm.listRows.length && vm.listTotal > 0 && vm.listOffset > 0) {
+                        var lastOffset = Math.floor((vm.listTotal - 1) / vm.listLimit) * vm.listLimit;
+                        return vm.loadListPage(lastOffset);
+                    }
                     vm.restoreSelectionByUid(keepUids);
                 })
                 .catch(function(err) {
@@ -564,6 +570,7 @@ Vue.component('variables', {
             if (this.edit_items.length !== 1) {
                 return;
             }
+            var vm = this;
             var lastIdx = this.variables.length - 1;
             var idx = this.edit_items[0];
             var newIdx = null;
@@ -573,6 +580,22 @@ Vue.component('variables', {
                 newIdx = idx + 1;
             }
             if (newIdx === null) {
+                // Past the page edge: load the neighbouring page and open its last / first
+                // variable (review P1-13).
+                if (direction === 'prev' && this.listHasPrevPage) {
+                    this.loadListPage(Math.max(0, this.listOffset - this.listLimit)).then(function() {
+                        if (vm.variables.length) {
+                            vm.editVariable(vm.variables.length - 1);
+                            vm.scrollToVariableBottom();
+                        }
+                    });
+                } else if (direction === 'next' && this.listHasNextPage) {
+                    this.loadListPage(this.listOffset + this.listLimit).then(function() {
+                        if (vm.variables.length) {
+                            vm.editVariable(0);
+                        }
+                    });
+                }
                 return;
             }
             this.is_navigating = true;
@@ -898,15 +921,16 @@ Vue.component('variables', {
 
             var url = CI.base_url + '/api/variables/' + vm.dataset_id;
 
-            var runCreate = function(nameSet) {
-                var name = vm.proposeNewVariableName(nameSet);
+            var runCreate = function() {
+                // The server picks a free name (name_auto) and the vid (review P1-13).
+                var base = vm.proposeNewVariableName({});
                 var new_var = {
-                    vid: 'V' + (vm.MaxVariableID + 1),
                     sid: vm.dataset_id,
                     file_id: vm.fid,
                     fid: vm.fid,
-                    name: name,
-                    labl: name,
+                    name: base,
+                    name_auto: 1,
+                    labl_auto: 1,
                     var_format: { type: '' },
                     var_catgry: []
                 };
@@ -934,16 +958,7 @@ Vue.component('variables', {
                 });
             };
 
-            var nameSet = vm.buildNameSetFromRows(vm.listRows);
-            var needFullScan = vm.listTotal > vm.listRows.length;
-            var chain = needFullScan
-                ? vm.fetchAllVariablesInFile().then(function(rows) {
-                    return vm.buildNameSetFromRows(rows);
-                })
-                : Promise.resolve(nameSet);
-
-            chain
-                .then(function(fullSet) { return runCreate(fullSet); })
+            runCreate()
                 .catch(function (error) {
                     console.log('error creating variable', error);
                     EventBus.$emit('onFail', vm.apiErrorMessage(error, vm.$t('failed') || 'Failed to create variable'));
@@ -1779,15 +1794,23 @@ Vue.component('variables', {
                 return;
             }
             var moved_uid = vm.listRows[newIndex] && vm.listRows[newIndex].uid;
-            var before_uid = (newIndex < vm.listRows.length - 1 && vm.listRows[newIndex + 1])
-                ? vm.listRows[newIndex + 1].uid
-                : null;
             if (!moved_uid) {
                 vm.loadListPage(vm.listOffset);
                 return;
             }
+            var body = { uid: moved_uid };
+            if (newIndex < vm.listRows.length - 1 && vm.listRows[newIndex + 1]) {
+                body.before_uid = vm.listRows[newIndex + 1].uid;
+            } else if (newIndex > 0 && vm.listRows[newIndex - 1]
+                && vm.listOffset + vm.listRows.length < vm.listTotal) {
+                // Last slot of a page that is not the last one: right after the row above,
+                // not the end of the file (review P1-7).
+                body.after_uid = vm.listRows[newIndex - 1].uid;
+            } else {
+                body.before_uid = null; // last slot of the last page: end of the file
+            }
             var url = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid) + '/move';
-            axios.post(url, { uid: moved_uid, before_uid: before_uid })
+            axios.post(url, body)
                 .then(function() {
                     vm.loadListPage(vm.listOffset).then(function() {
                         vm.editVariable(newIndex);
@@ -2007,12 +2030,12 @@ Vue.component('variables', {
             return String(this.listLimit);
         },
         varNavigatePrevEnabled: function() {
-            return this.isSingleVariableSelected && this.edit_items[0] > 0;
+            return this.isSingleVariableSelected && (this.edit_items[0] > 0 || this.listHasPrevPage);
         },
         varNavigateNextEnabled: function() {
             return this.isSingleVariableSelected
                 && this.variables.length > 0
-                && this.edit_items[0] < this.variables.length - 1;
+                && (this.edit_items[0] < this.variables.length - 1 || this.listHasNextPage);
         },
         selectionToggleTitle: function() {
             if (this.$te && this.$te('toggle_selection')) {
@@ -2308,10 +2331,10 @@ Vue.component('variables', {
                                         </v-list>
                                     </v-menu>
                                     <div v-if="!listShowAll" class="ml-auto d-flex align-items-center categories-grid-nav">
-                                        <v-btn icon x-small :disabled="!listHasPrevPage" @click="listGoFirstPage"><v-icon x-small>mdi-page-first</v-icon></v-btn>
-                                        <v-btn icon x-small :disabled="!listHasPrevPage" @click="listGoPrevPage"><v-icon x-small>mdi-chevron-left</v-icon></v-btn>
-                                        <v-btn icon x-small :disabled="!listHasNextPage" @click="listGoNextPage"><v-icon x-small>mdi-chevron-right</v-icon></v-btn>
-                                        <v-btn icon x-small :disabled="!listHasNextPage" @click="listGoLastPage"><v-icon x-small>mdi-page-last</v-icon></v-btn>
+                                        <v-btn icon x-small :disabled="!listHasPrevPage" @click="listGoFirstPage" :aria-label="$t('first_page')" :title="$t('first_page')"><v-icon x-small>mdi-page-first</v-icon></v-btn>
+                                        <v-btn icon x-small :disabled="!listHasPrevPage" @click="listGoPrevPage" :aria-label="$t('previous_page')" :title="$t('previous_page')"><v-icon x-small>mdi-chevron-left</v-icon></v-btn>
+                                        <v-btn icon x-small :disabled="!listHasNextPage" @click="listGoNextPage" :aria-label="$t('next_page')" :title="$t('next_page')"><v-icon x-small>mdi-chevron-right</v-icon></v-btn>
+                                        <v-btn icon x-small :disabled="!listHasNextPage" @click="listGoLastPage" :aria-label="$t('last_page')" :title="$t('last_page')"><v-icon x-small>mdi-page-last</v-icon></v-btn>
                                     </div>
                                 </div>
 

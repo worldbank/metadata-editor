@@ -1101,10 +1101,10 @@ class Variable_service
 		return $this->ci->Editor_variable_model->duplicate_variable_names_in_file($sid, $fid);
 	}
 
-	public function move_variable_in_file($sid, $fid, $moved_uid, $before_uid = null)
+	public function move_variable_in_file($sid, $fid, $moved_uid, $before_uid = null, $after_uid = null)
 	{
 		$this->assert_editable($sid);
-		$this->ci->Editor_variable_model->move_variable_in_file($sid, $fid, $moved_uid, $before_uid);
+		$this->ci->Editor_variable_model->move_variable_in_file($sid, $fid, $moved_uid, $before_uid, $after_uid);
 		return array('status' => 'success');
 	}
 

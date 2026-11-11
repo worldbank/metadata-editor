@@ -730,6 +730,10 @@ $lang['failed_to_spread_metadata'] = "Error al distribuir metadatos";
 $lang['variables_saved_with_errors'] = "{saved} variable(s) guardada(s), {failed} con error: {details}";
 $lang['spread_partial'] = "Metadatos copiados a {count} variable(s); {skipped} omitida(s) (no encontrada, mismo archivo o nombre distinto).";
 $lang['valrng_from_data'] = "Según los datos: recalcule las estadísticas para actualizar";
+$lang['first_page'] = "Primera página";
+$lang['previous_page'] = "Página anterior";
+$lang['next_page'] = "Página siguiente";
+$lang['last_page'] = "Última página";
 $lang['source_variable_not_found'] = "Variable de origen no encontrada";
 $lang['discrete'] = "Discreto";
 
