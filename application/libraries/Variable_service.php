@@ -561,6 +561,14 @@ class Variable_service
 	/**
 	 * Write tables from exchange-shaped JSON. Does not write editor_variables.metadata.
 	 *
+	 * One transaction: any failed query rolls every table back and throws
+	 * VARIABLE_PERSIST_FAILED (review P0-7). On an update only the parts the payload
+	 * carries are replaced — value labels when it has var_catgry or var_catgry_labels,
+	 * frequencies when it has var_catgry, missing-value declarations when it has
+	 * var_invalrng or a category with is_missing, statistics when it has any stats field —
+	 * so a partial payload never wipes what it leaves out. Two entries for the same value
+	 * ("1" and "1.0") are merged when identical and refused when they disagree.
+	 *
 	 * @param int $sid
 	 * @param int|null $uid existing uid, or null to insert
 	 * @param array $payload
@@ -595,31 +603,141 @@ class Variable_service
 		$row = $this->payload_to_row($sid, $fid, $payload, $show_freq);
 		$this->assert_weight_same_file($sid, $fid, $row);
 
-		if ($uid) {
-			// Updates never change vid from the client payload.
-			unset($row['vid']);
-			$this->ci->Editor_variable_model->update_row($sid, (int) $uid, $row);
-		} else {
-			$row['vid'] = $this->mint_vid($sid);
-			$uid = $this->ci->Editor_variable_model->insert_row($sid, $row);
+		// Everything that can be refused is worked out before the first write.
+		$is_update = (bool) $uid;
+		if ($is_update) {
+			$row = $this->row_columns_in_payload($row, $payload, array_key_exists('var_catgry', $payload));
 		}
-		$uid = (int) $uid;
-
 		$cat_rows = $this->payload_to_categories($payload);
-		$this->ci->Editor_variable_category_model->replace_categories($uid, $sid, $cat_rows);
-		$this->ci->Editor_variable_category_model->replace_frequencies($uid, $sid, $freq_rows);
-		// Same payload carries the stats, so no stale marking here.
-		$this->ci->Editor_variable_missing_model->replace_for_variable($uid, $sid, $this->payload_to_missing($payload));
+		$missing_rows = $this->payload_to_missing($payload);
+		$write_categories = !$is_update || array_key_exists('var_catgry', $payload) || array_key_exists('var_catgry_labels', $payload);
+		$write_frequencies = !$is_update || array_key_exists('var_catgry', $payload);
+		$write_missing = !$is_update || array_key_exists('var_invalrng', $payload) || self::payload_has_missing_flags($payload);
 
-		if ($stats_payload) {
-			$this->ci->Editor_variable_stats_model->upsert($uid, $sid, $stats_payload);
-		}
+		$db = $this->ci->db;
+		// db_debug is off, so a failed query only flips trans_status; stop at the first
+		// one while its error message is still the current one.
+		$check = function ($step) use ($db) {
+			if ($db->trans_status() === false) {
+				$err = $db->error();
+				throw new Exception($step . ': ' . ($err['message'] !== '' ? $err['message'] : 'database write failed'));
+			}
+		};
+		$db->trans_begin();
+		try {
+			if ($is_update) {
+				// Updates never change vid from the client payload.
+				unset($row['vid']);
+				$this->ci->Editor_variable_model->update_row($sid, (int) $uid, $row);
+			} else {
+				$row['vid'] = $this->mint_vid($sid);
+				$uid = $this->ci->Editor_variable_model->insert_row($sid, $row);
+				if (!$uid) {
+					$check('variable row');
+					throw new Exception('variable row: insert failed');
+				}
+			}
+			$check('variable row');
+			$uid = (int) $uid;
 
-		if (isset($payload['categories_source']) && is_array($payload['categories_source'])) {
-			$this->persist_source_labels($sid, $uid, $payload['categories_source']);
+			if ($write_categories) {
+				$this->ci->Editor_variable_category_model->replace_categories($uid, $sid, $cat_rows);
+				$check('value labels');
+			}
+			if ($write_frequencies) {
+				$this->ci->Editor_variable_category_model->replace_frequencies($uid, $sid, $freq_rows);
+				$check('frequencies');
+			}
+			if ($write_missing) {
+				// Same payload carries the stats, so no stale marking here.
+				$this->ci->Editor_variable_missing_model->replace_for_variable($uid, $sid, $missing_rows);
+				$check('missing values');
+			}
+
+			if ($stats_payload) {
+				$this->ci->Editor_variable_stats_model->upsert($uid, $sid, $stats_payload);
+				$check('statistics');
+			}
+
+			if (isset($payload['categories_source']) && is_array($payload['categories_source'])) {
+				$this->persist_source_labels($sid, $uid, $payload['categories_source']);
+				$check('original value labels');
+			}
+
+			$db->trans_commit();
+		} catch (Exception $e) {
+			$db->trans_rollback();
+			$msg = $e->getMessage();
+			if (strpos($msg, 'VARIABLE_PERSIST_FAILED') !== 0) {
+				$msg = 'VARIABLE_PERSIST_FAILED: variable ' . trim((string) $payload['name']) . ': ' . $msg;
+			}
+			throw new Exception($msg, 0, $e);
 		}
 
 		return $uid;
+	}
+
+	/**
+	 * For an update: keep only the editor_variables columns the payload actually carries,
+	 * so a partial payload (say name + label) does not reset type, interval, weight,
+	 * display options or documentation to defaults (P0-7). Documentation is replaced when
+	 * the payload has at least one documentation field; a show_* flag changes when
+	 * sum_stats_options names it; show_freq also follows when frequencies are written.
+	 */
+	private function row_columns_in_payload(array $row, array $payload, $frequencies_written)
+	{
+		$has = function ($key) use ($payload) {
+			return array_key_exists($key, $payload);
+		};
+		$keep = array('sid', 'fid', 'name');
+		$map = array(
+			'labl' => $has('labl'),
+			'sort_order' => $has('sort_order'),
+			'is_weight' => $has('var_wgt'),
+			'is_key' => $has('is_key'),
+			'field_dtype' => isset($payload['var_format']['type']) || $has('field_dtype'),
+			'field_format' => isset($payload['var_format']['name']) || $has('field_format'),
+			'var_wgt_id' => $has('var_wgt_id') || (isset($payload['var_format']['type']) && $payload['var_format']['type'] === 'character'),
+			'interval_type' => $has('var_intrvl') || $has('interval_type'),
+			'var_dcml' => $has('var_dcml'),
+			'doc' => $row['doc'] !== null,
+		);
+		foreach ($map as $col => $present) {
+			if ($present) {
+				$keep[] = $col;
+			}
+		}
+		// Display options follow from the type, the interval and sum_stats_options
+		// (default_show_options). A payload that carries any of those is a description of
+		// the variable: all show_* are written, as before. A payload with none of them
+		// (name + label, say) keeps them; show_freq still follows written frequencies.
+		$describes_display = (isset($payload['sum_stats_options']) && is_array($payload['sum_stats_options']))
+			|| isset($payload['var_format']['type']) || $has('field_dtype')
+			|| $has('var_intrvl') || $has('interval_type');
+		foreach (self::$show_keys as $col => $opt) {
+			if ($describes_display || ($opt === 'freq' && $frequencies_written)) {
+				$keep[] = $col;
+			}
+		}
+		return array_intersect_key($row, array_flip($keep));
+	}
+
+	/**
+	 * True when a category list in the payload says which codes are missing.
+	 */
+	private static function payload_has_missing_flags(array $payload)
+	{
+		foreach (array('var_catgry', 'var_catgry_labels') as $list) {
+			if (!isset($payload[$list]) || !is_array($payload[$list])) {
+				continue;
+			}
+			foreach ($payload[$list] as $cat) {
+				if (is_array($cat) && array_key_exists('is_missing', $cat)) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1941,6 +2059,9 @@ class Variable_service
 			'var_sumstat', 'var_valrng', 'var_invalrng', 'var_catgry', 'var_catgry_labels',
 			'categories_source', 'metadata', 'update_required', 'user_missings',
 			'is_weight', 'var_wgt_id_vid',
+			// Computed by assemble(); stored in variable_stats, not documentation (P2-8).
+			'frequencies_skipped_reason', 'distinct_value_count', 'labelled_value_count',
+			'sysmiss_count', 'category_count', 'is_stale',
 		);
 		$doc = array();
 		foreach ($payload as $k => $v) {
@@ -2012,6 +2133,7 @@ class Variable_service
 		}
 		$dtype = self::payload_dtype($payload);
 		$rows = array();
+		$seen = array(); // value key => index in $rows
 		$order = 0;
 		foreach ($source as $cat) {
 			if (!isset($cat['value'])) {
@@ -2033,6 +2155,18 @@ class Variable_service
 			if (!Editor_variable_category_model::has_authored_content($row)) {
 				continue;
 			}
+			// "1" and "1.0" are the same code. The same label twice is merged; two different
+			// labels for one code are refused rather than one silently dropped (P0-7).
+			if (isset($seen[$key])) {
+				$first = $rows[$seen[$key]];
+				if (trim((string) $first['labl']) !== trim((string) $row['labl'])
+					|| trim((string) $first['txt']) !== trim((string) $row['txt'])) {
+					throw new Exception('VARIABLE_PERSIST_FAILED: variable ' . (isset($payload['name']) ? trim((string) $payload['name']) : '')
+						. ': value ' . $key . ' has two different labels ("' . $first['labl'] . '" and "' . $row['labl'] . '")');
+				}
+				continue;
+			}
+			$seen[$key] = count($rows);
 			$rows[] = $row;
 			$order++;
 		}
@@ -2132,13 +2266,21 @@ class Variable_service
 			if ($freq === null) {
 				continue;
 			}
-			$rows[] = array(
+			// Same code twice: identical counts are merged, different counts refused (P0-7).
+			if (isset($rows[$key])) {
+				if ((string) $rows[$key]['freq'] !== (string) $freq || (string) $rows[$key]['freq_wgtd'] !== (string) $freq_wgtd) {
+					throw new Exception('VARIABLE_PERSIST_FAILED: variable ' . (isset($payload['name']) ? trim((string) $payload['name']) : '')
+						. ': value ' . $key . ' has two different frequencies (' . $rows[$key]['freq'] . ' and ' . $freq . ')');
+				}
+				continue;
+			}
+			$rows[$key] = array(
 				'value' => $key,
 				'freq' => $freq,
 				'freq_wgtd' => $freq_wgtd,
 			);
 		}
-		return $rows;
+		return array_values($rows);
 	}
 
 	private function payload_has_labels(array $variable)
