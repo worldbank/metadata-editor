@@ -1,7 +1,9 @@
 # Variable subsystem — test plan
 
 Status: draft · 2026-10-31 · branch `develop-variables` (uncommitted)
-Companion to: `docs/variable-subsystem/plan.md` (design, §14 manual checklist), `docs/variable-subsystem/review-checklist.md` (P0–P3 findings), `tests/TESTING.md` (how to run each kind of test).
+Companion to: `docs/variable-subsystem/plan.md` (design, §14 manual checklist), `docs/variable-subsystem/review-checklist.md` (P0–P3 findings), `TESTING.md` in the tests repo (how to run each kind of test).
+
+> **Paths.** Since 2026-11-10 the tests live in `/Volumes/webdev/metadata-editor-tests` (own git repo). Every `tests/…` path below means a path inside that repo, and every `php tests/…` command is run from that folder without the `tests/` prefix (`php Scenarios/run.php …`).
 
 This file answers one question: **what must pass before the variable storage rewrite is committed and released**. It lists the data shapes we must handle, the automated tests (existing and to write), the manual tests, and the release gate.
 

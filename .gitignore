@@ -29,24 +29,9 @@ docs/*
 metadata-backup-service
 metadata-editor-fastapi
 node_modules
-tests/*
-!tests/README.md
-!tests/TESTING.md
-!tests/fixtures/
-!tests/fixtures/**
-!tests/Scenarios/
-!tests/Scenarios/**
-!tests/Data_structure_csv_import_test.php
-!tests/Variable_value_key_test.php
-!tests/Variable_missing_test.php
-tests/fixtures/**/.DS_Store
-tests/Scenarios/config.local.php
-tests/Scenarios/tmp/
-tests/Scenarios/golden/*.got.json
-!tests/Baselines/
-!tests/Baselines/**
-tests/Baselines/envs.local.php
-tests/Baselines/out/
+# tests live in a separate repo (metadata-editor-tests)
+/tests/
 scripts/*
 _symlinks/*
 __training/*
+

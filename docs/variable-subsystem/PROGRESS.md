@@ -8,7 +8,7 @@ Last updated: **2026-11-01**. Read this first when resuming; then FINDINGS.md.
 |---|---|---|---|
 | Editor `/Volumes/webdev/metadata-editor-feature` | `develop-variables` (no remote tracking; never push from here) | `4f98fe8b` lock checks (F-16) · `b083ae8e` recompute with Stata letters (F-04) · `a4de4ce8` variable subsystem + missing-values model + tests + docs | `application/config/editor.php` (local storage path + unrelated settings, review P0-15); small unrelated edits (Issues label key, create-revision dialog, `Project_search.php` comma, DSD CSV test); credential copies, zips, logs, scratch files (P0-16, P0-17); 42 MB `tests/fixtures/microdata/PAK_…json` (P0-18); `cli/Rerun_import_microdata.php` |
 | FastAPI `/Volumes/webdev/metadata-editor-fastapi` | `feature/missing-values` (from `develop` 70955ff) | `8ff4bb7` SPSS declared missings, missing-code frequencies, `sysmiss_count`, SPSS string missings | `tests/` is gitignored (F-15): new / updated tests live only on disk (`tests/test_declared_missings.py`, `tests/test_missing_values_fixtures.py`); notebooks, job files, notes |
-| Tests `/Volumes/webdev/metadata-editor-tests` | `main` (own repo, git init 2026-11-10, nothing committed yet) | none | Moved out of the editor on 2026-11-10. Run every command from that folder; `editor_root.php` finds the editor (`EDITOR_ROOT` env, `editor_root.local.php`, or sibling `metadata-editor-feature`). `tests/` paths in older notes below now mean that repo. |
+| Tests `/Volumes/webdev/metadata-editor-tests` | `main` (own repo; no remote) | `22ff625` first commit 2026-11-10 (everything except local configs, `Baselines/out/`, the 42 MB PAK fixture) | Moved out of the editor on 2026-11-10. Run every command from that folder; `editor_root.php` finds the editor (`EDITOR_ROOT` env, `editor_root.local.php`, or sibling `metadata-editor-feature`). `tests/` paths in older notes below now mean that repo. |
 
 Commit rules (user): no Claude attribution, never push.
 
@@ -41,6 +41,8 @@ Commit rules (user): no Claude attribution, never push.
 | FastAPI pytest | 161 pass, 1 fail (F-15 `/tmp`), 2 collection errors, 4 strict xfails | `.venv/bin/python -m pytest --ignore=tests/test_stata_underscore_export.py --ignore=tests/test_timeseries_chart_year_gaps.py` |
 
 ## Next steps (in order)
+
+The full route to merge-ready is **finish-plan.md** (approved 2026-11-10): Phase 0 housekeeping → Phase 1 P0 blockers (the list below) → Phase 2 P1 UI + Playwright → Phase 3 P2 correctness → Phase 4 decision gate → Phase 5 coverage matrix → Phase 6 hygiene. Tick phases there; keep this list as the immediate queue.
 
 1. **F-17 / P0-10** — refuse export / publish / reports for projects below `data_version` 3 (`PROJECT_NEEDS_DATA_UPGRADE`); scenario A42.
 2. **F-05 / P0-2** — duplicate data file (copy variable tables, remap weights); A16.
@@ -86,6 +88,11 @@ php Baselines/snapshot.php A && php Baselines/diff.php B A   # after a change; r
 **Deploy order (when it gets there):** FastAPI `feature/missing-values` together with the editor; `php index.php cli/migrate/latest`; `php index.php cli/migrate_variables/all` (maintenance window); `pending` must be 0.
 
 ## Log
+
+### 2026-11-10 (restart, plan, tests repo)
+- Resumed after 9 days. Wrote finish-plan.md (phases 0–6, coverage method §5.0) from the review checklist, plan §15, test-plan and FINDINGS; approved by the user.
+- Tests moved to their own repo `/Volumes/webdev/metadata-editor-tests` (first commit `22ff625`; PAK fixture gitignored → P0-18 resolved as "keep local"). Editor `.gitignore` now ignores `/tests/`.
+- Committed the F-32 work (`f2b2f64c`). Re-pointed tracker docs at the tests repo. Scenario sanity run: see "Automated results".
 
 ### 2026-11-01 (F-32 lock on groups / data files)
 - Lock refused right after the edit-access check in 18 group / data-file endpoints (`MY_REST_Controller::project_editable_or_throw`, 409 via `project_write_error_code`), plus model / library guards on the writers that touch disk. Exports, CSV generation and validate-export stay open; version copy (`remap_variable_uids`) exempt.

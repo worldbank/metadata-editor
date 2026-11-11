@@ -76,7 +76,7 @@ Scratch scripts used (not in the repo): `compare_freq.py` (old vs new dictionary
 |---|---|---|
 | FastAPI pytest | 143 pass, 5 skip, 6 xfail, **1 fail**, **2 collection errors** | `test_sav_reader` writes to `/tmp/test.sav`; `test_timeseries_chart_year_gaps` imports a removed function; `test_stata_underscore_export.py` is a script, not a test |
 | FastAPI tests in git | **none** | FastAPI `.gitignore` ignores `tests/` |
-| Editor tests in git | **none of the new ones** | editor `.gitignore` ignores `tests/*` and `docs/*` |
+| Editor tests in git | ✅ since 2026-11-10 | own repo `/Volumes/webdev/metadata-editor-tests` (`22ff625`); editor `.gitignore` ignores `/tests/`; `tests/…` paths in this file mean that repo |
 | FastAPI API-level tests | **none** | tests call `src/utils` and readers directly; no test hits `/data-dictionary`, `/export-data-queue`, etc. |
 | Editor ↔ FastAPI contract | **none** | the request/response shape is defined only by the code on both sides |
 

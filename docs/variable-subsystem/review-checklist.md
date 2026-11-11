@@ -35,7 +35,7 @@ Add a test (scenario or unit) with each fix where the item says "test".
 - [ ] **P0-15 Revert local config in tracked `application/config/editor.php`.** `storage_path=/Volumes/webdev/editor/datafiles/editor` plus unrelated `mathjax_enabled`, `project_sharing`, job thresholds.
 - [ ] **P0-16 Credential leaks.** Delete or rotate: `application/config/auth copy.php` (OIDC client secret), `auth copy 2.php`, `application.zip` (contains `database.php` + auth copies).
 - [ ] **P0-17 Remove junk before commit.** `.tmp-pytest/`, `ddi_test/`, `install/__pycache__/`, `.claude/`, `.translation_cache_*.json`, all `*copy*` files, `check_jobs.php`, `test_jobs2/3.php`, `index.html*`, `logs/*.log`, `package*.json`, `pyrightconfig.json`, `.gitmessage_draft`, `git-release-message.md`, ad-hoc `*.MD` reviews, unrelated `install/schema-codelists-drop.sql`, `schema-prod-upgrade-global-registry.sql`, `microdata_ddi_25_es_v2.json(.zip)`, `video_form_template_es.json`.
-- [ ] **P0-18 Decide on 42 MB fixture** `tests/fixtures/microdata/PAK_2016-2022_BRSJMP_v01_M.json` (real export; licence/confidentiality, unreferenced) — drop or LFS. Remove `tests/fixtures/.DS_Store`.
+- [x] **P0-18 Decide on 42 MB fixture** `tests/fixtures/microdata/PAK_2016-2022_BRSJMP_v01_M.json` (real export; licence/confidentiality, unreferenced) — drop or LFS. Remove `tests/fixtures/.DS_Store`. **Done 2026-11-10:** kept on disk only, gitignored in the tests repo; `.DS_Store` ignored there.
 
 ---
 
@@ -105,7 +105,7 @@ Add a test (scenario or unit) with each fix where the item says "test".
 - [ ] **P3-1 Fix/refresh known failures.** A2 golden (stale; note P2-5 real loss), A13 (premise wrong: fixtures start at v2 so the migrator isn't exercised), A14, A15 (root cause P0-1).
 - [ ] **P3-2 New scenarios / unit tests.** Recompute/re-import preserves user edits; missings → FastAPI and export; `validate_export` on tables; weighted frequencies end to end; replace-data (removed/renamed variables, staleness); `duplicate_datafile`, project copy/version, partial import after migration; delete cascade (file/project) + group cleanup; locked/view-only on every write endpoint; cursor ties and 100k-row paging; export round trip with categories/frequencies/stats; job failure/partial state; older/newer FastAPI; SPSS/CSV import; concurrency.
 - [ ] **P3-3 Unit tests (no DB).** `resolve_show_freq`, `payload_to_categories/frequencies`, `assemble_from_parts`, `value_key` collisions, limits helper.
-- [ ] **P3-4 Housekeeping.** `tests/Scenarios/README.md` and `tests/README.md` stale (A1–A8 vs 15 scenarios); `.gitignore` `tests/*` leaves new `*_test.php` untracked; un-ignore the docs the plan links to (`docs/variable-subsystem/background/variable-metadata-schema-v2.md`, `docs/variable-subsystem/background/variable-metadata-migration-steps.md`, `docs/variable-subsystem/background/variable-api-r-python.md`); note A14/A5/A10 write to live DB/site config — only run on disposable DB.
+- [ ] **P3-4 Housekeeping.** (Tests now in `/Volumes/webdev/metadata-editor-tests`, committed 2026-11-10 — the `.gitignore` part is done.) `Scenarios/README.md` and `README.md` there stale (A1–A8 vs 25 scenarios); un-ignore the docs the plan links to (`docs/variable-subsystem/background/variable-metadata-schema-v2.md`, `docs/variable-subsystem/background/variable-metadata-migration-steps.md`, `docs/variable-subsystem/background/variable-api-r-python.md`); note A14/A5/A10 write to live DB/site config — only run on disposable DB.
 
 ---
 

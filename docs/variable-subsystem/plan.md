@@ -658,7 +658,7 @@ Last updated: **2026-10-19**. **Release contract:** run `php index.php cli/migra
 
 Exchange shape (DDI/JSON `var_catgry`, labels) is unchanged; the service maps to/from tables.
 
-**Operator commands** (see `tests/Scenarios/README.md`):
+**Operator commands** (see `Scenarios/README.md` in `/Volumes/webdev/metadata-editor-tests`):
 
 ```bash
 php index.php cli/migrate_variables/pending
@@ -739,8 +739,8 @@ Log directory: `{storage_path}/data-migrations/` (`data-migrations.jsonl`, `run-
 ### 15.7 Automated test pointer
 
 ```bash
-# From repo root; requires local editor + MySQL + API key (see tests/README.md)
-php tests/Scenarios/run.php
+# From /Volumes/webdev/metadata-editor-tests (own repo since 2026-11-10); requires local editor + MySQL + API key (see its README.md)
+php Scenarios/run.php
 ```
 
 FastAPI: `metadata-editor-fastapi` — `tests/test_categorical_rule.py`, `tests/test_category_value_key.py` for frequency planning and `ValueKey` behaviour.

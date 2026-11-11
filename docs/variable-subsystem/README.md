@@ -5,6 +5,7 @@ Everything about the variable storage rewrite (`develop-variables`) lives here, 
 | File | What it is | Update when |
 |---|---|---|
 | [PROGRESS.md](PROGRESS.md) | Where things stand, dated log, next steps, how to resume | end of every work session |
+| [finish-plan.md](finish-plan.md) | Approved route to merge-ready (2026-11-10): phases 0–6, what counts as done, coverage method | a phase completes or scope changes |
 | [FINDINGS.md](FINDINGS.md) | Every verified bug / gap / decision, with evidence and status | a test or check finds something |
 | [plan.md](plan.md) | Design and delivery plan; §14 manual checklist; §15 implementation status | design changes |
 | [review-checklist.md](review-checklist.md) | Code review findings P0–P3 (2026-10-20) | an item is fixed (tick it, link the test) |
@@ -18,9 +19,9 @@ Code and tools that go with these docs:
 
 | Path | |
 |---|---|
-| `tests/Scenarios/` | API scenario tests A1–A23 (`php tests/Scenarios/run.php`) |
-| `tests/Baselines/` | Before/after runner: environments B/C/A, snapshots, diff, ledger of intended changes |
-| `tests/fixtures/` | Stata, SPSS, CSV, DDI and package fixtures |
+| `/Volumes/webdev/metadata-editor-tests/Scenarios/` | API scenario tests A1–A44 (`php Scenarios/run.php`, run from that repo) |
+| `/Volumes/webdev/metadata-editor-tests/Baselines/` | Before/after runner: environments B/C/A, snapshots, diff, ledger of intended changes |
+| `/Volumes/webdev/metadata-editor-tests/fixtures/` | Stata, SPSS, CSV, DDI and package fixtures |
 | `/Volumes/webdev/metadata-editor-fastapi-before` | Pinned pre-change FastAPI (`ac543ee`) on port 8001 |
 
 Rules:
