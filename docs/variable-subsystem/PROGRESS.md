@@ -24,10 +24,10 @@ Commit rules (user): no Claude attribution, never push.
 | Project lock | **done** — variable writes (F-16), groups and data-file endpoints incl. files on disk (F-32) | A33, A33B |
 | Duplicate data file / copy project / version | **done** — full copy of variable tables in one transaction (F-05); copy project fixed (F-34) | A16, A31, A32 |
 | v1 (un-upgraded) projects | **done** — exports, publish, reports and variable writes refused with 409 `PROJECT_NEEDS_DATA_UPGRADE` (F-17, P0-10) | A42 |
-| Permissions (view-only, no access) | untested | test-plan A34 |
+| Permissions (view-only, no access) | **tested** — all 33 writes refused, nothing changes; codes are 400 not 403 (P2-2) | A34 |
 | Upgrade on real data | rehearsed only on 4 local projects (2 → 3) | test-strategy §4.5 |
 | Review blockers | P0-1, 4, 6, 8, 9 done; **open:** P0-2, 3, 5, 7, 10–18 | review-checklist.md |
-| Cross-project write | `api/datafiles/sequence` does not check the file belongs to the project (F-33) | code |
+| Cross-project write | **fixed** (F-33) | A34 |
 
 ## Automated results (2026-11-01)
 
@@ -46,7 +46,7 @@ The full route to merge-ready is **finish-plan.md** (approved 2026-11-10): Phase
 
 1. ~~F-17 / P0-10~~ done 2026-11-10 (A42).
 2. ~~F-05 / P0-2~~ done 2026-11-10 (A16, A31, A32; found and fixed F-34).
-3. **F-33** — `sequence_post`: load each file with `data_file_by_pk_id($id, $sid)` (one line; add to A34). Plan 1.3.
+3. ~~F-33~~ done 2026-11-10 (A34). Rest of P2-4 still open: `populate_category_labels_get` writes on GET, `generate_summary_stats_variable_post` leaks project existence, no batch-size caps.
 4. **P0-3** partial import, **P0-5** remaining blob readers, **P0-7** atomic `persist()`, **P0-11…14** upgrade edge cases.
 5. **Hygiene P0-15…18** before any merge: local config, credential copies, junk files, 42 MB fixture.
 6. Decisions **D-01** (interval flip; plan §4.1 says bug), D-02, D-03 (percent denominator), D-05.
@@ -93,6 +93,8 @@ php Baselines/snapshot.php A && php Baselines/diff.php B A   # after a change; r
 - Resumed after 9 days. Wrote finish-plan.md (phases 0–6, coverage method §5.0) from the review checklist, plan §15, test-plan and FINDINGS; approved by the user.
 - Tests moved to their own repo `/Volumes/webdev/metadata-editor-tests` (first commit `22ff625`; PAK fixture gitignored → P0-18 resolved as "keep local"). Editor `.gitignore` now ignores `/tests/`.
 - Committed the F-32 work (`f2b2f64c`). Re-pointed tracker docs at the tests repo. Sanity run before any change: 20 pass, A16 fails (F-05) — same as 2026-11-01.
+- **F-33 fixed** (plan 1.3): `sequence_post` checks every file belongs to the project before writing (404 otherwise), one transaction. New scenario **A34** (permissions; creates throwaway users + keys in the DB): view-only and no-access users refused on all 33 writes, editor of P cannot touch Q. A33 / A33B / A34 now share the write lists (`scenarios_variable_writes`, `scenarios_datafile_writes` in `Scenarios/lib.php`), so a new write added there is tested for lock and permissions.
+- Fixed a doc slip from the F-05 commit: the F-33 row in FINDINGS.md had been overwritten by a script placeholder.
 - **F-05 fixed** (plan 1.2): `duplicate_datafile` rewritten (all columns + child tables via new `Variable_service::copy_variable_children`, one transaction, files last); project-copy weight remap limited to the copied rows. A16 now compares the whole copy; new **A31** (copy project) and **A32** (new version). A31 found **F-34** (copy project always failed, old bug) — fixed.
 - **F-17 fixed** (plan 1.1): `check_project_data_current()` guard in 19 API paths + the export libraries + `Variable_service::assert_editable`; new scenario **A42** (DB-direct). Decision recorded: variable reads are not gated (UI already blocked; migrator needs them).
 

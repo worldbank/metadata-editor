@@ -316,10 +316,13 @@ class Datafiles extends MY_REST_Controller
 			}
 
 			$options=$options['options'];
+			if (!is_array($options)){
+				throw new Exception("options must be a list");
+			}
 
-			for($i=0;$i<count($options);$i++){			
-				$row=$options[$i];
-
+			// Validate every row first: each id must be a data file of this project, so edit
+			// access on one project cannot reorder another project's files (FINDINGS F-33).
+			foreach($options as $row){
 				if (!isset($row['id'])){
 					throw new Exception("Required field is missing: id");
 				}
@@ -328,11 +331,24 @@ class Datafiles extends MY_REST_Controller
 					throw new Exception("Required field is missing: wght");
 				}
 
-				$update_options=array(
-					'wght'=>$row['wght']
-				);
+				if (!$this->Editor_datafile_model->data_file_by_pk_id((int)$row['id'], $sid)){
+					throw new Exception("DATA_FILE_NOT_FOUND: data file " . (int)$row['id'] . " is not in project " . $sid);
+				}
+			}
 
-				$this->Editor_datafile_model->data_file_update($row['id'],$update_options);
+			$this->db->trans_begin();
+			try{
+				foreach($options as $row){
+					$this->Editor_datafile_model->data_file_update((int)$row['id'],array('wght'=>$row['wght']));
+				}
+				if ($this->db->trans_status() === false){
+					throw new Exception("Failed to update data file order");
+				}
+				$this->db->trans_commit();
+			}
+			catch(Exception $e){
+				$this->db->trans_rollback();
+				throw $e;
 			}
 			
 				

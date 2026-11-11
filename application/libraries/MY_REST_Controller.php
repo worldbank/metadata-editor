@@ -319,6 +319,9 @@ abstract class MY_REST_Controller extends REST_Controller {
 		if (strpos($msg, 'PROJECT_IS_LOCKED') === 0 || strpos($msg, 'PROJECT_NEEDS_DATA_UPGRADE') === 0) {
 			return REST_Controller::HTTP_CONFLICT;
 		}
+		if (strpos($msg, 'DATA_FILE_NOT_FOUND') === 0) {
+			return REST_Controller::HTTP_NOT_FOUND;
+		}
 		return REST_Controller::HTTP_BAD_REQUEST;
 	}
 
