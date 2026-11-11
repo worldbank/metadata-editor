@@ -1367,15 +1367,69 @@ class Variable_service
 			return $report;
 		}
 
-		$rows = $this->ci->Editor_variable_model->rows_with_blob($sid);
+		// Every per-variable problem is decided here, before any write (review P0-12, P0-13,
+		// F-40, F-42): weights that point outside the variable's file are dropped (warning);
+		// a missing file id / name is taken from the blob (warning); a variable that still
+		// cannot be stored (blob unreadable, no file / name, refused by persist) is "bad":
+		// the project fails naming them, or with skip_bad they are left out and reported.
+		$skip_bad = !empty($options['skip_bad']);
+		$rows = $this->ci->Editor_variable_model->rows_with_blob($sid, true);
+		$file_of = array();
+		foreach ($rows as $row) {
+			$fid = $row['fid'];
+			if (($fid === null || $fid === '') && is_array($row['metadata'])) {
+				$fid = isset($row['metadata']['fid']) ? $row['metadata']['fid'] : (isset($row['metadata']['file_id']) ? $row['metadata']['file_id'] : null);
+			}
+			$file_of[(int) $row['uid']] = $fid;
+		}
 		$payloads = array();
 		$empty_blob = 0;
+		$bad = array();
+		$warnings = array();
 		foreach ($rows as $row) {
+			$uid = (int) $row['uid'];
+			$label = $uid . (isset($row['name']) && $row['name'] !== null && $row['name'] !== '' ? ' (' . $row['name'] . ')' : '');
+			if (!empty($row['blob_error'])) {
+				$bad[] = array('uid' => $uid, 'name' => $row['name'], 'reason' => $row['blob_error']);
+				continue;
+			}
 			if ($row['metadata'] === null) {
 				$empty_blob++;
 				continue;
 			}
-			$payloads[] = $this->blob_row_to_payload($row);
+			$payload = $this->blob_row_to_payload($row);
+			foreach (array('fid', 'name') as $key) {
+				$row_value = $key === 'fid' ? $row['fid'] : $row['name'];
+				if (($row_value === null || trim((string) $row_value) === '') && $payload[$key] !== null && trim((string) $payload[$key]) !== '') {
+					$warnings[] = array('uid' => $uid, 'warning' => $key . '_from_blob', 'value' => $payload[$key]);
+				}
+			}
+			if ($payload['fid'] === null || trim((string) $payload['fid']) === '' || $payload['name'] === null || trim((string) $payload['name']) === '') {
+				$bad[] = array('uid' => $uid, 'name' => $row['name'], 'reason' => 'no data file or name in the row or the blob');
+				continue;
+			}
+			if (!empty($payload['var_wgt_id'])) {
+				$w = (int) $payload['var_wgt_id'];
+				if (!array_key_exists($w, $file_of) || (string) $file_of[$w] !== (string) $payload['fid']) {
+					$warnings[] = array('uid' => $uid, 'warning' => 'weight_dropped', 'value' => $w,
+						'detail' => array_key_exists($w, $file_of) ? 'weight is in another data file' : 'weight variable not in this project');
+					$payload['var_wgt_id'] = 0;
+				}
+			}
+			if (!isset($payload['categories_source'])) {
+				// Original value labels (F-40): legacy blobs never stored them; their labels
+				// are the best "as imported" record there is.
+				$payload = $this->attach_categories_source($payload);
+			}
+			try {
+				// The checks persist() makes before writing (duplicate codes, P0-7).
+				$this->payload_to_categories($payload);
+				$this->payload_to_frequencies($payload);
+			} catch (Exception $e) {
+				$bad[] = array('uid' => $uid, 'name' => $row['name'], 'reason' => $e->getMessage());
+				continue;
+			}
+			$payloads[] = $payload;
 		}
 
 		$report += array(
@@ -1384,6 +1438,11 @@ class Variable_service
 			'categories' => 0,
 			'frequencies' => 0,
 			'source_labels' => 0,
+			'warning_count' => count($warnings),
+			'warnings' => array_slice($warnings, 0, 50),
+			'bad_count' => count($bad),
+			'bad_variables' => array_slice($bad, 0, 50),
+			'skipped_count' => 0,
 			'diffs' => array(),
 		);
 
@@ -1392,6 +1451,14 @@ class Variable_service
 			$report['frequencies'] += count($this->payload_to_frequencies($payload));
 			$report['source_labels'] += isset($payload['categories_source']) ? count($payload['categories_source']) : 0;
 		}
+
+		if ($bad && !$skip_bad) {
+			$report['status'] = 'failed';
+			$report['reason'] = 'bad_variables';
+			$report['message'] = count($bad) . ' variable(s) cannot be stored; fix them or run with skip-bad (they stay in the old blob and are reported)';
+			return $report;
+		}
+		$report['skipped_count'] = count($bad);
 
 		if (!$force && $payloads) {
 			$conflicts = $this->uids_with_table_rows($sid, array_column($payloads, 'uid'));
@@ -1618,12 +1685,17 @@ class Variable_service
 	private function blob_row_to_payload(array $row)
 	{
 		$payload = (isset($row['metadata']) && is_array($row['metadata'])) ? $row['metadata'] : array();
+		// The row wins; a row that lost its file id / name / vid falls back to the blob (F-42).
+		$blank = function ($v) {
+			return $v === null || trim((string) $v) === '';
+		};
+		$blob_fid = isset($payload['fid']) ? $payload['fid'] : (isset($payload['file_id']) ? $payload['file_id'] : null);
 		$payload['uid'] = (int) $row['uid'];
 		$payload['sid'] = (int) $row['sid'];
-		$payload['fid'] = $row['fid'];
-		$payload['file_id'] = $row['fid'];
-		$payload['vid'] = $row['vid'];
-		$payload['name'] = $row['name'];
+		$payload['fid'] = $blank($row['fid']) ? $blob_fid : $row['fid'];
+		$payload['file_id'] = $payload['fid'];
+		$payload['vid'] = $blank($row['vid']) ? (isset($payload['vid']) ? $payload['vid'] : $row['vid']) : $row['vid'];
+		$payload['name'] = $blank($row['name']) ? (isset($payload['name']) ? $payload['name'] : $row['name']) : $row['name'];
 		$payload['labl'] = isset($row['labl']) ? $row['labl'] : '';
 		if (isset($row['sort_order'])) {
 			$payload['sort_order'] = (int) $row['sort_order'];
@@ -2687,8 +2759,13 @@ class Variable_service
 	public function attach_categories_source(array $payload)
 	{
 		$labels = array();
-		if (isset($payload['var_catgry']) && is_array($payload['var_catgry'])) {
-			foreach ($payload['var_catgry'] as $cat) {
+		// Older blobs keep the labels in var_catgry_labels; otherwise the labelled
+		// entries of var_catgry are the labels.
+		$list = (isset($payload['var_catgry_labels']) && is_array($payload['var_catgry_labels']) && $payload['var_catgry_labels'])
+			? $payload['var_catgry_labels']
+			: (isset($payload['var_catgry']) && is_array($payload['var_catgry']) ? $payload['var_catgry'] : null);
+		if ($list !== null) {
+			foreach ($list as $cat) {
 				if (!isset($cat['value'])) {
 					continue;
 				}

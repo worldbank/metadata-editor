@@ -2175,7 +2175,12 @@ class Editor_variable_model extends ci_model {
      * @param int $sid
      * @return array
      */
-    function rows_with_blob($sid)
+    /**
+     * Rows of a project with their decoded blob. With $collect_errors an unreadable blob
+     * does not stop the read: the row gets `blob_error` and `metadata` null (the upgrade
+     * reports it as a bad variable, review P0-13); otherwise it throws as before.
+     */
+    function rows_with_blob($sid, $collect_errors = false)
     {
         $this->db->select('uid,sid,fid,vid,name,labl,sort_order,is_weight,var_wgt_id,interval_type,metadata');
         $this->db->where('sid', (int) $sid);
@@ -2191,9 +2196,15 @@ class Editor_variable_model extends ci_model {
             if (!is_array($decoded)) {
                 $length = strlen($row['metadata']);
                 $truncated = in_array($length, array(65535, 16777215, 4294967295), true);
-                throw new Exception('VARIABLES_BLOB_DECODE_FAILED: uid ' . $row['uid']
+                $message = 'VARIABLES_BLOB_DECODE_FAILED: uid ' . $row['uid']
                     . ' (' . $row['name'] . ', ' . $length . ' bytes'
-                    . ($truncated ? ', truncated at the column size limit' : '') . ')');
+                    . ($truncated ? ', truncated at the column size limit' : '') . ')';
+                if ($collect_errors) {
+                    $rows[$key]['metadata'] = null;
+                    $rows[$key]['blob_error'] = $message;
+                    continue;
+                }
+                throw new Exception($message);
             }
             $this->normalize_variable_metadata($decoded);
             $rows[$key]['metadata'] = $decoded;

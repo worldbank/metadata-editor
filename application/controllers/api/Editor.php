@@ -760,11 +760,23 @@ class Editor extends MY_REST_Controller
 			$body = (array) $this->raw_json_input();
 			$dry_run = !empty($body['dry_run']);
 			$force = !empty($body['force']);
+			$skip_bad = !empty($body['skip_bad']);
+			// force overwrites table rows from older blobs and skip_bad leaves variables
+			// out of the tables: site administrators only (review P0-14). The CLI is for
+			// operators and is not affected.
+			if (($force || $skip_bad) && !$this->editor_acl->user_is_admin($this->api_user())) {
+				$this->set_response(array(
+					'status' => 'failed',
+					'message' => 'ADMIN_REQUIRED: force and skip_bad need a site administrator',
+				), REST_Controller::HTTP_FORBIDDEN);
+				return;
+			}
 
 			$this->load->library('Project_data_migrator');
 			$report = $this->project_data_migrator->run_project($sid, array(
 				'dry_run' => $dry_run,
 				'force' => $force,
+				'skip_bad' => $skip_bad,
 			));
 
 			$this->audit_log->log_event(
@@ -778,6 +790,7 @@ class Editor extends MY_REST_Controller
 					'reason' => $report['reason'],
 					'dry_run' => $dry_run ? 1 : 0,
 					'force' => $force ? 1 : 0,
+					'skip_bad' => $skip_bad ? 1 : 0,
 				),
 				$user_id = $user_id
 			);

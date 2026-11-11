@@ -283,7 +283,8 @@ class Project_data_migrator
 	private function log_details(array $report)
 	{
 		$details = array('reason' => $report['reason']);
-		foreach (array('message', 'variables', 'variables_empty_blob', 'categories', 'frequencies', 'conflict_count', 'conflict_uids') as $key) {
+		foreach (array('message', 'variables', 'variables_empty_blob', 'categories', 'frequencies', 'source_labels', 'conflict_count', 'conflict_uids',
+			'warning_count', 'warnings', 'bad_count', 'bad_variables', 'skipped_count') as $key) {
 			if (isset($report[$key])) {
 				$details[$key] = $report[$key];
 			}
