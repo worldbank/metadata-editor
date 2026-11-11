@@ -41,7 +41,7 @@ Add a test (scenario or unit) with each fix where the item says "test".
 
 ## P1 — UI regressions
 
-- [ ] **P1-1 Batch sum-stats dialog can't apply (C).** `vue-dialog-batch-sum-stats-options-component.js:38-47,100` counts `var_intrvl||interval_type`; compact rows (`list_rows`, `Variable_service::list`) have neither. Add `interval_type` (emit `var_intrvl`) or use server counts; dialog shouldn't fetch all rows.
+- [x] **P1-1 Batch sum-stats dialog can't apply (C).** `vue-dialog-batch-sum-stats-options-component.js:38-47,100` counts `var_intrvl||interval_type`; compact rows (`list_rows`, `Variable_service::list`) have neither. Add `interval_type` (emit `var_intrvl`) or use server counts; dialog shouldn't fetch all rows. **Done 2026-11-10**: compact list rows carry `interval_type` / `var_intrvl`; browser spec `ui/specs/batch-sum-stats.spec.js` (counts > 0, Apply works; fails on the old code with 0). The dialog still loads every compact row of the file (fine up to a few thousand; server counts are a P2 follow-up).
 - [ ] **P1-2 Bulk edit overwrites `sum_stats_options` on unopened rows (R).** `initializeMultiVariable` / `saveMultiSelectedVariables`. Hydrate selected rows or send only changed keys and merge server-side.
 - [ ] **P1-3 Selection is index-based and survives list reloads (R).** `loadListPage` doesn't reset `edit_items`; edits to un-hydrated rows are silently dropped; delete/weight actions can hit the wrong row. Key by uid or clear selection on any list replacement.
 - [ ] **P1-4 Paged categories grid can write to the wrong variable (R).** `exitEditMode` treats `edit_items[0]===0` as "none"; 500 ms debounce fires against new uid. Cancel/flush debounce on uid change, clear rows before fetch, fix index-0 check.
@@ -52,7 +52,7 @@ Add a test (scenario or unit) with each fix where the item says "test".
 - [ ] **P1-9 Silent failures (R).** `editVariable`, `loadListPage`, `fetchDuplicateNames`, categories/frequencies `loadPage` only console.log; no empty/error state; failed list looks like "no variables".
 - [ ] **P1-10 Race / save issues (R).** No sequence token on detail fetch (out-of-order responses, flicker); `cancelPendingVariableSave()` on navigation drops edits (flush instead); `variable_copy` baseline includes in-flight edits.
 - [ ] **P1-11 Min/max/decimals edits in info pane don't persist (R).** `buildDocumentationPatch` skips `var_valrng`; server ignores it. Make read-only or persist.
-- [ ] **P1-12 Search strips `_` (C).** `Editor_variable_model.php:1962` — remove the `str_replace` (CI `like()` already escapes).
+- [x] **P1-12 Search strips `_` (C).** `Editor_variable_model.php:1962` — remove the `str_replace` (CI `like()` already escapes). **Already fixed** (verified 2026-11-10): the `str_replace` is gone, CI `like()` escapes `_`; A6 asserts `_nat` → quint_nat only and `quintnat` → nothing.
 - [ ] **P1-13 Navigation/page boundaries (R).** Prev/next only within page; first/last buttons removed; offset not clamped after deleting last page; `addVariable` full-file scan for unique name (move to server) and clears search triggering reload.
 - [x] **P1-14 >5000 categories shows no grid (R).** Paged grid is shown at any count. `isMigrated` hard-coded true (dead branch) remains.
 - [ ] **P1-15 Rendering/perf (R).** "Show all" no virtualization/`:key`, O(n²) selection `includes`, localStorage page size unvalidated (>500), 2 s `setTimeout(editVariable(0))` not cancelled, no `beforeDestroy`.

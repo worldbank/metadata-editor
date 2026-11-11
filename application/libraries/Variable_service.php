@@ -1058,6 +1058,9 @@ class Variable_service
 				'name' => $row['name'],
 				'labl' => isset($row['labl']) ? $row['labl'] : '',
 				'field_dtype' => $dtype,
+				// The batch sum-stats dialog counts variables per interval type (P1-1).
+				'interval_type' => isset($row['interval_type']) && $row['interval_type'] !== '' ? $row['interval_type'] : null,
+				'var_intrvl' => isset($row['interval_type']) && $row['interval_type'] !== '' ? $row['interval_type'] : null,
 				'is_weight' => $is_weight,
 				'var_wgt' => $is_weight,
 				'var_wgt_id' => !empty($row['var_wgt_id']) ? (int) $row['var_wgt_id'] : 0,

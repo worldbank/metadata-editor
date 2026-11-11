@@ -2051,7 +2051,7 @@ class Editor_variable_model extends ci_model {
         $total = $this->db->count_all_results('editor_variables');
 
         $this->db->select(
-            'v.uid, v.sid, v.fid, v.vid, v.name, v.labl, v.field_dtype, v.is_weight, v.var_wgt_id, v.sort_order, v.is_key, '
+            'v.uid, v.sid, v.fid, v.vid, v.name, v.labl, v.field_dtype, v.is_weight, v.var_wgt_id, v.sort_order, v.is_key, v.interval_type, '
             . 'IFNULL(s.is_stale, 0) AS is_stale, '
             . 'IFNULL(catcnt.category_count, 0) AS category_count, '
             . 'IFNULL(freqcnt.frequency_count, 0) AS frequency_count, '
