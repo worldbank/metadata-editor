@@ -2912,6 +2912,23 @@ class Variable_service
 		if ($unlabelled) {
 			$result['unlabelled_total'] = $total;
 		}
+		// Percentages in the paged grid are shares of every valid (non-missing) case of the
+		// variable, not of the rows on one page (review P1-6).
+		$valid = 0;
+		$valid_wgtd = 0.0;
+		$has_wgtd = false;
+		foreach ($this->ci->Editor_variable_category_model->list_frequencies($uid) as $row) {
+			if (self::is_missing_code($row['value'], $missing_rows)) {
+				continue;
+			}
+			$valid += (int) $row['freq'];
+			if ($row['freq_wgtd'] !== null && $row['freq_wgtd'] !== '') {
+				$valid_wgtd += (float) $row['freq_wgtd'];
+				$has_wgtd = true;
+			}
+		}
+		$result['valid_freq_total'] = $valid;
+		$result['valid_freq_wgtd_total'] = $has_wgtd ? $valid_wgtd : null;
 		return $result;
 	}
 

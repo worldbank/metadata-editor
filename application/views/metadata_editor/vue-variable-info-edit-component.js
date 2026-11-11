@@ -148,15 +148,17 @@ Vue.component('variable-info', {
                     <div class="row no-gutters">
                         <div class="col">
                             <label>{{GetFieldTitle('variable.var_valrng.range.min',$t("min"))}}</label>
-                            <input type="number" class="form-control form-control-sm form-control-xs" v-model="variable.var_valrng.range.min" @change="notifyDocumentationChanged" />
+                            <!-- Min / max come from the data (statistics); they are not stored from
+                                 here and every recompute replaces them, so read-only (review P1-11). -->
+                            <input type="number" class="form-control form-control-sm form-control-xs var-valrng-min" :value="variable.var_valrng.range.min" readonly :title="$t('valrng_from_data')" />
                         </div>
                         <div class="col mr-1 ml-1">
                             <label>{{GetFieldTitle('variable.var_valrng.range.max',$t("max"))}}</label>
-                            <input type="number" class="form-control form-control-sm form-control-xs" v-model="variable.var_valrng.range.max" @change="notifyDocumentationChanged" />
+                            <input type="number" class="form-control form-control-sm form-control-xs var-valrng-max" :value="variable.var_valrng.range.max" readonly :title="$t('valrng_from_data')" />
                         </div>
                         <div class="col">
                             <label>{{GetFieldTitle('variable.var_dcml',$t("decimals"))}}</label>
-                            <input type="number" class="form-control form-control-sm form-control-xs" v-model="variable.var_dcml" @change="notifyDocumentationChanged" />
+                            <input type="number" class="form-control form-control-sm form-control-xs var-dcml" v-model="variable.var_dcml" @change="notifyDocumentationChanged" />
                         </div>
                     </div>    
                 </div>

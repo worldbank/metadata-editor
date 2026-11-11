@@ -22,7 +22,11 @@ Vue.component('paged-frequencies-grid', {
             listSort: 'freq',
             listDir: 'desc',
             pageFreqSum: 0,
-            pageFreqWgtdSum: 0
+            pageFreqWgtdSum: 0,
+            // Valid cases of the whole variable from the server (all pages); the percent
+            // denominator. Page sums are only a fallback for older responses (P1-6).
+            validFreqTotal: null,
+            validFreqWgtdTotal: null
         };
     },
     mounted: function() {
@@ -78,6 +82,8 @@ Vue.component('paged-frequencies-grid', {
                 };
             });
             this.total = page.total || this.rows.length;
+            this.validFreqTotal = (page.valid_freq_total !== undefined && page.valid_freq_total !== null) ? Number(page.valid_freq_total) : null;
+            this.validFreqWgtdTotal = (page.valid_freq_wgtd_total !== undefined && page.valid_freq_wgtd_total !== null) ? Number(page.valid_freq_wgtd_total) : null;
             this.nextCursor = page.next_cursor || null;
             if (page.sort) {
                 this.listSort = page.sort;
@@ -217,17 +223,19 @@ Vue.component('paged-frequencies-grid', {
             return row.is_missing == 1 || this.isMissingValue(row.value);
         },
         rowPercent: function(row) {
-            if (this.rowIsMissing(row) || !this.pageFreqSum) {
+            var denominator = this.validFreqTotal !== null ? this.validFreqTotal : this.pageFreqSum;
+            if (this.rowIsMissing(row) || !denominator) {
                 return 0;
             }
-            var percent = (Number(row.freq) / this.pageFreqSum) * 100;
+            var percent = (Number(row.freq) / denominator) * 100;
             return Number.isInteger(percent) ? percent : percent.toFixed(1);
         },
         rowPercentWeighted: function(row) {
-            if (this.rowIsMissing(row) || !this.pageFreqWgtdSum) {
+            var denominator = this.validFreqWgtdTotal !== null ? this.validFreqWgtdTotal : this.pageFreqWgtdSum;
+            if (this.rowIsMissing(row) || !denominator) {
                 return 0;
             }
-            var percent = (Number(row.freq_wgtd) / this.pageFreqWgtdSum) * 100;
+            var percent = (Number(row.freq_wgtd) / denominator) * 100;
             return Number.isInteger(percent) ? percent : percent.toFixed(1);
         }
     },

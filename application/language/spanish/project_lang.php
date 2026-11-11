@@ -729,6 +729,7 @@ $lang['spreading_metadata'] = "Distribuyendo metadatos...";
 $lang['failed_to_spread_metadata'] = "Error al distribuir metadatos";
 $lang['variables_saved_with_errors'] = "{saved} variable(s) guardada(s), {failed} con error: {details}";
 $lang['spread_partial'] = "Metadatos copiados a {count} variable(s); {skipped} omitida(s) (no encontrada, mismo archivo o nombre distinto).";
+$lang['valrng_from_data'] = "Según los datos: recalcule las estadísticas para actualizar";
 $lang['source_variable_not_found'] = "Variable de origen no encontrada";
 $lang['discrete'] = "Discreto";
 

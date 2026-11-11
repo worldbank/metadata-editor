@@ -703,6 +703,7 @@ $lang['spreading_metadata'] = "Metadata tarqatilmoqda...";
 $lang['failed_to_spread_metadata'] = "Metadata'ni tarqatishda xatolik";
 $lang['variables_saved_with_errors'] = "{saved} variable(s) saved, {failed} failed: {details}";
 $lang['spread_partial'] = "Metadata spread to {count} variable(s); {skipped} skipped (not found, same file or different name).";
+$lang['valrng_from_data'] = "From the data: recompute summary statistics to update";
 $lang['source_variable_not_found'] = "Manba o'zgaruvchisi topilmadi";
 $lang['discrete'] = "Diskret";
 
