@@ -677,6 +677,9 @@ class Variable_service
 
 		// Everything that can be refused is worked out before the first write.
 		$is_update = (bool) $uid;
+		if ($is_update && is_array($stats_payload) && isset($stats_payload['sum_stats']) && is_array($stats_payload['sum_stats'])) {
+			$stats_payload['sum_stats'] = $this->keep_hidden_sum_stats((int) $uid, $payload, $stats_payload['sum_stats']);
+		}
 		if ($is_update) {
 			$row = $this->row_columns_in_payload($row, $payload, array_key_exists('var_catgry', $payload));
 		}
@@ -792,6 +795,49 @@ class Variable_service
 			}
 		}
 		return array_intersect_key($row, array_flip($keep));
+	}
+
+	/**
+	 * Exports and the API show only the summary statistics whose display option is on
+	 * (filter_sum_stats). Writing such a payload back must not delete the hidden ones
+	 * (F-38): a stored statistic the payload does not carry, and whose option is off,
+	 * is kept. Visible statistics follow the payload (replaced, or removed when absent).
+	 * Options come from the payload's sum_stats_options, else from the stored variable.
+	 */
+	private function keep_hidden_sum_stats($uid, array $payload, array $incoming)
+	{
+		$stored = $this->ci->Editor_variable_stats_model->get_many(array($uid));
+		$stored = isset($stored[$uid]['sum_stats']) && is_array($stored[$uid]['sum_stats']) ? $stored[$uid]['sum_stats'] : array();
+		if (!$stored) {
+			return $incoming;
+		}
+		if (isset($payload['sum_stats_options']) && is_array($payload['sum_stats_options'])) {
+			$options = $payload['sum_stats_options'];
+		} else {
+			$row = $this->ci->Editor_variable_model->get_by_uid($uid);
+			$options = $row ? $this->show_to_sum_stats_options($row) : array();
+		}
+		$have = array();
+		foreach ($incoming as $stat) {
+			if (isset($stat['type'])) {
+				$have[$stat['type'] . '|' . (empty($stat['wgtd']) ? 0 : 1)] = true;
+			}
+		}
+		foreach ($stored as $stat) {
+			if (!isset($stat['type'])) {
+				continue;
+			}
+			$key = $stat['type'] . '|' . (empty($stat['wgtd']) ? 0 : 1);
+			if (isset($have[$key])) {
+				continue;
+			}
+			// Same rule as filter_sum_stats: hidden when the option for its type is off.
+			if (isset($options[$stat['type']]) && !$options[$stat['type']]) {
+				$incoming[] = $stat;
+				$have[$key] = true;
+			}
+		}
+		return $incoming;
 	}
 
 	/**
