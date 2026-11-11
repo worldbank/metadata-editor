@@ -325,10 +325,15 @@ Vue.component('variables', {
             }
             vm.variables_loading = true;
             vm.list_load_error = '';
+            // The selection is row positions: remember it by uid across the reload and map it
+            // back afterwards, so it never points at another variable (review P1-3).
+            vm.flushPendingVariableSave();
+            var keepUids = vm.selectedUids();
             if (vm.listShowAll) {
                 return vm.loadAllListRows()
                     .then(function() {
                         vm.variables_loading = false;
+                        vm.restoreSelectionByUid(keepUids);
                     })
                     .catch(function(err) {
                         vm.variables_loading = false;
@@ -345,13 +350,51 @@ Vue.component('variables', {
                     vm.listRows = res.data.variables || [];
                     vm.listTotal = res.data.total !== undefined ? res.data.total : vm.listRows.length;
                     vm.variables_loading = false;
+                    vm.restoreSelectionByUid(keepUids);
                 })
                 .catch(function(err) {
                     vm.variables_loading = false;
                     vm.listRows = [];
                     vm.listTotal = 0;
+                    vm.restoreSelectionByUid([]);
                     vm.reportListLoadError(err);
                 });
+        },
+        selectedUids: function() {
+            var vm = this;
+            return (vm.edit_items || []).map(function(i) {
+                return vm.variables[i] && vm.variables[i].uid ? Number(vm.variables[i].uid) : null;
+            }).filter(function(uid) { return uid !== null; });
+        },
+        /**
+         * After the list rows were replaced: select the same variables again by uid. Those
+         * no longer listed drop out; with none left the editor closes (review P1-3).
+         */
+        restoreSelectionByUid: function(uids) {
+            var vm = this;
+            if (!vm.edit_items.length && !uids.length) {
+                return;
+            }
+            var at = {};
+            vm.variables.forEach(function(row, index) {
+                if (row && row.uid) {
+                    at[Number(row.uid)] = index;
+                }
+            });
+            var items = [];
+            uids.forEach(function(uid) {
+                if (at[uid] !== undefined) {
+                    items.push(at[uid]);
+                }
+            });
+            if (!items.length) {
+                vm.edit_items = [];
+                vm.page_action = 'list';
+                return;
+            }
+            if (JSON.stringify(items) !== JSON.stringify(vm.edit_items)) {
+                vm.edit_items = items;
+            }
         },
         reportListLoadError: function(err) {
             var msg = this.apiErrorMessage(err, this.$t('failed') || 'Could not load variables');
