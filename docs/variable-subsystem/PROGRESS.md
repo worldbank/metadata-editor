@@ -1,6 +1,8 @@
 # Progress
 
-Last updated: **2026-11-13** (pre-merge automated verification green; A2 export contract aligned with P2-13). Read this first when resuming; then finish-plan.md, then FINDINGS.md.
+Last updated: **2026-11-18** — all Phase 2–6 work committed; `develop` (1.5.0 + fixes to `293781a0`) merged in (`9c702be3`); feature migrations renumbered to `20261118000001`–`07` so 1.5.0 sites run them; weight links kept when a JSON import renames a clashing VID (`1d484f33`, scenario A50). Post-merge automated runs green: scenarios 56 / 56 (with worker), browser 18 / 18, i18n ok; local `nada_editor` migrated to `20261118000007`. Next: manual pass (P1-19, M1–M7) on the merged code, and the 1.5.0 database upgrade rehearsal (S6). Read this first when resuming; then finish-plan.md, then FINDINGS.md.
+
+**Merge notes (2026-11-18):** develop's "remove variables not in data" (`POST api/datafiles/remove_unmatched_variables/{sid}`, dry run by default) replaced this branch's `remove_metadata_columns`; it now also refuses locked (409) and un-upgraded projects. `populate_category_labels` is POST-only (develop's API hardening) and keeps the lock / data-layout guards. Scenarios A33, A33B, A34, A37, A42, A48 updated for both.
 
 ## Where the code is
 
