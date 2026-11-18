@@ -28,7 +28,11 @@ class ImportJsonMetadata
 
     private $import_stats = array();
 
-    /** @var array pending weight refs: sid, uid, fid, vid_ref (F-44 / P2-13) */
+    /**
+     * Weight-variable references (VID) waiting to be resolved to UIDs. Kept across
+     * variable batches so a weight variable imported in a later batch still resolves.
+     * Each entry: ['sid' => int, 'uid' => int, 'fid' => string, 'vid_ref' => string]
+     */
     private $pending_weight_refs = array();
 
 	/**
@@ -1240,6 +1244,11 @@ class ImportJsonMetadata
                 $file_id=$this->ci->Editor_datafile_model->generate_fileid($sid);
                 $file_id_mapping[$datafile['file_id']]=$file_id;
                 $datafile['file_id']=$file_id;
+
+                //keep the input order of data files
+                if (!isset($datafile['wght']) || !is_numeric($datafile['wght'])){
+                    $datafile['wght']=$this->ci->Editor_datafile_model->max_wght($sid)+1;
+                }
 
                 if ($validate){
                     $this->ci->Editor_datafile_model->validate($datafile);

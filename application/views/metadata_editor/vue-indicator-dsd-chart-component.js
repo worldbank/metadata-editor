@@ -40,6 +40,19 @@ Vue.component('indicator-dsd-chart', {
             },
             error: null,
             activeTab: 0, // 0 = chart, 1 = table
+            /** auto | line | bar | hbar */
+            chartType: 'auto',
+            /** Type actually drawn (line | bar | hbar) after resolving 'auto' */
+            renderedChartType: 'line',
+            /** Data table: horizontal = row per time period; vertical = row per series */
+            tableLayout: 'horizontal',
+            /** Dimensions with one value across all series: [{label, value}] */
+            chartContext: [],
+            /** Series without a numeric value in single-period bars */
+            chartHiddenCount: 0,
+            chartNotes: [],
+            /** A measure-type dimension varies, so different units may share one axis */
+            chartMixedMeasures: false,
             suppressFilterAutoApply: false,
             _filterApplyTimer: null
         }
@@ -56,6 +69,11 @@ Vue.component('indicator-dsd-chart', {
             handler: function() {
                 this.scheduleAutoApplyFilters();
             }
+        },
+        chartType: function() {
+            this.$nextTick(() => {
+                this.updateChart();
+            });
         }
     },
     created: async function() {
@@ -121,6 +139,36 @@ Vue.component('indicator-dsd-chart', {
                 height: 100% !important;
                 padding: 0 !important;
             }
+            .indicator-dsd-chart-component .indicator-note-marker {
+                font-size: 0.7em;
+                margin-left: 2px;
+                color: #1565c0;
+            }
+            .indicator-dsd-chart-component .indicator-noted-cell {
+                cursor: help;
+                border-bottom: 1px dotted rgba(0, 0, 0, 0.35);
+            }
+            .indicator-dsd-chart-component .indicator-notes-list {
+                margin-top: 16px !important;
+                padding-top: 12px;
+                border-top: 1px solid rgba(0, 0, 0, 0.12);
+                font-size: 0.875rem;
+                line-height: 1.55;
+                max-width: 960px;
+            }
+            .indicator-dsd-chart-component .indicator-notes-list .text-subtitle-2 {
+                margin-bottom: 8px !important;
+            }
+            .indicator-dsd-chart-component .indicator-notes-list .indicator-table-note {
+                margin: 0 0 10px !important;
+            }
+            .indicator-dsd-chart-component .indicator-notes-list ol {
+                padding-left: 1.75rem;
+                margin: 0;
+            }
+            .indicator-dsd-chart-component .indicator-notes-list li + li {
+                margin-top: 4px;
+            }
             .indicator-dsd-chart-component .tab-pane {
                 height: 100% !important;
                 padding: 16px;
@@ -143,11 +191,35 @@ Vue.component('indicator-dsd-chart', {
                 box-sizing: border-box;
                 overflow-y: auto;
             }
-            .indicator-dsd-chart-component .chart-series-summary {
+            .indicator-dsd-chart-component .chart-toolbar {
                 flex: 0 0 auto;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                margin-bottom: 8px;
+            }
+            .indicator-dsd-chart-component .chart-series-summary {
                 font-size: 0.8125rem;
                 color: rgba(0, 0, 0, 0.6);
+            }
+            .indicator-dsd-chart-component .chart-context {
+                margin-left: 12px;
+            }
+            .indicator-dsd-chart-component .chart-context strong {
+                color: rgba(0, 0, 0, 0.87);
+                font-weight: 500;
+            }
+            .indicator-dsd-chart-component .table-toolbar {
+                display: flex;
+                justify-content: flex-end;
                 margin-bottom: 8px;
+            }
+            .indicator-dsd-chart-component .chart-notice {
+                flex: 0 0 auto;
+                font-size: 0.75rem;
+                color: rgba(0, 0, 0, 0.6);
+                margin-bottom: 6px;
             }
             .indicator-dsd-chart-component .chart-plot-area {
                 position: relative;
@@ -183,6 +255,11 @@ Vue.component('indicator-dsd-chart', {
                 border-radius: 2px;
                 margin-top: 7px;
                 flex-shrink: 0;
+            }
+            .indicator-dsd-chart-component .chart-legend-swatch--box {
+                width: 12px;
+                height: 12px;
+                margin-top: 3px;
             }
             .indicator-dsd-chart-component .chart-legend-label {
                 font-size: 0.8125rem;
@@ -296,6 +373,7 @@ Vue.component('indicator-dsd-chart', {
         clearChartData: function() {
             this.rawData = null;
             this.chartLegendItems = [];
+            this.chartNotes = [];
             this.error = null;
             if (this.chart) {
                 this.chart.destroy();
@@ -377,12 +455,176 @@ Vue.component('indicator-dsd-chart', {
             }
             return this.chartSeriesId(record);
         },
-        transformToChartData: function(records) {
+        /** Numeric observation value or null (accepts numeric strings such as "1,234"). */
+        toChartNumber: function(value) {
+            if (value === null || value === undefined) {
+                return null;
+            }
+            if (typeof value === 'number') {
+                return isFinite(value) ? value : null;
+            }
+            const s = String(value).replace(/[,\s]/g, '');
+            if (s === '' || !/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s)) {
+                return null;
+            }
+            return parseFloat(s);
+        },
+        /**
+         * Split series into slice dimensions: which dimensions vary across the loaded series
+         * (used for short labels / grouping) and which are constant (shown once as context).
+         */
+        buildSeriesDimensions: function(records) {
+            const metaDims = (this.rawData && this.rawData.metadata && Array.isArray(this.rawData.metadata.slice_dimensions))
+                ? this.rawData.metadata.slice_dimensions
+                : [];
+            const partsBySid = {};
+            let partCount = null;
+            let consistent = true;
+
+            records.forEach(record => {
+                const sid = this.chartSeriesId(record);
+                if (!sid || partsBySid[sid]) {
+                    return;
+                }
+                let parts = Array.isArray(record.series_parts)
+                    ? record.series_parts.map(p => (p === null || p === undefined) ? '' : String(p))
+                    : this.chartSeriesDisplay(record).split(' | ');
+                if (partCount === null) {
+                    partCount = parts.length;
+                } else if (parts.length !== partCount) {
+                    consistent = false;
+                }
+                partsBySid[sid] = parts;
+            });
+
+            if (!consistent || !partCount) {
+                return { dims: [], partsBySid: {}, varying: [], constant: [] };
+            }
+
+            const dims = [];
+            for (let i = 0; i < partCount; i++) {
+                const m = metaDims.length === partCount ? metaDims[i] : null;
+                dims.push({
+                    key: m && m.name ? String(m.name) : ('dim_' + i),
+                    label: m && m.label ? String(m.label) : ((this.$t('dimension') || 'Dimension') + ' ' + (i + 1)),
+                    column_type: m && m.column_type ? String(m.column_type) : ''
+                });
+            }
+
+            const varying = [];
+            const constant = [];
+            dims.forEach((dim, i) => {
+                const values = new Set(Object.keys(partsBySid).map(sid => partsBySid[sid][i]));
+                if (values.size > 1) {
+                    varying.push(i);
+                } else {
+                    const v = values.values().next().value;
+                    if (v !== undefined && v !== '') {
+                        constant.push({ label: dim.label, value: v });
+                    }
+                }
+            });
+
+            return { dims: dims, partsBySid: partsBySid, varying: varying, constant: constant };
+        },
+        /** Series label using only the dimensions that vary; falls back to the full label. */
+        shortSeriesLabel: function(dimInfo, sid, fallback) {
+            const parts = dimInfo && dimInfo.partsBySid ? dimInfo.partsBySid[sid] : null;
+            if (!parts || !dimInfo.varying.length) {
+                return fallback;
+            }
+            return dimInfo.varying.map(i => parts[i]).join(' · ');
+        },
+        /**
+         * One time period: bars per series. With 2+ varying dimensions, the non-measure dimension with
+         * the fewest values becomes the bar color (datasets); the remaining varying dimensions form the categories.
+         */
+        buildSinglePeriodBars: function(chartData, dimInfo) {
+            const period = chartData.labels[0];
+            const rows = chartData.datasets.map(ds => ({
+                sid: ds.sid,
+                label: ds.label,
+                value: ds.data[0],
+                noteIds: ds.noteIds ? ds.noteIds[0] : []
+            }));
+            const hidden = rows.filter(r => r.value === null).length;
+            const valid = rows.filter(r => r.value !== null);
+            const varying = dimInfo.varying;
+
+            if (varying.length < 2) {
+                valid.sort((a, b) => b.value - a.value);
+                return {
+                    labels: valid.map(r => r.label),
+                    datasets: [{
+                        label: String(period),
+                        data: valid.map(r => r.value),
+                        noteIds: valid.map(r => r.noteIds),
+                        backgroundColor: INDICATOR_CHART_LINE_COLORS[0],
+                        borderColor: INDICATOR_CHART_LINE_COLORS[0],
+                        borderWidth: 0
+                    }],
+                    legendItems: [],
+                    hidden: hidden
+                };
+            }
+
+            const distinctCount = idx => new Set(valid.map(r => dimInfo.partsBySid[r.sid][idx])).size;
+            const nonMeasure = varying.filter(i => dimInfo.dims[i].column_type !== 'measure');
+            const colorCandidates = nonMeasure.length ? nonMeasure : varying;
+            const colorIdx = colorCandidates.slice().sort((a, b) => distinctCount(a) - distinctCount(b) || b - a)[0];
+            const categoryDims = varying.filter(i => i !== colorIdx);
+
+            const categories = [];
+            const groups = [];
+            const values = {};
+            const noteIdsByKey = {};
+            valid.forEach(r => {
+                const parts = dimInfo.partsBySid[r.sid];
+                const cat = categoryDims.map(i => parts[i]).join(' · ');
+                const grp = parts[colorIdx];
+                if (categories.indexOf(cat) === -1) {
+                    categories.push(cat);
+                }
+                if (groups.indexOf(grp) === -1) {
+                    groups.push(grp);
+                }
+                values[cat + '\u0000' + grp] = r.value;
+                noteIdsByKey[cat + '\u0000' + grp] = r.noteIds;
+            });
+
+            const datasets = groups.map((grp, gi) => {
+                const color = INDICATOR_CHART_LINE_COLORS[gi % INDICATOR_CHART_LINE_COLORS.length];
+                return {
+                    label: grp,
+                    data: categories.map(cat => {
+                        const v = values[cat + '\u0000' + grp];
+                        return v === undefined ? null : v;
+                    }),
+                    noteIds: categories.map(cat => noteIdsByKey[cat + '\u0000' + grp] || []),
+                    backgroundColor: color,
+                    borderColor: color,
+                    borderWidth: 0
+                };
+            });
+
+            return {
+                labels: categories,
+                datasets: datasets,
+                legendItems: datasets.map((ds, idx) => ({
+                    id: idx + '-' + ds.label,
+                    label: ds.label,
+                    color: ds.backgroundColor
+                })),
+                hidden: hidden
+            };
+        },
+        transformToChartData: function(records, dimInfo) {
             if (!records || !Array.isArray(records) || records.length === 0) {
                 return { labels: [], datasets: [], legendItems: [] };
             }
 
             const seriesData = {};
+            const seriesNotes = {};
             const seriesDisplay = {};
             const timePeriods = new Set();
 
@@ -396,9 +638,11 @@ Vue.component('indicator-dsd-chart', {
                 }
                 if (!seriesData[sid]) {
                     seriesData[sid] = {};
+                    seriesNotes[sid] = {};
                     seriesDisplay[sid] = this.chartSeriesDisplay(record);
                 }
                 seriesData[sid][timePeriod] = value;
+                seriesNotes[sid][timePeriod] = IndicatorNotesUtil.cellNoteIds(record);
                 timePeriods.add(timePeriod);
             });
 
@@ -410,15 +654,14 @@ Vue.component('indicator-dsd-chart', {
             Object.keys(seriesData).sort((a, b) =>
                 String(seriesDisplay[a] || a).localeCompare(String(seriesDisplay[b] || b), undefined, { sensitivity: 'base' })
             ).forEach(sid => {
-                const data = labels.map(timePeriod => ({
-                    x: timePeriod,
-                    y: seriesData[sid][timePeriod] !== undefined ? seriesData[sid][timePeriod] : null
-                }));
+                const data = labels.map(timePeriod => this.toChartNumber(seriesData[sid][timePeriod]));
                 const color = INDICATOR_CHART_LINE_COLORS[colorIdx % INDICATOR_CHART_LINE_COLORS.length];
 
                 datasets.push({
-                    label: seriesDisplay[sid] || sid,
+                    sid: sid,
+                    label: this.shortSeriesLabel(dimInfo, sid, seriesDisplay[sid] || sid),
                     data: data,
+                    noteIds: labels.map(timePeriod => seriesNotes[sid][timePeriod] || []),
                     borderColor: color,
                     backgroundColor: color,
                     borderWidth: 2,
@@ -438,7 +681,11 @@ Vue.component('indicator-dsd-chart', {
 
             return { labels: labels, datasets: datasets, legendItems: legendItems };
         },
-        transformToTableData: function(records) {
+        /**
+         * Horizontal layout: one row per time period, a column per series.
+         * Cells referenced by notes get `_notes[column] = "1,3"`; noted cells without a value show '..'.
+         */
+        transformToTableData: function(records, numbering) {
             if (!records || !Array.isArray(records) || records.length === 0) {
                 return [];
             }
@@ -446,6 +693,7 @@ Vue.component('indicator-dsd-chart', {
             const seriesIds = new Set();
             const timePeriods = new Set();
             const dataMap = {};
+            const notesMap = {};
             const idToDisplay = {};
 
             records.forEach(record => {
@@ -464,8 +712,10 @@ Vue.component('indicator-dsd-chart', {
 
                 if (!dataMap[timePeriod]) {
                     dataMap[timePeriod] = {};
+                    notesMap[timePeriod] = {};
                 }
                 dataMap[timePeriod][sid] = value;
+                notesMap[timePeriod][sid] = IndicatorNotesUtil.cellNoteIds(record);
             });
 
             const sortedTimePeriods = Array.from(timePeriods).sort();
@@ -475,20 +725,188 @@ Vue.component('indicator-dsd-chart', {
 
             return sortedTimePeriods.map(timePeriod => {
                 const row = {
-                    time_period: timePeriod
+                    time_period: timePeriod,
+                    _notes: {},
+                    _noteNums: {}
                 };
                 sortedSeriesIds.forEach(sid => {
-                    const value = dataMap[timePeriod] && dataMap[timePeriod][sid] !== undefined
-                        ? dataMap[timePeriod][sid]
-                        : null;
-                    if (value !== null && typeof value === 'number') {
-                        row[sid] = value.toLocaleString(undefined, {maximumFractionDigits: 2});
-                    } else {
-                        row[sid] = value !== null ? String(value) : '-';
+                    const hasRecord = !!(dataMap[timePeriod] && Object.prototype.hasOwnProperty.call(dataMap[timePeriod], sid));
+                    row[sid] = this.formatTableValue(hasRecord ? dataMap[timePeriod][sid] : undefined, hasRecord);
+                    if (hasRecord && numbering) {
+                        const nums = numbering.markers(notesMap[timePeriod][sid]);
+                        if (nums.length) {
+                            row._notes[sid] = IndicatorNotesUtil.formatMarkers(nums);
+                            row._noteNums[sid] = nums;
+                        }
                     }
                 });
                 return row;
             });
+        },
+        /** Horizontal layout headers: time period, then one column per series (sorted by label). */
+        horizontalTableHeaders: function(records) {
+            const seriesIds = new Set();
+            const idToDisplay = {};
+            records.forEach(record => {
+                if (!record) {
+                    return;
+                }
+                const sid = this.chartSeriesId(record);
+                if (!sid) {
+                    return;
+                }
+                seriesIds.add(sid);
+                if (!idToDisplay[sid]) {
+                    idToDisplay[sid] = this.chartSeriesDisplay(record);
+                }
+            });
+
+            const sortedIds = Array.from(seriesIds).sort((a, b) =>
+                String(idToDisplay[a] || a).localeCompare(String(idToDisplay[b] || b), undefined, { sensitivity: 'base' })
+            );
+
+            const headers = [
+                { text: this.$t('time_period') || 'Time Period', value: 'time_period', sortable: true }
+            ];
+
+            sortedIds.forEach(sid => {
+                headers.push({
+                    text: idToDisplay[sid] || sid,
+                    value: sid,
+                    sortable: true,
+                    align: 'right'
+                });
+            });
+
+            return headers;
+        },
+        /** hasRecord: the observation exists but has no value (kept because it carries notes) -> '..'. */
+        formatTableValue: function(value, hasRecord) {
+            if (value === null || value === undefined) {
+                return hasRecord ? '..' : '-';
+            }
+            if (typeof value === 'number') {
+                return value.toLocaleString(undefined, {maximumFractionDigits: 2});
+            }
+            return String(value);
+        },
+        /** Vertical layout: one row per series, a column per slice dimension, then a column per time period. */
+        transformToVerticalTable: function(records, numbering) {
+            if (!records || !Array.isArray(records) || records.length === 0) {
+                return { headers: [], items: [] };
+            }
+
+            const dimInfo = this.buildSeriesDimensions(records);
+            const values = {};
+            const cellNotes = {};
+            const idToDisplay = {};
+            const timePeriods = new Set();
+
+            records.forEach(record => {
+                const sid = this.chartSeriesId(record);
+                if (!sid) {
+                    return;
+                }
+                if (!values[sid]) {
+                    values[sid] = {};
+                    cellNotes[sid] = {};
+                    idToDisplay[sid] = this.chartSeriesDisplay(record);
+                }
+                values[sid][record.time_period] = record.observation_value;
+                cellNotes[sid][record.time_period] = IndicatorNotesUtil.cellNoteIds(record);
+                timePeriods.add(record.time_period);
+            });
+
+            const periods = Array.from(timePeriods).sort();
+            const sids = Object.keys(values).sort((a, b) =>
+                String(idToDisplay[a] || a).localeCompare(String(idToDisplay[b] || b), undefined, { sensitivity: 'base' })
+            );
+
+            const headers = dimInfo.dims.length
+                ? dimInfo.dims.map((dim, i) => ({ text: dim.label, value: 'dim_' + i, sortable: true }))
+                : [{ text: this.$t('series') || 'Series', value: 'series', sortable: true }];
+            periods.forEach((p, i) => {
+                headers.push({ text: String(p), value: 'p_' + i, sortable: true, align: 'right' });
+            });
+
+            const items = sids.map(sid => {
+                const row = { _notes: {}, _noteNums: {} };
+                if (dimInfo.dims.length) {
+                    dimInfo.partsBySid[sid].forEach((part, i) => {
+                        row['dim_' + i] = part;
+                    });
+                } else {
+                    row.series = idToDisplay[sid] || sid;
+                }
+                periods.forEach((p, i) => {
+                    const hasRecord = Object.prototype.hasOwnProperty.call(values[sid], p);
+                    row['p_' + i] = this.formatTableValue(values[sid][p], hasRecord);
+                    if (hasRecord && numbering) {
+                        const nums = numbering.markers(cellNotes[sid][p]);
+                        if (nums.length) {
+                            row._notes['p_' + i] = IndicatorNotesUtil.formatMarkers(nums);
+                            row._noteNums['p_' + i] = nums;
+                        }
+                    }
+                });
+                return row;
+            });
+
+            return { headers: headers, items: items };
+        },
+        /**
+         * Number the notes of the plotted points (by category, then series) and store per-point markers on
+         * each dataset (`noteMarkers`), shown in the tooltip and listed under the chart.
+         */
+        applyChartNotes: function(datasets, labels, chartData) {
+            const numbering = IndicatorNotesUtil.createNumbering(this.rawData ? this.rawData.notes : null);
+            datasets.forEach(ds => {
+                ds.noteMarkers = (ds.noteIds || []).map(() => []);
+            });
+            labels.forEach((label, i) => {
+                datasets.forEach(ds => {
+                    const ids = ds.noteIds && ds.noteIds[i];
+                    // Only plotted points; notes on values without data are shown in the Table tab.
+                    if (ids && ids.length && ds.data[i] !== null && ds.data[i] !== undefined) {
+                        ds.noteMarkers[i] = numbering.markers(ids);
+                    }
+                });
+            });
+            return { notes: numbering.list() };
+        },
+        /** Tooltip footer: text of the notes on the hovered points, once each. */
+        chartTooltipNoteLines: function(items) {
+            const seen = [];
+            (items || []).forEach(item => {
+                const nums = item.dataset.noteMarkers && item.dataset.noteMarkers[item.dataIndex];
+                (nums || []).forEach(n => {
+                    if (seen.indexOf(n) === -1) {
+                        seen.push(n);
+                    }
+                });
+            });
+            seen.sort((a, b) => a - b);
+            return IndicatorNotesUtil.noteLines(seen, this.chartNotes, this.noteMissingText(), 90);
+        },
+        /** Table cell tooltip: full text of the cell's notes. */
+        tableCellNoteLines: function(numbers) {
+            return IndicatorNotesUtil.noteLines(numbers, this.tableNotes, this.noteMissingText(), 0);
+        },
+        noteMissingText: function() {
+            return this.$t('data_note_missing_text') || 'No text defined for this note.';
+        },
+        /** Concrete chart type for the selected mode; 'auto' picks by number of periods and series. */
+        resolveChartType: function(periodCount, seriesCount) {
+            if (this.chartType !== 'auto') {
+                return this.chartType;
+            }
+            if (periodCount <= 1) {
+                return 'hbar';
+            }
+            if (periodCount <= 5 && seriesCount <= 8) {
+                return 'bar';
+            }
+            return 'line';
         },
         updateChart: function() {
             if (!this.rawData || !this.rawData.records || !Array.isArray(this.rawData.records) || this.rawData.records.length === 0) {
@@ -513,8 +931,65 @@ Vue.component('indicator-dsd-chart', {
             }
 
             // Transform raw data to Chart.js format
-            const chartData = this.transformToChartData(this.rawData.records);
-            this.chartLegendItems = chartData.legendItems || [];
+            const dimInfo = this.buildSeriesDimensions(this.rawData.records);
+            const chartData = this.transformToChartData(this.rawData.records, dimInfo);
+            const periods = chartData.labels || [];
+            const type = this.resolveChartType(periods.length, chartData.datasets.length);
+            const isBar = type === 'bar' || type === 'hbar';
+            const isHorizontal = type === 'hbar';
+            const transposed = isBar && periods.length === 1;
+
+            let labels = periods;
+            let datasets = chartData.datasets;
+            let legendItems = chartData.legendItems || [];
+            let hiddenCount = 0;
+
+            if (type === 'line') {
+                datasets.forEach(ds => {
+                    ds.pointRadius = periods.length <= 3 ? 5 : 3;
+                    ds.pointHoverRadius = ds.pointRadius + 2;
+                });
+            }
+
+            if (transposed) {
+                const bars = this.buildSinglePeriodBars(chartData, dimInfo);
+                labels = bars.labels;
+                datasets = bars.datasets;
+                legendItems = bars.legendItems;
+                hiddenCount = bars.hidden;
+            }
+
+            const notesView = this.applyChartNotes(datasets, labels, chartData);
+            this.chartNotes = notesView.notes;
+
+            this.renderedChartType = type;
+            this.chartLegendItems = legendItems;
+            this.chartContext = dimInfo.constant;
+            this.chartHiddenCount = hiddenCount;
+            this.chartMixedMeasures = dimInfo.varying.some(i => dimInfo.dims[i].column_type === 'measure');
+
+            const timeAxisTitle = vm.$t('field_time_period') || 'Time period';
+            const valueAxisTitleBase = vm.$t('dsd_role_measure') || 'Observation value';
+            const valueAxisTitle = transposed ? valueAxisTitleBase + ' (' + periods[0] + ')' : valueAxisTitleBase;
+            const categoryAxis = {
+                title: {
+                    display: !transposed,
+                    text: timeAxisTitle
+                },
+                grid: {
+                    display: false
+                }
+            };
+            const valueAxis = {
+                title: {
+                    display: true,
+                    text: valueAxisTitle
+                },
+                beginAtZero: isBar,
+                grid: {
+                    color: 'rgba(0, 0, 0, 0.05)'
+                }
+            };
 
             const ctx = canvas.getContext('2d');
             
@@ -523,16 +998,19 @@ Vue.component('indicator-dsd-chart', {
             if (canvasParent) {
                 canvasParent.style.position = 'relative';
                 canvasParent.style.width = '100%';
-                canvasParent.style.height = '100%';
+                const barCount = isHorizontal ? labels.length * datasets.length : 0;
+                canvasParent.style.height = barCount > 14 ? (barCount * 26 + 80) + 'px' : '100%';
             }
             
             this.chart = new Chart(ctx, {
-                type: 'line',
+                type: isBar ? 'bar' : 'line',
                 data: {
-                    labels: chartData.labels || [],
-                    datasets: chartData.datasets || []
+                    labels: labels,
+                    datasets: datasets
                 },
                 options: {
+                    indexAxis: isHorizontal ? 'y' : 'x',
+                    spanGaps: true,
                     responsive: true,
                     maintainAspectRatio: false,
                     layout: {
@@ -542,7 +1020,8 @@ Vue.component('indicator-dsd-chart', {
                     },
                     interaction: {
                         intersect: false,
-                        mode: 'index'
+                        mode: 'index',
+                        axis: isHorizontal ? 'y' : 'x'
                     },
                     plugins: {
                         legend: {
@@ -553,29 +1032,26 @@ Vue.component('indicator-dsd-chart', {
                             backgroundColor: 'rgba(0, 0, 0, 0.8)',
                             padding: 12,
                             titleFont: { size: 14 },
-                            bodyFont: { size: 13 }
+                            bodyFont: { size: 13 },
+                            footerFont: { size: 12, weight: 'normal' },
+                            callbacks: {
+                                label: function(item) {
+                                    let line = (item.dataset.label || '') + ': ' + item.formattedValue;
+                                    const nums = item.dataset.noteMarkers && item.dataset.noteMarkers[item.dataIndex];
+                                    if (nums && nums.length) {
+                                        line += '  [' + IndicatorNotesUtil.formatMarkers(nums) + ']';
+                                    }
+                                    return line;
+                                },
+                                footer: function(items) {
+                                    return vm.chartTooltipNoteLines(items);
+                                }
+                            }
                         }
                     },
                     scales: {
-                        x: {
-                            title: {
-                                display: true,
-                                text: vm.$t('field_time_period') || 'Time period'
-                            },
-                            grid: {
-                                display: false
-                            }
-                        },
-                        y: {
-                            title: {
-                                display: true,
-                                text: vm.$t('dsd_role_measure') || 'Observation value'
-                            },
-                            beginAtZero: false,
-                            grid: {
-                                color: 'rgba(0, 0, 0, 0.05)'
-                            }
-                        }
+                        x: isHorizontal ? valueAxis : categoryAxis,
+                        y: isHorizontal ? categoryAxis : valueAxis
                     }
                 }
             });
@@ -622,6 +1098,15 @@ Vue.component('indicator-dsd-chart', {
         ProjectID() {
             return this.$store.state.project_id;
         },
+        chartTabIcon: function() {
+            if (this.renderedChartType === 'bar') {
+                return 'mdi-chart-bar';
+            }
+            if (this.renderedChartType === 'hbar') {
+                return 'mdi-align-horizontal-left';
+            }
+            return 'mdi-chart-line';
+        },
         hasData: function() {
             return this.rawData && this.rawData.records && Array.isArray(this.rawData.records) && this.rawData.records.length > 0;
         },
@@ -659,51 +1144,33 @@ Vue.component('indicator-dsd-chart', {
                 Array.isArray(this.dimensionFilters[k]) && this.dimensionFilters[k].length > 0
             );
         },
-        tableData: function() {
-            if (!this.rawData || !this.rawData.records) {
-                return [];
+        /** Table tab: headers, rows and the notes used (numbered in row/column order of the current layout). */
+        tableModel: function() {
+            const records = this.rawData && Array.isArray(this.rawData.records) ? this.rawData.records : [];
+            if (records.length === 0) {
+                return { headers: [], items: [], notes: [] };
             }
-            return this.transformToTableData(this.rawData.records);
+            const numbering = IndicatorNotesUtil.createNumbering(this.rawData.notes);
+            if (this.tableLayout === 'vertical') {
+                const vt = this.transformToVerticalTable(records, numbering);
+                return { headers: vt.headers, items: vt.items, notes: numbering.list() };
+            }
+            const headers = this.horizontalTableHeaders(records);
+            const items = this.transformToTableData(records, numbering);
+            return { headers: headers, items: items, notes: numbering.list() };
+        },
+        tableData: function() {
+            return this.tableModel.items;
         },
         tableHeaders: function() {
-            if (!this.rawData || !this.rawData.records || !Array.isArray(this.rawData.records) || this.rawData.records.length === 0) {
-                return [];
-            }
-
-            const seriesIds = new Set();
-            const idToDisplay = {};
-            this.rawData.records.forEach(record => {
-                if (!record) {
-                    return;
-                }
-                const sid = this.chartSeriesId(record);
-                if (!sid) {
-                    return;
-                }
-                seriesIds.add(sid);
-                if (!idToDisplay[sid]) {
-                    idToDisplay[sid] = this.chartSeriesDisplay(record);
-                }
-            });
-
-            const sortedIds = Array.from(seriesIds).sort((a, b) =>
-                String(idToDisplay[a] || a).localeCompare(String(idToDisplay[b] || b), undefined, { sensitivity: 'base' })
-            );
-
-            const headers = [
-                { text: this.$t('time_period') || 'Time Period', value: 'time_period', sortable: true }
-            ];
-
-            sortedIds.forEach(sid => {
-                headers.push({
-                    text: idToDisplay[sid] || sid,
-                    value: sid,
-                    sortable: true,
-                    align: 'right'
-                });
-            });
-
-            return headers;
+            return this.tableModel.headers;
+        },
+        tableNotes: function() {
+            return this.tableModel.notes;
+        },
+        /** Table notes (scope = table): shown under every chart and table view, without markers. */
+        indicatorTableNotes: function() {
+            return this.rawData && Array.isArray(this.rawData.table_notes) ? this.rawData.table_notes : [];
         }
     },
     template: `
@@ -938,7 +1405,7 @@ Vue.component('indicator-dsd-chart', {
                         style="border-bottom: 1px solid #e0e0e0; background: #f5f5f5;"
                     >
                         <v-tab>
-                            <v-icon left small>mdi-chart-line</v-icon>
+                            <v-icon left small>{{ chartTabIcon }}</v-icon>
                             {{$t("chart") || "Chart"}}
                         </v-tab>
                         <v-tab>
@@ -968,8 +1435,37 @@ Vue.component('indicator-dsd-chart', {
                                 </div>
                             </div>
                             <div v-else class="tab-pane tab-pane--chart">
-                                <div class="chart-series-summary">
-                                    {{ seriesCount }} {{ $t('series') || 'series' }}
+                                <div class="chart-toolbar">
+                                    <div class="chart-series-summary">
+                                        {{ seriesCount }} {{ $t('series') || 'series' }}
+                                        <span v-if="chartContext.length" class="chart-context">
+                                            <span v-for="(c, ci) in chartContext" :key="'ctx-' + ci">
+                                                <span v-if="ci > 0"> · </span>{{ c.label }}: <strong>{{ c.value }}</strong>
+                                            </span>
+                                        </span>
+                                    </div>
+                                    <v-btn-toggle v-model="chartType" mandatory dense>
+                                        <v-btn small value="auto" :title="$t('chart_type_auto')">
+                                            {{ $t('chart_type_auto') }}
+                                        </v-btn>
+                                        <v-btn small value="line" :title="$t('chart_type_line')">
+                                            <v-icon small>mdi-chart-line</v-icon>
+                                        </v-btn>
+                                        <v-btn small value="bar" :title="$t('chart_type_bar')">
+                                            <v-icon small>mdi-chart-bar</v-icon>
+                                        </v-btn>
+                                        <v-btn small value="hbar" :title="$t('chart_type_hbar')">
+                                            <v-icon small>mdi-align-horizontal-left</v-icon>
+                                        </v-btn>
+                                    </v-btn-toggle>
+                                </div>
+                                <div v-if="chartMixedMeasures" class="chart-notice">
+                                    <v-icon x-small color="orange darken-2">mdi-alert</v-icon>
+                                    {{ $t('chart_mixed_measures_notice') }}
+                                </div>
+                                <div v-if="chartHiddenCount > 0" class="chart-notice">
+                                    <v-icon x-small color="grey">mdi-information-outline</v-icon>
+                                    {{ chartHiddenCount }} {{ $t('chart_series_without_value') }}
                                 </div>
                                 <div class="chart-plot-area">
                                     <canvas ref="chartCanvas"></canvas>
@@ -982,10 +1478,22 @@ Vue.component('indicator-dsd-chart', {
                                     >
                                         <span
                                             class="chart-legend-swatch"
+                                            :class="{ 'chart-legend-swatch--box': renderedChartType !== 'line' }"
                                             :style="{ backgroundColor: item.color }"
                                         ></span>
                                         <span class="chart-legend-label">{{ item.label }}</span>
                                     </div>
+                                </div>
+                                <div v-if="chartNotes.length || indicatorTableNotes.length" class="indicator-notes-list mt-2">
+                                    <div class="text-subtitle-2 mb-1">{{ $t('data_notes_title') || 'Notes' }}</div>
+                                    <p v-for="tn in indicatorTableNotes" :key="'tn-' + tn.id" class="mb-1 indicator-table-note">{{ tn.note }}</p>
+                                    <ol v-if="chartNotes.length" class="mb-0">
+                                        <li v-for="n in chartNotes" :key="n.id" :value="n.number">
+                                            <span v-if="!n.missing">{{ n.text }}</span>
+                                            <span v-else class="warning--text">{{ $t('data_note_missing_text') || 'No text defined for this note.' }}</span>
+                                            <span class="grey--text text-caption ml-1">[{{ n.id }}]</span>
+                                        </li>
+                                    </ol>
                                 </div>
                             </div>
                         </v-tab-item>
@@ -1004,6 +1512,18 @@ Vue.component('indicator-dsd-chart', {
                                     </div>
                                 </div>
                                 <div v-else>
+                                    <div class="table-toolbar">
+                                        <v-btn-toggle v-model="tableLayout" mandatory dense>
+                                            <v-btn small value="horizontal" :title="$t('table_layout_horizontal_help')">
+                                                <v-icon small left>mdi-table-arrow-right</v-icon>
+                                                {{ $t('table_layout_horizontal') }}
+                                            </v-btn>
+                                            <v-btn small value="vertical" :title="$t('table_layout_vertical_help')">
+                                                <v-icon small left>mdi-table-arrow-down</v-icon>
+                                                {{ $t('table_layout_vertical') }}
+                                            </v-btn>
+                                        </v-btn-toggle>
+                                    </div>
                                     <v-data-table
                                         :headers="tableHeaders"
                                         :items="tableData"
@@ -1015,10 +1535,32 @@ Vue.component('indicator-dsd-chart', {
                                             'items-per-page-text': $t('rows_per_page') || 'Rows per page'
                                         }"
                                     >
-                                        <template v-slot:item.time_period="{ item }">
-                                            <strong>{{ item.time_period }}</strong>
+                                        <template v-slot:item="{ item, headers }">
+                                            <tr>
+                                                <td v-for="h in headers" :key="h.value" :class="h.align === 'right' ? 'text-right' : ''">
+                                                    <v-tooltip v-if="item._noteNums && item._noteNums[h.value]" bottom max-width="420">
+                                                        <template v-slot:activator="{ on, attrs }">
+                                                            <span v-bind="attrs" v-on="on" class="indicator-noted-cell">{{ item[h.value] }}<sup class="indicator-note-marker">{{ item._notes[h.value] }}</sup></span>
+                                                        </template>
+                                                        <div v-for="line in tableCellNoteLines(item._noteNums[h.value])" :key="line">{{ line }}</div>
+                                                    </v-tooltip>
+                                                    <strong v-else-if="h.value === 'time_period'">{{ item.time_period }}</strong>
+                                                    <template v-else>{{ item[h.value] }}</template>
+                                                </td>
+                                            </tr>
                                         </template>
                                     </v-data-table>
+                                    <div v-if="tableNotes.length || indicatorTableNotes.length" class="indicator-notes-list mt-3">
+                                        <div class="text-subtitle-2 mb-1">{{ $t('data_notes_title') || 'Notes' }}</div>
+                                        <p v-for="tn in indicatorTableNotes" :key="'tn-' + tn.id" class="mb-1 indicator-table-note">{{ tn.note }}</p>
+                                        <ol v-if="tableNotes.length" class="mb-0">
+                                            <li v-for="n in tableNotes" :key="n.id" :value="n.number">
+                                                <span v-if="!n.missing">{{ n.text }}</span>
+                                                <span v-else class="warning--text">{{ $t('data_note_missing_text') || 'No text defined for this note.' }}</span>
+                                                <span class="grey--text text-caption ml-1">[{{ n.id }}]</span>
+                                            </li>
+                                        </ol>
+                                    </div>
                                 </div>
                             </div>
                         </v-tab-item>

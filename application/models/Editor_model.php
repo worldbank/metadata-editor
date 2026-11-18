@@ -998,6 +998,13 @@ class Editor_model extends CI_Model {
 			}
 		}
 
+		if (array_key_exists('thumbnail', $options) && $options['thumbnail'] !== null && $options['thumbnail'] !== '') {
+			$options['thumbnail'] = basename((string) $options['thumbnail']);
+			if ($options['thumbnail'] === '' || $options['thumbnail'] === '.' || $options['thumbnail'] === '..') {
+				unset($options['thumbnail']);
+			}
+		}
+
 		//idno
 		if (isset($options['idno']) && $this->idno_exists($options['idno'], $sid)){
 			throw new Exception("IDNO_EXISTS: ". $options['idno']);
@@ -1221,102 +1228,137 @@ class Editor_model extends CI_Model {
 		// Try to get core field mappings from schema registry first
 		$schema_field_paths = $this->get_schema_core_field_paths($type, $field);
 		
-		// Fallback to hard-coded mappings if schema doesn't have mappings (core schemas only)
+		$default_path = $this->get_default_core_field_path($type, $field, $data);
+
 		if ($schema_field_paths === false || empty($schema_field_paths)) {
-			//set image core title field - DCMI or IPTC
-			if ($type=='image'){
-				if (isset($data['image_description']['dcmi']['title'])){
-					$image_title_field='image_description.dcmi.title';
-				}else{
-					$image_title_field='image_description.iptc.photoVideoMetadataIPTC.title';
-				}
-			}else{
-				$image_title_field='image_description.iptc.photoVideoMetadataIPTC.title';
-			}
-
-			$core_fields=array(
-				'survey'=>array(
-					'idno'=>'study_desc.title_statement.idno',
-					'title'=>'study_desc.title_statement.title'				
-				),
-				'custom'=>array(
-					'metadata_type'=>'description.identification.metadata_type',
-					'idno'=>'description.identification.idno',
-					'title'=>'description.identification.title'
-				),
-				'document'=>array(
-					'idno'=>'document_description.title_statement.idno',
-					'title'=>'document_description.title_statement.title'
-				),
-				'table'=>array(
-					'idno'=>'table_description.title_statement.idno',
-					'title'=>'table_description.title_statement.title'
-				),
-				'script'=>array(
-					'idno'=>'project_desc.title_statement.idno',
-					'title'=>'project_desc.title_statement.title'
-				),
-				'video'=>array(
-					'idno'=>'video_description.idno',
-					'title'=>'video_description.title'
-				),
-				'timeseries'=>array(
-					'idno'=>'series_description.idno',
-					'title'=>'series_description.name',
-				),
-				'timeseries-db'=>array(
-					'idno'=>'database_description.title_statement.idno',
-					'title'=>'database_description.title_statement.title'
-				),
-				'geospatial'=>array(
-					'idno'=>'description.idno',
-					'title'=>'description.identificationInfo.citation.title'
-				),
-				'image'=>array(
-					'idno'=>'image_description.idno',
-					'title'=>$image_title_field
-				),
-			);
-
-			if(!array_key_exists($type,$core_fields)){
+			if ($default_path === false) {
 				return false;
 			}
-
-			if (!isset($core_fields[$type][$field])) {
-				return false;
+			$schema_field_paths = array($default_path);
+		} else {
+			if (!is_array($schema_field_paths)) {
+				$schema_field_paths = array($schema_field_paths);
 			}
-
-			$field_path=$core_fields[$type][$field];
-			$schema_field_paths = $field_path;
+			// Built-in default as a last resort, so a stale or wrong registry
+			// mapping on a core schema does not leave the core column empty
+			if ($default_path !== false) {
+				$schema_field_paths[] = $default_path;
+			}
 		}
 
-		// Normalize to array
-		if (!is_array($schema_field_paths)) {
-			$schema_field_paths = array($schema_field_paths);
-		}
-
-		// Return first non-empty value
+		// Return first non-empty value; try every mapped path before giving up
 		foreach ($schema_field_paths as $path) {
-			// Convert JSON Pointer format (/path/to/field) to dot notation (path.to.field)
-			// for array_data_get which expects dot notation
-			if (is_string($path) && strpos($path, '/') === 0) {
-				// Remove leading slash and convert slashes to dots
-				$path = ltrim($path, '/');
-				$path = str_replace('/', '.', $path);
+			// Accept JSON Pointer (/path/to/field), slash paths without the leading
+			// slash, and dot notation; array_data_get expects dot notation
+			if (is_string($path) && strpos($path, '/') !== false) {
+				$path = str_replace('/', '.', trim($path, '/'));
 			}
-			
+
 			$value = array_data_get($data, $path);
 
-			if (empty($value)){
-				return null;
-			}
-
-			if ($value !== null && $value !== '' && $value !== false) {
+			if (!empty($value)) {
 				return $value;
 			}
 		}
 
-		return false;
+		// Field is mapped but every path is empty: null clears the core column
+		return null;
+	}
+
+	/**
+	 * Paths the server tries, in order, for a simple core field (idno, title):
+	 * registry mapping first, then the built-in default. Used by the editor UI
+	 * so its header resolves the same value the save path stores.
+	 */
+	public function get_effective_core_field_paths($type, $field)
+	{
+		$type = $this->resolve_canonical_type($type) ?: $type;
+
+		$paths = $this->get_schema_core_field_paths($type, $field);
+		$paths = ($paths === false) ? array() : (array)$paths;
+
+		if ($type === 'image' && $field === 'title') {
+			$paths[] = 'image_description.dcmi.title';
+		}
+
+		$default_path = $this->get_default_core_field_path($type, $field, array());
+		if ($default_path !== false) {
+			$paths[] = $default_path;
+		}
+
+		return array_values(array_unique(array_filter($paths, 'is_string')));
+	}
+
+	/**
+	 * Built-in core field path (dot notation) for bundled schemas.
+	 * Returns false when no default exists for the type/field.
+	 */
+	private function get_default_core_field_path($type, $field, $data)
+	{
+		//set image core title field - DCMI or IPTC
+		if ($type=='image'){
+			if (isset($data['image_description']['dcmi']['title'])){
+				$image_title_field='image_description.dcmi.title';
+			}else{
+				$image_title_field='image_description.iptc.photoVideoMetadataIPTC.title';
+			}
+		}else{
+			$image_title_field='image_description.iptc.photoVideoMetadataIPTC.title';
+		}
+
+		$core_fields=array(
+			'survey'=>array(
+				'idno'=>'study_desc.title_statement.idno',
+				'title'=>'study_desc.title_statement.title'				
+			),
+			'custom'=>array(
+				'metadata_type'=>'description.identification.metadata_type',
+				'idno'=>'description.identification.idno',
+				'title'=>'description.identification.title'
+			),
+			'document'=>array(
+				'idno'=>'document_description.title_statement.idno',
+				'title'=>'document_description.title_statement.title'
+			),
+			'table'=>array(
+				'idno'=>'table_description.title_statement.idno',
+				'title'=>'table_description.title_statement.title'
+			),
+			'script'=>array(
+				'idno'=>'project_desc.title_statement.idno',
+				'title'=>'project_desc.title_statement.title'
+			),
+			'video'=>array(
+				'idno'=>'video_description.idno',
+				'title'=>'video_description.title'
+			),
+			'timeseries'=>array(
+				'idno'=>'series_description.idno',
+				'title'=>'series_description.name',
+			),
+			'timeseries-db'=>array(
+				'idno'=>'database_description.title_statement.idno',
+				'title'=>'database_description.title_statement.title'
+			),
+			'geospatial'=>array(
+				'idno'=>'description.idno',
+				'title'=>'description.identificationInfo.citation.title'
+			),
+			'image'=>array(
+				'idno'=>'image_description.idno',
+				'title'=>$image_title_field
+			),
+		);
+
+		if(!array_key_exists($type,$core_fields)){
+			return false;
+		}
+
+		if (!isset($core_fields[$type][$field])) {
+			return false;
+		}
+
+		return $core_fields[$type][$field];
 	}
 	
 	/**
@@ -2016,28 +2058,14 @@ class Editor_model extends CI_Model {
 	
 	function download_project_thumbnail($sid)
 	{				
-		$project_folder=$this->get_project_folder($sid);
-		$thumbnail=$this->get_thumbnail($sid);
-
-		if(!$thumbnail){
+		$thumbnail_path = $this->resolve_project_thumbnail_path($sid, true);
+		if (!$thumbnail_path) {
 			throw new Exception("Thumbnail not found");
 		}
 
-		if (!$project_folder || !file_exists($project_folder)){
-			throw new Exception("Project folder not found");
-		}
-
-		$thumbnail_path=$project_folder.'/'.$thumbnail;
-
-		if(file_exists($thumbnail_path)){
-			header('Content-type: image/jpeg');
-			readfile($thumbnail_path);
-			die();
-			//$this->load->helper("download");
-			//force_download2($thumbnail_path);			
-		}else{
-			throw new Exception("Thumbnail not found");
-		}
+		header('Content-type: image/jpeg');
+		readfile($thumbnail_path);
+		die();
 	}
 
 
@@ -2054,21 +2082,57 @@ class Editor_model extends CI_Model {
 
 	function get_thumbnail_file($sid)
 	{
-		$project_folder=$this->get_project_folder($sid);
-		$thumbnail=$this->get_thumbnail($sid);
+		try {
+			return $this->resolve_project_thumbnail_path($sid, true);
+		} catch (Exception $e) {
+			return false;
+		}
+	}
 
-		if(!$thumbnail){
+	/**
+	 * Absolute path to project thumbnail inside the project folder.
+	 *
+	 * @param int $sid
+	 * @param bool $must_exist
+	 * @return string|false
+	 */
+	function resolve_project_thumbnail_path($sid, $must_exist = true)
+	{
+		$thumbnail = $this->get_thumbnail($sid);
+		if (!$thumbnail) {
 			return false;
 		}
 
-		if (!$project_folder){
+		$thumbnail = basename((string) $thumbnail);
+		if ($thumbnail === '' || $thumbnail === '.' || $thumbnail === '..') {
 			return false;
 		}
 
-		$thumbnail_path=$project_folder.'/'.$thumbnail;
+		$project_folder = $this->get_project_folder($sid);
+		$project_real = $project_folder ? realpath($project_folder) : false;
+		if ($project_real === false || !is_dir($project_real)) {
+			if ($must_exist) {
+				throw new Exception('Project folder not found');
+			}
+			return false;
+		}
 
-		if(file_exists($thumbnail_path)){
-			return $thumbnail_path;
+		$candidate = $project_real . DIRECTORY_SEPARATOR . $thumbnail;
+		$prefix = $project_real . DIRECTORY_SEPARATOR;
+		$resolved = realpath($candidate);
+
+		if ($resolved !== false) {
+			if (strpos($resolved, $prefix) !== 0 || !is_file($resolved)) {
+				if ($must_exist) {
+					throw new Exception('Thumbnail not found');
+				}
+				return false;
+			}
+			return $resolved;
+		}
+
+		if ($must_exist) {
+			throw new Exception('Thumbnail not found');
 		}
 
 		return false;

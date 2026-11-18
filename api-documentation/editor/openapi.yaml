@@ -378,7 +378,10 @@ paths:
       tags:
         - Issues
       summary: List issues for a project
-      description: Get all issues for a specific project
+      description: >-
+        List issues for a project. Each item contains list columns only (id, project_id, title,
+        category, field_path, severity, status, source, created, created_by, assigned_to, resolved,
+        applied). Use GET /issues/{id} for the full issue including description and metadata.
       operationId: listProjectIssues
       parameters:
         - name: sid
@@ -387,6 +390,12 @@ paths:
           description: Project SID
           schema:
             type: string
+        - name: scope
+          in: query
+          description: "Status group: open (open, accepted) or closed (fixed, rejected, dismissed, false_positive)"
+          schema:
+            type: string
+            enum: [open, closed]
         - name: status
           in: query
           description: Status filter (can be comma-separated)
@@ -426,9 +435,10 @@ paths:
             default: 0
         - name: sort_by
           in: query
-          description: Sort field
+          description: Sort field (severity sorts by rank)
           schema:
             type: string
+            enum: [id, title, created, resolved, status, severity, category]
             default: created
         - name: sort_order
           in: query
@@ -448,7 +458,10 @@ paths:
       tags:
         - Issues
       summary: Get issue statistics
-      description: Get issue statistics for a specific project
+      description: >-
+        Issue counts for a project. stats contains total, open (open, accepted),
+        closed (fixed, rejected, dismissed, false_positive), applied, and by_status,
+        by_category, by_severity arrays of { status|category|severity, count } rows.
       operationId: getProjectIssueStats
       parameters:
         - name: sid
@@ -604,7 +617,8 @@ paths:
         - name: sort_by
           in: query
           title: Sort results
-          description: Sort results
+          description: Sort results. Use `id_asc` for a stable order when paging
+            through all projects.
           schema:
             type: string
             enum:
@@ -612,6 +626,8 @@ paths:
               - title_desc
               - updated_asc
               - updated_desc
+              - id_asc
+              - id_desc
         - name: collection
           in: query
           title: Collections
@@ -644,6 +660,24 @@ paths:
           title: Users filter
           description: Filter projects by users who created or modified them. Provide
             comma-separated user IDs e.g. 1,2,3
+          schema:
+            type: string
+        - name: tag
+          in: query
+          title: Tags filter
+          description: Filter by tags. Provide comma-separated tag IDs e.g. 1,2,3
+          schema:
+            type: string
+        - name: created_by
+          in: query
+          title: Created by
+          description: Filter by creator. Provide comma-separated user IDs e.g. 1,2,3
+          schema:
+            type: string
+        - name: changed_by
+          in: query
+          title: Changed by
+          description: Filter by last editor. Provide comma-separated user IDs e.g. 1,2,3
           schema:
             type: string
       responses:
@@ -6339,6 +6373,11 @@ paths:
         `{ delimiter, dry_run?, overwrite?, components: [{ name, label, column_type,
         csv_column, codelist?: { mode: global|from_csv, ... } }] }`. Codelists created from
         CSV use maintainable id `CL_{component_name}` under the structure agency.
+        Without `overwrite`, component names that already exist are rejected. With
+        `overwrite: true`, a component whose name matches an existing one (case-insensitive)
+        updates its label, column_type and codelist; other fields are kept. Structure role
+        rules are checked against the resulting set of components. The summary lists
+        `components_created` and `components_updated`.
       operationId: dataStructuresImportComponentsCsv
       parameters:
         - name: id

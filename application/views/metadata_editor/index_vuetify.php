@@ -328,7 +328,11 @@
               }
             }
           }
-          return (this.$store.state.project_info && this.$store.state.project_info.title) || this.$te && this.$te('untitled') ? this.$t('untitled') : 'Untitled';
+          const storedTitle = this.$store.state.project_info && this.$store.state.project_info.title;
+          if (storedTitle) {
+            return storedTitle;
+          }
+          return (this.$te && this.$te('untitled')) ? this.$t('untitled') : 'Untitled';
 
         },
         StudyIDNO(){          
@@ -532,7 +536,7 @@
           if (features && features.length > 0){
             for (let feature of features){
               features_array.push({
-                title: feature.name || feature.file_name || 'Unnamed Feature',
+                title: feature.name || feature.file_name || this.$t('unnamed_feature'),
                 type:'geospatial-feature',
                 key:'feature-catalogue/features/'+feature.id,
                 file:'datafile',
@@ -625,7 +629,9 @@
             .then((resp)=>{
               const schema = resp.data && resp.data.schema ? resp.data.schema : null;
               const options = schema && schema.metadata_options ? schema.metadata_options : {};
-              const core = options.core_fields || {};
+              // Prefer server-resolved paths (registry + built-in defaults) so the
+              // header matches what the save path stores in the title column
+              const core = (schema && schema.effective_core_fields) || options.core_fields || {};
               // Support both string and array formats - normalize to arrays
               const normalizeField = (field) => {
                 if (!field) return [];
@@ -953,7 +959,7 @@
               key: 'home',
               "items":[
                 {
-                title: 'Preview',
+                title: this.$t('preview'),
                 type:'preview',
                 file: 'txt',
                 key: 'page-preview'
@@ -1029,6 +1035,9 @@
                 }
               ]
             });
+
+            //data notes section right below the data structure
+            this.move_item_to_end(tree_data, 'data_notes_container');
           }
           
           tree_data.push({

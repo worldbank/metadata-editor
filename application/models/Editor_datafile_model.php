@@ -137,6 +137,9 @@ class Editor_datafile_model extends CI_Model {
 
 		if ($upload_id !== '') {
 			$this->load->library('Resumable_upload', null, 'uploader');
+			if ($user_id) {
+				$this->uploader->assert_upload_access($upload_id, $user_id);
+			}
 			$upload_info = $this->uploader->get_completed_upload($upload_id);
 			if (!$upload_info) {
 				throw new Exception("Resumable upload not found or not complete. Upload all chunks before registering the data file.");
@@ -417,14 +420,18 @@ class Editor_datafile_model extends CI_Model {
 		}
 
 		$project_folder_path=$this->Editor_model->get_project_folder($sid).'/data/';
-		$filepath=$project_folder_path.$filename;
+		try {
+			$filepath = $this->resolve_data_folder_file_path($sid, $filename, false);
+		} catch (Exception $e) {
+			$filepath = null;
+		}
 
-		if (file_exists($filepath)){
+		if ($filepath && file_exists($filepath)){
 			return $filepath;
 		}
 
 		// Resolve CSV path (tries .csv and .CSV for case-sensitive filesystems)
-		$filepath_csv=$this->resolve_csv_path($project_folder_path,$this->filename_part($filename));
+		$filepath_csv=$this->resolve_csv_path($project_folder_path,$this->filename_part(basename($filename)));
 		if ($filepath_csv){
 			return $filepath_csv;
 		}
@@ -491,6 +498,7 @@ class Editor_datafile_model extends CI_Model {
 			'columns_in_db_not_in_csv' => array(),
 			'in_sync' => true,
 			'csv_exists' => false,
+			'csv_readable' => true,
 		);
 
 		$csv_path = $this->get_file_csv_path($sid, $file_id);
@@ -512,6 +520,7 @@ class Editor_datafile_model extends CI_Model {
 			$empty_result['db_variable_names'] = $db_names;
 			$empty_result['csv_column_names'] = array();
 			$empty_result['in_sync'] = false;
+			$empty_result['csv_readable'] = false;
 			return $empty_result;
 		}
 
@@ -532,49 +541,112 @@ class Editor_datafile_model extends CI_Model {
 			'columns_in_db_not_in_csv' => $columns_in_db_not_in_csv,
 			'in_sync' => $in_sync,
 			'csv_exists' => true,
+			'csv_readable' => true,
 		));
 
 		return $result;
 	}
 
 	/**
-	 * Delete variables that are in metadata but not in the CSV header.
-	 * Recomputes the diff. A variable used as a weight is refused by Editor_variable_model::delete.
+	 * Compact columns-vs-variables status for the data files listing.
 	 *
-	 * @param int $sid
-	 * @param string $file_id
-	 * @return array{removed: string[], count: int}
+	 * @return array csv_exists, csv_readable, missing_count, extra_count, case_only_count
 	 */
-	function remove_variables_not_in_csv($sid, $file_id)
+	function get_columns_sync_summary($sid, $file_id)
 	{
-		$diff = $this->get_columns_out_of_sync($sid, $file_id, false);
-		if (empty($diff['csv_exists'])) {
-			throw new Exception('CSV data file was not found');
-		}
-		$names = isset($diff['columns_in_db_not_in_csv']) ? $diff['columns_in_db_not_in_csv'] : array();
-		if (!$names) {
-			return array('removed' => array(), 'count' => 0);
-		}
+		$this->load->library('Datafile_columns_sync');
+		$diff = $this->get_columns_out_of_sync($sid, $file_id);
+		return Datafile_columns_sync::summarize($diff);
+	}
 
-		$this->db->select('uid, name');
-		$this->db->where('sid', (int) $sid);
-		$this->db->where('fid', $file_id);
-		$this->db->where_in('name', $names);
-		$rows = $this->db->get('editor_variables')->result_array();
-		$uids = array();
-		$removed = array();
-		foreach ($rows as $row) {
-			$uids[] = (int) $row['uid'];
-			$removed[] = $row['name'];
-		}
-		if (!$uids) {
-			return array('removed' => array(), 'count' => 0);
-		}
-
+	/**
+	 * Remove variables that are no longer in the data file's CSV.
+	 *
+	 * Skips variables whose name matches an unmatched CSV column ignoring case
+	 * (likely a rename), and variables used as weights by variables that are kept.
+	 *
+	 * @param int $sid Project ID
+	 * @param string $file_id Data file ID
+	 * @param bool $dry_run Only report what would be removed
+	 * @return array status, removed [{uid,name}], skipped_case, skipped_weight, message
+	 */
+	function remove_variables_not_in_csv($sid, $file_id, $dry_run = true)
+	{
+		$this->load->library('Datafile_columns_sync');
 		$this->load->model('Editor_variable_model');
-		$this->Editor_variable_model->delete($sid, $uids);
 
-		return array('removed' => $removed, 'count' => count($uids));
+		$diff = $this->get_columns_out_of_sync($sid, $file_id);
+
+		$output = array(
+			'file_id' => $file_id,
+			'status' => 'ok',
+			'removed' => array(),
+			'skipped_case' => array(),
+			'skipped_weight' => array(),
+			'message' => '',
+		);
+
+		if (empty($diff['csv_exists'])) {
+			$output['status'] = 'skipped';
+			$output['message'] = 'no_csv';
+			return $output;
+		}
+		if (isset($diff['csv_readable']) && !$diff['csv_readable']) {
+			$output['status'] = 'skipped';
+			$output['message'] = 'csv_unreadable';
+			return $output;
+		}
+
+		$missing = $diff['columns_in_db_not_in_csv'];
+		if (empty($missing)) {
+			return $output;
+		}
+
+		$this->db->select('uid,name,var_wgt_id');
+		$this->db->where('sid', $sid);
+		$this->db->where('fid', $file_id);
+		$this->db->where_in('name', $missing);
+		$variables = $this->db->get('editor_variables')->result_array();
+
+		$weight_refs = array();
+		$uids = array_map('intval', array_column($variables, 'uid'));
+		if (!empty($uids)) {
+			$this->db->select('uid,var_wgt_id');
+			$this->db->where('sid', $sid);
+			$this->db->where_in('var_wgt_id', $uids);
+			foreach ($this->db->get('editor_variables')->result_array() as $row) {
+				$weight_refs[(int) $row['var_wgt_id']][] = (int) $row['uid'];
+			}
+		}
+
+		$plan = Datafile_columns_sync::plan_removal($variables, $missing, $diff['columns_to_remove_from_csv'], $weight_refs);
+		$output['removed'] = $plan['remove'];
+		$output['skipped_case'] = $plan['skipped_case'];
+		$output['skipped_weight'] = $plan['skipped_weight'];
+
+		if ($dry_run || empty($plan['remove'])) {
+			return $output;
+		}
+
+		$this->Editor_model->check_project_editable($sid);
+
+		$remove_uids = array_column($plan['remove'], 'uid');
+
+		$this->db->trans_start();
+		$this->db->where('sid', $sid);
+		$this->db->where('fid', $file_id);
+		$this->db->where_in('uid', $remove_uids);
+		$this->db->delete('editor_variables');
+
+		$this->load->model('Editor_variable_groups_model');
+		$this->Editor_variable_groups_model->remove_variable_uids($sid, $remove_uids);
+		$this->db->trans_complete();
+
+		if ($this->db->trans_status() === false) {
+			throw new Exception('Failed to remove variables for file ' . $file_id);
+		}
+
+		return $output;
 	}
 
 	function get_tmp_file_info($sid,$fid,$type)
@@ -629,8 +701,9 @@ class Editor_datafile_model extends CI_Model {
 			];
 		}
 
+		$filename = basename($filename);
 		$project_folder_path=$this->Editor_model->get_project_folder($sid).'/data/';
-		$original_path=$project_folder_path.$filename;
+		$original_path = $this->resolve_data_folder_file_path($sid, $filename, false);
 
 		// CSV path: if uploaded file is already CSV (any case), use its exact path so case-sensitive filesystems find it
 		$is_original_csv=(strtolower($this->get_file_extension($filename))==='csv');
@@ -755,6 +828,76 @@ class Editor_datafile_model extends CI_Model {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Real path to project data/ directory, or false.
+	 *
+	 * @param int $sid
+	 * @return string|false
+	 */
+	private function get_data_folder_realpath($sid)
+	{
+		$project_folder = $this->Editor_model->get_project_folder($sid);
+		$project_real = $project_folder ? realpath($project_folder) : false;
+		if ($project_real === false) {
+			return false;
+		}
+		$data_dir = $project_real . DIRECTORY_SEPARATOR . 'data';
+		return realpath($data_dir) ?: (is_dir($data_dir) ? $data_dir : false);
+	}
+
+	/**
+	 * Resolve a file name to a path under project/data/ (basename only).
+	 *
+	 * @param int $sid
+	 * @param string $filename
+	 * @param bool $must_exist
+	 * @return string
+	 */
+	private function resolve_data_folder_file_path($sid, $filename, $must_exist = false)
+	{
+		$name = basename((string) $filename);
+		if ($name === '' || $name === '.' || $name === '..') {
+			throw new Exception('Invalid file name');
+		}
+
+		$data_real = $this->get_data_folder_realpath($sid);
+		if ($data_real === false) {
+			if ($must_exist) {
+				throw new Exception('Data folder not found');
+			}
+			$project_folder = $this->Editor_model->get_project_folder($sid);
+			$project_real = $project_folder ? realpath($project_folder) : false;
+			if ($project_real === false) {
+				throw new Exception('Project folder not found');
+			}
+			$data_dir = $project_real . DIRECTORY_SEPARATOR . 'data';
+			if (!is_dir($data_dir) && !@mkdir($data_dir, 0755, true)) {
+				throw new Exception('Data folder not found');
+			}
+			$data_real = realpath($data_dir) ?: $data_dir;
+		}
+
+		$candidate = $data_real . DIRECTORY_SEPARATOR . $name;
+		$prefix = $data_real . DIRECTORY_SEPARATOR;
+		$resolved = realpath($candidate);
+
+		if ($resolved !== false) {
+			if (strpos($resolved, $prefix) !== 0) {
+				throw new Exception('Invalid file path');
+			}
+			if ($must_exist && !is_file($resolved)) {
+				throw new Exception('File not found');
+			}
+			return $resolved;
+		}
+
+		if ($must_exist) {
+			throw new Exception('File not found');
+		}
+
+		return $candidate;
 	}
 
 	/**
@@ -1210,30 +1353,44 @@ class Editor_datafile_model extends CI_Model {
 		}
 
 		$project_folder = $this->Editor_model->get_project_folder($sid);
-		$data_folder = rtrim($project_folder, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR;
+		$data_real = $this->get_data_folder_realpath($sid);
+		if ($data_real === false) {
+			return false;
+		}
+		$data_prefix = $data_real . DIRECTORY_SEPARATOR;
 
 		$paths = array();
 		if (!empty($datafile['file_physical_name'])) {
-			$paths[] = $data_folder . $datafile['file_physical_name'];
+			try {
+				$paths[] = $this->resolve_data_folder_file_path($sid, $datafile['file_physical_name'], false);
+			} catch (Exception $e) {
+				// skip unsafe path
+			}
 		}
 		$csv_path = $this->get_file_csv_path($sid, $file_id);
 		if ($csv_path) {
 			$paths[] = $csv_path;
 		} elseif (!empty($datafile['file_name'])) {
-			$paths[] = $data_folder . $datafile['file_name'] . '.csv';
+			$paths[] = $this->resolve_data_folder_file_path($sid, $datafile['file_name'] . '.csv', false);
 		}
 
 		$deleted_any = false;
 		$seen = array();
 		foreach ($paths as $path) {
 			$real = realpath($path);
-			$key = $real !== false ? $real : $path;
+			if ($real === false) {
+				continue;
+			}
+			if (strpos($real, $data_prefix) !== 0) {
+				continue;
+			}
+			$key = $real;
 			if (isset($seen[$key])) {
 				continue;
 			}
 			$seen[$key] = true;
-			if (file_exists($path) && is_file($path)) {
-				if (@unlink($path)) {
+			if (is_file($real)) {
+				if (@unlink($real)) {
 					$deleted_any = true;
 				}
 			}
@@ -1902,6 +2059,11 @@ class Editor_datafile_model extends CI_Model {
 		}
 
 		$data['changed']=date("U");
+
+		if (isset($data['file_physical_name'])) {
+			validate_filename($data['file_physical_name'], 200);
+			$data['file_physical_name'] = basename($data['file_physical_name']);
+		}
 
 		// Handle file name change - rename physical files
 		if (isset($data['file_name'])){
