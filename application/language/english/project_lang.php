@@ -121,6 +121,7 @@ $lang['statistics']="Statistics";
 $lang['documentation']="Documentation";
 $lang['weighted_statistics']="Weighted statistics";
 $lang['frequencies']="Frequencies";
+$lang['frequencies_opt_in_hint']="Off by default for CSV and unlabelled variables. Tick to compute a frequency list on the next regenerate (ID-like columns can be large).";
 $lang['list_missings']="List missings";
 $lang['valid']="Valid";
 $lang['invalid']="Invalid";
@@ -1060,3 +1061,21 @@ $lang['missing_system_and_declared_help']="All missing cases: system missing plu
 
 /* End of file project_lang.php */
 /* Location: ./application/language/english/project_lang.php */
+
+// P1-17 variable UI i18n (2026-11-12)
+$lang['variables_removed'] = 'Variables removed from metadata.';
+$lang['variable_saved'] = 'Variable saved!';
+$lang['variables_saved'] = 'Variables saved!';
+$lang['change_case_applying'] = 'Applying...';
+$lang['change_case_applied'] = 'Change case applied.';
+$lang['change_case_applied_count'] = '{count} variable(s) updated.';
+$lang['change_case_refresh_failed'] = 'Change case applied but failed to refresh variables.';
+$lang['change_case_failed'] = 'Failed to apply change case';
+$lang['reorder_failed'] = 'Failed to reorder variables';
+$lang['failed_to_create_categories'] = 'Failed to create categories';
+$lang['failed_to_save_categories'] = 'Failed to save categories';
+$lang['var_name_required'] = 'Variable name is required.';
+$lang['var_name_too_long'] = 'Variable name cannot be longer than 32 characters.';
+$lang['var_name_start_letter'] = 'Variable name must start with a letter (a-z, A-Z).';
+$lang['var_name_chars'] = 'Variable name may only contain letters, numbers, and underscores. No spaces or special characters.';
+$lang['rows_per_page'] = 'Rows per page';

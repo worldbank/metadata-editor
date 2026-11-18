@@ -83,6 +83,7 @@ $lang['statistics']="Statistiques";
 $lang['documentation']="Documentation";
 $lang['weighted_statistics']="Statistiques pondérées";
 $lang['frequencies']="Fréquences";
+$lang['frequencies_opt_in_hint']="Désactivé par défaut pour les CSV et les variables sans libellés. Cochez pour calculer une liste de fréquences à la prochaine régénération (les colonnes d'identifiants peuvent être volumineuses).";
 $lang['list_missings']="Lister les valeurs manquantes";
 $lang['valid']="Valide";
 $lang['invalid']="Non valide";
@@ -871,3 +872,55 @@ $lang['missing_system_and_declared_help']="Tous les cas manquants : manquants du
 
 /* End of file project_lang.php */
 /* Location: ./application/language/french/project_lang.php */
+
+// P1-17 variable UI i18n (2026-11-12)
+$lang['variables_removed'] = 'Variables retirées des métadonnées.';
+$lang['showing_n_of_m'] = 'Affichage {from}–{to} sur {total}';
+$lang['rows_per_page'] = 'Lignes par page';
+$lang['toggle_selection'] = 'Basculer la sélection';
+$lang['export_data_dictionary'] = 'Exporter le dictionnaire de données (CSV)';
+$lang['import_variable_documentation'] = 'Importer la documentation des variables (CSV)';
+$lang['import_variable_documentation_help'] = 'Téléversez un CSV pour mettre à jour la documentation. Les cellules vides laissent les valeurs existantes. Un tiret (-) efface un champ (interdit pour le nom).';
+$lang['import_variable_documentation_success'] = 'Documentation des variables importée avec succès.';
+$lang['distinct_values'] = 'Valeurs distinctes';
+$lang['labelled_values'] = 'Valeurs étiquetées';
+$lang['frequencies_over_auto_limit_message'] = 'Plus de {auto_limit} valeurs distinctes : aucune fréquence calculée automatiquement. Cochez Fréquences, puis régénérez les statistiques. Les limites se règlent dans la configuration du site.';
+$lang['frequencies_over_auto_limit_regenerate_message'] = 'Plus de {auto_limit} valeurs distinctes : aucune fréquence calculée automatiquement. Régénérez les statistiques pour les calculer. Les limites se règlent dans la configuration du site.';
+$lang['frequencies_over_max_limit_message'] = 'Plus de {max_limit} valeurs distinctes : aucune fréquence calculée. Les limites se règlent dans la configuration du site.';
+$lang['frequencies_not_computed_message'] = 'Trop peu de valeurs portent une étiquette : aucune fréquence calculée. Cochez Fréquences, puis régénérez les statistiques.';
+$lang['frequencies_not_computed_regenerate_message'] = 'Trop peu de valeurs portent une étiquette : aucune fréquence calculée. Régénérez les statistiques pour les calculer.';
+$lang['add_categories'] = 'Ajouter des catégories';
+$lang['add_categories_keep_existing'] = 'Les catégories déjà présentes ne sont pas modifiées.';
+$lang['add_frequency_values'] = 'Ajouter des valeurs depuis les fréquences';
+$lang['add_frequency_values_help'] = 'Insère les valeurs observées sans catégorie. Les libellés restent vides.';
+$lang['restore_original_labels'] = 'Restaurer les libellés de valeur d’origine';
+$lang['restore_original_labels_help'] = 'Insère les valeurs du fichier de données manquantes ici, avec leurs libellés d’origine.';
+$lang['codebook_order'] = 'Ordre du codebook';
+$lang['view_sorted_hint'] = 'Vue triée — glisser-déposer désactivé';
+$lang['no_weight_variable_found_help'] = 'Aucune variable de poids dans ce fichier. Ouvrez une variable, activez Est une variable de poids, puis choisissez-la ici.';
+$lang['variable_saved'] = 'Variable enregistrée !';
+$lang['variables_saved'] = 'Variables enregistrées !';
+$lang['change_case_applying'] = 'Application...';
+$lang['change_case_applied'] = 'Changement de casse appliqué.';
+$lang['change_case_applied_count'] = '{count} variable(s) mise(s) à jour.';
+$lang['change_case_refresh_failed'] = 'Changement appliqué, mais échec du rafraîchissement des variables.';
+$lang['change_case_failed'] = 'Échec de l’application du changement de casse';
+$lang['reorder_failed'] = 'Échec du réordonnancement des variables';
+$lang['failed_to_create_categories'] = 'Échec de la création des catégories';
+$lang['failed_to_save_categories'] = 'Échec de l’enregistrement des catégories';
+$lang['var_name_required'] = 'Le nom de la variable est obligatoire.';
+$lang['var_name_too_long'] = 'Le nom de la variable ne peut pas dépasser 32 caractères.';
+$lang['var_name_start_letter'] = 'Le nom de la variable doit commencer par une lettre (a-z, A-Z).';
+$lang['var_name_chars'] = 'Le nom ne peut contenir que des lettres, chiffres et underscores. Pas d’espaces ni de caractères spéciaux.';
+
+// P1-17 variable UI i18n extras (2026-11-12)
+$lang['categories_saved'] = 'Catégories enregistrées';
+$lang['export_variable_documentation'] = 'Exporter la documentation des variables (CSV)';
+$lang['first'] = 'Première';
+$lang['last'] = 'Dernière';
+$lang['next'] = 'Suivante';
+$lang['previous'] = 'Précédente';
+$lang['none'] = 'Aucun';
+$lang['ok'] = 'OK';
+$lang['values_to_add'] = '{count} valeurs';
+$lang['variables_issues_count'] = '{count} problèmes';
