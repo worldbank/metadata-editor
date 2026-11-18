@@ -300,6 +300,10 @@ class Project_json_writer
 		
 		$output=array_merge($basic_info, $metadata );
 
+		// F-50: never leak a stale project-level variables array from editor_projects.metadata
+		// (visible with exclude_variables=1, and wrong content if left in place).
+		unset($output['variables']);
+
 		$exclude_variables=isset($options['exclude_variables']) ? (int)$options['exclude_variables'] : 0;
 
 		if(in_array($project['type'], ['survey', 'microdata'])){
@@ -633,14 +637,17 @@ class Project_json_writer
 			unset($variable['metadata']['update_required']);
 		}
 
-		//remove sum_stats_options
-		if (isset($variable['metadata']['sum_stats_options'])){
-			unset($variable['metadata']['sum_stats_options']);
-		}
-
-		//var_catgry_labels
-		if (isset($variable['metadata']['var_catgry_labels'])){
-			unset($variable['metadata']['var_catgry_labels']);
+		// Keep sum_stats_options on export so a JSON round trip restores display options (F-43 / P2-13).
+		// Strip ephemeral / internal keys that must not leak into NADA / package JSON.
+		foreach (array(
+			'uid', 'sid', 'sort_order', 'update_required', 'is_stale',
+			'distinct_value_count', 'labelled_value_count', 'sysmiss_count',
+			'category_count', 'frequency_count', 'frequencies_skipped_reason',
+			'var_catgry_labels',
+		) as $strip_key) {
+			if (array_key_exists($strip_key, $variable['metadata'])) {
+				unset($variable['metadata'][$strip_key]);
+			}
 		}
 
 		// Set is_missing on categories for export from var_invalrng + category flags (see $missing_values above)
@@ -669,7 +676,21 @@ class Project_json_writer
 			$variable['metadata']['file_id'] = $variable['fid'];
 		}
 
+		// array_remove_empty treats false as empty (trim(false) === ''), which would
+		// drop off display options and break a JSON round trip (F-43).
+		$sum_stats_options = null;
+		if (isset($variable['metadata']['sum_stats_options']) && is_array($variable['metadata']['sum_stats_options'])) {
+			$sum_stats_options = $variable['metadata']['sum_stats_options'];
+			unset($variable['metadata']['sum_stats_options']);
+		}
+
 		array_remove_empty($variable);
+		if ($sum_stats_options !== null) {
+			if (!isset($variable['metadata']) || !is_array($variable['metadata'])) {
+				$variable['metadata'] = array();
+			}
+			$variable['metadata']['sum_stats_options'] = $sum_stats_options;
+		}
 		return $variable;
 	}
 	

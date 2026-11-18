@@ -88,7 +88,7 @@
         </span>
         <?php endif;?>
 
-        <?php if (isset($variable['var_wgt'])):?>
+        <?php if (!empty($variable['var_wgt'])):?>
         <span class="fld-inline sum-stat var_wgt">
             <span class="fld-name var-fld-var_wgt"><?php echo t('var_wgt');?>: </span>
             <?php $var_wgt=$variable['var_wgt'];?>

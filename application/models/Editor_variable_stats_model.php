@@ -109,6 +109,27 @@ class Editor_variable_stats_model extends CI_Model {
 		return true;
 	}
 
+	/**
+	 * Mark every variable in a data file stale (P2-14: data replace / data_changed bump).
+	 * Upserts a stats row when one is missing so the UI can show the banner.
+	 *
+	 * @return int number of variables marked
+	 */
+	public function mark_stale_for_file($sid, $fid)
+	{
+		$sid = (int) $sid;
+		$fid = (string) $fid;
+		$this->load->model('Editor_variable_model');
+		$uids = $this->Editor_variable_model->list_uids_ordered_for_file($sid, $fid);
+		$n = 0;
+		foreach ($uids as $uid) {
+			if ($this->mark_stale((int) $uid, $sid)) {
+				$n++;
+			}
+		}
+		return $n;
+	}
+
 	private function decode_row(array $row)
 	{
 		if (isset($row['sum_stats'])) {
@@ -126,7 +147,23 @@ class Editor_variable_stats_model extends CI_Model {
 			if ($value === null) {
 				return null;
 			}
-			return is_string($value) ? $value : json_encode($value);
+			if (is_string($value)) {
+				return $value;
+			}
+			// Keep float digits past PHP's default precision=14 (F-08 / P2-5).
+			$prev = ini_get('serialize_precision');
+			if ((string) $prev !== '-1') {
+				ini_set('serialize_precision', '-1');
+			}
+			$encoded = json_encode($value);
+			if ((string) $prev !== '-1') {
+				ini_set('serialize_precision', $prev);
+			}
+			return $encoded;
+		}
+		if ($key === 'min_value' || $key === 'max_value') {
+			$this->load->helper('variable_limits');
+			return variable_numeric_to_stored_string($value);
 		}
 		if ($key === 'is_stale') {
 			return $value ? 1 : 0;

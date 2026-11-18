@@ -57,8 +57,8 @@ class Html_Report{
 		// Generate project metadata HTML
 		$html = $this->project_metadata_html();
 		
-		// Add data files for survey/microdata projects
-		if ($this->project['type'] == 'survey') {
+		// Add data files for survey/microdata projects (same gate as Pdf_report)
+		if ($this->project['type'] == 'survey' || $this->project['type'] == 'microdata') {
 			$html .= $this->data_files_html($sid);
 			
 			// Add variables list for each data file

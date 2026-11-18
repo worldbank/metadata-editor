@@ -32,16 +32,8 @@ class Variables extends MY_REST_Controller
 	 */
 	private function variables_exception_http_code(Exception $e)
 	{
-		$msg = $e->getMessage();
-		// 409, not 423: CodeIgniter's set_status_header() has no text for 423 and fails.
-		if (strpos($msg, 'PROJECT_IS_LOCKED') === 0 || strpos($msg, 'PROJECT_NEEDS_DATA_UPGRADE') === 0) {
-			return REST_Controller::HTTP_CONFLICT;
-		}
-		if (strpos($msg, 'VARIABLES_MIGRATION_REQUIRED') === 0
-			|| strpos($msg, 'VARIABLES_NOT_MIGRATED') === 0) {
-			return REST_Controller::HTTP_CONFLICT;
-		}
-		return REST_Controller::HTTP_BAD_REQUEST;
+		// P2-2: same mapper as other write controllers (404/403/409).
+		return $this->project_write_error_code($e);
 	}
 
 	
@@ -49,9 +41,10 @@ class Variables extends MY_REST_Controller
 	 * 
 	 * List dataset variables
 	 * 
-	 * Pagination with offset, limit, and q (name/labl search).
+	 * Pagination with offset, limit (default 200, max 500), and q (name/labl search).
 	 * Optional is_weight=1 lists only variables flagged as weight (is_weight).
-	 * Compact rows (no categories); detailed=1 is ignored.
+	 * Default: compact rows (no categories). detailed=1 returns paged assembled variables.
+	 * Response includes has_more when more rows exist past this page.
 	 * 
 	 */
 	function index_get($sid=null,$file_id=null)
@@ -64,6 +57,9 @@ class Variables extends MY_REST_Controller
 			$limit=$this->input->get("limit");
 			$q=$this->input->get("q");
 			$is_weight=$this->input->get('is_weight');
+			$detailed = $this->input->get('detailed');
+			$want_detailed = ($detailed === '1' || $detailed === 1 || $detailed === true
+				|| (is_string($detailed) && strtolower($detailed) === 'true'));
 
 			if($limit !== null){
 				$limit=(int)$limit;
@@ -76,7 +72,23 @@ class Variables extends MY_REST_Controller
 				'q' => $q,
 				'is_weight' => $is_weight,
 			));
-			$response['compact'] = true;
+			if ($want_detailed && !empty($response['variables'])) {
+				$uids = array();
+				foreach ($response['variables'] as $row) {
+					$uids[] = (int) $row['uid'];
+				}
+				$assembled = $this->variable_service->assembleMany($uids);
+				$detailed_rows = array();
+				foreach ($uids as $uid) {
+					if (isset($assembled[$uid])) {
+						$detailed_rows[] = $assembled[$uid];
+					}
+				}
+				$response['variables'] = $detailed_rows;
+				$response['compact'] = false;
+			} else {
+				$response['compact'] = true;
+			}
 			$this->set_response($response, REST_Controller::HTTP_OK);
 		}
 		catch(Exception $e){
@@ -557,7 +569,7 @@ class Variables extends MY_REST_Controller
 
 
 	/**
-	 * GET /api/variables/duplicate-names/{sid}/{fid}
+	 * GET /api/variables/{sid}/{fid}/duplicate-names
 	 */
 	function duplicate_names_get($sid = null, $fid = null)
 	{
@@ -579,7 +591,7 @@ class Variables extends MY_REST_Controller
 	}
 
 	/**
-	 * POST /api/variables/move/{sid}/{fid}
+	 * POST /api/variables/{sid}/{fid}/move
 	 * Body: { "uid": moved, "before_uid": target or null to append }
 	 */
 	function move_post($sid = null, $fid = null)
@@ -1214,6 +1226,9 @@ class Variables extends MY_REST_Controller
 			if (!$targets) {
 				throw new Exception('`target_uids` is required');
 			}
+			if (count($targets) > 500) {
+				throw new Exception('Copy-to is limited to 500 target variables.');
+			}
 			$mode = isset($body['mode']) ? $body['mode'] : 'replace';
 			$result = $this->variable_service->copy_categories_to($sid, $uid, $targets, $mode);
 			$result['status'] = 'success';
@@ -1305,6 +1320,9 @@ class Variables extends MY_REST_Controller
 				}
 			} else {
 				throw new Exception('Provide `items` or `uids` + `patch`');
+			}
+			if (count($items) > 500) {
+				throw new Exception('Batch is limited to 500 items.');
 			}
 			$result = $this->variable_service->batch_update($sid, $items);
 			$result['status'] = 'success';

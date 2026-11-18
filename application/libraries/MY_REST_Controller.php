@@ -316,11 +316,22 @@ abstract class MY_REST_Controller extends REST_Controller {
 	protected function project_write_error_code($e)
 	{
 		$msg = $e->getMessage();
-		if (strpos($msg, 'PROJECT_IS_LOCKED') === 0 || strpos($msg, 'PROJECT_NEEDS_DATA_UPGRADE') === 0) {
+		// 409, not 423: CodeIgniter's set_status_header() has no text for 423 and fails.
+		if (strpos($msg, 'PROJECT_IS_LOCKED') === 0
+			|| strpos($msg, 'PROJECT_NEEDS_DATA_UPGRADE') === 0
+			|| strpos($msg, 'VARIABLES_MIGRATION_REQUIRED') === 0
+			|| strpos($msg, 'VARIABLES_NOT_MIGRATED') === 0) {
 			return REST_Controller::HTTP_CONFLICT;
 		}
-		if (strpos($msg, 'DATA_FILE_NOT_FOUND') === 0) {
+		if (strpos($msg, 'NOT_FOUND') !== false || strpos($msg, 'IDNO-NOT-FOUND') !== false) {
 			return REST_Controller::HTTP_NOT_FOUND;
+		}
+		// Editor_acl access denials (P2-2 / A34).
+		if (stripos($msg, "don't have permission") !== false
+			|| stripos($msg, 'Access denied') === 0
+			|| $msg === 'ACCESS-DENIED'
+			|| strpos($msg, 'ADMIN_REQUIRED') === 0) {
+			return REST_Controller::HTTP_FORBIDDEN;
 		}
 		return REST_Controller::HTTP_BAD_REQUEST;
 	}

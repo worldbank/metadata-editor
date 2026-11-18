@@ -639,11 +639,14 @@ class Editor extends MY_REST_Controller
 			$user_id=$this->get_api_user_id();
 			
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			// v1 projects have empty variable tables; refuse rather than report a false clean bill (F-46).
+			$this->project_data_current_or_throw($sid);
 
 			//validate & update project
 			$this->Editor_model->validate_schema($project['type'],$project['metadata']);
 
 			//validate variables
+			$this->load->model('Editor_variable_model');
 			$this->Editor_variable_model->validate_variables($sid);
 
 			$response=array(
@@ -665,7 +668,7 @@ class Editor extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 

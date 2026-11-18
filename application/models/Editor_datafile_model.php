@@ -1252,11 +1252,32 @@ class Editor_datafile_model extends CI_Model {
 		$this->delete_variables($sid,$file_id);
 	}
 
-	function delete_variables($sid,$file_id)
+	/**
+	 * Delete every variable in a data file. By default also drops those UIDs from
+	 * variable groups (F-48 / P2-28). Pass $clean_groups = false when the caller
+	 * will remap memberships by VID after recreating the variables (JSON replace).
+	 *
+	 * @return int[] deleted uids
+	 */
+	function delete_variables($sid, $file_id, $clean_groups = true)
 	{
-		$this->db->where("sid",$sid);
-        $this->db->where("fid",$file_id);
-        return $this->db->delete("editor_variables");
+		$sid = (int) $sid;
+		$this->db->select('uid');
+		$this->db->where('sid', $sid);
+		$this->db->where('fid', $file_id);
+		$rows = $this->db->get('editor_variables')->result_array();
+		$uids = array();
+		foreach ($rows as $row) {
+			$uids[] = (int) $row['uid'];
+		}
+		if ($clean_groups && $uids) {
+			$this->load->model('Editor_variable_groups_model');
+			$this->Editor_variable_groups_model->remove_variable_uids($sid, $uids);
+		}
+		$this->db->where('sid', $sid);
+		$this->db->where('fid', $file_id);
+		$this->db->delete('editor_variables');
+		return $uids;
 	}
 
 
@@ -1321,6 +1342,33 @@ class Editor_datafile_model extends CI_Model {
 	*
 	* @options - array()
 	*/
+	/**
+	 * Bump data_changed when CSV/source content changes (not description edits).
+	 * Also marks every variable in the file stale (P2-14).
+	 *
+	 * @param int $sid
+	 * @param string $file_id fid (F1, …)
+	 * @return int unix timestamp written
+	 */
+	function bump_data_changed($sid, $file_id)
+	{
+		$sid = (int) $sid;
+		$file = $this->data_file_by_id($sid, $file_id);
+		if (!$file) {
+			throw new Exception("DATA_FILE_NOT_FOUND: " . $file_id);
+		}
+		$this->Editor_model->check_project_editable($sid);
+		$now = (int) date('U');
+		$this->db->where('id', (int) $file['id']);
+		$this->db->update('editor_data_files', array(
+			'data_changed' => $now,
+			'changed' => $now,
+		));
+		$this->load->model('Editor_variable_stats_model');
+		$this->Editor_variable_stats_model->mark_stale_for_file($sid, $file['file_id']);
+		return $now;
+	}
+
 	function update($id,$options)
 	{
 		$data_file=$this->data_file_by_pk_id($id);

@@ -137,6 +137,8 @@ class Validation extends MY_REST_Controller
             }
 
             $this->editor_acl->user_has_project_access($sid, $permission='view');
+            // v1 projects have empty variable tables; refuse rather than report a false clean bill (F-46).
+            $this->project_data_current_or_throw($sid);
 
             $type = $project['type'];
             
@@ -255,7 +257,7 @@ class Validation extends MY_REST_Controller
                 'status' => 'failed',
                 'message' => $e->getMessage()
             );
-            $this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+            $this->set_response($error_output, $this->project_write_error_code($e));
         }
     }
 

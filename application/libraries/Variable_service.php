@@ -225,6 +225,18 @@ class Variable_service
 	}
 
 	/**
+	 * @see variable_numeric_to_stored_string()
+	 * @param mixed $value
+	 * @return string|null
+	 */
+	public static function numeric_to_stored_string($value)
+	{
+		$ci =& get_instance();
+		$ci->load->helper('variable_limits');
+		return variable_numeric_to_stored_string($value);
+	}
+
+	/**
 	 * Canonical join key for category / source / frequency `value`.
 	 * Returns null when the string is longer than 255 (do not truncate).
 	 *
@@ -677,6 +689,11 @@ class Variable_service
 
 		// Everything that can be refused is worked out before the first write.
 		$is_update = (bool) $uid;
+		$old_wgt = 0;
+		if ($is_update) {
+			$existing_row = $this->require_variable_row($sid, (int) $uid);
+			$old_wgt = !empty($existing_row['var_wgt_id']) ? (int) $existing_row['var_wgt_id'] : 0;
+		}
 		if ($is_update && is_array($stats_payload) && isset($stats_payload['sum_stats']) && is_array($stats_payload['sum_stats'])) {
 			$stats_payload['sum_stats'] = $this->keep_hidden_sum_stats((int) $uid, $payload, $stats_payload['sum_stats']);
 		}
@@ -747,6 +764,14 @@ class Variable_service
 				$msg = 'VARIABLE_PERSIST_FAILED: variable ' . trim((string) $payload['name']) . ': ' . $msg;
 			}
 			throw new Exception($msg, 0, $e);
+		}
+
+		// P2-14: weight change without a stats rewrite leaves numbers for the old weight.
+		if ($is_update && !$stats_payload) {
+			$new_wgt = array_key_exists('var_wgt_id', $row) ? (int) $row['var_wgt_id'] : $old_wgt;
+			if ($new_wgt !== $old_wgt) {
+				$this->ci->Editor_variable_stats_model->mark_stale($uid, $sid);
+			}
 		}
 
 		return $uid;
@@ -972,6 +997,19 @@ class Variable_service
 			return 0;
 		}
 
+		// P2-12: explicit Frequencies intent wins (show_freq or sum_stats_options.freq,
+		// including false/0). Only infer when the payload left the choice unset.
+		$explicit = null;
+		if (array_key_exists('show_freq', $payload) && $payload['show_freq'] !== null && $payload['show_freq'] !== '') {
+			$explicit = !empty($payload['show_freq']) ? 1 : 0;
+		} elseif (isset($payload['sum_stats_options']) && is_array($payload['sum_stats_options'])
+			&& array_key_exists('freq', $payload['sum_stats_options'])) {
+			$explicit = !empty($payload['sum_stats_options']['freq']) ? 1 : 0;
+		}
+		if ($explicit !== null) {
+			return $explicit;
+		}
+
 		if ((int) $freq_row_count > 0) {
 			return 1;
 		}
@@ -979,10 +1017,6 @@ class Variable_service
 		$authored = count($this->payload_to_categories($payload));
 		if ($authored === 0) {
 			return 0;
-		}
-
-		if (isset($payload['sum_stats_options']['freq'])) {
-			return !empty($payload['sum_stats_options']['freq']) ? 1 : 0;
 		}
 
 		$distinct = null;
@@ -1036,18 +1070,18 @@ class Variable_service
 			$limit = 500;
 		}
 		$q = isset($options['q']) ? $options['q'] : null;
-		$is_weight = false;
+		$filter_is_weight = false;
 		if (isset($options['is_weight'])) {
 			$raw = $options['is_weight'];
-			$is_weight = ($raw === true || $raw === 1 || $raw === '1'
+			$filter_is_weight = ($raw === true || $raw === 1 || $raw === '1'
 				|| (is_string($raw) && strtolower($raw) === 'true'));
 		}
 
-		$page = $this->ci->Editor_variable_model->list_rows($sid, $fid, $offset, $limit, $q, $is_weight);
+		$page = $this->ci->Editor_variable_model->list_rows($sid, $fid, $offset, $limit, $q, $filter_is_weight);
 		$variables = array();
 		foreach ($page['rows'] as $row) {
 			$dtype = isset($row['field_dtype']) ? $row['field_dtype'] : null;
-			$is_weight = !empty($row['is_weight']) ? 1 : 0;
+			$row_is_weight = !empty($row['is_weight']) ? 1 : 0;
 			$is_stale = !empty($row['is_stale']) ? 1 : 0;
 			$item = array(
 				'uid' => (int) $row['uid'],
@@ -1061,8 +1095,8 @@ class Variable_service
 				// The batch sum-stats dialog counts variables per interval type (P1-1).
 				'interval_type' => isset($row['interval_type']) && $row['interval_type'] !== '' ? $row['interval_type'] : null,
 				'var_intrvl' => isset($row['interval_type']) && $row['interval_type'] !== '' ? $row['interval_type'] : null,
-				'is_weight' => $is_weight,
-				'var_wgt' => $is_weight,
+				'is_weight' => $row_is_weight,
+				'var_wgt' => $row_is_weight,
 				'var_wgt_id' => !empty($row['var_wgt_id']) ? (int) $row['var_wgt_id'] : 0,
 				'sort_order' => isset($row['sort_order']) ? (int) $row['sort_order'] : 0,
 				'is_key' => !empty($row['is_key']) ? 1 : 0,
@@ -1086,13 +1120,15 @@ class Variable_service
 			$variables[] = $item;
 		}
 
+		$total = (int) $page['total'];
 		return array(
 			'variables' => $variables,
-			'total' => (int) $page['total'],
+			'total' => $total,
 			'offset' => $offset,
 			'limit' => $limit,
+			'has_more' => ($offset + count($variables)) < $total,
 			'q' => ($q !== null && trim((string) $q) !== '') ? trim((string) $q) : null,
-			'is_weight' => $is_weight ? 1 : null,
+			'is_weight' => $filter_is_weight ? 1 : null,
 		);
 	}
 
@@ -1237,17 +1273,38 @@ class Variable_service
 		}
 
 		$old_wgt = !empty($row['var_wgt_id']) ? (int) $row['var_wgt_id'] : 0;
+		$old_name = isset($row['name']) ? trim((string) $row['name']) : '';
+		$fid = $row['fid'];
 		$update = array();
+		$rename_map = null;
 
 		if (array_key_exists('name', $patch)) {
 			$name = trim((string) $patch['name']);
 			if ($name === '') {
 				throw new Exception('Variable name is required');
 			}
+			// P2-15: uniqueness per file, Stata rename rules (max 32), no silent truncate.
+			if ($name !== $old_name) {
+				$valid = $this->ci->Editor_variable_model->validate_variable_name_for_rename($name);
+				if (empty($valid['valid'])) {
+					throw new Exception(isset($valid['message']) ? $valid['message'] : 'Invalid variable name');
+				}
+				$other = $this->ci->Editor_variable_model->variable_by_name($sid, $fid, $name, false);
+				if (!empty($other) && (int) $other['uid'] !== $uid) {
+					throw new Exception('Another variable already has this name.');
+				}
+				if ($old_name !== '') {
+					$rename_map = array($old_name => $name);
+				}
+			}
 			$update['name'] = $name;
 		}
 		if (array_key_exists('labl', $patch)) {
-			$update['labl'] = $patch['labl'];
+			$labl = is_string($patch['labl']) ? $patch['labl'] : (string) $patch['labl'];
+			if (strlen($labl) > 300) {
+				throw new Exception('Variable label cannot be longer than 300 characters.');
+			}
+			$update['labl'] = $labl;
 		}
 		if (array_key_exists('is_key', $patch)) {
 			$update['is_key'] = !empty($patch['is_key']) ? 1 : 0;
@@ -1334,6 +1391,11 @@ class Variable_service
 
 		if ($missing_rows !== null) {
 			$this->replace_missing($sid, $uid, $missing_rows);
+		}
+
+		if ($rename_map) {
+			$this->ci->load->model('Editor_datafile_model');
+			$this->ci->Editor_datafile_model->rewrite_csv_header($sid, $fid, $rename_map);
 		}
 
 		$new_wgt = array_key_exists('var_wgt_id', $update) ? (int) $update['var_wgt_id'] : $old_wgt;
@@ -1553,6 +1615,17 @@ class Variable_service
 
 			if (!$repersist) {
 				$this->ci->Editor_model->set_data_version($sid, $to_version);
+			}
+
+			// F-50: drop a stale project-level variables key left in study metadata
+			// (JSON import already unsets it; upgrade must too so export / AI review stay clean).
+			$meta = $this->ci->Editor_model->get_metadata($sid);
+			if (is_array($meta) && array_key_exists('variables', $meta)) {
+				unset($meta['variables']);
+				$this->ci->db->where('id', $sid);
+				$this->ci->db->update('editor_projects', array(
+					'metadata' => $this->ci->Editor_model->encode_metadata($meta),
+				));
 			}
 
 			if ($this->ci->db->trans_status() === false) {
@@ -1969,7 +2042,8 @@ class Variable_service
 			$key = $stat['type'] . (empty($stat['wgtd']) ? '' : '_wgtd');
 			$val = isset($stat['value']) ? $stat['value'] : null;
 			if (is_numeric($val)) {
-				$val = round((float) $val, 6);
+				// Relative sig-figs so large means/stdevs (1e19) don't fail verify on ulp noise.
+				$val = sprintf('%.12g', (float) $val);
 			}
 			$out[$key] = $val;
 		}
@@ -2136,6 +2210,24 @@ class Variable_service
 
 		if ($missing_rows) {
 			$out['var_invalrng'] = self::missing_to_invalrng($missing_rows);
+		}
+
+		// Original value labels (variable_categories_source) for JSON round trip (P2-13).
+		$source_rows = $this->ci->Editor_variable_category_model->list_source_labels((int) $row['uid']);
+		if ($source_rows) {
+			$source = array();
+			foreach ($source_rows as $src) {
+				if (!isset($src['value'])) {
+					continue;
+				}
+				$source[] = array(
+					'value' => $src['value'],
+					'labl' => isset($src['labl']) ? $src['labl'] : '',
+				);
+			}
+			if ($source) {
+				$out['categories_source'] = $source;
+			}
 		}
 
 		if (!empty($row['doc']) && is_array($row['doc'])) {
@@ -2306,10 +2398,10 @@ class Variable_service
 				: null;
 		}
 		if (isset($payload['var_valrng']['range']['min'])) {
-			$out['min_value'] = (string) $payload['var_valrng']['range']['min'];
+			$out['min_value'] = self::numeric_to_stored_string($payload['var_valrng']['range']['min']);
 		}
 		if (isset($payload['var_valrng']['range']['max'])) {
-			$out['max_value'] = (string) $payload['var_valrng']['range']['max'];
+			$out['max_value'] = self::numeric_to_stored_string($payload['var_valrng']['range']['max']);
 		}
 		$out['is_stale'] = !empty($payload['update_required']) ? 1 : 0;
 		$out['source'] = 'imported';
@@ -2662,6 +2754,13 @@ class Variable_service
 		// themselves only hold labels. Deleting a label never un-declares the code.
 		$declare = array();
 		$undeclare = array();
+
+		if (!empty($body['upsert']) && is_array($body['upsert']) && count($body['upsert']) > 500) {
+			throw new Exception('Category upsert is limited to 500 rows.');
+		}
+		if (!empty($body['delete']) && is_array($body['delete']) && count($body['delete']) > 500) {
+			throw new Exception('Category delete is limited to 500 values.');
+		}
 
 		if (!empty($body['upsert']) && is_array($body['upsert'])) {
 			$rows = array();

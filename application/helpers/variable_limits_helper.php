@@ -67,6 +67,42 @@ if (!function_exists('variable_frequency_config_int')) {
 	}
 }
 
+if (!function_exists('variable_numeric_to_stored_string')) {
+
+	/**
+	 * Full-precision decimal string for DB / SQL binding (P2-5 / F-08).
+	 * PHP `(string)$float` uses ini `precision` (14) and truncates; json_encode
+	 * with serialize_precision=-1 keeps the float's digits. Strings pass through.
+	 *
+	 * @param mixed $value
+	 * @return string|null
+	 */
+	function variable_numeric_to_stored_string($value)
+	{
+		if ($value === null || $value === '') {
+			return null;
+		}
+		if (is_string($value)) {
+			return $value;
+		}
+		if (is_int($value)) {
+			return (string) $value;
+		}
+		if (is_float($value) || (is_numeric($value) && !is_string($value))) {
+			$prev = ini_get('serialize_precision');
+			if ((string) $prev !== '-1') {
+				ini_set('serialize_precision', '-1');
+			}
+			$encoded = json_encode($value + 0.0);
+			if ((string) $prev !== '-1') {
+				ini_set('serialize_precision', $prev);
+			}
+			return ($encoded !== false && $encoded !== 'null') ? $encoded : (string) $value;
+		}
+		return (string) $value;
+	}
+}
+
 if (!function_exists('variable_frequency_skip_reason')) {
 
 	/**

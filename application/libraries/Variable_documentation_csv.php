@@ -227,26 +227,46 @@ class Variable_documentation_csv
 				continue;
 			}
 
-			$variable = $apply['variable'];
+			// Documentation-only write (F-47): never persist the full assembled variable.
+			$patch = isset($apply['patch']) && is_array($apply['patch']) ? $apply['patch'] : array();
 			$old_name = isset($existing['name']) ? trim((string) $existing['name']) : '';
-			$new_name = isset($variable['name']) ? trim((string) $variable['name']) : $old_name;
-
-			try {
-				$this->ci->Editor_model->validate_variable($variable);
-			} catch (Exception $e) {
-				$errors[] = array(
-					'row' => $row_number,
-					'uid' => $uid,
-					'message' => $e->getMessage(),
-				);
-				continue;
+			$new_name = null;
+			if (array_key_exists('name', $patch)) {
+				$new_name = trim((string) $patch['name']);
+				unset($patch['name']);
 			}
 
 			if (!$dry_run) {
-				$variable['metadata'] = $variable;
-				$this->ci->Editor_variable_model->update($sid, $uid, $variable);
-				if ($new_name !== $old_name && $old_name !== '') {
-					$rename_map[$old_name] = $new_name;
+				try {
+					if ($patch) {
+						$this->ci->load->library('Variable_service');
+						$this->ci->variable_service->update_documentation($sid, $uid, $patch);
+					}
+					if ($new_name !== null && $new_name !== $old_name && $old_name !== '') {
+						$renamed = $this->ci->Editor_variable_model->rename_variables($sid, $fid, array(
+							array('old_name' => $old_name, 'new_name' => $new_name),
+						));
+						if (!empty($renamed['errors'])) {
+							$err = $renamed['errors'][0];
+							$errors[] = array(
+								'row' => $row_number,
+								'uid' => $uid,
+								'field' => 'name',
+								'message' => isset($err['message']) ? $err['message'] : 'Rename failed',
+							);
+							continue;
+						}
+						if (!empty($renamed['rename_map'][$old_name])) {
+							$rename_map[$old_name] = $renamed['rename_map'][$old_name];
+						}
+					}
+				} catch (Exception $e) {
+					$errors[] = array(
+						'row' => $row_number,
+						'uid' => $uid,
+						'message' => $e->getMessage(),
+					);
+					continue;
 				}
 			}
 
@@ -272,11 +292,12 @@ class Variable_documentation_csv
 	 * @param array $existing DB row with decoded metadata
 	 * @param array $row CSV row keyed by column
 	 * @param array $allowed_fields map field => true
-	 * @return array{ changed: bool, variable: array, errors: array }
+	 * @return array{ changed: bool, patch: array, variable: array, errors: array }
 	 */
 	public function _apply_import_row(array $existing, array $row, array $allowed_fields)
 	{
 		$variable = $this->_flatten_variable($existing);
+		$patch = array();
 		$changed = false;
 		$errors = array();
 		$old_name = isset($variable['name']) ? trim((string) $variable['name']) : '';
@@ -297,6 +318,7 @@ class Variable_documentation_csv
 					continue;
 				}
 				$variable[$field] = $cleared;
+				$patch[$field] = $cleared;
 				$changed = true;
 				continue;
 			}
@@ -317,6 +339,7 @@ class Variable_documentation_csv
 					continue;
 				}
 				$variable['name'] = $new_name;
+				$patch['name'] = $new_name;
 				$changed = true;
 				continue;
 			}
@@ -324,11 +347,13 @@ class Variable_documentation_csv
 			$value = $this->_parse_import_field_value($field, $raw, $errors);
 
 			$variable[$field] = $value;
+			$patch[$field] = $value;
 			$changed = true;
 		}
 
 		return array(
 			'changed' => $changed && empty($errors),
+			'patch' => $patch,
 			'variable' => $variable,
 			'errors' => $errors,
 		);

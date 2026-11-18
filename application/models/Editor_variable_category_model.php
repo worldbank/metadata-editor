@@ -135,17 +135,23 @@ class Editor_variable_category_model extends CI_Model {
 		$this->db->where('variable_uid', $variable_uid);
 		$this->db->delete($this->table_frequencies);
 
+		$this->load->helper('variable_limits');
 		$batch = array();
 		foreach ($rows as $row) {
 			if (!isset($row['value']) || !isset($row['freq'])) {
 				continue;
+			}
+			$freq_wgtd = null;
+			if (isset($row['freq_wgtd']) && $row['freq_wgtd'] !== null && $row['freq_wgtd'] !== '') {
+				// Full-precision string so CI/mysqli insert does not (string)$float at precision 14 (F-08).
+				$freq_wgtd = variable_numeric_to_stored_string($row['freq_wgtd']);
 			}
 			$batch[] = array(
 				'variable_uid' => $variable_uid,
 				'sid' => $sid,
 				'value' => $row['value'],
 				'freq' => (int) $row['freq'],
-				'freq_wgtd' => isset($row['freq_wgtd']) ? $row['freq_wgtd'] : null,
+				'freq_wgtd' => $freq_wgtd,
 			);
 		}
 		if ($batch) {

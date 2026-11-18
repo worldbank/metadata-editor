@@ -489,10 +489,14 @@ class Data extends MY_REST_Controller
 	function generate_summary_stats_variable_post($sid,$file_id)
 	{
 		try{
+			// P2-4: ACL before existence so a missing sid does not leak to strangers.
+			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+			$this->project_editable_or_throw($sid);
+
 			$exists=$this->Editor_model->check_id_exists($sid);
 
 			if(!$exists){
-				throw new Exception("Project not found");
+				throw new Exception("PROJECT_NOT_FOUND: Project not found");
 			}
 
 			$options=(array)$this->raw_json_input();
@@ -505,13 +509,10 @@ class Data extends MY_REST_Controller
 			// limits are stated here rather than taken on trust.
 			$options=array_merge($options, variable_frequency_limits());
 
-			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
-			$this->project_editable_or_throw($sid);
-
 			$datafile_path=$this->Editor_datafile_model->get_file_path($sid,$file_id);
 
 			if (!$datafile_path){
-				throw new Exception("Data file not found");
+				throw new Exception("DATA_FILE_NOT_FOUND: Data file not found");
 			}
 
 			// Weights, missing codes, data types and the frequency opt-in as stored in the

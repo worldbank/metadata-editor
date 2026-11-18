@@ -28,6 +28,9 @@ class ImportJsonMetadata
 
     private $import_stats = array();
 
+    /** @var array pending weight refs: sid, uid, fid, vid_ref (F-44 / P2-13) */
+    private $pending_weight_refs = array();
+
 	/**
 	 * Constructor
 	 */
@@ -47,6 +50,7 @@ class ImportJsonMetadata
         $this->streaming_threshold = 5 * 1024 * 1024;
         $this->import_min_memory_bytes = 1024 * 1024 * 1024;
         $this->reset_import_stats();
+        $this->pending_weight_refs = array();
 	}
 
     public function reset_import_stats()
@@ -63,6 +67,7 @@ class ImportJsonMetadata
             'variable_groups' => false,
             'geospatial' => null,
         );
+        $this->pending_weight_refs = array();
     }
 
     public function get_import_stats()
@@ -1380,24 +1385,114 @@ class ImportJsonMetadata
                 if (isset($variable[$field])){
                     unset($variable[$field]);
                 }
-            }            
-            
+            }
+
+            // Weight arrives as a VID (export / NADA); resolve to UID after all rows exist (F-44).
+            $weight_vid_ref = $this->extract_weight_vid_reference($variable);
+
             $variable['metadata']=$variable;
 
+            $saved_uid = null;
             if ($variable_info){
                 // Keep stored vid on update; do not adopt a colliding document vid.
                 $variable['vid'] = $variable_info['vid'];
                 $variable['metadata']['vid'] = $variable_info['vid'];
                 $this->ci->Editor_variable_model->update($sid, $variable_info['uid'],$variable);
+                $saved_uid = (int) $variable_info['uid'];
             }
             else{
                 $desired = isset($variable['vid']) ? $variable['vid'] : '';
                 $variable['vid'] = $this->ci->variable_service->resolve_import_vid($sid, $desired, $fid, $used_vids);
                 $variable['metadata']['vid'] = $variable['vid'];
-                $this->ci->Editor_variable_model->insert($sid,$variable);
+                $saved_uid = (int) $this->ci->Editor_variable_model->insert($sid,$variable);
+            }
+
+            if ($weight_vid_ref !== null && $saved_uid) {
+                $this->pending_weight_refs[] = array(
+                    'sid' => $sid,
+                    'uid' => $saved_uid,
+                    'fid' => $fid,
+                    'vid_ref' => $weight_vid_ref,
+                );
             }
             $this->import_stats['variables_imported']++;
         }
+
+        $this->resolve_pending_weight_refs($sid);
+    }
+
+    /**
+     * Take the weight-variable reference (VID) out of an imported variable.
+     *
+     * Exported JSON carries var_wgt_id as the weight variable's VID. Legacy NADA data
+     * stored that VID in var_wgt instead (with var_is_wgt holding the DDI wgt flag);
+     * that form is converted so var_wgt is always the 0/1 "is a weight" flag.
+     *
+     * @param array $variable Variable metadata (modified: var_wgt_id removed, legacy var_wgt fixed)
+     * @return string|null Weight variable VID, or null when none
+     */
+    private function extract_weight_vid_reference(&$variable)
+    {
+        $vid_ref = null;
+
+        if (isset($variable['var_wgt']) && is_string($variable['var_wgt'])
+            && trim($variable['var_wgt']) !== '' && !is_numeric($variable['var_wgt'])) {
+            $vid_ref = trim($variable['var_wgt']);
+            $variable['var_wgt'] = (isset($variable['var_is_wgt']) && $variable['var_is_wgt'] === 'wgt') ? 1 : 0;
+        }
+
+        if (array_key_exists('var_wgt_id', $variable)) {
+            $raw = $variable['var_wgt_id'];
+            if (is_scalar($raw) && trim((string) $raw) !== '' && (string) $raw !== '0') {
+                $vid_ref = trim((string) $raw);
+            }
+            unset($variable['var_wgt_id']);
+        }
+
+        return $vid_ref;
+    }
+
+    /**
+     * Resolve pending weight references (VID → UID within the same data file).
+     * Writes only var_wgt_id so a full persist does not rewrite the just-imported row.
+     */
+    private function resolve_pending_weight_refs($sid)
+    {
+        if (empty($this->pending_weight_refs)) {
+            return;
+        }
+
+        $vid_uid_by_fid = array();
+        $still_pending = array();
+
+        foreach ($this->pending_weight_refs as $p) {
+            if ((string) $p['sid'] !== (string) $sid) {
+                continue;
+            }
+
+            if (!isset($vid_uid_by_fid[$p['fid']])) {
+                $this->ci->db->select('vid, uid');
+                $this->ci->db->where('sid', $sid);
+                $this->ci->db->where('fid', $p['fid']);
+                $map = array();
+                foreach ($this->ci->db->get('editor_variables')->result_array() as $row) {
+                    $map[strtoupper(trim($row['vid']))] = (int) $row['uid'];
+                }
+                $vid_uid_by_fid[$p['fid']] = $map;
+            }
+
+            $key = strtoupper($p['vid_ref']);
+            if (!isset($vid_uid_by_fid[$p['fid']][$key])) {
+                $still_pending[] = $p;
+                continue;
+            }
+
+            $this->ci->Editor_variable_model->update_row($sid, (int) $p['uid'], array(
+                'var_wgt_id' => $vid_uid_by_fid[$p['fid']][$key],
+            ));
+        }
+
+        $this->pending_weight_refs = $still_pending;
     }
 
     /**
@@ -1447,14 +1542,41 @@ class ImportJsonMetadata
         // Skip validate_data_file for replace
         $this->ci->Editor_datafile_model->data_file_update($existing['id'], $options);
 
-        // Delete existing variables
-        $this->ci->Editor_datafile_model->delete_variables($sid, $file_id);
+        // F-48: keep group memberships across recreate — map old uid → vid, then
+        // after import remap groups old_uid → new_uid by vid (other files stay).
+        $this->ci->db->select('uid, vid');
+        $this->ci->db->where('sid', (int) $sid);
+        $this->ci->db->where('fid', $file_id);
+        $old_uid_to_vid = array();
+        foreach ($this->ci->db->get('editor_variables')->result_array() as $row) {
+            $old_uid_to_vid[(int) $row['uid']] = trim((string) $row['vid']);
+        }
+        $uid_map = array();
+        $this->ci->db->select('uid');
+        $this->ci->db->where('sid', (int) $sid);
+        $this->ci->db->where('fid !=', $file_id);
+        foreach ($this->ci->db->get('editor_variables')->result_array() as $row) {
+            $uid = (int) $row['uid'];
+            $uid_map[$uid] = $uid;
+        }
+
+        // Delete without scrubbing groups; remap below after new uids exist.
+        $this->ci->Editor_datafile_model->delete_variables($sid, $file_id, false);
 
         // Import new variables
         $source_file_id = isset($datafile['file_id']) ? $datafile['file_id'] : $file_id;
         $file_id_mapping = array($source_file_id => $file_id);
         $this->import_variable_metadata($sid, $variables, $file_id_mapping, $validate);
         $this->ci->Editor_variable_model->ensure_unique_vids($sid);
+
+        $vid_to_uid = $this->ci->Editor_variable_model->vid_uid_list($sid);
+        foreach ($old_uid_to_vid as $old_uid => $vid) {
+            if ($vid !== '' && isset($vid_to_uid[$vid])) {
+                $uid_map[(int) $old_uid] = (int) $vid_to_uid[$vid];
+            }
+        }
+        $this->ci->load->model('Editor_variable_groups_model');
+        $this->ci->Editor_variable_groups_model->remap_variable_uids($sid, $uid_map);
 
         $updated = $this->ci->Editor_datafile_model->data_file_by_id($sid, $file_id);
         return array(

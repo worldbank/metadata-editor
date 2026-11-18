@@ -1029,10 +1029,10 @@ paths:
         - Microdata
       summary: List variables
       description: >
-        List variables for a microdata/survey project. Returns `name`, `labl`,
-        `fid`, `vid`, `field_dtype`, and `sort_order` by default. Set
-        `detailed=1` to include the full variable metadata blob. Supports
-        pagination via `limit` and `offset`.
+        List variables for a microdata/survey project. Default response is
+        compact rows (`uid`, `name`, `labl`, counts, staleness). Set
+        `detailed=1` for paged assembled variables (same shape as single).
+        Pagination: `limit` default 200, max 500; response includes `has_more`.
       operationId: listVariables
       parameters:
         - name: id
@@ -1044,9 +1044,8 @@ paths:
         - name: detailed
           in: query
           description: >
-            Set to `1` to return the full variable metadata (all fields).
-            Defaults to `0` (returns only plain-text DB columns: name, labl, fid,
-            vid, field_dtype, sort_order).
+            Set to `1` to return assembled variable metadata for the page.
+            Defaults to `0` (compact list rows).
           required: false
           schema:
             type: integer
@@ -1055,11 +1054,12 @@ paths:
         - name: limit
           in: query
           description: >
-            Maximum number of variables to return. Omit or set to `0` to return
-            all variables (no pagination).
+            Page size. Default 200; maximum 500. Values above 500 are capped.
           required: false
           schema:
             type: integer
+            default: 200
+            maximum: 500
         - name: offset
           in: query
           description: Number of variables to skip before returning results. Used for pagination.
@@ -1069,7 +1069,9 @@ paths:
             default: 0
       responses:
         "200":
-          description: successful operation
+          description: >
+            Successful operation. Body includes `variables`, `total`, `offset`,
+            `limit`, and `has_more` (true when more rows exist past this page).
   "/editor/{id}/variables/{varId}":
     get:
       tags:

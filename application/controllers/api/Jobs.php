@@ -776,7 +776,12 @@ class Jobs extends MY_REST_Controller
 				$review_options['team_preset'] = $input['team_preset'];
 			}
 
-			$submit_response = $this->datautils->submit_metadata_review($project['metadata'], $review_options);
+			// F-50: do not send a stale project-level variables array to the review service
+			$review_metadata = $project['metadata'];
+			if (is_array($review_metadata)) {
+				unset($review_metadata['variables']);
+			}
+			$submit_response = $this->datautils->submit_metadata_review($review_metadata, $review_options);
 			if (!isset($submit_response['status_code']) || (int)$submit_response['status_code'] !== 202) {
 				$error_detail = isset($submit_response['response']) ? $submit_response['response'] : 'Unknown FastAPI error';
 				if (is_array($error_detail)) {

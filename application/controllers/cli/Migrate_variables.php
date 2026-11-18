@@ -45,8 +45,8 @@ class Migrate_variables extends CI_Controller {
 	{
 		echo "Project data migrator (target data_version " . $this->project_data_migrator->target_version() . ")\n";
 		echo "  php index.php cli/migrate_variables/pending\n";
-		echo "  php index.php cli/migrate_variables/all [dry-run] [force] [skip-bad]\n";
-		echo "  php index.php cli/migrate_variables/project/{sid} [dry-run] [force] [skip-bad]\n";
+		echo "  php index.php cli/migrate_variables/all [dry-run] [force] [skip-bad] [no-verify]\n";
+		echo "  php index.php cli/migrate_variables/project/{sid} [dry-run] [force] [skip-bad] [no-verify]\n";
 		echo "  php index.php cli/migrate_variables/repersist_project/{sid} [dry-run]\n";
 		echo "  php index.php cli/migrate_variables/failed\n";
 		echo "  php index.php cli/migrate_variables/cleanup_blank_categories/[{sid}] [dry-run]\n";
@@ -235,7 +235,7 @@ class Migrate_variables extends CI_Controller {
 
 	private function flags(array $args)
 	{
-		$options = array('dry_run' => false, 'force' => false, 'skip_bad' => false);
+		$options = array('dry_run' => false, 'force' => false, 'skip_bad' => false, 'verify' => true);
 		foreach ($args as $arg) {
 			$arg = str_replace('_', '-', strtolower((string) $arg));
 			if ($arg === 'dry-run') {
@@ -245,8 +245,11 @@ class Migrate_variables extends CI_Controller {
 			} elseif ($arg === 'skip-bad') {
 				// Leave variables that cannot be stored in the old blob and report them (P0-13).
 				$options['skip_bad'] = true;
+			} elseif ($arg === 'no-verify') {
+				// Commit even when blob↔assemble differs (float noise, known layout quirks).
+				$options['verify'] = false;
 			} else {
-				echo "Unknown option: $arg (expected dry-run, force or skip-bad)\n";
+				echo "Unknown option: $arg (expected dry-run, force, skip-bad or no-verify)\n";
 				exit(1);
 			}
 		}

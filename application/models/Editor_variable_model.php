@@ -35,20 +35,42 @@ class Editor_variable_model extends ci_model {
 
 	function chunk_reader_generator($sid,$start_uid=0,$limit=150): iterator
     {
-        $last_row_uid=$start_uid;
+        $sid = (int) $sid;
+        $limit = (int) $limit;
+        if ($limit < 1) {
+            $limit = 150;
+        }
 
+        // Migrated projects: one ordered uid list (file order + sort_order), then
+        // assemble in pages. Cursor-by-uid would ignore drag-reorder (F-45).
+        if ($this->Editor_model->is_microdata_sid($sid)) {
+            $uids = $this->list_uids_ordered_for_project($sid);
+            $offset = 0;
+            if ($start_uid > 0) {
+                $at = array_search((int) $start_uid, $uids, true);
+                $offset = ($at === false) ? count($uids) : $at + 1;
+            }
+            $this->load->library('Variable_service');
+            while ($offset < count($uids)) {
+                $batch = array_slice($uids, $offset, $limit);
+                $offset += count($batch);
+                foreach ($this->assemble_chunk_rows($sid, $batch) as $variable) {
+                    yield $variable;
+                }
+            }
+            return;
+        }
+
+        $last_row_uid = (int) $start_uid;
         do {
-            $variables=$this->chunk_read($sid,$last_row_uid,$limit);
-
-            if (!$variables){
+            $variables = $this->chunk_read($sid, $last_row_uid, $limit);
+            if (!$variables) {
                 break;
             }
-
             foreach ($variables as $variable) {
-                $last_row_uid=$variable['uid'];
+                $last_row_uid = $variable['uid'];
                 yield $variable;
             }
-
         } while ($variables !== null);
     }
 
@@ -84,8 +106,40 @@ class Editor_variable_model extends ci_model {
     }
 
     /**
+     * Project codebook order: data-file order (wght, file_name) then sort_order, uid.
+     * Used by project JSON / DDI / publish chunk readers (F-45).
+     *
+     * @return int[]
+     */
+    function list_uids_ordered_for_project($sid)
+    {
+        $sid = (int) $sid;
+        $this->db->select('editor_variables.uid');
+        $this->db->from('editor_variables');
+        $this->db->join(
+            'editor_data_files',
+            'editor_data_files.sid = editor_variables.sid AND editor_data_files.file_id = editor_variables.fid',
+            'left'
+        );
+        $this->db->where('editor_variables.sid', $sid);
+        $this->db->order_by('editor_data_files.wght', 'asc');
+        $this->db->order_by('editor_data_files.file_name', 'asc');
+        $this->db->order_by('editor_variables.fid', 'asc');
+        $this->db->order_by('editor_variables.sort_order', 'asc');
+        $this->db->order_by('editor_variables.uid', 'asc');
+        $rows = $this->db->get()->result_array();
+        $out = array();
+        foreach ($rows as $row) {
+            $out[] = (int) $row['uid'];
+        }
+        return $out;
+    }
+
+    /**
      * Chunk reader for migrated projects: assemble from tables, never decode metadata.
      * Shape matches blob chunk_read so Project_json_writer / DDI transform keep working.
+     * Pages by position in codebook order (file order + sort_order), not by uid (F-45).
+     * $start_uid is the last uid already returned (0 = start); the next page follows it.
      */
     function chunk_read_assembled($sid, $start_uid = 0, $limit = 100)
     {
@@ -96,27 +150,35 @@ class Editor_variable_model extends ci_model {
             $limit = 100;
         }
 
-        $this->db->select('uid');
-        $this->db->where('sid', $sid);
+        $uids_all = $this->list_uids_ordered_for_project($sid);
+        $offset = 0;
         if ($start_uid > 0) {
-            $this->db->where('uid >', $start_uid, false);
+            $at = array_search($start_uid, $uids_all, true);
+            if ($at === false) {
+                return array();
+            }
+            $offset = $at + 1;
         }
-        $this->db->order_by('uid');
-        $this->db->limit($limit);
-        $rows = $this->db->get('editor_variables')->result_array();
-        if (!$rows) {
+        $uids = array_slice($uids_all, $offset, $limit);
+        if (!$uids) {
             return array();
         }
 
-        $uids = array();
-        foreach ($rows as $row) {
-            $uids[] = (int) $row['uid'];
-        }
+        return $this->assemble_chunk_rows($sid, $uids);
+    }
 
+    /**
+     * @param int[] $uids order preserved
+     * @return array[]
+     */
+    private function assemble_chunk_rows($sid, array $uids)
+    {
+        $sid = (int) $sid;
         $this->load->library('Variable_service');
         $assembled = $this->variable_service->assembleMany($uids);
         $out = array();
         foreach ($uids as $uid) {
+            $uid = (int) $uid;
             if (!isset($assembled[$uid]) || !is_array($assembled[$uid])) {
                 continue;
             }
