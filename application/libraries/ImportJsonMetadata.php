@@ -35,6 +35,14 @@ class ImportJsonMetadata
      */
     private $pending_weight_refs = array();
 
+    /**
+     * Document VID -> saved UID for variables imported in this run, per project and
+     * data file ("sid|fid" => [UPPER(vid) => uid]). An import can rename a VID that
+     * clashes with another file (V5 -> F2_V5), while weight references in the
+     * document still use the original VID; they resolve through this map first.
+     */
+    private $import_vid_uid = array();
+
 	/**
 	 * Constructor
 	 */
@@ -55,6 +63,7 @@ class ImportJsonMetadata
         $this->import_min_memory_bytes = 1024 * 1024 * 1024;
         $this->reset_import_stats();
         $this->pending_weight_refs = array();
+        $this->import_vid_uid = array();
 	}
 
     public function reset_import_stats()
@@ -72,6 +81,7 @@ class ImportJsonMetadata
             'geospatial' => null,
         );
         $this->pending_weight_refs = array();
+        $this->import_vid_uid = array();
     }
 
     public function get_import_stats()
@@ -1401,6 +1411,7 @@ class ImportJsonMetadata
 
             $variable['metadata']=$variable;
 
+            $doc_vid = isset($variable['vid']) && is_scalar($variable['vid']) ? trim((string) $variable['vid']) : '';
             $saved_uid = null;
             if ($variable_info){
                 // Keep stored vid on update; do not adopt a colliding document vid.
@@ -1414,6 +1425,10 @@ class ImportJsonMetadata
                 $variable['vid'] = $this->ci->variable_service->resolve_import_vid($sid, $desired, $fid, $used_vids);
                 $variable['metadata']['vid'] = $variable['vid'];
                 $saved_uid = (int) $this->ci->Editor_variable_model->insert($sid,$variable);
+            }
+
+            if ($doc_vid !== '' && $saved_uid) {
+                $this->import_vid_uid[$sid . '|' . $fid][strtoupper($doc_vid)] = $saved_uid;
             }
 
             if ($weight_vid_ref !== null && $saved_uid) {
@@ -1490,14 +1505,21 @@ class ImportJsonMetadata
                 $vid_uid_by_fid[$p['fid']] = $map;
             }
 
-            $key = strtoupper($p['vid_ref']);
-            if (!isset($vid_uid_by_fid[$p['fid']][$key])) {
+            $key = strtoupper(trim($p['vid_ref']));
+            $imported = isset($this->import_vid_uid[$sid . '|' . $p['fid']])
+                ? $this->import_vid_uid[$sid . '|' . $p['fid']] : array();
+            if (isset($imported[$key])) {
+                // The document's VID, even if the import renamed it.
+                $weight_uid = $imported[$key];
+            } elseif (isset($vid_uid_by_fid[$p['fid']][$key])) {
+                $weight_uid = $vid_uid_by_fid[$p['fid']][$key];
+            } else {
                 $still_pending[] = $p;
                 continue;
             }
 
             $this->ci->Editor_variable_model->update_row($sid, (int) $p['uid'], array(
-                'var_wgt_id' => $vid_uid_by_fid[$p['fid']][$key],
+                'var_wgt_id' => $weight_uid,
             ));
         }
 
