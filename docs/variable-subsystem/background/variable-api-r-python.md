@@ -19,16 +19,16 @@ The "Unmigrated" columns below describe the old behaviour, for clients that stil
 
 `GET /api/variables/{sid}/{fid}`
 
-| | Unmigrated | Migrated |
+| | Default (compact) | `detailed=1` |
 |---|---|---|
-| Payload | Full variable objects when `detailed=1` | **Compact rows only** (even if `detailed=1`) |
-| Typical fields | name, labl, vid, `var_catgry`, … | `uid`, `vid`, `name`, `labl`, `field_dtype`, `is_weight`, `var_wgt_id`, `is_stale` / `update_required`, `category_count` |
-| Pagination | `offset`, `limit` | Same; prefer paging |
-| Search | Client-side historically | Server `?q=` on name/label |
-| Weight picker | N/A | `?is_weight=1` — only variables flagged as weight (`is_weight`); combine with `fid` |
-| Spread metadata | Client loaded every file | `POST /api/variables/{sid}/spread/matches` with `{source_uids}` finds same-name rows in other files. `POST /api/variables/{sid}/spread` with `{items:[{source_uid,target_uid}], groups}` copies `info`, `documentation`, `question`, and/or `categories` (labels replaced; frequencies unchanged) |
+| Payload | Compact rows | Paged **assembled** variables (same shape as single with categories/stats) |
+| Typical fields | `uid`, `vid`, `name`, `labl`, `field_dtype`, `is_weight`, `var_wgt_id`, `is_stale` / `update_required`, `category_count`, `frequency_count` | Full assembled keys incl. `var_catgry`, `var_sumstat`, documentation |
+| Pagination | `offset`, `limit` (default **200**, max **500**); response includes `has_more` | Same caps |
+| Search | Server `?q=` on name/label | Same |
+| Weight picker | `?is_weight=1` — only weight-flagged variables | Same |
+| Spread metadata | `POST /api/variables/{sid}/spread/matches` / `spread` | — |
 
-Do **not** expect `var_catgry` or `var_sumstat` on the list for migrated projects.
+Omit `detailed` (or `0`) for the UI list. Use `detailed=1` only when a page of full variables is needed.
 
 ---
 

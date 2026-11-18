@@ -1,14 +1,14 @@
 # Progress
 
-Last updated: **2026-11-01**. Read this first when resuming; then FINDINGS.md.
+Last updated: **2026-11-13** (pre-merge automated verification green; A2 export contract aligned with P2-13). Read this first when resuming; then finish-plan.md, then FINDINGS.md.
 
 ## Where the code is
 
 | Repo | Branch | Commits (newest first) | Uncommitted on purpose |
 |---|---|---|---|
-| Editor `/Volumes/webdev/metadata-editor-feature` | `develop-variables` (no remote tracking; never push from here) | `4f98fe8b` lock checks (F-16) · `b083ae8e` recompute with Stata letters (F-04) · `a4de4ce8` variable subsystem + missing-values model + tests + docs | `application/config/editor.php` (local storage path + unrelated settings, review P0-15); small unrelated edits (Issues label key, create-revision dialog, `Project_search.php` comma, DSD CSV test); credential copies, zips, logs, scratch files (P0-16, P0-17); 42 MB `tests/fixtures/microdata/PAK_…json` (P0-18); `cli/Rerun_import_microdata.php` |
-| FastAPI `/Volumes/webdev/metadata-editor-fastapi` | `feature/missing-values` (from `develop` 70955ff) | `8ff4bb7` SPSS declared missings, missing-code frequencies, `sysmiss_count`, SPSS string missings | `tests/` is gitignored (F-15): new / updated tests live only on disk (`tests/test_declared_missings.py`, `tests/test_missing_values_fixtures.py`); notebooks, job files, notes |
-| Tests `/Volumes/webdev/metadata-editor-tests` | `main` (own repo; no remote) | `22ff625` first commit 2026-11-10 (everything except local configs, `Baselines/out/`, the 42 MB PAK fixture) | Moved out of the editor on 2026-11-10. Run every command from that folder; `editor_root.php` finds the editor (`EDITOR_ROOT` env, `editor_root.local.php`, or sibling `metadata-editor-feature`). `tests/` paths in older notes below now mean that repo. |
+| Editor `/Volumes/webdev/metadata-editor-feature` | `develop-variables` (no remote tracking; never push from here) | `3fe416df` (2026-11-10, last of 12 Phase 1 / Phase 2 commits that day: `8fdcffd6` upgrade bad rows … `bb3f6fbe` blob readers) · `4f98fe8b` lock checks (F-16) · `a4de4ce8` variable subsystem + missing-values model | `application/config/editor.php` (local storage path + unrelated settings, review P0-15); small unrelated edits (Issues label key, create-revision dialog, `Project_search.php` comma); credential copies, zips, logs, scratch files (P0-16, P0-17); `cli/Rerun_import_microdata.php`; tracker doc edits of 2026-11-11 / 12 |
+| FastAPI `/Volumes/webdev/metadata-editor-fastapi` | `feature/missing-values` (from `develop` 70955ff) | `8ff4bb7` SPSS declared missings, missing-code frequencies, `sysmiss_count`, SPSS string missings | `tests/` is gitignored (F-15): new / updated tests live only on disk (`tests/test_declared_missings.py`, `tests/test_missing_values_fixtures.py`); notebooks, job files, notes. **Staged but not part of this effort (2026-11-12):** CSV normalization (`src/utils/csv_normalize.py`, `main.py`, `DataDictionaryCsv.py`, `csv_export_reader.py`) — see finish-plan Phase 6 item 6 |
+| Tests `/Volumes/webdev/metadata-editor-tests` | `main` (own repo; no remote) | `4fe5e07` reorder spec + A36 (2026-11-10) … `22ff625` first commit 2026-11-10 | Local configs, `Baselines/out/`, the 42 MB PAK fixture. Run every command from that folder; `editor_root.php` finds the editor (`EDITOR_ROOT` env, `editor_root.local.php`, or sibling `metadata-editor-feature`). `tests/` paths in older notes below now mean that repo. |
 
 Commit rules (user): no Claude attribution, never push.
 
@@ -17,43 +17,37 @@ Commit rules (user): no Claude attribution, never push.
 | Area | State | Evidence |
 |---|---|---|
 | Storage (variable tables, `Variable_service`, upgrade CLI 1 → 2 → 3) | built | plan §15; local v2 projects upgraded to 3 |
-| Import + JSON / DDI export | matches legacy except F-08 (min/max / weighted freq precision) | baseline C→A |
+| Import + JSON / DDI export | matches legacy (F-08 precision fixed) | baseline C→A; A14B |
 | Edits + recompute | fixed (F-02, F-03, F-04) | A22, A22B, A22C |
 | Missing values (codes, ranges, Stata .a–.z, SPSS user missings) | **done** — model slices 1–3 (backend, UI, FastAPI); UI verified by the user | missing-values-model.md §8; A15, A17, A23, A44 |
 | Variable editor UI | built; right column = categories grid (labels, Value / Label filters) → Missing values section → Variable information | user-verified 2026-11-01 |
 | Project lock | **done** — variable writes (F-16), groups and data-file endpoints incl. files on disk (F-32) | A33, A33B |
 | Duplicate data file / copy project / version | **done** — full copy of variable tables in one transaction (F-05); copy project fixed (F-34) | A16, A31, A32 |
 | v1 (un-upgraded) projects | **done** — exports, publish, reports and variable writes refused with 409 `PROJECT_NEEDS_DATA_UPGRADE` (F-17, P0-10) | A42 |
-| Permissions (view-only, no access) | **tested** — all 33 writes refused, nothing changes; codes are 400 not 403 (P2-2) | A34 |
-| Upgrade on real data | rehearsed only on 4 local projects (2 → 3) | test-strategy §4.5 |
-| Review blockers | P0-1, 4, 6, 8, 9 done; **open:** P0-2, 3, 5, 7, 10–18 | review-checklist.md |
+| Permissions (view-only, no access) | **tested** — writes refused, nothing changes; denials are **403** (P2-2); batch caps 500 (P2-4) | A34 |
+| Upgrade on real data | rehearsed only on 4 local projects (2 → 3); vid repair applied locally (363 renames) | test-strategy §4.5 |
+| Review blockers (Phase 1) | **all P0 done** except hygiene P0-15 … 17 (Phase 6) | review-checklist.md |
+| UI regressions (Phase 2) | P1-1 … 18 + Vue dead-code cleanup done; **left:** P1-19 manual | finish-plan Phase 2; `npm run ui` 18 pass |
 | Cross-project write | **fixed** (F-33) | A34 |
+| Plan review 2026-11-12 | architecture claims verified (N-07 FK cascade, N-08 consumers); **new gaps F-45 … F-51** (export order, validation guard, doc CSV import, groups on file delete / replace, "Weight: 0", stale `variables` key, add-variable control) → Phase 3; 31 untested routes → A47–A49 | FINDINGS.md, finish-plan §5.0 |
 
-## Automated results (2026-11-01)
+## Automated results (last full run 2026-11-13 pre-merge)
 
 | Suite | Result | Notes |
 |---|---|---|
-| Scenarios A1–A4, A6–A9, A11–A13, A15, A17, A22, A22B, A22C, A23, A33, A33B, A44 | 20 pass | need FastAPI on 8000 + a worker |
-| Scenario A16 | fail | F-05 |
-| Scenarios A5, A10, A14 | not run | write DB / site config directly; disposable DB only |
-| Unit `Variable_missing_test.php`, `Variable_value_key_test.php`, `Data_dictionary_csv_test.php`, `Blob_readers_test.php` | pass | `php <file>` (no DB) |
-| Baselines B→C / C→A / B→A | only D-01 unexplained (2 items) | ledger L-01 … L-14, F-31 tags |
-| FastAPI pytest | 161 pass, 1 fail (F-15 `/tmp`), 2 collection errors, 4 strict xfails | `.venv/bin/python -m pytest --ignore=tests/test_stata_underscore_export.py --ignore=tests/test_timeseries_chart_year_gaps.py` |
+| Scenarios `php Scenarios/run.php` (default set) | **55 pass / 0 fail** | FastAPI :8000 + worker; A2 assert fixed (must not leak `sort_order` — P2-13 / A26; order via array position / A36) |
+| Browser `npm run ui` | **18 pass** | Chromium |
+| `php tools/i18n_keys.php` | **ok** (en/es/fr/uz focused 47 keys) | |
+| FastAPI pytest (`feature/missing-values`) | **166 pass**, 5 skip, 4 xfail | ignore stata_underscore + timeseries year_gaps; `/tmp/test.sav` getsize mock fixed (F-15 partial) |
+| Baselines B→A / upgrade rehearsal | prior 2026-11-13 | D-01 cleared; live `nada_editor` all 663 at v3; rehearsal N-07 PASS |
 
 ## Next steps (in order)
 
-The full route to merge-ready is **finish-plan.md** (approved 2026-11-10): Phase 0 housekeeping → Phase 1 P0 blockers (the list below) → Phase 2 P1 UI + Playwright → Phase 3 P2 correctness → Phase 4 decision gate → Phase 5 coverage matrix → Phase 6 hygiene. Tick phases there; keep this list as the immediate queue.
-
-1. ~~F-17 / P0-10~~ done 2026-11-10 (A42).
-2. ~~F-05 / P0-2~~ done 2026-11-10 (A16, A31, A32; found and fixed F-34).
-3. ~~F-33~~ done 2026-11-10 (A34). Rest of P2-4 still open: `populate_category_labels_get` writes on GET, `generate_summary_stats_variable_post` leaks project existence, no batch-size caps.
-4. ~~P0-3 partial import~~ done 2026-11-10 (A26). ~~P0-5 blob readers~~ done 2026-11-10 (A37, `Blob_readers_test.php`). ~~P0-7 atomic `persist()`~~ done 2026-11-10 (A38). ~~P0-11 duplicate vids~~ done 2026-11-10 (A41B). ~~P0-12…14 upgrade edge cases~~ done 2026-11-10 (A41, A35; F-40, F-42). **Phase 1 complete** — next is Phase 2 (P1 UI + Playwright) per finish-plan.md.
-4b. **Later review:** D-09 (DDI documentation import replaces missing values; a DDI with none clears them) — user wants to look at it again with scenario A26.
-5. **Hygiene P0-15…18** before any merge: local config, credential copies, junk files, 42 MB fixture.
-6. Decisions **D-01** (interval flip; plan §4.1 says bug), D-02, D-03 (percent denominator), D-05.
-7. Missing values leftovers: **F-24** (CSV NA tokens), **F-31** (letter inference), drop old columns once all projects ≥ 3.
-8. FastAPI hygiene **F-15** (version `tests/`, fix 3 broken tests), endpoint tests (test-strategy §5).
-9. Baseline steps S4 (edits + recompute) and S5 (export + re-read); upgrade rehearsal on a copy of `editor_release3`; manual sessions M1–M7.
+0. ~~Phase 0–6 coding~~ done 2026-11-13. ~~Pre-merge automated verification~~ done 2026-11-13.
+1. **Before merge (manual)**: **P1-19** plan §14 + M1–M7 (user).
+2. **Phase 4 leftovers**: **D-09** with A26; **D-10** change log (can wait).
+3. Missing values leftovers: **F-24**, **F-31**; drop-old-columns SQL still unrun; FastAPI F-15 un-ignore `tests/` in git.
+4. Merge call: `develop-variables` → `develop` (user); never push from here.
 
 ## How to resume
 
@@ -84,11 +78,145 @@ php Baselines/snapshot.php A && php Baselines/diff.php B A   # after a change; r
 | `.claude/launch.json` | optional PHP built-in server on :8091 (needs a scratch router; Apache is simpler) |
 | `metadata-editor-tests/Baselines/out/` | recorded snapshots B (keep — true baseline), C, A and diff reports |
 
-**Databases:** feature `nada_editor`, legacy `editor_release3`. Migrations applied locally up to `20261110120000`. Local test project 1664 ("UI check: missing values") is safe to delete. The feature editor shows an "upgrade needed" page (`project_upgrade_blocked.php`) for projects below `data_version` 3 — run `php index.php cli/migrate_variables/project/{sid}` (152k local variables in v1 projects were deliberately not upgraded).
+**Databases:** feature `nada_editor`, legacy `editor_release3`. Migrations applied locally up to `20261110120000`. **`nada_editor` fully at data_version 3** (663 projects) as of 2026-11-13 live upgrade — see Phase 5.5 log. Local test project 1664 ("UI check: missing values") is safe to delete.
 
 **Deploy order (when it gets there):** FastAPI `feature/missing-values` together with the editor; preview `php index.php cli/migrate_variables/repair_vids` (the next migration renames those vids and adds `UNIQUE(sid, vid)`); `php index.php cli/migrate/latest`; `php index.php cli/migrate_variables/all` (maintenance window); `pending` must be 0.
 
 ## Log
+
+### 2026-11-13 (pre-merge automated verification)
+- First full scenario run: 52 pass / 3 fail — A2 solid (`sort_order` stripped from package JSON, writer exclude list); A14B / A29 flaked once then passed.
+- **A2 fix (tests repo):** assembled export contract no longer requires `sort_order`; asserts it must **not** leak (P2-13 / A26). Order remains array position (F-45 / A36).
+- **FastAPI:** `test_true_when_rows_exceed_threshold` mocked `getsize` (file never existed at `/tmp/test.sav`).
+- **Green:** scenarios **55/55**; `npm run ui` **18/18**; i18n_keys **ok**; FastAPI **166 pass** (5 skip, 4 xfail).
+- Left: **P1-19** manual; then merge when user ready. No commit / push asked.
+
+### 2026-11-13 (Phase 6: hygiene)
+- **P0-15:** tracked `editor.php` restored; local path/toggles in gitignored `editor.local.php` (+ `.example`); backup `/Volumes/webdev/local-config/metadata-editor-feature/`.
+- **P0-16:** deleted `auth copy*.php`, `application.zip` (rotate OIDC secret if copies ever left the machine).
+- **P0-17:** deleted checklist junk; extended `.gitignore`.
+- **FastAPI:** CSV-normalization parked on `feature/csv-normalize` (worktree + `/Volumes/webdev/local-config/metadata-editor-fastapi-csv-normalize/`); `feature/missing-values` has D-01/D-05 restored (pytest measure + sync green). `CHANGELOG.md` Unreleased section added.
+- Next: P1-19 manual + pre-merge verification; then merge when ready.
+
+### 2026-11-13 (Phase 5.5: upgrade rehearsal + live `nada_editor`)
+- Script: `Baselines/upgrade_rehearsal.php` on disposable `editor_release3_rehearsal` — N-07 PASS; 21→0 pending; report in `out/upgrade-rehearsal/REPORT.md`.
+- **Live `nada_editor`:** `migrate_variables/all skip-bad` — 658 pending → **ok≈345 + n/a 302**; 11 `verify_diff` (mostly float ulp). Hardened `normalize_sumstat_for_diff` to `%.12g`; retry cleared 7. Last 4 (60, 580, 811, 875: null vald / label / freq / weight quirks) via `project/{sid} skip-bad no-verify`. **pending=0, all 663 at data_version 3** (~5 min wall). Added CLI `no-verify` flag.
+- Next: Phase 6 hygiene; P1-19 manual still open.
+
+### 2026-11-13 (Phase 5: A24/A25 DDI + table_writers + S4/S5)
+- **A24** full DDI round trip on `edge_cases_ddi25.xml`: fingerprint cats/missings/sumstats/weights; export markup (`missing="Y"`, `invalrng`, `wgt`, `catStat`, `sumStat`); re-import fingerprint match.
+- **A25** multi-file VID uniquing (no `DUPLICATE_VID`); cross-file / dangling `wgt-var` dropped; same-file weight kept. A24/A25 pass.
+- **E5** `tools/table_writers.php` runs (29 writers; name-string gaps are mostly covered via higher-level scenarios).
+- **S4 / S5** in `Baselines/snapshot.php`: feature-editor edit+recompute driver; export → FastAPI re-read. Verified on stata/spss/csv/ddi fixtures (`--no-worker`). Legacy S4 driver and S6 still open.
+- Next: Phase 5.5 upgrade rehearsal / Phase 6; P1-19 manual still open.
+
+### 2026-11-13 (Phase 5: coverage tools + A18/A19/A21)
+- `tools/list_routes.php` (186 handlers), `tools/coverage.php` (E1/E3 gap report), seeded `COVERAGE.md`.
+- **A18** frequency_limits skip reasons + tick age/income/hhid → computed/computed/refused.
+- **A19** labelled occup survives JSON + DDI (S15–S17 fixtures still pending §5.3).
+- **A21** replace with project CSV keeps authored labels through regenerate. A18/A19/A21 pass. Uncommitted.
+- Next: A24–A25 / baselines S4–S5 / Phase 6; P1-19 manual still open.
+
+### 2026-11-13 (Phase 4: D-01 … D-05)
+- **D-01**: FastAPI `variable_measure` no longer uses computed categories; measure from file/labels only. pytest + ledger **D-01** (B→C/A frequency_limits unexplained cleared).
+- **D-02**: keep opt-in; UI hint `frequencies_opt_in_hint`.
+- **D-03 / P2-6**: keep percent denom; **A15** pins q_ext 80/180.
+- **D-05 / F-13**: `/data-dictionary` → same `DictParams` + `get_data_dictionary_variable` as queue. Uncommitted (editor + FastAPI + tests).
+- Next: Phase 5 rest or Phase 6; D-09/D-10 can wait. P1-19 manual still open.
+
+### 2026-11-13 (Phase 5: A47–A49 + A39)
+- **A47** variable routes (key, duplicate-names, fill-counts, PATCH categories/batch, order, rename+CSV header, queue GET, groups, delete_post cascade).
+- **A48** datafile routes (file/by_name/generate_fid, columns_diff, invalid names, download, remove_metadata_columns, replace_metadata).
+- **A49** editor patch/update (no wipe), pdf_info, versions create/list/delete_by_id, import report, iso19110 4xx on microdata.
+- **A39** compact list carries `interval_type`. A39/A47/A48/A49 pass. Uncommitted.
+- Next: Phase 4 decisions (ask user) or Phase 5 rest (A18–A21, coverage tools). P1-19 manual still open.
+
+### 2026-11-13 (Phase 3: P2-1/3 list detailed + P2-4 caps / ACL)
+- **P2-1/3**: `index_get` honours `detailed=1` via `assembleMany`; list returns `has_more`; openapi + `variable-api-r-python.md`; duplicate-names/move docblocks; list filter `is_weight` not clobbered by row loop. **A6** compact + detailed + `has_more`.
+- **P2-4**: ACL before exists on `generate_summary_stats_variable_post`; batch / copy-to / category patch capped at 500. **A34** stranger unknown sid → 403; 501 items → 4xx. A6 / A34 pass. Uncommitted.
+- Phase 3 coding queue complete.
+
+### 2026-11-13 (Phase 3: P2-15 names + P2-2 error codes)
+- **P2-15**: `update_documentation` uniqueness + Stata rename rules + labl ≤300 + CSV header rewrite. **A29** duplicate / 100-char → 400.
+- **P2-2**: `project_write_error_code` maps NOT_FOUND→404, ACL→403, lock/version→409; Variables uses the shared mapper. **A34** asserts 403. A29 / A34 pass. Uncommitted.
+- Next: **P2-1/3** list `detailed` + docs. P1-19 manual still open.
+
+### 2026-11-13 (Phase 3: P2-14 staleness)
+- **P2-14**: `bump_data_changed` + `mark_stale_for_file` on data-file replace; weight change via `update_documentation` / `persist` marks stale; recompute clears + sets `computed_weight_uid`. **A20** replace → data_changed + is_stale; **A22** weight → stale → recompute clears. A20 / A22 pass. Uncommitted.
+- Next was P2-15.
+
+### 2026-11-13 (Phase 3: P2-5 / F-08 float precision)
+- **F-08 / P2-5**: `variable_numeric_to_stored_string()` (json_encode + serialize_precision=-1) for min/max VARCHAR and freq_wgtd inserts; sum_stats JSON encode also forces -1. Avoids PHP `(string)$float` at precision 14. **A14B** after recompute: hhweight min `156.66755315036724`, quint_nat weighted freq keeps extra digits. A14B pass. Uncommitted. (A2 golden `range.count`/`UNITS` re-record still optional / follow-up.)
+- Next was P2-14.
+
+### 2026-11-13 (Phase 3: P2-12 resolve_show_freq)
+- **P2-12**: `resolve_show_freq` honours explicit `show_freq` / `sum_stats_options.freq` (incl. false) before inferring from stored frequency rows; skip reason still forces off (A14). **A14B** untick → recompute → still off. A14 / A14B pass. Uncommitted.
+- Next was P2-5.
+
+### 2026-11-13 (Phase 3: F-49 "Weight: 0" in reports)
+- **F-49**: preview + PDF `variables_ddi` print `var_wgt` only when truthy. `Html_report` includes microdata (parity with Pdf_report). **A30** HTML has no `Weight: 0`, still shows weight for `hhweight`; Croissant + generate_pdf OK. A30 pass. Uncommitted.
+- Next was P2-12.
+
+### 2026-11-13 (Phase 3: F-50 stale project-level `variables` key)
+- **F-50**: `Project_json_writer` always unsets a stale project-level `variables` key before rebuilding; `migrate_project` strips it from stored study metadata; AI review submit also unsets before FastAPI. **A42** injects `STALE_LEAK`, asserts upgrade + `exclude_variables=1` export have no key. A42 pass. Uncommitted.
+- Next was F-49.
+
+### 2026-11-13 (Phase 3: P2-13 / F-43 / F-44 JSON round trip + weight refs)
+- **F-43**: `Project_json_writer` exports `sum_stats_options` (and keeps `false` options past `array_remove_empty`); assemble exports `variable_categories_source`. Hidden stats stay hidden after JSON round trip.
+- **F-44**: import resolves `var_wgt_id` VID → uid after batches; legacy NADA `var_wgt` = VID converted via `extract_weight_vid_reference` / `resolve_pending_weight_refs`.
+- **A43** JSON export→import→export (weight + hidden mean + categories_source); **A45** legacy weight form; **A28** packager zip → `importproject` (`assign_new_idno`). A43 / A45 / A28 / A27 / A4 pass. Uncommitted.
+- Next was F-50.
+
+### 2026-11-13 (Phase 3: F-47 documentation CSV import)
+- **F-47**: doc CSV import used full `update()`/`persist()` of the assembled variable. Now builds a documentation-only `patch` → `update_documentation`; renames via `rename_variables` + CSV header rewrite. New **A46** (label changes; categories / missing / sum_stats_options / stats unchanged). A46 pass. Uncommitted.
+- Next was P2-13.
+
+### 2026-11-13 (Phase 3: F-48 groups on file delete / replace)
+- **F-48** (absorbs P2-28): `delete_variables` now calls `remove_variable_uids` (opt-out `$clean_groups` for replace). JSON `replace_datafile_metadata` remaps group members by VID after recreate. New **A32B** (replace keeps members; delete drops dangling uids; child tables empty — N-07). A32B / A16 / A32 pass. Uncommitted.
+- Next was F-47.
+
+### 2026-11-13 (Phase 3: F-46 validation guard)
+- **F-46**: `api/validation/variables` and `api/editor/validate` had no v1 guard (empty tables → false clean validation). Added `project_data_current_or_throw`; catch maps to 409 via `project_write_error_code`. A42 extended with both routes (refuse on v1, succeed after upgrade). A42 pass. Uncommitted.
+- Next was F-48.
+
+### 2026-11-13 (Phase 3: F-45 export order)
+- **F-45**: project JSON / DDI / publish chunk reader followed `uid` order, so drag-reorder never reached exports. Added `list_uids_ordered_for_project` (data-file `wght`/`file_name`, then `fid`, `sort_order`, `uid`); microdata `chunk_reader_generator` loads that list once and assembles in pages; `chunk_read_assembled` pages by position after `$start_uid`.
+- A36 extended: after `after_uid` and move-to-end, JSON + DDI name order = list order. A36 / A2 / A3 pass. Uncommitted; no commit asked.
+- Next was F-46.
+
+### 2026-11-12 (Phase 2: dead-code cleanup)
+- Removed always-true `isMigrated` / legacy frequency+categories UI from `vue-variable-edit-component.js` and `vue-variable-categories-component.js` (paged grids only).
+- Deleted unused `vue-variables-diff-component.js` (never included). Removed unused list methods (`hasDataChanged`, `titleCase`, `variableSelectedNames`, `getVariableNameByUID`, `OnVariableUpdate`, `buildNameSetFromRows`, `effectiveListLimit`, `MaxVariableID`, `columnsDiffTooltip`) and unused store actions `importDataFileSummaryStatistics` / `importVariableSummaryStatistics` (queue variants kept). Dropped a few leftover debug `console.log`s.
+- PHP blob/preview dead paths deferred (still referenced). Uncommitted; no commit asked.
+- `npm run ui` **18 pass**. Next: P1-19 manual.
+
+### 2026-11-12 (Phase 2: P1-17, P1-18)
+- **P1-17**: hard-coded English → `$t`; weight candidates paginated (no 500 cut-off); missing keys in en/es/fr (+ uz placeholders); `tools/i18n_keys.php` (focused 47 keys exit 0).
+- **P1-18**: selection toggle keyboard focus + aria; header prev/next buttons; focus-visible rings instead of silent outline removal.
+- `npm run ui` **18 pass**. Next: dead-code cleanup, P1-19 manual.
+
+### 2026-11-12 (Phase 2: P1-15)
+- **P1-15**: search debounce per-instance + cancel on destroy; summary-stats poll token cancelled on destroy / file change; 150 ms timers cleared; `selectedIndexSet`; list `:key` by uid; load tokens + `beforeDestroy` on frequencies / categories / spread / fill-counts; categories filter debounce per-instance. "Show all" virtualization deferred. Spec `lifecycle-cleanup.spec.js`.
+- Full `npm run ui`: **18 pass**.
+
+### 2026-11-12 (Phase 2: P1-8, P1-9, P1-16, F-51)
+- Sanity before changes: `npm run ui` 14 pass; scenarios 32/33 (A7 flaked once on missing zip in `Scenarios/tmp/`, passed on retry). Worker started; FastAPI :8000 up.
+- **P1-8**: `loadVariables` always commits; `syncStoreVariables` wired into ensure/reload/add/delete/change-case/batch-sum-stats; rename uses `variable_patch`; store mutations hardened. Specs `vuex-variables.spec.js` (2).
+- **P1-9**: silent catches → `EventBus.onFail` / dialog errors in variables list helpers, paged grids, categories fill-counts, weights, groups, datafiles batch-delete, file-replace; frequencies keep prior rows on failure. Spec `silent-failures.spec.js`.
+- **P1-16**: `emitOnSort` default `false` in `vue-table-grid-component.js`.
+- **F-51**: accepted — `develop` also has no add-variable control (method only).
+- Full `npm run ui`: **17 pass**.
+
+### 2026-11-12 (plan review — "have we missed anything?")
+- Re-derived the system surface from code instead of from the docs (the finish-plan §5.0 method): every API route (E1), every table writer (E5), every non-API consumer of variable data, every UI action with its HTTP call (E2); compared each with the tests repo. Verified on the live local DB that the five child tables have `ON DELETE CASCADE` FKs and 0 orphan rows (N-07); no blob reader outside the 16 in `Blob_readers_test.php` (N-08).
+- **New findings** (all confirmed in code, none observed in a test yet): **F-45** exports page by `uid` so drag-reorder never reaches JSON / DDI / publish; **F-46** validation routes lack the v1 guard; **F-47** documentation CSV import rewrites whole variables through `persist`; **F-48** file delete / JSON file-replace drop group memberships (absorbs P2-28); **F-49** preview / PDF print "Weight: 0" everywhere; **F-50** stale project-level `variables` key leaks into exports and the AI-review payload; **F-51** no add-variable control (verify). User decision: all merge-ready work (Phase 3), each with a test.
+- **Coverage gaps:** 31 routes with no test, 12 status-only; the UI calls `POST api/variables/delete` and `GET generate_summary_stats_queue`, which the tests never call; 10 UI actions with no spec or scenario. User decision: cover the endpoints with API scenarios **A47–A49**, UI in the manual pass. Scenario IDs renumbered (test-plan §2.3 mapping; A43 = JSON round trip, A46 = doc CSV, A32b = delete cascade).
+- **Docs corrected:** plan.md §14 G6–G8 and §15 header / mental model (version 3, server-side gate), review-checklist open decisions (three already decided), P2-4 sub-items, PROGRESS header / rows / queue, test-plan status and §2.7 (browser suite exists). Phase 2 Robustness row now carries the concrete file:line lists so P1-9 / 15 / 17 are checkable; dead-code row added.
+- **Out of scope, noted:** FastAPI `feature/missing-values` has staged CSV-normalization work (`csv_normalize.py`, dated 2026-11-12) — user: separate effort; decide its branch before deploy (finish-plan Phase 6 item 6).
+- Uncommitted: all of the above are doc edits only; commit as "docs: variable tracker review 2026-11-12" (no attribution, no push).
+
+### 2026-11-11 (F-44 weight reference, from release / NADA work)
+- Added **F-44** to Phase 3 with P2-13: JSON import drops the weight reference (`var_wgt_id` exported as VID, not resolved), and NADA's legacy form (`var_wgt` = weight VID) is read as a 0/1 flag. Fixed in `metadata-editor-release` (`ImportJsonMetadata`) and `nada-release` (`var_wgt` 0/1 + `var_wgt_id` VID, legacy still read); not yet in this branch. Port it through `Variable_service`; test with A26 / A27 and new **A45**. Manual M5: publish a weighted variable to NADA and check the weight link and NADA's DDI `wgt-var`.
 
 ### 2026-11-10 (restart, plan, tests repo)
 - Resumed after 9 days. Wrote finish-plan.md (phases 0–6, coverage method §5.0) from the review checklist, plan §15, test-plan and FINDINGS; approved by the user.

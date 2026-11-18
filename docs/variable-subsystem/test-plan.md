@@ -1,6 +1,6 @@
 # Variable subsystem — test plan
 
-Status: draft · 2026-10-31 · branch `develop-variables` (uncommitted)
+Status: draft · 2026-10-31 · branch `develop-variables` (uncommitted). **2026-11-12:** scenario IDs in §2.3 renumbered to match `Scenarios/run.php` (see the mapping at the top of §2.3); current results live in PROGRESS.md, not in §0.
 Companion to: `docs/variable-subsystem/plan.md` (design, §14 manual checklist), `docs/variable-subsystem/review-checklist.md` (P0–P3 findings), `TESTING.md` in the tests repo (how to run each kind of test).
 
 > **Paths.** Since 2026-11-10 the tests live in `/Volumes/webdev/metadata-editor-tests` (own git repo). Every `tests/…` path below means a path inside that repo, and every `php tests/…` command is run from that folder without the `tests/` prefix (`php Scenarios/run.php …`).
@@ -29,7 +29,7 @@ This file answers one question: **what must pass before the variable storage rew
 | A22C weight a var with `.a/.b/.c` | whole-file recompute fails: FastAPI `column 'q_ext' has dtype 'object', which is not numeric`. Likely the same root cause as P0-1 (editor does not send `missings`, so letters are never turned into NaN) |
 | A23 missing values | 98/99 PATCH reaches `var_invalrng` ✓; but stats not marked stale, recompute ignores 98/99 (vald 200, mean 26.1), export request has no `missings` for `q_num_miss` or `q_ext` (P0-1); un-marking category 98 leaves it in `var_invalrng` (P2-10). Recompute keeps the user's missing codes ✓; deleting the `.a` label keeps `.a` missing ✓ |
 
-**Found with the new DDI fixture** (`tests/fixtures/ddi/edge_cases_ddi25.xml`, imported by hand; scenarios A24/A25 to follow):
+**Found with the new DDI fixture** (`fixtures/ddi/edge_cases_ddi25.xml`; covered by **A24** / **A25** / A44):
 
 - **Sysmiss double count.** `Project_json_writer` (≈ line 546) adds a `Sysmiss` category with freq = `invd`, even when `invd` is already made up of declared missing codes. `q_resp` (8 = 15, 9 = 5, invd 20) exports `Sysmiss = 20` → frequencies sum to 220 of 200 cases; `q_ext` exports `Sysmiss = 60` instead of 20. Goes into JSON and DDI `catStat`.
 - **Missing range and `invalrng` items lost.** `<invalrng><range min="-9" max="-1"/><item VALUE="999"/>` imports as `var_invalrng = null`; only `catgry@missing="Y"` is read. DDI export writes no `<invalrng>` at all.
@@ -128,6 +128,8 @@ Keep A1–A16 green. Known red: A15 (P0-1), A16 (P0-2), A2 golden (P2-5 precisio
 
 Each creates a throwaway project, asserts, deletes. Grouped by risk.
 
+> **ID mapping (2026-11-12).** The runner took some IDs for other scenarios than the tables below planned. Written and in the runner: A17, A22 / A22B / A22C, A23, **A26 = partial DDI import** (planned "A27"), **A27 = hidden statistics write-back** (F-38), A31 copy project, A32 new version, A33 / A33B lock, A34 permissions, A35, **A36 = move / `after_uid` / `name_auto`** (planned "A38"), A37 by-name readers, A38 atomic persist, A41 / A41B upgrade, A42 v1 gate, A44 DDI `<invalrng>`. Renumbered for the unwritten ones: JSON round trip (planned "A26") → **A43**; dictionary CSV round trip (planned "A28") → **A46**; delete cascade + groups (planned "A32") → **A32b**; "A36 list paging 2,000 vars" and "A37 20,000 frequency rows" → fold into the §2.6 benchmarks; "A38 move" → A36; "A40 batch bad item" → covered by the `bulk-edit` browser spec and A9; new **A47 / A48 / A49** = untested routes (finish-plan §5.0). Read the tables below with this mapping.
+
 **Import from data files (needs FastAPI + worker)**
 
 | ID | Steps | Assert |
@@ -160,9 +162,10 @@ Each creates a throwaway project, asserts, deletes. Grouped by risk.
 
 | ID | Steps | Assert |
 |---|---|---|
-| A24 | DDI fixture D1 → import → export DDI → import into new project → export | normalised DDIs equal: `catgry@missing`, `catStat`, `sumStat`, `invalrng`, `wgt-var`, `wgt` |
-| A25 | D2 multi-file duplicate VIDs → import → export DDI/JSON/publish payload | no `DUPLICATE_VID`; IDs unique; weights point at the right var (P0-11, P2-13) |
+| A24 ✅ | DDI fixture D1 → import → export DDI → import into new project → export | fingerprint equal (cats/missings/sumstats/weights); DDI markup `catgry@missing`, `catStat`, `sumStat`, `invalrng`, `wgt` |
+| A25 ✅ | D2 multi-file duplicate VIDs → import → export DDI/JSON | no `DUPLICATE_VID`; IDs unique; cross-file/dangling weights dropped; same-file kept (P0-11, P2-13) |
 | A26 | JSON export → import: weights resolved by VID; `sum_stats_options` kept; no internal keys (`sort_order`, `distinct_value_count`…) in NADA payload (P2-13) | |
+| A45 | Import JSON in NADA's legacy weight form: `age` has `var_wgt: "V12"`, `var_is_wgt: "not-wgt"`; `wt` (V12) has `var_is_wgt: "wgt"`; also put the weight variable after the variables that use it (later batch) and add a second file with its own `V12` | `age` weighted by `wt` in the same file (uid stored, export writes `var_wgt_id: "V12"`); `age.var_wgt` = 0, `wt.var_wgt` = 1; the other file's `V12` not used; DDI export: `wgt-var="V12"` on `age`, `wgt="wgt"` on `wt` (F-44, P2-13) |
 | A27 | Partial import (categories on/off, match by file + var name) onto a v2 project with edits | edits not overwritten by stale blob; categories honour option (P0-3) |
 | A28 | Data dictionary CSV export → edit → import (V18) | names/labels/docs round trip; missings column populated from tables |
 | A29 | `validate_datafile_export` on a project with an invalid Stata label (e.g. non-integer code) | reports invalid (P0-4) |
@@ -239,9 +242,9 @@ Generate synthetic projects (Python + pyreadstat, same style as `make_frequency_
 
 Run with `curl -w '%{time_total}'` loops or a tiny PHP timer in `tests/Scenarios/bench.php`; store results in `tests/Scenarios/bench-results.md` so regressions are visible.
 
-### 2.7 Browser smoke (optional, later)
+### 2.7 Browser tests (Playwright, since 2026-11-10)
 
-A handful of Playwright scripts over the same fixtures would catch P1 UI regressions automatically (open variable, edit label, page grid, reorder). Worth it only after the manual pass in §3 stabilises.
+`npm run ui` in the tests repo (`ui/playwright.config.js`, Chromium; `ui/global-setup.js` creates a throwaway site admin through `ui/helper.php`, logs in through the real form; each spec imports its own fixture project). Specs: `batch-sum-stats` (P1-1), `bulk-edit` (P1-2, P1-5), `variable-info` (P1-6, P1-11), `open-and-save` (P1-10), `categories-grid` (P1-4), `selection` (P1-3), `reorder` (P1-7, P1-13) — 14 tests. Each fails on the old UI. Decision 2026-11-12: UI actions without a spec get their **endpoints** covered by API scenarios (A47–A49) and the interaction by the manual pass (P1-19); no further specs are required before merge.
 
 ---
 
@@ -295,7 +298,7 @@ Project: import `stata_extended_missings.dta` and `spss_user_missings.sav`.
 - Import DDI D1/D2, project JSON, partial import (categories on/off) (X1–X4).
 - Export DDI 2.5, JSON, ZIP, PDF, HTML, preview, Croissant; open each, spot-check `q_ext`, `hhweight`, `urbrur` (X5–X9).
 - Export data as Stata/SPSS/CSV; open in Stata/SPSS (or R `haven`): value labels, `.a` missings, SPSS user-missing ranges (F6).
-- Publish to a test NADA; check variable count, categories, weights on the NADA page (X7).
+- Publish to a test NADA; check variable count, categories, weights on the NADA page (X7). Weights (F-44): the weight variable shows "Weighted: Yes", a weighted variable links to its weight variable, and NADA's DDI export has `wgt` / `wgt-var`.
 - Duplicate file, duplicate project, create version; open the copy and compare a few vars (F12, X10, X11).
 
 ### M6 — Upgrade & cutover (≈30 min, staging)

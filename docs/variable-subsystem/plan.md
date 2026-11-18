@@ -618,9 +618,9 @@ Living list of **current** features. Use it as you go.
 | G3 | Delete project | Variables, files, disk gone | Child tables cascade | 3 | ☐ | ☐ |
 | G4 | Variable groups: add/remove members; survive var/file delete and project copy | Membership by `uid` | Groups still a blob | 4, 5 | ☐ | ☐ |
 | G5 | Project issues / validation jump to `variables/{fid}/…` | Opens the file | Still `file_id` in path | 4, 8 | ☐ | ☐ |
-| G6 | Legacy project (`data_version` 1) before ops upgrade | Today: blob-backed | Editor opens; variable detail/export from tables is empty or wrong until CLI upgrade. **No** API 409 gate. | 3 | ☐ | ☐ |
-| G7 | Upgrade one project (CLI or `POST …/migrate_variables`) | — | `data_version` 2; tables populated; export core matches pre-upgrade; JSONL `ok` event | 3, 8 | ☐ | ☐ |
-| G8 | Re-run upgrade on `data_version` 2 project | — | Skipped (`reason: current`); idempotent | 3 | ☐ | ☐ |
+| G6 | Legacy project (`data_version` < 3) before ops upgrade | Today: blob-backed | Editor shows the upgrade-needed page with the CLI command; **API: exports, publish, reports, validation and variable writes answer 409 `PROJECT_NEEDS_DATA_UPGRADE`** (F-17, F-46); reads open | 3 | ☐ | ☐ |
+| G7 | Upgrade one project (CLI or `POST …/migrate_variables`) | — | `data_version` 3 (steps 1 → 2 → 3); tables populated; export core matches pre-upgrade; JSONL `ok` event; bad rows named (`bad_variables`), `skip-bad` / `force` admin-only in the API | 3, 8 | ☐ | ☐ |
+| G8 | Re-run upgrade on a current project | — | Skipped (`reason: current`); idempotent | 3 | ☐ | ☐ |
 | G9 | Two users edit the same variable | Last write or conflict | Field save; optional `changed` check | 5 | ☐ | ☐ |
 | G10 | Large file (~3,000 vars) | Slow; huge payload | List stays usable | 4 | ☐ | ☐ |
 | G11 | Variable with very many distinct values | UI caps / hides | Threshold; no freq rows stored | 6 | ☐ | ☐ |
@@ -645,14 +645,15 @@ Living list of **current** features. Use it as you go.
 
 ## 15. Implementation status and release readiness
 
-Last updated: **2026-10-19**. **Release contract:** run `php index.php cli/migrate_variables/all` on every environment so `pending` is 0 before users edit legacy microdata. `editor_projects.data_version` is the only durable upgrade state; there is **no** runtime gate and **no** `variables_migrated` column.
+Last updated: **2026-10-19**; superseded for status by `finish-plan.md`, `PROGRESS.md` and `FINDINGS.md` (this section is kept for the mental model and the operator commands; the ticks below are as of 2026-10-19). **Release contract:** run `php index.php cli/migrate_variables/all` on every environment so `pending` is 0 before users edit legacy microdata. `editor_projects.data_version` is the only durable upgrade state; there is **no** `variables_migrated` column. **Since 2026-11-10 there is a server-side gate** (F-17): exports, publish, reports and variable writes on a project below `PROJECT_DATA_VERSION` answer 409 `PROJECT_NEEDS_DATA_UPGRADE`; reads stay open.
 
 ### 15.1 Mental model
 
 | `data_version` | Blob (`metadata`) | Tables | What users see |
 |---|---|---|---|
-| **1** (legacy microdata) | Still holds serialized export JSON; **only the upgrade step reads it** | Empty or stale until CLI runs | Same editor shell; list/detail/export from **tables** look empty or wrong until upgrade |
-| **2** (current) | Left in place, not refreshed on microdata writes | Populated via `persist` or step 1→2 | Full table-backed UX: compact list, paged categories/frequencies, assemble export |
+| **1** (legacy microdata) | Still holds serialized export JSON; **only the upgrade step reads it** | Empty until the CLI runs | Upgrade-needed page (`project_upgrade_blocked.php`); API exports / writes refused (409) |
+| **2** (2026-10) | Left in place, not refreshed | Populated via step 1→2; missing values still in `missing_codes` / `is_missing` / `user_missings` | Same as 1 until step 2→3 runs (the gate compares with `PROJECT_DATA_VERSION` = 3) |
+| **3** (current, since 2026-11-01) | Left in place, not refreshed on microdata writes | Populated via `persist` or steps 1→2→3; missing values in `variable_missing` (missing-values-model.md) | Full table-backed UX: compact list, paged categories/frequencies, missing-values section, assemble export |
 
 **Serving rule:** microdata always uses assemble/persist — not a dual reader. **Upgrade rule:** `Project_data_migrator` runs step(s) until `data_version` reaches `PROJECT_DATA_VERSION`; on failure the version is unchanged and the JSONL log records `reason` (`tables_not_empty`, `verify_diff`, `exception`, etc.). Use `force` to overwrite table rows from the blob when both exist.
 
