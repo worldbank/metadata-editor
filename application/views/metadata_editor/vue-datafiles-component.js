@@ -366,18 +366,23 @@ Vue.component('datafiles', {
                 return;
             }
         
+            var vm = this;
+            var failures = [];
             let deletionPromises = this.selected_files.map(async (file_id) => {                
                 try {
                     await this.deleteFileByFileId(file_id);
                 } catch (error) {
                     console.error(`Error deleting file with ID ${file_id}:`, error);
-                    // Optionally, handle the error, e.g., by notifying the user
+                    failures.push(file_id);
                 }
             });
         
             await Promise.all(deletionPromises);
             this.reloadDataFiles();
             this.selected_files = [];
+            if (failures.length && typeof EventBus !== 'undefined') {
+                EventBus.$emit('onFail', (vm.$t('failed') || 'Failed') + ': ' + failures.join(', '));
+            }
         },
         deleteFileByFileId: async function(file_id)
         {
@@ -390,7 +395,7 @@ Vue.component('datafiles', {
                 return true;
             } catch (error) {
                 console.log(error);
-                return error; // Return the error object in case of failure
+                throw error;
             }
         },
         deleteFile:function(file_idx,confirm_=false)
@@ -463,7 +468,10 @@ Vue.component('datafiles', {
             }catch(e){
                 console.log("failed",e);
                 this.dialog.is_loading=false;
-                this.dialog.message_error=this.$t("failed") +  ": " + e.response.data.message;
+                var detail = (e && e.response && e.response.data && e.response.data.message)
+                    ? e.response.data.message
+                    : ((e && e.message) || 'Request failed');
+                this.dialog.message_error=this.$t("failed") +  ": " + detail;
             }
         },
         importSummaryStatisticsQueueStatusCheck: async function(file_id,job_id){

@@ -61,7 +61,10 @@ Vue.component('dialog-datafile-replace', {
             })
             .catch(function (error) {
                 console.log(error);
-                vm.errors.push(error.response.data.message);
+                var msg = (error && error.response && error.response.data && error.response.data.message)
+                    ? error.response.data.message
+                    : ((error && error.message) || 'File replace failed');
+                vm.errors.push(msg);
                 vm.is_processing=false;
             })            
         }

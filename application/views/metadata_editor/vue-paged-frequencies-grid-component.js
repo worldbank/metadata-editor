@@ -29,12 +29,19 @@ Vue.component('paged-frequencies-grid', {
             validFreqWgtdTotal: null
         };
     },
+    created: function() {
+        this.loadToken = 0;
+    },
     mounted: function() {
         this.bootstrap();
+    },
+    beforeDestroy: function() {
+        this.loadToken++;
     },
     watch: {
         uid: function(newUid, oldUid) {
             if (newUid && String(newUid) !== String(oldUid)) {
+                this.loadToken++;
                 this.resetPaging();
                 this.bootstrap();
             }
@@ -128,15 +135,27 @@ Vue.component('paged-frequencies-grid', {
             if (cursor) {
                 params.cursor = cursor;
             }
+            var token = ++vm.loadToken;
+            var requestUid = String(vm.uid);
             return axios.get(vm.apiBase(), {params: params})
                 .then(function(response) {
+                    if (token !== vm.loadToken || String(vm.uid) !== requestUid) {
+                        return;
+                    }
                     vm.applyPage(response.data || {});
                 })
                 .catch(function(err) {
+                    if (token !== vm.loadToken) {
+                        return;
+                    }
                     vm.loading = false;
-                    vm.rows = [];
-                    vm.total = 0;
-                    console.log('paged frequencies load failed', err);
+                    // Keep the previous page visible; emptying looked like "no frequencies" (P1-9).
+                    var msg = (err && err.response && err.response.data && err.response.data.message)
+                        ? String(err.response.data.message)
+                        : (vm.$t('failed') || 'Could not load frequencies');
+                    if (typeof EventBus !== 'undefined') {
+                        EventBus.$emit('onFail', msg);
+                    }
                 });
         },
         loadPageByIndex: function(targetIndex) {
@@ -160,8 +179,14 @@ Vue.component('paged-frequencies-grid', {
                     vm.pageCursors.push(vm.nextCursor);
                     vm.pageIndex++;
                     return step();
-                }).catch(function() {
+                }).catch(function(err) {
                     vm.pagingBusy = false;
+                    var msg = (err && err.response && err.response.data && err.response.data.message)
+                        ? String(err.response.data.message)
+                        : (vm.$t('failed') || 'Could not load frequencies');
+                    if (typeof EventBus !== 'undefined') {
+                        EventBus.$emit('onFail', msg);
+                    }
                 });
             };
             return step();

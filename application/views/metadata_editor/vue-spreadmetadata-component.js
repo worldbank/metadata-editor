@@ -38,7 +38,11 @@ Vue.component('spread-metadata', {
         }
     },
     created: function(){
+        this.requestToken = 0;
         this.loadSpreadMatches();
+    },
+    beforeDestroy: function(){
+        this.requestToken++;
     },
     methods:{
         sourceUids: function() {
@@ -58,10 +62,14 @@ Vue.component('spread-metadata', {
             if (!uids.length || !vm.ProjectID) {
                 return;
             }
+            var token = ++vm.requestToken;
             vm.matches_loading = true;
             axios.post(CI.base_url + '/api/variables/' + vm.ProjectID + '/spread/matches', {
                 source_uids: uids
             }).then(function(response) {
+                if (token !== vm.requestToken) {
+                    return;
+                }
                 var rows = (response.data && response.data.matches) ? response.data.matches : [];
                 vm.variable_matches = rows.map(function(row) {
                     row.selected = false;
@@ -69,12 +77,18 @@ Vue.component('spread-metadata', {
                     return row;
                 });
             }).catch(function(error) {
+                if (token !== vm.requestToken) {
+                    return;
+                }
                 var msg = (error.response && error.response.data && error.response.data.message)
                     ? error.response.data.message
                     : (vm.$t('failed_to_spread_metadata') || 'Failed to load matches');
                 vm.matches_error = msg;
                 EventBus.$emit('onFail', msg);
             }).then(function() {
+                if (token !== vm.requestToken) {
+                    return;
+                }
                 vm.matches_loading = false;
             });
         },
@@ -91,11 +105,15 @@ Vue.component('spread-metadata', {
             var items = selected.map(function(match) {
                 return { source_uid: match.source_uid, target_uid: match.uid };
             });
+            var token = ++vm.requestToken;
             vm.spreading = true;
             axios.post(CI.base_url + '/api/variables/' + vm.ProjectID + '/spread', {
                 items: items,
                 groups: vm.options
             }).then(function(response) {
+                if (token !== vm.requestToken) {
+                    return;
+                }
                 var skipped = response.data && response.data.skipped ? response.data.skipped : [];
                 var count = (response.data && response.data.count) || 0;
                 if (skipped.length && !count) {
@@ -111,11 +129,17 @@ Vue.component('spread-metadata', {
                 EventBus.$emit('onSuccess', vm.$t('spreading_metadata') || 'Metadata spread');
                 vm.$emit('input', false);
             }).catch(function(error) {
+                if (token !== vm.requestToken) {
+                    return;
+                }
                 var msg = (error.response && error.response.data && error.response.data.message)
                     ? error.response.data.message
                     : (vm.$t('failed_to_spread_metadata') || 'Failed to spread metadata');
                 EventBus.$emit('onFail', msg);
             }).then(function() {
+                if (token !== vm.requestToken) {
+                    return;
+                }
                 vm.spreading = false;
             });
         },

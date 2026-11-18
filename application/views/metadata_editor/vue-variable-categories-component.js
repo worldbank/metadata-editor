@@ -3,19 +3,6 @@ Vue.component('variable-categories', {
     props:['value'],
     data: function () {    
         return {
-            catgry_columns:[
-                {
-                    "key": "value",
-                    "title": this.$t("value"),
-                    "type": "text",
-                    "is_unique": true
-                },
-                {
-                    "key": "labl",
-                    "title": this.$t("label"),
-                    "type": "text"
-                }
-            ],
             categories_total: 0,
             unlabelled_total: 0,
             source_missing: 0,
@@ -23,15 +10,20 @@ Vue.component('variable-categories', {
             create_from_freq_status: ''
         }
     },
+    created: function () {
+        this.fillCountsToken = 0;
+    },
     mounted: function () {
-        if (this.isMigrated) {
-            this.categories_total = this.variable.category_count || 0;
-            this.loadUnlabelledCount();
-        }
+        this.categories_total = this.variable.category_count || 0;
+        this.loadUnlabelledCount();
+    },
+    beforeDestroy: function () {
+        this.fillCountsToken++;
     },
     watch: {
         'value.uid': function(newUid, oldUid) {
-            if (this.isMigrated && newUid && newUid !== oldUid) {
+            if (newUid && newUid !== oldUid) {
+                this.fillCountsToken++;
                 this.categories_total = (this.variable && this.variable.category_count) || 0;
                 this.loadUnlabelledCount();
             }
@@ -59,37 +51,14 @@ Vue.component('variable-categories', {
             if (!confirm(this.$t("confirm_clear_categories"))){
                 return;
             }
-            if (this.isMigrated) {
-                var grid = this.$refs.catGrid;
-                if (grid && grid.clearAll) {
-                    grid.clearAll().then(function(){});
-                }
-                return;
+            var grid = this.$refs.catGrid;
+            if (grid && grid.clearAll) {
+                grid.clearAll().then(function(){});
             }
-            this.variable.var_catgry_labels=[];
         },
         refreshCategories: function(){
-            if (this.isMigrated) {
-                this.fillDialog = true;
-                this.loadUnlabelledCount();
-                return;
-            }
-            if (!confirm(this.$t("confirm_reload_categories"))){
-                return;
-            }
-
-            var labels=[];
-
-            for (var i=0;i<this.variable.var_catgry.length;i++){
-                labels.push(
-                    {
-                        "value":this.variable.var_catgry[i].value,
-                        "labl":this.variable.var_catgry[i].labl
-                    }
-                )
-            }
-
-            Vue.set(this.variable, 'var_catgry_labels', labels);
+            this.fillDialog = true;
+            this.loadUnlabelledCount();
         },
         /**
          * Claim every observed value that is not yet a category. Labels stay empty for
@@ -97,7 +66,7 @@ Vue.component('variable-categories', {
          */
         createCategoriesFromFrequencies: function() {
             var vm = this;
-            if (!vm.isMigrated || !vm.variable || !vm.variable.uid || !vm.ProjectID) {
+            if (!vm.variable || !vm.variable.uid || !vm.ProjectID) {
                 return;
             }
             if (!(vm.unlabelled_total > 0) || vm.create_from_freq_status === 'saving') {
@@ -116,12 +85,12 @@ Vue.component('variable-categories', {
                 .catch(function(err) {
                     vm.create_from_freq_status = 'error';
                     console.log('create categories from frequencies failed', err);
-                    EventBus.$emit('onFail', 'Failed to create categories');
+                    EventBus.$emit('onFail', vm.$t('failed_to_create_categories') || 'Failed to create categories');
                 });
         },
         restoreOriginalLabels: function() {
             var vm = this;
-            if (!vm.isMigrated || !vm.variable || !vm.variable.uid || !vm.ProjectID) {
+            if (!vm.variable || !vm.variable.uid || !vm.ProjectID) {
                 return;
             }
             if (!(vm.source_missing > 0) || vm.create_from_freq_status === 'saving') {
@@ -154,12 +123,16 @@ Vue.component('variable-categories', {
         },
         loadUnlabelledCount: function(closeIfEmpty) {
             var vm = this;
-            if (!vm.isMigrated || !vm.variable || !vm.variable.uid || !vm.ProjectID) {
+            if (!vm.variable || !vm.variable.uid || !vm.ProjectID) {
                 return;
             }
+            var token = ++vm.fillCountsToken;
             var url = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + vm.variable.uid + '/categories/fill-counts';
             axios.get(url)
                 .then(function(response) {
+                    if (token !== vm.fillCountsToken) {
+                        return;
+                    }
                     var data = response.data || {};
                     vm.source_missing = data.source_missing || 0;
                     vm.unlabelled_total = data.frequency_missing || 0;
@@ -168,7 +141,15 @@ Vue.component('variable-categories', {
                     }
                 })
                 .catch(function(err) {
-                    console.log('load category fill counts failed', err);
+                    if (token !== vm.fillCountsToken) {
+                        return;
+                    }
+                    var msg = (err && err.response && err.response.data && err.response.data.message)
+                        ? String(err.response.data.message)
+                        : (vm.$t('failed') || 'Could not load category fill counts');
+                    if (typeof EventBus !== 'undefined') {
+                        EventBus.$emit('onFail', msg);
+                    }
                 });
         },
         GetFieldTitle: function (code, default_title='') {
@@ -201,9 +182,6 @@ Vue.component('variable-categories', {
         }
     },
     computed: {
-        isMigrated: function() {
-            return true;
-        },
         ProjectID: function() {
             return this.$store.state.project_id;
         },
@@ -216,17 +194,6 @@ Vue.component('variable-categories', {
                 this.$emit('update:value', val);
             }
         },
-        labelRows: {
-            get() {
-                if (!this.variable.var_catgry_labels) {
-                    Vue.set(this.variable, 'var_catgry_labels', []);
-                }
-                return this.variable.var_catgry_labels;
-            },
-            set(val) {
-                Vue.set(this.variable, 'var_catgry_labels', val);
-            }
-        },
         VariableTemplate: function()
         {
             let items=this.$store.state.formTemplate.template.items;
@@ -234,17 +201,7 @@ Vue.component('variable-categories', {
             return item;        
         },
         categoriesCount: function() {
-            if (this.isMigrated) {
-                return this.categories_total || 0;
-            }
-            if (!this.variable) return 0;
-            if (this.variable.var_catgry_labels && this.variable.var_catgry_labels.length > 0) {
-                return this.variable.var_catgry_labels.length;
-            }
-            if (this.variable.var_catgry && this.variable.var_catgry.length > 0) {
-                return this.variable.var_catgry.length;
-            }
-            return 0;
+            return this.categories_total || 0;
         },
         fillAvailable: function() {
             return this.source_missing > 0 || this.unlabelled_total > 0;
@@ -275,8 +232,8 @@ Vue.component('variable-categories', {
                     </div>
                 </div>
                 <div class="section-list-body">
-                    <div v-if="variable.var_intrvl=='discrete' || isMigrated" class="section-rows">
-                        <div v-if="isMigrated" class="m-2">
+                    <div class="section-rows">
+                        <div class="m-2">
                             <paged-categories-grid
                                 ref="catGrid"
                                 :sid="ProjectID"
@@ -285,15 +242,7 @@ Vue.component('variable-categories', {
                                 @saved="onGridSaved"
                             />
                         </div>
-                        <div v-else class="m-2">
-                            <table-grid-component 
-                                v-model="labelRows" 
-                                :columns="catgry_columns"
-                                >
-                            </table-grid-component>
-                        </div>
                     </div>
-                    <v-alert outlined v-else class="m-3 border text-center p-3 text-secondary">{{$t("only_for_discrete_variables")}}</v-alert>
                 </div>
                 <variable-missing-values
                     :value="variable"

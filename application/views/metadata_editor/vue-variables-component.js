@@ -125,6 +125,11 @@ Vue.component('variables', {
     created: async function(){
         // Not in data(): no reactivity needed, and it must keep lodash's flush / cancel.
         this.saveVariableDebounced = _.debounce(this.saveVariableNow, 500);
+        // Same pattern for search (a debounced Vue method loses cancel — P1-15 / P1-10).
+        this.onVariableSearchDebounced = _.debounce(this.runVariableSearch, 300);
+        this.statsPollToken = 0;
+        this.editOpenTimer = null;
+        this.multiInitTimer = null;
         this.fid=this.$route.params.file_id;
         try {
             var saved = parseInt(localStorage.getItem('variables_list_page_size'), 10);
@@ -140,15 +145,28 @@ Vue.component('variables', {
         this.ensureVariablesLoaded();
     },
     beforeDestroy: function () {
-        // Leaving the page (e.g. another tab of the editor): save what is pending.
+        // Leaving the page: save pending edits, stop polls / timers (P1-15).
+        this.statsPollToken++;
         if (this.saveVariableDebounced) {
             this.saveVariableDebounced.flush();
+        }
+        if (this.onVariableSearchDebounced && this.onVariableSearchDebounced.cancel) {
+            this.onVariableSearchDebounced.cancel();
+        }
+        if (this.editOpenTimer) {
+            clearTimeout(this.editOpenTimer);
+            this.editOpenTimer = null;
+        }
+        if (this.multiInitTimer) {
+            clearTimeout(this.multiInitTimer);
+            this.multiInitTimer = null;
         }
     },
     watch: {
         '$route.params.file_id': function(newFileId) {
             if (newFileId && newFileId !== this.fid) {
                 this.flushPendingVariableSave();
+                this.statsPollToken++; // abandon an in-flight summary-stats poll
                 this.fid = newFileId;
                 this.edit_items = [];
                 this.page_action = 'list';
@@ -156,7 +174,9 @@ Vue.component('variables', {
             }
         },
         variable_search: function() {
-            this.onVariableSearchDebounced();
+            if (this.onVariableSearchDebounced) {
+                this.onVariableSearchDebounced();
+            }
         },
     },
     methods: {
@@ -228,17 +248,7 @@ Vue.component('variables', {
             }
             used[candidate.toLowerCase()] = true;
             return candidate;
-        },
-        buildNameSetFromRows: function(rows) {
-            var used = {};
-            (rows || []).forEach(function(v) {
-                if (v && v.name) {
-                    used[String(v.name).toLowerCase()] = true;
-                }
-            });
-            return used;
-        },
-        openBatchSumStatsOptionsDialog: function() {
+        },        openBatchSumStatsOptionsDialog: function() {
             var vm = this;
             vm.fetchAllVariablesInFile()
                 .then(function(rows) {
@@ -249,14 +259,7 @@ Vue.component('variables', {
                     console.log('load variables for batch sum-stats', err);
                     EventBus.$emit('onFail', vm.apiErrorMessage(err, 'Could not load variables'));
                 });
-        },
-        effectiveListLimit: function() {
-            if (this.listShowAll && this.listTotal > 0) {
-                return this.listTotal;
-            }
-            return this.listLimit;
-        },
-        patchListRow: function(uid, variable) {
+        },        patchListRow: function(uid, variable) {
             if (!uid || !variable) {
                 return;
             }
@@ -280,8 +283,12 @@ Vue.component('variables', {
                         names: (res.data && res.data.names) ? res.data.names : {}
                     };
                 })
-                .catch(function() {
-                    vm.duplicateNamesApi = { count: 0, names: {} };
+                .catch(function(err) {
+                    // Do not pretend there are zero duplicates when the check failed (P1-9).
+                    vm.duplicateNamesApi = { count: 0, names: {}, error: true };
+                    if (typeof EventBus !== 'undefined') {
+                        EventBus.$emit('onFail', vm.apiErrorMessage(err, vm.$t('failed') || 'Could not check duplicate names'));
+                    }
                 });
         },
         loadAllListRows: function() {
@@ -463,6 +470,8 @@ Vue.component('variables', {
                 })
                 .then(function() {
                     vm.fetchColumnsDiff();
+                    // Seed Vuex for group picker / other consumers (P1-8).
+                    return vm.syncStoreVariables();
                 });
         },
         fetchColumnsDiff: function() {
@@ -493,7 +502,9 @@ Vue.component('variables', {
                     vm.columns_diff_loading = false;
                     vm.columns_diff = null;
                     vm.invalid_names = [];
-                    console.log('columns_diff / invalid_variable_names error', err);
+                    if (typeof EventBus !== 'undefined') {
+                        EventBus.$emit('onFail', vm.apiErrorMessage(err, vm.$t('failed') || 'Could not check data-file columns'));
+                    }
                 });
         },
         clearVariableSearch: function(){
@@ -522,7 +533,9 @@ Vue.component('variables', {
         reloadVariablesAfterBatchSumStats: function(){
             var vm = this;
             if (!vm.fid || !vm.ProjectID) return;
-            vm.loadListPage(vm.listOffset);
+            vm.loadListPage(vm.listOffset).then(function() {
+                return vm.syncStoreVariables();
+            });
         },
         scrollToVariableBottom: function(){            
             document.getElementById('variables-table').scrollTop= document.getElementById('variables-table').scrollHeight;
@@ -607,10 +620,10 @@ Vue.component('variables', {
         },
         validateVariableNameForRename: function(name) {
             var n = (name && String(name).trim()) || '';
-            if (n === '') return { valid: false, message: 'Variable name is required.' };
-            if (n.length > 32) return { valid: false, message: 'Variable name cannot be longer than 32 characters.' };
-            if (!/^[a-zA-Z]/.test(n)) return { valid: false, message: 'Variable name must start with a letter (a-z, A-Z).' };
-            if (!/^[a-zA-Z0-9_]+$/.test(n)) return { valid: false, message: 'Variable name may only contain letters, numbers, and underscores. No spaces or special characters.' };
+            if (n === '') return { valid: false, message: this.$t('var_name_required') };
+            if (n.length > 32) return { valid: false, message: this.$t('var_name_too_long') };
+            if (!/^[a-zA-Z]/.test(n)) return { valid: false, message: this.$t('var_name_start_letter') };
+            if (!/^[a-zA-Z0-9_]+$/.test(n)) return { valid: false, message: this.$t('var_name_chars') };
             return { valid: true, message: '' };
         },
         onVariableNameBlur: function(index) {
@@ -655,6 +668,12 @@ Vue.component('variables', {
                     }
                     if (variable.uid) {
                         vm.patchListRow(variable.uid, { name: newName });
+                        // Keep the Vuex copy used by groups / weight picker in step (P1-8).
+                        vm.$store.commit('variable_patch', {
+                            fid: vm.fid,
+                            uid: variable.uid,
+                            patch: { name: newName }
+                        });
                     }
                     vm.fetchDuplicateNames();
                 })
@@ -670,7 +689,7 @@ Vue.component('variables', {
         changeCase: function()
         {
             var vm = this;
-            vm.changeCaseUpdateStatus = "Applying...";
+            vm.changeCaseUpdateStatus = vm.$t('change_case_applying');
 
             var url = CI.base_url + "/api/variables/change_case/" + vm.ProjectID + "/" + vm.fid;
             var body = {
@@ -683,18 +702,23 @@ Vue.component('variables', {
                     var updated = response.data && response.data.updated !== undefined ? response.data.updated : 0;
                     return vm.reloadDataFileVariables()
                         .then(function () {
-                            EventBus.$emit("onSuccess", updated ? (updated + " " + (updated === 1 ? "variable" : "variables") + " updated.") : "Change case applied.");
+                            var msg = updated
+                                ? vm.$t('change_case_applied_count', { count: updated })
+                                : vm.$t('change_case_applied');
+                            EventBus.$emit("onSuccess", msg);
                             vm.changeCaseUpdateStatus = "";
                             vm.changeCaseDialog = false;
                         })
                         .catch(function () {
-                            EventBus.$emit("onFail", "Change case applied but failed to refresh variables.");
+                            EventBus.$emit("onFail", vm.$t('change_case_refresh_failed'));
                             vm.changeCaseUpdateStatus = "";
                             vm.changeCaseDialog = false;
                         });
                 })
                 .catch(function (error) {
-                    var msg = (error.response && error.response.data && error.response.data.message) ? error.response.data.message : "Failed to apply change case";
+                    var msg = (error.response && error.response.data && error.response.data.message)
+                        ? error.response.data.message
+                        : vm.$t('change_case_failed');
                     EventBus.$emit("onFail", msg);
                     vm.changeCaseUpdateStatus = "";
                 });
@@ -775,11 +799,9 @@ Vue.component('variables', {
             }
         },
         isVariableSelected: function(index)
-        { 
-            if (this.edit_items.includes(index)){
-                return true;
-            }
-            return false;
+        {
+            // O(1) via selectedIndexSet (edit_items.includes per row was O(n·m) — P1-15).
+            return !!this.selectedIndexSet[index];
         },
         /** Tiny control in the V column — add/remove from selection without modifier keys. */
         toggleVariableSelection: function(index) {
@@ -845,7 +867,11 @@ Vue.component('variables', {
                 }).then(function() {
                     vm.setVariableEditBaseline(index);
                     vm.scrollToVariableRow(index);
-                    setTimeout(function() {
+                    if (vm.editOpenTimer) {
+                        clearTimeout(vm.editOpenTimer);
+                    }
+                    vm.editOpenTimer = setTimeout(function() {
+                        vm.editOpenTimer = null;
                         if (token !== vm.navigation_token) {
                             return;
                         }
@@ -954,6 +980,8 @@ Vue.component('variables', {
                             vm.scrollToVariableBottom();
                         }
                         vm.fetchDuplicateNames();
+                        // Groups / weight dialogs read state.variables[fid] (P1-8).
+                        return vm.syncStoreVariables();
                     });
                 });
             };
@@ -1186,11 +1214,11 @@ Vue.component('variables', {
                         }));
                         return;
                     }
-                    EventBus.$emit('onSuccess', 'Variables saved!');
+                    EventBus.$emit('onSuccess', vm.$t('variables_saved'));
                 })
                 .catch(function (error) {
                     console.log(error);
-                    EventBus.$emit('onFail', vm.apiErrorMessage(error, 'Failed to save variables'));
+                    EventBus.$emit('onFail', vm.apiErrorMessage(error, vm.$t('failed') || 'Failed to save variables'));
                 });
         },
         /**
@@ -1285,7 +1313,7 @@ Vue.component('variables', {
             var sent_snapshot = (vm.edit_items.length === 1) ? _.cloneDeep(vm.variables[vm.edit_items[0]]) : null;
             axios.patch(url, payload)
             .then(function (response) {
-                EventBus.$emit('onSuccess', 'Variable saved!');
+                EventBus.$emit('onSuccess', vm.$t('variable_saved'));
                 // Update variable_copy only after successful save
                 if (vm.edit_items.length === 1 && sent_snapshot
                     && Number(sent_snapshot.uid) === Number(vm.variables[vm.edit_items[0]] && vm.variables[vm.edit_items[0]].uid)) {
@@ -1297,7 +1325,7 @@ Vue.component('variables', {
             })
             .catch(function (error) {
                 console.log(error);
-                EventBus.$emit('onFail', vm.apiErrorMessage(error, 'Failed to save variable'));
+                EventBus.$emit('onFail', vm.apiErrorMessage(error, vm.$t('failed') || 'Failed to save variable'));
             })
             .then(function () {
                 //console.log("request completed");
@@ -1380,23 +1408,10 @@ Vue.component('variables', {
             this.flushPendingVariableSave();
             this.page_action="list";
             this.edit_items=[];
-        },
-        hasDataChanged: function(){
-            if (this.edit_items.length === 0) return false;
-            return JSON.stringify(this.variables[this.edit_items[0]])!==JSON.stringify(this.variable_copy);
-        },
-        hasMultiVariableDataChanged: function(val) {
+        },        hasMultiVariableDataChanged: function(val) {
             // Changed since the form was initialised (not since the template: template
             // defaults are not the selected variables' values, review P1-2).
             return Object.keys(this.multiChangedFields()).length > 0;
-        },
-        titleCase: function(str) {
-            return str.replace(
-              /\w\S*/g,
-              function(txt) {
-                return txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase();
-              }
-            );
         },        
         deleteVariable: function()
         {
@@ -1423,11 +1438,13 @@ Vue.component('variables', {
                 vm.edit_items = [];
                 vm.loadListPage(vm.listOffset).then(function() {
                     vm.fetchDuplicateNames();
-                    if (!vm.variables.length) {
-                        return;
-                    }
-                    var newIdx = Math.min(prevIdx, vm.variables.length - 1);
-                    vm.editVariable(newIdx);
+                    return vm.syncStoreVariables().then(function() {
+                        if (!vm.variables.length) {
+                            return;
+                        }
+                        var newIdx = Math.min(prevIdx, vm.variables.length - 1);
+                        vm.editVariable(newIdx);
+                    });
                 });
             })
             .catch(function (error) {
@@ -1443,19 +1460,8 @@ Vue.component('variables', {
         variableSelectedCount: function()
         {
             return this.edit_items.length;
-        },
-        variableSelectedNames: function()
-        {
-            let var_names=[];
-            this.edit_items.forEach((item) => {
-                var_names.push(this.variables[item].name);
-            });
-
-            return var_names;
-        },
-        //on selection of multiple variables
+        },        //on selection of multiple variables
         initializeMultiVariable: function(){
-            console.log("Initializing multi-variable selection");
             this.is_initializing_multi = true;
             
             this.variableMultiple=JSON.parse(JSON.stringify(this.variableMultipleTemplate));
@@ -1506,7 +1512,6 @@ Vue.component('variables', {
                 let variable=this.selectedVariables[i];
                 for(k=0;k<fields.length;k++){
                     let field=fields[k];
-                    console.log("field",field);
                     if (field=="sum_stats_options"){
                         // Check if both variables have sum_stats_options
                         if (variable[field] && this.variableMultiple[field]) {
@@ -1560,7 +1565,11 @@ Vue.component('variables', {
             // (including weight). has_clicked_edit must be cleared or multi saves never run.
             var vm = this;
             this.$nextTick(function() {
-                setTimeout(function() {
+                if (vm.multiInitTimer) {
+                    clearTimeout(vm.multiInitTimer);
+                }
+                vm.multiInitTimer = setTimeout(function() {
+                    vm.multiInitTimer = null;
                     vm.is_initializing_multi = false;
                     vm.has_clicked_edit = false;
                 }, 150);
@@ -1664,23 +1673,41 @@ Vue.component('variables', {
                 is_loading:true
             }
 
+            // New poll generation; beforeDestroy / file change bumps this (P1-15).
+            var pollToken = ++this.statsPollToken;
             try{
                 let result=await this.$store.dispatch('importDataFileSummaryStatisticsQueue',{file_id:this.fid});
-                console.log("sumstats queued",result);
-                this.importSummaryStatisticsQueueStatusCheck(this.fid,result.data.job_id);
+                if (pollToken !== this.statsPollToken) {
+                    return;
+                }
+                this.importSummaryStatisticsQueueStatusCheck(this.fid,result.data.job_id, pollToken);
             }catch(e){
                 console.log("failed",e);
+                if (pollToken !== this.statsPollToken) {
+                    return;
+                }
                 this.summaryStatsDialog.is_loading=false;
-                this.summaryStatsDialog.message_error=this.$t("failed_to_import_stats") + ": " + e.response.data.message;
+                this.summaryStatsDialog.message_error=this.$t("failed_to_import_stats") + ": " + this.apiErrorMessage(e, e && e.message ? e.message : 'Request failed');
             }
         },
-        importSummaryStatisticsQueueStatusCheck: async function(file_id,job_id){
+        importSummaryStatisticsQueueStatusCheck: async function(file_id,job_id, pollToken){
+            if (pollToken === undefined || pollToken === null) {
+                pollToken = this.statsPollToken;
+            }
+            if (pollToken !== this.statsPollToken) {
+                return;
+            }
             this.summaryStatsDialog.is_loading=true;
             this.summaryStatsDialog.loading_message=this.$t("processing_please_wait");
             try{
                 await this.sleep(5000);
+                if (pollToken !== this.statsPollToken) {
+                    return;
+                }
                 let result=await this.$store.dispatch('importDataFileSummaryStatisticsQueueStatusCheck',{file_id:file_id, job_id:job_id});
-                console.log("job updated",result);
+                if (pollToken !== this.statsPollToken) {
+                    return;
+                }
 
                 if (result.data.job_status === 'failed' || result.data.job_status === 'error') {
                     const msg = result.data.message || (typeof result.data.detail === 'string' ? result.data.detail : '') || 'Job failed';
@@ -1689,36 +1716,48 @@ Vue.component('variables', {
                     return;
                 }
                 if (result.data.job_status!=='done'){
-                    this.importSummaryStatisticsQueueStatusCheck(file_id,job_id);
+                    this.importSummaryStatisticsQueueStatusCheck(file_id,job_id, pollToken);
                 }else if (result.data.job_status==='done'){
                     await this.reloadDataFileVariables();
+                    if (pollToken !== this.statsPollToken) {
+                        return;
+                    }
                     this.summaryStatsDialog.is_loading=false;
                     this.summaryStatsDialog.message_success=this.$t("sum_stats_imported_success");
                 }
                 
             }catch(e){
                 console.log("failed",e);
+                if (pollToken !== this.statsPollToken) {
+                    return;
+                }
                 this.summaryStatsDialog.is_loading=false;
-                this.summaryStatsDialog.message_error=this.$t("failed") + ": " + (e.response && e.response.data && e.response.data.message ? e.response.data.message : e.message);
+                this.summaryStatsDialog.message_error=this.$t("failed") + ": " + this.apiErrorMessage(e, e && e.message ? e.message : 'Request failed');
             }
+        },
+        /**
+         * Refresh Vuex state.variables[fid]. The paged list on this page is separate;
+         * group picker, weight dialog and validation still read the store (P1-8).
+         */
+        syncStoreVariables: function() {
+            if (!this.fid || !this.ProjectID) {
+                return Promise.resolve([]);
+            }
+            return this.$store.dispatch('loadVariables', {
+                dataset_id: this.ProjectID,
+                fid: this.fid
+            });
         },
         reloadDataFileVariables: async function(){
             await this.loadListPage(this.listOffset);
             await this.fetchDuplicateNames();
             this.fetchColumnsDiff();
+            await this.syncStoreVariables();
             return this.listRows;
         },
         sleep: function(ms) {
             return new Promise(resolve => setTimeout(resolve, ms));
-        },
-        getVariableNameByUID: function(uid)
-        {
-            let variable=this.getVariableByUID(uid);
-            if (variable){
-                return variable.name;
-            }
-        },
-        getVariableByUID: function(uid)
+        },        getVariableByUID: function(uid)
         {
             let variable=null;
             this.variables.forEach((item) => {
@@ -1739,18 +1778,7 @@ Vue.component('variables', {
             });
 
             return idx;
-        },
-        OnVariableUpdate: function(variable)
-        {
-            if (this.edit_items.length<1){
-                return;
-            }
-
-            for (let i=0;i<this.edit_items.length;i++){
-                Vue.set (this.variables, this.edit_items[i], variable);
-            }
-        },
-        onVariableKeydown: function(event, idx, field_name) {
+        },        onVariableKeydown: function(event, idx, field_name) {
             var UP = 38;
             var DOWN = 40;
 
@@ -1819,7 +1847,7 @@ Vue.component('variables', {
                 .catch(function(err) {
                     console.log('move variable error', err);
                     vm.loadListPage(vm.listOffset);
-                    EventBus.$emit('onFail', 'Failed to reorder variables');
+                    EventBus.$emit('onFail', vm.$t('reorder_failed'));
                 });
         },
         /**
@@ -1894,17 +1922,25 @@ Vue.component('variables', {
                 max_limit: limits.frequency_max_limit || 0
             });
         },
-        onVariableSearchDebounced: _.debounce(function() {
-            var vm = this;
-            if (!vm.fid || !vm.ProjectID) {
+        runVariableSearch: function() {
+            if (!this.fid || !this.ProjectID) {
                 return;
             }
-            vm.listOffset = 0;
-            vm.loadListPage(0);
-        }, 300)
+            this.listOffset = 0;
+            this.loadListPage(0);
+        }
 
     },
     computed: {
+        /** Index → true for O(1) selection checks while rendering rows (P1-15). */
+        selectedIndexSet: function() {
+            var set = Object.create(null);
+            var items = this.edit_items || [];
+            for (var i = 0; i < items.length; i++) {
+                set[items[i]] = true;
+            }
+            return set;
+        },
         ProjectID(){
             return this.$store.state.project_id;
         },
@@ -1942,11 +1978,7 @@ Vue.component('variables', {
                 variables.push(this.variables[variable_idx]);
             });
             return variables;
-        },
-        MaxVariableID(){
-            return this.$store.getters["getMaxVariableId"];
-        },
-        variables(){
+        },        variables(){
             return this.listRows;
         },
         columnsDiffCount(){
@@ -1961,20 +1993,7 @@ Vue.component('variables', {
             var c = this.columnsDiffCount || 0;
             var n = Array.isArray(this.invalid_names) ? this.invalid_names.length : 0;
             return c + n;
-        },
-        columnsDiffTooltip(){
-            if (!this.columns_diff || this.columns_diff.in_sync) return '';
-
-            var count = 0;
-            if (this.columns_diff.columns_in_db_not_in_csv && this.columns_diff.columns_in_db_not_in_csv.length) {
-                count += this.columns_diff.columns_in_db_not_in_csv.length;
-            }
-
-            if (count == 0) return '';
-            var msg = this.$t('variables_vs_csv_mismatch_tooltip');
-            return msg + " (" + count + ")";
-        },
-        validationTooltip(){
+        },        validationTooltip(){
             var parts = [];
             if (this.columnsDiffCount > 0) {
                 parts.push((this.$t('variables_vs_csv_mismatch_tooltip') || 'Sync issues') + ' (' + this.columnsDiffCount + ')');
@@ -2236,7 +2255,8 @@ Vue.component('variables', {
                                 <div id="variables-rows" class="section-rows variable-rows">
                                 <table id="variables-table" class="table table-striped table-bordered table-sm table-hover table-variables">                                    
                                     <tbody is="draggable" :list="variables" tag="tbody" handle=".handle" @end="onVariableDrag">
-                                    <tr v-for="(variable, index) in variables"  
+                                    <tr v-for="(variable, index) in variables"
+                                        :key="variable.uid != null ? ('uid-' + variable.uid) : ('idx-' + index)"
                                         @click="onVariableRowClick($event, index)"
                                         @focusin="onVariableRowFocusIn($event, index)"
                                         :class="variableActiveClass(index,variable.name)"                                         
@@ -2248,7 +2268,9 @@ Vue.component('variables', {
                                                     class="var-row-select-toggle"
                                                     :class="{'var-row-select-toggle-on': isVariableSelected(index)}"
                                                     role="button"
-                                                    tabindex="-1"
+                                                    tabindex="0"
+                                                    :aria-label="selectionToggleTitle"
+                                                    :aria-pressed="isVariableSelected(index) ? 'true' : 'false'"
                                                     :title="selectionToggleTitle"
                                                     @click.stop="toggleVariableSelection(index)"
                                                     @keydown.enter.stop.prevent="toggleVariableSelection(index)"
@@ -2358,18 +2380,30 @@ Vue.component('variables', {
                                 </div>
                                 <div class="col-auto pr-2" v-if="isSingleVariableSelected">
                                     <span
+                                        role="button"
+                                        tabindex="0"
                                         @click="varNavigatePrev"
+                                        @keydown.enter.prevent="varNavigatePrev"
+                                        @keydown.space.prevent="varNavigatePrev"
                                         :title="$t('previous')"
+                                        :aria-label="$t('previous')"
+                                        :aria-disabled="!varNavigatePrevEnabled ? 'true' : 'false'"
                                         :class="{'var-nav-disabled': !varNavigatePrevEnabled}"
                                     >
-                                        <v-icon aria-hidden="false" class="var-icon">mdi-chevron-left</v-icon>
+                                        <v-icon aria-hidden="true" class="var-icon">mdi-chevron-left</v-icon>
                                     </span>
                                     <span
+                                        role="button"
+                                        tabindex="0"
                                         @click="varNavigateNext"
+                                        @keydown.enter.prevent="varNavigateNext"
+                                        @keydown.space.prevent="varNavigateNext"
                                         :title="$t('next')"
+                                        :aria-label="$t('next')"
+                                        :aria-disabled="!varNavigateNextEnabled ? 'true' : 'false'"
                                         :class="{'var-nav-disabled': !varNavigateNextEnabled}"
                                     >
-                                        <v-icon aria-hidden="false" class="var-icon">mdi-chevron-right</v-icon>
+                                        <v-icon aria-hidden="true" class="var-icon">mdi-chevron-right</v-icon>
                                     </span>
                                 </div>
                             </div>

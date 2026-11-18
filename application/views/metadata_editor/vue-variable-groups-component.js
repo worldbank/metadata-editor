@@ -150,6 +150,12 @@ Vue.component('variable-groups', {
             } catch (e) {
                 console.error('Failed to load variables for variable groups', e);
                 vm.variables_load_attempted = false;
+                var msg = (e && e.response && e.response.data && e.response.data.message)
+                    ? String(e.response.data.message)
+                    : (vm.$t('failed') || 'Could not load variables');
+                if (typeof EventBus !== 'undefined') {
+                    EventBus.$emit('onFail', msg);
+                }
             } finally {
                 vm.variables_loading = false;
             }

@@ -39,16 +39,22 @@ Vue.component('paged-categories-grid', {
     },
     created: function() {
         // Per instance, so flush / cancel work (a debounced Vue method is bound by Vue and
-        // loses them; review P1-4 / P1-10).
+        // loses them; review P1-4 / P1-10 / P1-15).
         this.cellInputDebounced = _.debounce(this.saveCellEdits, 500);
+        this.onFilterInputDebounced = _.debounce(this.runFilterReload, 300);
         this.pendingCellsUid = null;
+        this.loadToken = 0;
     },
     mounted: function() {
         this.bootstrap();
     },
     beforeDestroy: function() {
+        this.loadToken++;
         if (this.cellInputDebounced) {
             this.cellInputDebounced.flush();
+        }
+        if (this.onFilterInputDebounced && this.onFilterInputDebounced.cancel) {
+            this.onFilterInputDebounced.cancel();
         }
     },
     watch: {
@@ -177,25 +183,39 @@ Vue.component('paged-categories-grid', {
                 params.labl_q = lablQ;
             }
             var requestUid = String(vm.uid);
+            var token = ++vm.loadToken;
             return axios.get(vm.apiBase(), {params: params})
                 .then(function(response) {
-                    if (String(vm.uid) !== requestUid) {
-                        return; // the grid moved to another variable meanwhile
+                    if (token !== vm.loadToken || String(vm.uid) !== requestUid) {
+                        return; // destroyed or moved to another variable
                     }
                     vm.applyPage(response.data || {});
                 })
                 .catch(function(err) {
+                    if (token !== vm.loadToken) {
+                        return;
+                    }
                     vm.loading = false;
-                    console.log('paged categories load failed', err);
+                    var msg = (err && err.response && err.response.data && err.response.data.message)
+                        ? String(err.response.data.message)
+                        : (vm.$t('failed') || 'Could not load categories');
+                    if (typeof EventBus !== 'undefined') {
+                        EventBus.$emit('onFail', msg);
+                    }
                 });
         },
-        onFilterInput: _.debounce(function() {
+        onFilterInput: function() {
+            if (this.onFilterInputDebounced) {
+                this.onFilterInputDebounced();
+            }
+        },
+        runFilterReload: function() {
             this.pageIndex = 0;
             this.pageCursors = [null];
             this.nextCursor = null;
             this.viewSorted = false;
             this.loadPage();
-        }, 300),
+        },
         loadPageByIndex: function(targetIndex) {
             var vm = this;
             if (vm.pagingBusy || vm.viewSorted) {
@@ -217,8 +237,14 @@ Vue.component('paged-categories-grid', {
                     vm.pageCursors.push(vm.nextCursor);
                     vm.pageIndex++;
                     return step();
-                }).catch(function() {
+                }).catch(function(err) {
                     vm.pagingBusy = false;
+                    var msg = (err && err.response && err.response.data && err.response.data.message)
+                        ? String(err.response.data.message)
+                        : (vm.$t('failed') || 'Could not load categories');
+                    if (typeof EventBus !== 'undefined') {
+                        EventBus.$emit('onFail', msg);
+                    }
                 });
             };
             return step();
@@ -357,7 +383,7 @@ Vue.component('paged-categories-grid', {
                 .catch(function(err) {
                     vm.save_status = 'error';
                     console.log('paged categories patch failed', err);
-                    EventBus.$emit('onFail', 'Failed to save categories');
+                    EventBus.$emit('onFail', vm.$t('failed_to_save_categories') || 'Failed to save categories');
                     return Promise.reject(err);
                 });
         },

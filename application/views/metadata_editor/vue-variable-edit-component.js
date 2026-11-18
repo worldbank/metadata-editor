@@ -6,7 +6,6 @@ Vue.component('variable-edit', {
             drawer: true,       
             drawer_mini: true,
             form_local:{},
-            maxCategories: 500, // Legacy blob projects: cap in-memory frequency rows
             sum_stats_options:
             {
                 'wgt':true,
@@ -114,29 +113,17 @@ Vue.component('variable-edit', {
         invalidCountTitle: function() {
             return this.hasDeclaredMissing ? this.$t('missing_system_and_declared_help') : '';
         },
-        isMigrated: function() {
-            return true;
-        },
-        /**
-         * Rows the legacy frequency table works from (unmigrated blob payload only).
-         */
-        categorySource: function() {
-            return this.Variable.var_catgry || [];
-        },
         hasFrequencies: function() {
-            if (this.isMigrated) {
-                var count = this.variable.frequency_count;
-                if (count > 0) {
-                    return true;
-                }
-                var block = this.$store.state.variable_values;
-                if (block && Number(block.uid) === Number(this.variable.uid)
-                    && block.frequencies && (block.frequencies.total > 0 || (block.frequencies.items && block.frequencies.items.length))) {
-                    return true;
-                }
-                return false;
+            var count = this.variable.frequency_count;
+            if (count > 0) {
+                return true;
             }
-            return this.categorySource.length > 0;
+            var block = this.$store.state.variable_values;
+            if (block && Number(block.uid) === Number(this.variable.uid)
+                && block.frequencies && (block.frequencies.total > 0 || (block.frequencies.items && block.frequencies.items.length))) {
+                return true;
+            }
+            return false;
         },
         invalrngValues: function() {
             if (this.variable.var_invalrng && this.variable.var_invalrng.values) {
@@ -236,107 +223,6 @@ Vue.component('variable-edit', {
             },
           },        
                 
-        Variables(){
-            variablesByFile= this.$store.getters.getVariablesAll;
-            if (!variablesByFile){
-                return [];
-            }
-
-            variables = variablesByFile[this.VariableFileID];
-            return variables;
-        },
-        VariableFileID()
-        {
-            return this.Variable.fid;
-        },
-        
-        //combine categories and frequencies values
-        variableCategoriesAndFrequencies()
-        {
-            const allCategories = this.categorySource;
-            const maxCategories = this.maxCategories;
-            
-            // Early exit if no categories
-            if (allCategories.length === 0) {
-                return [];
-            }
-
-            // Limit to first 500 categories (legacy blob projects)
-            const limitedCount = Math.min(allCategories.length, maxCategories);
-            const categoryValueSet = new Set();
-            const categories = [];
-            
-            // Process first 500 categories and build value set
-            for (var i = 0; i < limitedCount; i++) {
-                const cat = allCategories[i];
-                const value = cat.value;
-                categoryValueSet.add(String(value));
-
-                const row = {
-                    value: value,
-                    labl: cat.labl || null,
-                    stats: cat.stats || null
-                };
-                if (cat.is_missing !== undefined && cat.is_missing !== null && cat.is_missing !== '') {
-                    row.is_missing = cat.is_missing;
-                }
-                categories.push(row);
-            }
-
-            // If no labels, return early
-            const allLabels = this.Variable.var_catgry_labels;
-            if (!allLabels || allLabels.length === 0) {
-                return categories;
-            }
-
-            // Build label map
-            const labelMap = {};
-            const labelCount = allLabels.length;
-            
-            // Single pass through labels - only store labels that match our first 500 categories            
-            for (var i = 0; i < labelCount; i++) {
-                const label = allLabels[i];
-                const labelValueStr = String(label.value);
-
-                if (categoryValueSet.has(labelValueStr) && label.labl) {
-                    labelMap[label.value] = label.labl;
-                }
-            }
-
-            // Update labels in categories using the lookup map
-            for (var i = 0; i < categories.length; i++) {
-                const catValue = categories[i].value;
-                if (labelMap[catValue]) {
-                    categories[i].labl = labelMap[catValue];
-                }
-            }
-
-            // Add categories from labels that are not in the frequencies (only until we reach 500 total)
-            if (categories.length < maxCategories) {
-                for (var i = 0; i < allLabels.length && categories.length < maxCategories; i++) {
-                    const label = allLabels[i];
-                    const labelValueStr = String(label.value);
-                    if (!categoryValueSet.has(labelValueStr)) {
-                        categories.push({
-                            value: label.value,
-                            labl: label.labl || null
-                        });
-                        categoryValueSet.add(labelValueStr);
-                    }
-                }
-            }
-
-            return categories;
-        },
-        // Check if variable exceeds max categories (hide frequencies table)
-        exceedsMaxCategories: function() {
-            return this.categoriesCount > this.maxCategories;
-        },
-        categoriesCount: function() {
-            const categoriesCount = this.variable.var_catgry ? this.variable.var_catgry.length : 0;
-            const labelsCount = this.variable.var_catgry_labels ? this.variable.var_catgry_labels.length : 0;
-            return categoriesCount + labelsCount;
-        },
         isWeighted(){
             var w = this.Variable['var_wgt_id'];
             return w !== undefined && w !== null && w !== '' && Number(w) > 0;
@@ -345,69 +231,9 @@ Vue.component('variable-edit', {
             var w = this.variable.var_wgt_id;
             return w !== undefined && w !== null && w !== '' && Number(w) > 0;
         },
-        WeightedValidRangeCount(){
-            let count=0;
-            const source=this.categorySource;
-            if (!source.length){
-                return 0;
-            }
-
-            for(i=0;i<source.length;i++){                
-                let catgry=source[i]; 
-                
-                if (!catgry.stats){
-                    continue;
-                }
-
-                //skip missing values
-                /*if (catgry.value && this.VariableIsMissing(catgry.value)){
-                    continue;
-                }*/
-
-                if (catgry.is_missing && catgry.is_missing=='1'){
-                    continue;
-                }
-
-                for(j=0;j<catgry.stats.length;j++){
-                    if (catgry.stats[j]['type'] && catgry.stats[j].type=='freq' && (catgry.stats[j]['wgtd'] && catgry.stats[j].wgtd=='wgtd') ){
-                        if (catgry.stats[j]['value']){
-                            count=count+ Number(catgry.stats[j].value);
-                        }
-                    }
-                }
-            }
-            return count;
-        },
-        ValidRangeCount(){
-            let count=0;
-            const source=this.categorySource;
-            if (!source.length){
-                return 0;
-            }
-
-            for(i=0;i<source.length;i++){                
-                let catgry=source[i]; 
-                
-                if (!catgry.stats){
-                    continue;
-                }
-
-                if (catgry.is_missing && catgry.is_missing=='1'){
-                    continue;
-                }
-
-                for(j=0;j<catgry.stats.length;j++){
-                    if (catgry.stats[j]['wgtd'] && catgry.stats[j].wgtd=='wgtd'){
-                        continue;
-                    }
-                    if (catgry.stats[j]['type'] && catgry.stats[j].type=='freq'  ){
-                        if (catgry.stats[j]['value']){
-                            count=count + Number(catgry.stats[j].value);
-                        }
-                    }
-                }
-            }            
-            return count;
+        VariableFileID()
+        {
+            return this.Variable.fid;
         },
     },
     methods: {
@@ -481,53 +307,7 @@ Vue.component('variable-edit', {
 
             return this.$t(code);
         },
-        VariablePercent(variable, catgry){
-           if (variable && variable.var_valrng && variable.var_valrng.range){
-                let catgry_freq=this.VariableCategoryFrequency(catgry);
-                let percent=(catgry_freq/this.ValidRangeCount)*100;
-
-                if (!Number.isInteger(percent)){
-                    return percent.toFixed(1);
-                }
-                return percent;
-           }
-           return 0;           
-        },
-        VariablePercentWeighted(variable, catgry){
-            if (variable && variable.var_valrng && variable.var_valrng.range){
-                 let catgry_freq=this.VariableCategoryFrequencyWeighted(catgry);
-                 let percent= (catgry_freq/this.WeightedValidRangeCount)*100;                
-
-                if (!Number.isInteger(percent)){
-                    return percent.toFixed(1);
-                }
-                return percent;
-            }
-            return 0;           
-         },        
-        VariableCategoryFrequency(catgry){
-            if (catgry && catgry.stats){
-                for(i=0;i<catgry.stats.length;i++){
-                    if (catgry.stats[i]['wgtd'] && catgry.stats[i].wgtd=='wgtd'){
-                        continue;
-                    }
-                    if (catgry.stats[i].type=='freq'){
-                        return catgry.stats[i].value;
-                    }
-                }
-            }
-            return 0;
-        },
-        VariableCategoryFrequencyWeighted(catgry){
-            if (catgry && catgry.stats){
-                for(i=0;i<catgry.stats.length;i++){
-                    if (catgry.stats[i].type=='freq' && (catgry.stats[i]['wgtd'] && catgry.stats[i].wgtd=='wgtd') ){
-                        return catgry.stats[i].value;
-                    }
-                }
-            }
-            return 0;
-        },
+        
         variableStatsInValidCount: function(variable){
             if (variable.var_sumstat){
                 for(i=0;i<variable.var_sumstat.length;i++){
@@ -545,25 +325,6 @@ Vue.component('variable-edit', {
             return false;
         },
                 
-        VariableLabelByValue: function(value){
-            if (this.variable.var_catgry_labels){
-                for(i=0;i<this.variable.var_catgry_labels.length;i++){
-                    if (this.variable.var_catgry_labels[i].value==value && this.variable.var_catgry_labels[i].labl){
-                        return this.variable.var_catgry_labels[i].labl;
-                    }
-                }
-            }
-        },
-        VariableIsMissing: function(value){
-            if (this.variable.var_invalrng && this.variable.var_invalrng.values){
-                for(i=0;i<this.variable.var_invalrng.values.length;i++){
-                    if (this.variable.var_invalrng.values[i]==value){
-                        return true;
-                    }
-                }
-            }
-            return false;
-        },
         getWgtFieldValue: function(field,value)
         {
             if (!this.Variable.sum_stats_options || !this.Variable.sum_stats_options.wgt){
@@ -630,7 +391,7 @@ Vue.component('variable-edit', {
                     <div class="row no-gutters" v-if="Variable.sum_stats_options">
                         <div class="col-md-3 v-checkbox-rm-styles v-checkbox-summary-stats">
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('wgt', value)" v-model="Variable.sum_stats_options.wgt" :indeterminate="Variable.sum_stats_options.wgt==null" :label="$t('weighted_statistics')"></v-checkbox></div>
-                            <div><v-checkbox @change="(value) => onSumStatsOptionChange('freq', value)" v-model="Variable.sum_stats_options.freq" :indeterminate="Variable.sum_stats_options.freq==null" :label="$t('frequencies')"></v-checkbox></div>
+                            <div><v-checkbox @change="(value) => onSumStatsOptionChange('freq', value)" v-model="Variable.sum_stats_options.freq" :indeterminate="Variable.sum_stats_options.freq==null" :label="$t('frequencies')" :hint="$t('frequencies_opt_in_hint')" persistent-hint></v-checkbox></div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('missing', value)" v-model="Variable.sum_stats_options.missing" :indeterminate="Variable.sum_stats_options.missing==null" :label="$t('list_missings')"></v-checkbox></div>
                             <div class="mt-3 mb-2 border-bottom w-50 ">{{$t('summary_stats')}}:</div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('vald', value)" v-model="Variable.sum_stats_options.vald" :indeterminate="Variable.sum_stats_options.vald==null"  :label="$t('valid')"></v-checkbox></div>
@@ -662,7 +423,6 @@ Vue.component('variable-edit', {
                             <h5>{{$t('frequencies')}}</h5>
 
                             <paged-frequencies-grid
-                                v-if="isMigrated"
                                 :sid="$store.getters['getProjectID']"
                                 :uid="variable.uid"
                                 :is-weighted="isWeighted"
@@ -670,66 +430,7 @@ Vue.component('variable-edit', {
                                 :invalrng-values="invalrngValues"
                             />
 
-                            <template v-else>
-                            <div v-if="exceedsMaxCategories" class="alert alert-warning mt-3 mb-3">
-                                <div class="row no-gutters align-items-center">
-                                    <div class="col-auto pr-3">
-                                        <v-icon x-large aria-hidden="false" class="var-icon" style="color:orange">mdi-alert</v-icon>
-                                    </div>
-                                    <div class="col">
-                                        <span style="font-size:1.2em;">{{$t('too_many_categories_frequencies_message')}}</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <table v-else class="table table-sm variable-frequencies">
-                                <tr>
-                                    <th>{{$t('value')}}</th>
-                                    <th>{{$t('label')}}</th>
-                                    <th>{{$t('cases')}}</th>
-                                    <th v-if="isWeighted">{{$t('weighted')}}</th>
-                                    <th>&nbsp;</th>
-                                </tr>
-                                <tr v-for="catgry in variableCategoriesAndFrequencies">
-                                    <td>{{catgry.value}}</td>
-                                    <td>{{catgry.labl}}</td>
-                                    <td>
-                                    <template v-for="stat in catgry.stats">
-                                        <template v-if="stat.wgtd!='wgtd'">{{stat.value}}</template>
-                                    </template>
-                                    </td>
-                                    <td v-if="isWeighted">
-                                    <template v-for="stat in catgry.stats">
-                                        <template v-if="stat.wgtd=='wgtd'">{{stat.value}}</template>
-                                    </template>
-                                    </td>
-                                    <td style="min-width:80px;">
-                                        <div v-if="catgry.is_missing==1 || VariableIsMissing(catgry.value)">{{$t('missing')}}</div>
-                                        <div v-else>
-                                        <div class="progress" v-if="isWeighted==false">
-                                            <div class="progress-bar progress-bar bg-warning" role="progressbar" :style="'width: ' + VariablePercent(variable, catgry) + '%'" :aria-valuenow="VariablePercent(variable, catgry)"  aria-valuemin="0" aria-valuemax="100"></div>
-                                            <span class="progress-text">{{VariablePercent(variable, catgry)}}%</span>
-                                        </div>
-                                        <div class="progress" v-if="isWeighted==true && Variable.sum_stats_options && Variable.sum_stats_options.wgt">
-                                            <div class="progress-bar progress-bar bg-warning" role="progressbar" :style="'width: ' + VariablePercentWeighted(variable, catgry) + '%'" :aria-valuenow="VariablePercentWeighted(variable, catgry)"  aria-valuemin="0" aria-valuemax="100"></div>
-                                            <span class="progress-text">{{VariablePercentWeighted(variable, catgry)}}%</span>
-                                        </div>
-                                        </div>
-                                    </td>
-                                </tr>
-                                <template v-if="variableStatsInValidCount(variable)>0 && (Variable.sum_stats_options.missing || Variable.sum_stats_options.invd)">
-                                <tr v-for="row in missingSummaryRows" :key="'msum-' + row.key">
-                                    <td :title="row.title">{{row.label}}</td>
-                                    <td></td>
-                                    <td>{{row.count}}</td>
-                                    <td v-if="isWeighted"></td>
-                                    <td>{{$t('missing')}}</td>
-                                </tr>
-                                </template>
-                            </table>
-                            </template>
-
-                            <table v-if="isMigrated && variableStatsInValidCount(variable)>0 && (Variable.sum_stats_options.missing || Variable.sum_stats_options.invd)" class="table table-sm variable-frequencies mt-2">
+                            <table v-if="variableStatsInValidCount(variable)>0 && (Variable.sum_stats_options.missing || Variable.sum_stats_options.invd)" class="table table-sm variable-frequencies mt-2">
                                 <tr v-for="row in missingSummaryRows" :key="'msum2-' + row.key">
                                     <td :title="row.title">{{row.label}}</td>
                                     <td></td>

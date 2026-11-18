@@ -638,9 +638,15 @@
 
                     for(k=0;k<datafile_names.length;k++){
                         fid=datafile_names[k];
+                        if (!Array.isArray(variables[fid])) {
+                            continue;
+                        }
                         
                         for(i=0;i<variables[fid].length;i++){
                             variable=variables[fid][i];
+                            if (!variable || !variable.vid || typeof variable.vid !== 'string') {
+                                continue;
+                            }
                             if(parseInt(variable.vid.substr(1))>max_var){
                                 max_var=variable.vid.substr(1);
                             }
@@ -945,13 +951,13 @@
                         }
                     } while(total === null || offset < total);
 
-                    // Commit all accumulated variables at once
-                    if(allVariables.length > 0){
-                        commit('variables',{
-                            'variables':allVariables,
-                            'fid':options.fid
-                        });
-                    }
+                    // Always commit (including []): otherwise an empty file or a full
+                    // delete leaves a stale list for the group picker / weight dialog /
+                    // validation (review P1-8).
+                    commit('variables',{
+                        'variables':allVariables,
+                        'fid':options.fid
+                    });
                     
                     return allVariables;
                 },
@@ -996,13 +1002,6 @@
                         console.log("error loading variable groups", error);
                     });                    
                 },
-                //generate and import data file summary statistics
-                async importDataFileSummaryStatistics({commit,getters}, options)
-                {
-                    let url=CI.base_url + '/api/data/generate_summary_stats/'+getters.getProjectID + '/' + options.file_id;                    
-                    let resp = await axios.get(url);
-                    return resp;
-                },
                 async importDataFileSummaryStatisticsQueue({commit,getters}, options)
                 {
                     let url=CI.base_url + '/api/data/generate_summary_stats_queue/'+getters.getProjectID + '/' + options.file_id;                    
@@ -1015,18 +1014,6 @@
                     let resp = await axios.get(url);
                     return resp;
                 },                 
-                //generate and import variable summary statistics for a selected variables
-                async importVariableSummaryStatistics({commit,getters}, options)
-                {
-                    let formData = {
-                        "var_names": options.var_names,//this.variableSelectedNames()
-                        "weights": options.weights
-                    }
-
-                    let url=CI.base_url + '/api/data/generate_summary_stats_variable/'+getters.getProjectID + '/' + options.file_id;
-                    let resp = await axios.post(url,formData);
-                    return resp;                
-                },
                 async generateCsvQueue({commit,getters}, options)
                 {
                     let url=CI.base_url + '/api/data/generate_csv_queue/'+getters.getProjectID + '/' + options.file_id;
@@ -1126,12 +1113,13 @@
                     Vue.set(state.variables, data.fid, data.variables);
                 },
                 variable_add(state,data){
-                    if (state.variables[data.fid]==undefined){
-                        Vue.set(state.variables,data.fid,[]);
-                        Vue.set(state.variables[data.fid],data.fid,{});
+                    if (!data || !data.fid || !data.variable) {
+                        return;
                     }
-
-                    let new_idx=state.variables[data.fid].push(data.variable)-1;
+                    if (!Array.isArray(state.variables[data.fid])){
+                        Vue.set(state.variables, data.fid, []);
+                    }
+                    state.variables[data.fid].push(data.variable);
                 },
                 variable_replace(state,data){
                     var list = state.variables[data.fid];
@@ -1145,11 +1133,43 @@
                         }
                     }
                 },
-                variable_remove(state,data){
-                    if (state.variables[data.fid]==undefined){
+                // Patch fields on a compact Vuex row (e.g. rename) without a full reload.
+                variable_patch(state,data){
+                    var list = state.variables[data.fid];
+                    if (!Array.isArray(list) || !data || data.uid == null) {
                         return;
                     }
-                    state.variables[data.fid].splice(data.idx, 1);
+                    for (var i = 0; i < list.length; i++) {
+                        if (list[i] && Number(list[i].uid) === Number(data.uid)) {
+                            Vue.set(list, i, Object.assign({}, list[i], data.patch || {}));
+                            return;
+                        }
+                    }
+                },
+                variable_remove(state,data){
+                    if (!Array.isArray(state.variables[data.fid])){
+                        return;
+                    }
+                    if (data.uid != null) {
+                        var list = state.variables[data.fid];
+                        for (var i = list.length - 1; i >= 0; i--) {
+                            if (list[i] && Number(list[i].uid) === Number(data.uid)) {
+                                list.splice(i, 1);
+                            }
+                        }
+                        return;
+                    }
+                    if (data.idx !== undefined && data.idx !== null) {
+                        state.variables[data.fid].splice(data.idx, 1);
+                    }
+                },
+                // Drop the cached list so the next groups/weight open reloads it (P1-8).
+                variables_invalidate(state, fid){
+                    if (fid) {
+                        Vue.delete(state.variables, fid);
+                        return;
+                    }
+                    state.variables = {};
                 },
                 variable_values_set(state,data){
                     Vue.set(state,'variable_values',{

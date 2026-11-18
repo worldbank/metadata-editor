@@ -77,16 +77,33 @@ Vue.component('variable-weights-component', {
             }
             vm.weightCandidatesLoading = true;
             var url = CI.base_url + '/api/variables/' + vm.sid + '/' + encodeURIComponent(vm.fid);
-            return axios.get(url, { params: { is_weight: 1, limit: 500, offset: 0 } })
-                .then(function(res) {
-                    vm.weightCandidates = (res.data && res.data.variables) ? res.data.variables : [];
-                    return vm.weightCandidates;
-                })
+            // Page through every weight variable (do not silently stop at 500 — P1-17).
+            var all = [];
+            var offset = 0;
+            var batch = 500;
+            var fetchNext = function() {
+                return axios.get(url, { params: { is_weight: 1, limit: batch, offset: offset } })
+                    .then(function(res) {
+                        var rows = (res.data && res.data.variables) ? res.data.variables : [];
+                        all = all.concat(rows);
+                        var total = (res.data && res.data.total !== undefined) ? Number(res.data.total) : all.length;
+                        offset += rows.length;
+                        if (rows.length > 0 && offset < total) {
+                            return fetchNext();
+                        }
+                        vm.weightCandidates = all;
+                        return all;
+                    });
+            };
+            return fetchNext()
                 .catch(function(err) {
                     console.log('load weight variables', err);
                     vm.weightCandidates = [];
+                    var msg = (err && err.response && err.response.data && err.response.data.message)
+                        ? String(err.response.data.message)
+                        : (vm.$t('failed') || 'Failed to load weight variables');
                     if (typeof EventBus !== 'undefined') {
-                        EventBus.$emit('onFail', vm.$t('failed') || 'Failed to load weight variables');
+                        EventBus.$emit('onFail', msg);
                     }
                     return [];
                 })

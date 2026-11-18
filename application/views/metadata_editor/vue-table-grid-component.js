@@ -8,7 +8,8 @@ Vue.component('table-grid-component', {
         allowDrag: {type: Boolean, default: true},
         // When false, column-header sort rearranges the view without emitting input
         // (so a parent can treat it as temporary and not persist order).
-        emitOnSort: {type: Boolean, default: true},
+        // Default false (P1-16): sort is view-only unless a consumer opts in; drag still emits.
+        emitOnSort: {type: Boolean, default: false},
         showAddRow: {type: Boolean, default: true}
     },
     data: function () {    

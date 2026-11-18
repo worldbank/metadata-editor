@@ -967,10 +967,16 @@ html {
      cursor: pointer;
      border-radius: 50%;
  }
- .variables-header-search-clear:hover,
+ .variables-header-search-clear:hover {
+     color: #343a40;
+ }
  .variables-header-search-clear:focus {
      color: #343a40;
      outline: none;
+ }
+ .variables-header-search-clear:focus-visible {
+     outline: 2px solid #526cc7;
+     outline-offset: 1px;
  }
  .variables-header-issues-link {
      flex: none;
@@ -994,11 +1000,18 @@ html {
  .variables-header-issues-link--clickable {
      cursor: pointer;
  }
- .variables-header-issues-link--clickable:hover,
+ .variables-header-issues-link--clickable:hover {
+     color: #92400e;
+     text-decoration: underline;
+ }
  .variables-header-issues-link--clickable:focus {
      color: #92400e;
      text-decoration: underline;
      outline: none;
+ }
+ .variables-header-issues-link--clickable:focus-visible {
+     outline: 2px solid #526cc7;
+     outline-offset: 2px;
  }
  .variables-header-actions {
      padding: 2px 4px 2px 0;
@@ -1077,9 +1090,17 @@ html {
      margin-bottom: 0;
  }
  .var-row-select-toggle:hover,
- .var-row-select-toggle:focus,
  .var-row-select-toggle-on {
      opacity: 1;
+ }
+ .var-row-select-toggle:focus {
+     opacity: 1;
+     outline: none;
+ }
+ .var-row-select-toggle:focus-visible {
+     opacity: 1;
+     outline: 2px solid #526cc7;
+     outline-offset: 1px;
  }
  #variables-table tbody tr:hover .var-row-select-toggle {
      opacity: 0.85;
