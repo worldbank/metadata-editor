@@ -94,3 +94,10 @@ $db['default'] = array(
 	'failover' => array(),
 	'save_queries' => TRUE
 );
+
+// Optional: EDITOR_DATABASE overrides $db['default']['database'] for CLI rehearsal
+// (e.g. EDITOR_DATABASE=editor_release3_rehearsal php index.php cli/migrate/latest).
+if (($__editor_db = getenv('EDITOR_DATABASE')) !== false && $__editor_db !== '') {
+	$db['default']['database'] = $__editor_db;
+}
+unset($__editor_db);

@@ -1,0 +1,7 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+// Copy to editor.local.php (gitignored) for machine-specific paths / toggles.
+
+// $config['editor']['storage_path'] = '/absolute/path/to/datafiles/editor';
+// $config['editor']['user_schema_path'] = rtrim($config['editor']['storage_path'], '/') . '/user-schemas';
