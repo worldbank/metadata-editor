@@ -30,7 +30,7 @@ class Project_search
 		"thumbnail",
 		'template_uid',
 		'attributes',
-		'is_locked'		
+		'is_locked',
 		);
 		
 	/**

@@ -210,7 +210,7 @@
                                     <v-icon>mdi-alert-circle-outline</v-icon>
                                 </v-list-item-icon>
                                 <v-list-item-title>
-                                    {{$t('Issues')}}
+                                    {{$t('issues')}}
                                 </v-list-item-title>
                             </v-list-item>
                             <v-list-item @click="onRouterLinkClick('/files')">

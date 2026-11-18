@@ -163,7 +163,7 @@ Vue.component('main-navigation-tabs', {
                 </v-tab>
                 <v-tab v-if="issuesFeatureEnabled" :value="7" @click="pageLink('issues')">
                     <v-icon>mdi-alert-circle-outline</v-icon>
-                    <span class="ml-2">{{$t('Issues')}}</span>
+                    <span class="ml-2">{{$t('issues')}}</span>
                 </v-tab>
             </v-tabs>
         </div>

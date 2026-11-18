@@ -59,6 +59,15 @@ Vue.component('vue-create-revision-dialog', {
                 this.$emit('input', newValue);               
             }
        },
+        projectTitle: function() {
+            return (this.project && this.project.title) ? this.project.title : '';
+        },
+        projectVersions: function() {
+            if (!this.project || !Array.isArray(this.project.versions)) {
+                return [];
+            }
+            return this.project.versions;
+        }
     },
     template: `
         <div class="vue-project-create-revision">
@@ -74,7 +83,7 @@ Vue.component('vue-create-revision-dialog', {
 
                 <v-card class="no-radius">
                     <v-card-title class="text-h5 white--text primary" >
-                        {{project.title}}
+                        {{projectTitle}}
                     </v-card-title>
                     <v-card-text class="mt-3">
                         <h6 class="h3 mb-2">{{$t('create_version')}}</h6>
@@ -122,12 +131,12 @@ Vue.component('vue-create-revision-dialog', {
                                 </v-btn>
 
 
-                                <v-divider v-if="project.versions.length > 0" class="mt-5"></v-divider>
+                                <v-divider v-if="projectVersions.length > 0" class="mt-5"></v-divider>
 
                                 <!-- show all versions for this project -->
-                                <v-card-text v-if="project.versions.length > 0">
+                                <v-card-text v-if="projectVersions.length > 0">
                                     <h6 class="h3 mb-5">{{$t('version_history')}}</h6>
-                                    <v-row v-for="version in project.versions" :key="version.id" class="mb-3">
+                                    <v-row v-for="version in projectVersions" :key="version.id" class="mb-3">
                                         <v-col cols="2">
                                             <div class="h6">
                                                 {{momentDate(version.version_created)}}
