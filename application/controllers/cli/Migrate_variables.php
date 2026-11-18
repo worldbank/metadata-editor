@@ -137,7 +137,7 @@ class Migrate_variables extends CI_Controller {
 
 	/**
 	 * Duplicate / empty variable IDs (review P0-11). Lists what would be renamed; pass
-	 * `apply` to rename. The migration 20261110120000 (UNIQUE(sid, vid)) runs the same
+	 * `apply` to rename. The migration 20261118000007 (UNIQUE(sid, vid)) runs the same
 	 * repair for every project, so this is for previewing an environment first.
 	 *
 	 *   php index.php cli/migrate_variables/repair_vids/[{sid}|all] [apply]

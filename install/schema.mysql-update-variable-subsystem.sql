@@ -4,7 +4,7 @@
 -- See docs/variable-subsystem/plan.md §3.
 --
 -- Preferred: php index.php cli/migrate latest
---   Run migration 20260915120000_variable_subsystem_tables
+--   Run migration 20261118000001_variable_subsystem_tables
 --
 -- Manual: mysql ... < install/schema.mysql-update-variable-subsystem.sql
 -- Duplicate column/key/table errors are safe to ignore if re-running.
