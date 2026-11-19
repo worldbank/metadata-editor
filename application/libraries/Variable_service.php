@@ -1055,8 +1055,9 @@ class Variable_service
 	 *
 	 * @param int $sid
 	 * @param string|null $fid
-	 * @param array $options offset, limit (default 200, max 500), q, is_weight (1/true to list weight-flagged vars only)
-	 * @return array{variables: array, total: int, offset: int, limit: int, q: string|null, is_weight: int|null}
+	 * @param array $options offset, limit (default 200, max 500), q, filters (see
+	 *   normalize_list_filters), is_weight (1/true: weight-flagged vars only; same as filters.is_weight)
+	 * @return array{variables: array, total: int, offset: int, limit: int, q: string|null, filters: array, is_weight: int|null}
 	 */
 	public function list($sid, $fid = null, $options = array())
 	{
@@ -1070,14 +1071,14 @@ class Variable_service
 			$limit = 500;
 		}
 		$q = isset($options['q']) ? $options['q'] : null;
-		$filter_is_weight = false;
-		if (isset($options['is_weight'])) {
-			$raw = $options['is_weight'];
-			$filter_is_weight = ($raw === true || $raw === 1 || $raw === '1'
-				|| (is_string($raw) && strtolower($raw) === 'true'));
+		$filter_input = isset($options['filters']) && is_array($options['filters']) ? $options['filters'] : array();
+		// Older callers pass is_weight at the top level (weights dialog: is_weight=1).
+		if (isset($options['is_weight']) && !array_key_exists('is_weight', $filter_input)) {
+			$filter_input['is_weight'] = $options['is_weight'];
 		}
+		$filters = self::normalize_list_filters($filter_input);
 
-		$page = $this->ci->Editor_variable_model->list_rows($sid, $fid, $offset, $limit, $q, $filter_is_weight);
+		$page = $this->ci->Editor_variable_model->list_rows($sid, $fid, $offset, $limit, $q, $filters);
 		$variables = array();
 		foreach ($page['rows'] as $row) {
 			$dtype = isset($row['field_dtype']) ? $row['field_dtype'] : null;
@@ -1121,15 +1122,53 @@ class Variable_service
 		}
 
 		$total = (int) $page['total'];
+		$q_out = ($q !== null && trim((string) $q) !== '') ? trim((string) $q) : null;
 		return array(
 			'variables' => $variables,
 			'total' => $total,
 			'offset' => $offset,
 			'limit' => $limit,
 			'has_more' => ($offset + count($variables)) < $total,
-			'q' => ($q !== null && trim((string) $q) !== '') ? trim((string) $q) : null,
-			'is_weight' => $filter_is_weight ? 1 : null,
+			'q' => $q_out,
+			'filters' => $filters ? $filters : new stdClass(),
+			'is_weight' => (isset($filters['is_weight']) && $filters['is_weight'] === 1) ? 1 : null,
 		);
+	}
+
+	/** Grid filters the list accepts: 0/1 flags, plus `type`. */
+	const LIST_FILTER_KEYS = array(
+		'is_weight', 'weighted', 'is_key', 'has_categories', 'has_frequencies',
+		'stale', 'frequency_issue', 'has_warnings', 'empty_label',
+	);
+
+	/**
+	 * Keep known filter keys with a usable value. Flags accept 1/0/true/false (strings
+	 * too); anything else, and `type` other than numeric/character, is dropped (= any).
+	 *
+	 * @param array $input
+	 * @return array
+	 */
+	public static function normalize_list_filters(array $input)
+	{
+		$out = array();
+		foreach (self::LIST_FILTER_KEYS as $key) {
+			if (!array_key_exists($key, $input)) {
+				continue;
+			}
+			$raw = $input[$key];
+			if (is_string($raw)) {
+				$raw = strtolower(trim($raw));
+			}
+			if ($raw === 1 || $raw === true || $raw === '1' || $raw === 'true') {
+				$out[$key] = 1;
+			} elseif ($raw === 0 || $raw === false || $raw === '0' || $raw === 'false') {
+				$out[$key] = 0;
+			}
+		}
+		if (isset($input['type']) && in_array($input['type'], array('numeric', 'character'), true)) {
+			$out['type'] = $input['type'];
+		}
+		return $out;
 	}
 
 	public function duplicate_names_in_file($sid, $fid)

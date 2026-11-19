@@ -45,6 +45,18 @@ Vue.component('variables', {
                 "var_concept": [],
                 "var_txt": "",
                 "var_universe": "",
+                "var_imputation": "",
+                "var_derivation": "",
+                "var_security": "",
+                "var_respunit": "",
+                "var_forward": "",
+                "var_backward": "",
+                "var_notes": "",
+                "var_codinstr": "",
+                "var_qstn_preqtxt": "",
+                "var_qstn_qstnlit": "",
+                "var_qstn_postqtxt": "",
+                "var_qstn_ivulnstr": "",
                 "var_std_catgry": [],
                 "sum_stats_options":{
                     "wgt": true,
@@ -79,8 +91,13 @@ Vue.component('variables', {
                 "var_qstn_qstnlit",
                 "var_codinstr",
                 "var_imputation",
+                "var_derivation",
+                "var_security",
+                "var_forward",
+                "var_backward",
+                "var_notes",
                 "var_qstn_ivulnstr",
-                "var_resp_unit",
+                "var_respunit",
                 "sum_stats_options",
                 "var_wgt_id",
                 "var_wgt",
@@ -117,6 +134,19 @@ Vue.component('variables', {
             listOffset: 0,
             listLimit: 100,
             listShowAll: false,
+            // Grid filters (server-side). null = any; flags 1/0; type 'numeric'|'character'.
+            list_filters: {
+                type: null,
+                has_frequencies: null,
+                has_categories: null,
+                weighted: null,
+                is_weight: null,
+                is_key: null,
+                stale: null,
+                has_warnings: null,
+                empty_label: null
+            },
+            filter_menu: false,
             list_load_error: '',
             duplicateNamesApi: { count: 0, names: {} },
             batchDialogVariables: []
@@ -170,6 +200,8 @@ Vue.component('variables', {
                 this.fid = newFileId;
                 this.edit_items = [];
                 this.page_action = 'list';
+                // Filters belong to one file; ensureVariablesLoaded below loads unfiltered.
+                this.list_filters = this.emptyListFilters();
                 this.ensureVariablesLoaded();
             }
         },
@@ -206,10 +238,9 @@ Vue.component('variables', {
             var offset = 0;
             var all = [];
             var total = null;
+            // Whole file, ignoring search and grid filters: the batch sum-stats dialog
+            // applies to every variable in the file, so its counts must too.
             var params = { limit: batch };
-            if (vm.variable_search) {
-                params.q = vm.variable_search;
-            }
             var base = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid);
             var fetchNext = function() {
                 params.offset = offset;
@@ -291,16 +322,26 @@ Vue.component('variables', {
                     }
                 });
         },
+        /** Search and grid filters added to a list request's params (mutates and returns it). */
+        listQueryParams: function(params) {
+            if (this.variable_search) {
+                params.q = this.variable_search;
+            }
+            var filters = this.list_filters;
+            Object.keys(filters).forEach(function(key) {
+                if (filters[key] !== null && filters[key] !== undefined) {
+                    params[key] = filters[key];
+                }
+            });
+            return params;
+        },
         loadAllListRows: function() {
             var vm = this;
             var batch = 500;
             var offset = 0;
             var all = [];
             var total = null;
-            var params = { limit: batch };
-            if (vm.variable_search) {
-                params.q = vm.variable_search;
-            }
+            var params = vm.listQueryParams({ limit: batch });
             var base = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid);
             var fetchNext = function() {
                 params.offset = offset;
@@ -348,10 +389,7 @@ Vue.component('variables', {
                     });
             }
             var url = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid);
-            var params = { offset: vm.listOffset, limit: vm.listLimit };
-            if (vm.variable_search) {
-                params.q = vm.variable_search;
-            }
+            var params = vm.listQueryParams({ offset: vm.listOffset, limit: vm.listLimit });
             return axios.get(url, { params: params })
                 .then(function(res) {
                     vm.listRows = res.data.variables || [];
@@ -509,6 +547,41 @@ Vue.component('variables', {
         },
         clearVariableSearch: function(){
             this.variable_search='';
+        },
+        /** Toggle value shown in the filter menu (null, so no button is lit, when the filter is off). */
+        filterToggleValue: function(key) {
+            var v = this.list_filters[key];
+            return (v === null || v === undefined) ? null : String(v);
+        },
+        /** From the menu's toggle: clicking the lit button again clears, '1'/'0' set a flag, type keeps its name. */
+        onFilterToggle: function(key, value) {
+            var next = null;
+            if (value !== undefined && value !== null && value !== '') {
+                next = (key === 'type') ? value : Number(value);
+            }
+            this.setListFilters(Object.assign({}, this.list_filters, { [key]: next }));
+        },
+        clearListFilters: function() {
+            this.setListFilters(this.emptyListFilters());
+        },
+        emptyListFilters: function() {
+            var out = {};
+            Object.keys(this.list_filters).forEach(function(key) { out[key] = null; });
+            return out;
+        },
+        /**
+         * Replace the filters and reload from the first page (debounced with search, so
+         * several quick clicks make one request). loadListPage saves pending edits first and
+         * keeps selected variables that still match.
+         */
+        setListFilters: function(filters) {
+            if (JSON.stringify(filters) === JSON.stringify(this.list_filters)) {
+                return;
+            }
+            this.list_filters = filters;
+            if (this.onVariableSearchDebounced) {
+                this.onVariableSearchDebounced();
+            }
         },
         goToVariablesValidation: function() {
             if (!this.fid) {
@@ -943,6 +1016,8 @@ Vue.component('variables', {
         {
             var vm = this;
             this.variable_search="";
+            // The new variable must be in the list it is opened from.
+            this.list_filters = this.emptyListFilters();
             this.page_action="edit";
 
             var url = CI.base_url + '/api/variables/' + vm.dataset_id;
@@ -1118,7 +1193,10 @@ Vue.component('variables', {
          * Fields the user changed in the multi-edit form since initializeMultiVariable, with
          * the value to send. For sum_stats_options only the changed option keys (the
          * server merges them), so options the user did not touch keep each variable's own
-         * value (review P1-2). Null means "mixed / unknown" and is never sent.
+         * value (review P1-2). Null that was already null at init means "mixed / unknown"
+         * and is not sent. A field the user cleared (deleted the text, or the clear icon,
+         * which sets null) is sent as empty so the value is removed from every selected
+         * variable.
          */
         multiChangedFields: function()
         {
@@ -1127,7 +1205,18 @@ Vue.component('variables', {
             for (var k = 0; k < this.variableMultipleUpdateFields.length; k++) {
                 var field = this.variableMultipleUpdateFields[k];
                 var cur = this.variableMultiple[field];
-                if (cur === null || cur === undefined) {
+                if (cur === undefined) {
+                    continue;
+                }
+                if (cur === null) {
+                    var was = initial[field];
+                    if (was === null || was === undefined || field === 'sum_stats_options') {
+                        continue;
+                    }
+                    var empty = Array.isArray(was) ? [] : '';
+                    if (JSON.stringify(was) !== JSON.stringify(empty)) {
+                        changes[field] = empty;
+                    }
                     continue;
                 }
                 if (field === 'sum_stats_options') {
@@ -1198,7 +1287,15 @@ Vue.component('variables', {
                 return;
             }
             // What was sent is the new baseline: later debounced saves send only new edits.
-            vm.variableMultipleInitial = JSON.parse(JSON.stringify(vm.variableMultiple));
+            // A cleared field is recorded as the empty value sent (not the form's null), so
+            // typing and clearing it again is still seen as a change.
+            var baseline = JSON.parse(JSON.stringify(vm.variableMultiple));
+            fields.forEach(function (field_name) {
+                if (field_name !== 'sum_stats_options') {
+                    baseline[field_name] = JSON.parse(JSON.stringify(changes[field_name]));
+                }
+            });
+            vm.variableMultipleInitial = baseline;
             axios.post(CI.base_url + '/api/variables/' + vm.dataset_id + '/batch', { items: items })
                 .then(function (response) {
                     // 200 with per-row errors: report them, not success (review P1-5).
@@ -1817,7 +1914,8 @@ Vue.component('variables', {
                 return;
             }
 
-            if (vm.variable_search) {
+            // A searched or filtered list is partial: positions in it are not file positions.
+            if (vm.variable_search || vm.activeFilterCount > 0) {
                 vm.loadListPage(vm.listOffset);
                 return;
             }
@@ -2006,6 +2104,36 @@ Vue.component('variables', {
         variablesListTotal: function() {
             return this.listTotal;
         },
+        /**
+         * Filter menu rows: same icons as the grid's last column. Rows are questions with
+         * Yes/No; no button lit means the filter is off.
+         */
+        listFilterDefs: function() {
+            var yesNo = [
+                { value: '1', text: this.$t('yes') },
+                { value: '0', text: this.$t('no') }
+            ];
+            return [
+                { key: 'type', icon: 'mdi-alpha-a-box-outline', label: this.$t('data_type'), options: [
+                    { value: 'numeric', text: this.$t('numeric') },
+                    { value: 'character', text: this.$t('character') }
+                ] },
+                { key: 'has_frequencies', icon: 'mdi-chart-bar', label: this.$t('filter_has_frequencies'), options: yesNo },
+                { key: 'has_categories', icon: 'mdi-format-list-numbered', label: this.$t('filter_has_categories'), options: yesNo },
+                { key: 'weighted', icon: 'mdi-scale-balance', label: this.$t('filter_weighted'), options: yesNo },
+                { key: 'is_weight', icon: 'mdi-alpha-w', label: this.$t('filter_is_weight'), options: yesNo },
+                { key: 'is_key', icon: 'mdi-key-outline', label: this.$t('filter_is_key'), options: yesNo },
+                { key: 'stale', icon: 'mdi-sync-alert', iconClass: 'text-danger', label: this.$t('filter_stats_update'), options: yesNo },
+                { key: 'has_warnings', icon: 'mdi-alert-outline', iconClass: 'text-warning', label: this.$t('filter_has_warnings'), title: this.$t('filter_has_warnings_help'), options: yesNo },
+                { key: 'empty_label', icon: 'mdi-label-off-outline', label: this.$t('filter_no_label'), options: yesNo }
+            ];
+        },
+        activeFilterCount: function() {
+            var filters = this.list_filters;
+            return Object.keys(filters).filter(function(key) {
+                return filters[key] !== null && filters[key] !== undefined;
+            }).length;
+        },
         listPageStartDisplay: function() {
             if (!(this.listTotal > 0) || !this.listRows.length) {
                 return 0;
@@ -2150,6 +2278,49 @@ Vue.component('variables', {
                                                 </button>
                                             </div>
                                         </div>
+                                        <v-menu v-model="filter_menu" offset-y left nudge-bottom="2" :close-on-content-click="false" max-height="80vh">
+                                            <template v-slot:activator="{ on, attrs }">
+                                                <button
+                                                    type="button"
+                                                    class="variables-header-filter-btn"
+                                                    :class="{'variables-header-filter-btn--active': activeFilterCount > 0}"
+                                                    v-bind="attrs"
+                                                    v-on="on"
+                                                    :title="$t('filter_variables')"
+                                                    :aria-label="$t('filter_variables')"
+                                                >
+                                                    <v-icon small>{{ activeFilterCount > 0 ? 'mdi-filter' : 'mdi-filter-outline' }}</v-icon>
+                                                    <span v-if="activeFilterCount > 0" class="variables-header-filter-count">{{ activeFilterCount }}</span>
+                                                </button>
+                                            </template>
+                                            <div class="variables-filter-menu">
+                                                <div class="variables-filter-menu-title">{{ $t('filter_variables') }}</div>
+                                                <div v-for="def in listFilterDefs" :key="'vf-' + def.key" class="variables-filter-row">
+                                                    <span class="variables-filter-label" :title="def.title || null">
+                                                        <v-icon small :class="def.iconClass">{{ def.icon }}</v-icon>
+                                                        <span>{{ def.label }}</span>
+                                                    </span>
+                                                    <v-btn-toggle
+                                                        :value="filterToggleValue(def.key)"
+                                                        @change="onFilterToggle(def.key, $event)"
+                                                        dense
+                                                        class="variables-filter-toggle"
+                                                    >
+                                                        <v-btn
+                                                            v-for="opt in def.options"
+                                                            :key="def.key + '-' + opt.value"
+                                                            :value="opt.value"
+                                                            x-small
+                                                            text
+                                                        >{{ opt.text }}</v-btn>
+                                                    </v-btn-toggle>
+                                                </div>
+                                                <div class="variables-filter-menu-footer">
+                                                    <v-btn x-small text :disabled="activeFilterCount === 0" @click="clearListFilters">{{ $t('clear_all') }}</v-btn>
+                                                    <v-btn x-small text color="primary" @click="filter_menu = false">{{ $t('close') }}</v-btn>
+                                                </div>
+                                            </div>
+                                        </v-menu>
                                         <button
                                             v-if="variablesHeaderAlertCount > 0"
                                             type="button"

@@ -42,7 +42,9 @@ class Variables extends MY_REST_Controller
 	 * List dataset variables
 	 * 
 	 * Pagination with offset, limit (default 200, max 500), and q (name/labl search).
-	 * Optional is_weight=1 lists only variables flagged as weight (is_weight).
+	 * Optional filters (1/0 each): is_weight, weighted, is_key, has_categories,
+	 * has_frequencies, stale, frequency_issue, has_warnings (stale stats, frequency issue,
+	 * or an empty/invalid/duplicate name), empty_label; and type=numeric|character.
 	 * Default: compact rows (no categories). detailed=1 returns paged assembled variables.
 	 * Response includes has_more when more rows exist past this page.
 	 * 
@@ -56,7 +58,6 @@ class Variables extends MY_REST_Controller
 			$offset=(int)$this->input->get("offset");
 			$limit=$this->input->get("limit");
 			$q=$this->input->get("q");
-			$is_weight=$this->input->get('is_weight');
 			$detailed = $this->input->get('detailed');
 			$want_detailed = ($detailed === '1' || $detailed === 1 || $detailed === true
 				|| (is_string($detailed) && strtolower($detailed) === 'true'));
@@ -66,11 +67,20 @@ class Variables extends MY_REST_Controller
 			}
 
 			$this->load->library('Variable_service');
+			// Grid filters, each optional: type=numeric|character, and 1/0 for the flags
+			// in Variable_service::LIST_FILTER_KEYS. Unknown values are ignored (= any).
+			$filters = array();
+			foreach (array_merge(Variable_service::LIST_FILTER_KEYS, array('type')) as $filter_key) {
+				$filter_value = $this->input->get($filter_key);
+				if ($filter_value !== null && $filter_value !== '') {
+					$filters[$filter_key] = $filter_value;
+				}
+			}
 			$response = $this->variable_service->list($sid, $file_id, array(
 				'offset' => $offset,
 				'limit' => $limit,
 				'q' => $q,
-				'is_weight' => $is_weight,
+				'filters' => $filters,
 			));
 			if ($want_detailed && !empty($response['variables'])) {
 				$uids = array();

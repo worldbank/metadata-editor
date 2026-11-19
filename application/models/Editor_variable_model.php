@@ -2109,32 +2109,40 @@ class Editor_variable_model extends ci_model {
     /**
      * Compact rows for the table-backed list (no blob, no categories).
      *
+     * $filters: normalized by Variable_service::normalize_list_filters (keys listed in
+     * LIST_FILTER_KEYS there, values 0/1 or a type name). A bool is the old is_weight flag.
+     *
      * @return array{rows: array, total: int}
      */
-    function list_rows($sid, $fid = null, $offset = 0, $limit = 200, $q = null, $is_weight = false)
+    function list_rows($sid, $fid = null, $offset = 0, $limit = 200, $q = null, $filters = array())
     {
         $sid = (int) $sid;
         $offset = max(0, (int) $offset);
         $limit = max(1, (int) $limit);
         $q = ($q !== null && trim((string) $q) !== '') ? trim((string) $q) : null;
-        $is_weight = !empty($is_weight);
+        if (!is_array($filters)) {
+            $filters = !empty($filters) ? array('is_weight' => 1) : array();
+        }
 
-        $this->apply_list_rows_filter($sid, $fid, $q, null, $is_weight);
-        $total = $this->db->count_all_results('editor_variables');
+        // Same alias and filter code as the page query, so the total always matches it.
+        $this->db->from('editor_variables v');
+        $this->apply_list_rows_filter($sid, $fid, $q, $filters);
+        $total = $this->db->count_all_results();
 
         $this->db->select(
             'v.uid, v.sid, v.fid, v.vid, v.name, v.labl, v.field_dtype, v.is_weight, v.var_wgt_id, v.sort_order, v.is_key, v.interval_type, '
             . 'IFNULL(s.is_stale, 0) AS is_stale, '
-            . 'IFNULL(catcnt.category_count, 0) AS category_count, '
-            . 'IFNULL(freqcnt.frequency_count, 0) AS frequency_count, '
+            // Counted per returned row (index lookup on variable_uid). A GROUP BY derived
+            // table here is materialized over every project's categories/frequencies on
+            // each page load.
+            . '(SELECT COUNT(*) FROM variable_categories c WHERE c.variable_uid = v.uid) AS category_count, '
+            . '(SELECT COUNT(*) FROM variable_frequencies f WHERE f.variable_uid = v.uid) AS frequency_count, '
             . 's.frequencies_skipped_reason, s.distinct_value_count, s.labelled_value_count',
             false
         );
         $this->db->from('editor_variables v');
         $this->db->join('variable_stats s', 's.variable_uid = v.uid', 'left');
-        $this->db->join('(SELECT variable_uid, COUNT(*) AS category_count FROM variable_categories GROUP BY variable_uid) catcnt', 'catcnt.variable_uid = v.uid', 'left', false);
-        $this->db->join('(SELECT variable_uid, COUNT(*) AS frequency_count FROM variable_frequencies GROUP BY variable_uid) freqcnt', 'freqcnt.variable_uid = v.uid', 'left', false);
-        $this->apply_list_rows_filter($sid, $fid, $q, 'v', $is_weight);
+        $this->apply_list_rows_filter($sid, $fid, $q, $filters);
         $this->db->order_by('v.sort_order, v.uid', 'asc');
         $this->db->limit($limit, $offset);
         $rows = $this->db->get()->result_array();
@@ -2142,23 +2150,85 @@ class Editor_variable_model extends ci_model {
         return array('rows' => $rows, 'total' => $total);
     }
 
-    private function apply_list_rows_filter($sid, $fid, $q, $alias = null, $is_weight = false)
+    /**
+     * WHERE for list_rows on editor_variables aliased `v`. Filters on other
+     * tables are EXISTS subqueries (index lookups on variable_uid), so the count query
+     * needs no joins. Values are fixed by normalize_list_filters; no user text reaches SQL
+     * here except $q, which goes through like().
+     */
+    private function apply_list_rows_filter($sid, $fid, $q, array $filters)
     {
-        $col = function ($name) use ($alias) {
-            return $alias ? $alias . '.' . $name : $name;
-        };
-        $this->db->where($col('sid'), $sid);
+        $this->db->where('v.sid', $sid);
         if ($fid !== null && $fid !== '') {
-            $this->db->where($col('fid'), $fid);
-        }
-        if ($is_weight) {
-            $this->db->where($col('is_weight'), 1);
+            $this->db->where('v.fid', $fid);
         }
         if ($q !== null && $q !== '') {
             $this->db->group_start();
-            $this->db->like($col('name'), $q);
-            $this->db->or_like($col('labl'), $q);
+            $this->db->like('v.name', $q);
+            $this->db->or_like('v.labl', $q);
             $this->db->group_end();
+        }
+
+        $flag = function ($key) use ($filters) {
+            return array_key_exists($key, $filters) ? (int) $filters[$key] : null;
+        };
+        $exists = function ($on, $sql) {
+            $this->db->where(($on ? 'EXISTS ' : 'NOT EXISTS ') . '(' . $sql . ')', null, false);
+        };
+
+        if (isset($filters['type'])) {
+            if ($filters['type'] === 'numeric') {
+                $this->db->where('v.field_dtype', 'numeric');
+            } elseif ($filters['type'] === 'character') {
+                $this->db->where_in('v.field_dtype', array('character', 'fixed'));
+            }
+        }
+        if (($f = $flag('is_weight')) !== null) {
+            $this->db->where('IFNULL(v.is_weight, 0) ' . ($f ? '= 1' : '= 0'), null, false);
+        }
+        if (($f = $flag('weighted')) !== null) {
+            $this->db->where('IFNULL(v.var_wgt_id, 0) ' . ($f ? '> 0' : '= 0'), null, false);
+        }
+        if (($f = $flag('is_key')) !== null) {
+            $this->db->where('IFNULL(v.is_key, 0) ' . ($f ? '= 1' : '= 0'), null, false);
+        }
+        if (($f = $flag('has_categories')) !== null) {
+            $exists($f, 'SELECT 1 FROM variable_categories fc WHERE fc.variable_uid = v.uid');
+        }
+        if (($f = $flag('has_frequencies')) !== null) {
+            $exists($f, 'SELECT 1 FROM variable_frequencies ff WHERE ff.variable_uid = v.uid');
+        }
+        if (($f = $flag('stale')) !== null) {
+            $exists($f, 'SELECT 1 FROM variable_stats fs WHERE fs.variable_uid = v.uid AND fs.is_stale = 1');
+        }
+        if (($f = $flag('frequency_issue')) !== null) {
+            // Same rule as hasFrequencyIssue() in vue-variables-component.js.
+            $exists($f, "SELECT 1 FROM variable_stats fi WHERE fi.variable_uid = v.uid"
+                . " AND fi.labelled_value_count > 0"
+                . " AND fi.frequencies_skipped_reason IN ('over_auto_limit','over_max_limit','labels_did_not_cover')");
+        }
+        if (($f = $flag('has_warnings')) !== null) {
+            // Anything the grid or header flags: stale stats, a frequency issue, or a name
+            // that is empty, invalid (validate_variable_name_for_rename rules) or duplicated
+            // in the file (same grouping as duplicate_variable_names_in_file). Duplicates are
+            // grouped once per file: a correlated per-row lookup is O(n²) without a name index.
+            $dup_scope = 'sid = ' . (int) $sid
+                . (($fid !== null && $fid !== '') ? ' AND fid = ' . $this->db->escape($fid) : '');
+            $warn = "("
+                . "EXISTS (SELECT 1 FROM variable_stats ws WHERE ws.variable_uid = v.uid AND ws.is_stale = 1)"
+                . " OR EXISTS (SELECT 1 FROM variable_stats wf WHERE wf.variable_uid = v.uid"
+                . " AND wf.labelled_value_count > 0"
+                . " AND wf.frequencies_skipped_reason IN ('over_auto_limit','over_max_limit','labels_did_not_cover'))"
+                . " OR v.name IS NULL"
+                . " OR CHAR_LENGTH(TRIM(v.name)) > 32"
+                . " OR TRIM(v.name) NOT REGEXP '^[A-Za-z][A-Za-z0-9_]*$'"
+                . " OR v.name IN (SELECT dn.name FROM (SELECT name FROM editor_variables"
+                . " WHERE " . $dup_scope . " AND name <> '' GROUP BY fid, name HAVING COUNT(*) > 1) dn)"
+                . ")";
+            $this->db->where($f ? $warn : 'NOT ' . $warn, null, false);
+        }
+        if (($f = $flag('empty_label')) !== null) {
+            $this->db->where($f ? "(v.labl IS NULL OR v.labl = '')" : "(v.labl IS NOT NULL AND v.labl <> '')", null, false);
         }
     }
 
