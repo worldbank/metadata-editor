@@ -28,9 +28,8 @@ Vue.component('paged-categories-grid', {
             listSort: 'sort_order',
             listDir: 'asc',
             viewSorted: false,
-            // Column filters: contains-match on value / label
-            valueFilter: '',
-            labelFilter: '',
+            // Search box: contains-match on value or label (API `q`)
+            searchQuery: '',
             // Snapshot of values on the page before an edit batch (for deletes)
             pageValueKeys: {},
             // Stable row identity so editing value does not remount inputs
@@ -67,8 +66,7 @@ Vue.component('paged-categories-grid', {
                 }
                 this.rows = [];
                 this.pageValueKeys = {};
-                this.valueFilter = '';
-                this.labelFilter = '';
+                this.searchQuery = '';
                 this.resetPaging();
                 this.bootstrap();
             }
@@ -157,6 +155,10 @@ Vue.component('paged-categories-grid', {
             this.viewSorted = false;
             this.loading = false;
             this.ensureEditableRow();
+            // A new page starts at its first row, not where the last one was scrolled to.
+            if (this.$refs.scroll) {
+                this.$refs.scroll.scrollTop = 0;
+            }
             this.$emit('total', this.total);
         },
         loadPage: function() {
@@ -174,13 +176,9 @@ Vue.component('paged-categories-grid', {
             if (cursor) {
                 params.cursor = cursor;
             }
-            var valueQ = (vm.valueFilter || '').trim();
-            var lablQ = (vm.labelFilter || '').trim();
-            if (valueQ) {
-                params.value_q = valueQ;
-            }
-            if (lablQ) {
-                params.labl_q = lablQ;
+            var q = (vm.searchQuery || '').trim();
+            if (q) {
+                params.q = q;
             }
             var requestUid = String(vm.uid);
             var token = ++vm.loadToken;
@@ -208,6 +206,13 @@ Vue.component('paged-categories-grid', {
             if (this.onFilterInputDebounced) {
                 this.onFilterInputDebounced();
             }
+        },
+        clearSearch: function() {
+            if (this.onFilterInputDebounced && this.onFilterInputDebounced.cancel) {
+                this.onFilterInputDebounced.cancel();
+            }
+            this.searchQuery = '';
+            this.runFilterReload();
         },
         runFilterReload: function() {
             this.pageIndex = 0;
@@ -532,7 +537,7 @@ Vue.component('paged-categories-grid', {
             return this.pageIndex < this.lastPageIndex && !this.viewSorted && !this.pagingBusy;
         },
         hasFilters: function() {
-            return !!((this.valueFilter || '').trim() || (this.labelFilter || '').trim());
+            return !!(this.searchQuery || '').trim();
         },
         // Reordering a filtered subset would scramble the codebook order.
         allowDrag: function() {
@@ -549,7 +554,22 @@ Vue.component('paged-categories-grid', {
         <div class="paged-categories-grid">
             <div class="categories-grid-shell border">
                 <div class="categories-grid-toolbar thead-light d-flex align-items-center px-2">
-                    <span v-if="hasFilters" class="text-secondary ml-2 text-nowrap" style="font-size:11px;">{{$t('drag_disabled_filtered')}}</span>
+                    <div class="categories-grid-search-wrap">
+                        <div class="variables-header-search categories-grid-search" :title="$t('search_value_or_label')">
+                            <v-icon small class="variables-header-search-icon" aria-hidden="true">mdi-magnify</v-icon>
+                            <input type="search" class="variables-header-search-input"
+                                v-model="searchQuery"
+                                autocomplete="off"
+                                :aria-label="$t('search_value_or_label')"
+                                @input="onFilterInput"
+                                @keydown.esc="clearSearch"
+                            />
+                            <button v-show="searchQuery" type="button" class="variables-header-search-clear"
+                                :title="$t('clear')" :aria-label="$t('clear')" @click="clearSearch">
+                                <v-icon x-small>mdi-close-circle</v-icon>
+                            </button>
+                        </div>
+                    </div>
                     <span v-if="viewSorted" class="text-secondary ml-2 text-nowrap" style="font-size:11px;">{{$t('view_sorted_hint') || 'View sorted — drag disabled'}}</span>
                     <v-btn v-if="listSort!=='sort_order' || viewSorted" x-small text color="primary" class="ml-1" @click="resetCodebookOrder">{{$t('codebook_order') || 'Codebook order'}}</v-btn>
                     <div class="ml-auto d-flex align-items-center categories-grid-nav">
@@ -561,19 +581,14 @@ Vue.component('paged-categories-grid', {
                 </div>
 
                 <div v-if="loading && !rows.length && !hasFilters" class="p-3 text-center text-secondary">{{$t('loading')}}...</div>
-                <table v-else class="table table-striped table-sm mb-0">
+                <div v-else ref="scroll" class="categories-grid-scroll">
+                <table class="table table-striped table-sm mb-0">
                     <thead class="thead-light">
                         <tr>
                             <th style="width:24px"></th>
                             <th role="button" style="cursor:pointer;user-select:none" @click="sortByValueHeader">{{$t('value')}}<v-icon v-if="valueSortIcon" x-small class="ml-1">{{valueSortIcon}}</v-icon></th>
                             <th role="button" style="cursor:pointer;user-select:none" @click="sortByLabelHeader">{{$t('label')}}</th>
                             <th style="width:32px"></th>
-                        </tr>
-                        <tr class="categories-grid-filters">
-                            <th></th>
-                            <th><input type="text" class="form-control form-control-sm" v-model="valueFilter" :placeholder="$t('filter')" :aria-label="$t('filter') + ': ' + $t('value')" @input="onFilterInput" /></th>
-                            <th><input type="text" class="form-control form-control-sm" v-model="labelFilter" :placeholder="$t('filter')" :aria-label="$t('filter') + ': ' + $t('label')" @input="onFilterInput" /></th>
-                            <th></th>
                         </tr>
                     </thead>
                     <tbody is="draggable" :list="rows" tag="tbody" handle=".handle" :disabled="!allowDrag" @end="onDragEnd">
@@ -599,6 +614,11 @@ Vue.component('paged-categories-grid', {
                         </tr>
                     </tbody>
                 </table>
+                </div>
+                <div v-if="hasFilters && !loading && !rows.length" class="p-3 text-center text-secondary categories-grid-no-match">
+                    {{$t('no_categories_match', { q: searchQuery.trim() })}}
+                    <v-btn x-small text color="primary" @click="clearSearch">{{$t('clear_search')}}</v-btn>
+                </div>
 
                 <div class="categories-grid-footer thead-light d-flex align-items-center px-2">
                     <span class="text-secondary text-nowrap" style="font-size:11px;">

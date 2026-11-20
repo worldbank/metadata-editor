@@ -324,13 +324,22 @@ html {
  .categories-grid-footer {
      border-top: 1px solid #dee2e6;
  }
- .categories-grid-search {
-     height: 22px !important;
-     padding: 0 6px !important;
-     font-size: 12px !important;
-     line-height: 22px !important;
-     max-width: 140px;
-     border-radius: 2px;
+ /* Same look as the variables list search (.variables-header-search), sized for the toolbar. */
+ .categories-grid-search-wrap {
+     flex: 0 1 240px;
+     min-width: 120px;
+     margin: 2px 0;
+ }
+ .categories-grid-search.variables-header-search {
+     height: 24px;
+     padding: 0 6px 0 8px;
+     gap: 4px;
+ }
+ .categories-grid-search .variables-header-search-icon {
+     font-size: 16px !important;
+ }
+ .categories-grid-no-match {
+     font-size: 12px;
  }
  .categories-grid-nav .v-btn {
      margin: 0 !important;
@@ -343,16 +352,28 @@ html {
      box-shadow: none !important;
  }
  .categories-grid-shell .table-grid-component > .table,
- .paged-categories-grid .categories-grid-shell > .table {
+ .paged-categories-grid .categories-grid-scroll > .table {
      margin-bottom: 0;
      border: 0;
  }
  .categories-grid-shell .table-grid-component > .table thead th,
- .paged-categories-grid .categories-grid-shell > .table thead th {
+ .paged-categories-grid .categories-grid-scroll > .table thead th {
      border-top: 0;
  }
- .paged-categories-grid .categories-grid-shell > .table td {
+ .paged-categories-grid .categories-grid-scroll > .table td {
      vertical-align: middle;
+ }
+ /* Rows scroll inside the grid; toolbar, column headers and footer stay in view. */
+ .paged-categories-grid .categories-grid-scroll {
+     max-height: min(60vh, 520px);
+     overflow-y: auto;
+ }
+ .paged-categories-grid .categories-grid-scroll > .table thead th {
+     position: sticky;
+     top: 0;
+     z-index: 2;
+     background-color: #e9ecef;
+     box-shadow: inset 0 -1px 0 #dee2e6;
  }
  .paged-categories-grid .form-control-sm {
      height: 26px;
@@ -811,14 +832,6 @@ html {
  .variable-right-column .missing-codes-table td {
      padding: 1px 4px;
      vertical-align: middle;
- }
- .categories-grid-filters th {
-     padding: 2px 4px !important;
-     background-color: #f8f9fa;
- }
- .categories-grid-filters input {
-     height: 22px !important;
-     font-size: 11px;
  }
 
  .section-list-container .section-list-header {

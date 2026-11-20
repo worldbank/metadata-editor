@@ -1124,3 +1124,6 @@ $lang['filter_no_label'] = 'Missing label?';
 $lang['filter_has_warnings'] = 'Has warnings?';
 $lang['filter_has_warnings_help'] = 'Stats need update, frequencies not computed, or an empty, invalid or duplicate name';
 $lang['filter_stats_update'] = 'Stats need update?';
+$lang['search_value_or_label'] = 'Search value or label';
+$lang['no_categories_match'] = 'No categories match "{q}"';
+$lang['clear_search'] = 'Clear search';
