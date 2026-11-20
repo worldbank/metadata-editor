@@ -2084,3 +2084,57 @@ tr .action-buttons-hover {
   margin-right: 6px;
   flex-shrink: 0;
 }
+
+/* Variable groups tree: indent by nesting (24px per level) and draw
+   classic connector lines (vertical from the parent's toggle, elbow into each
+   child). Overrides the sidebar line rules that otherwise leak into this tree. */
+#app .vg-tree .v-treeview-node__level {
+    width: 0;
+    border: 0;
+}
+#app .vg-tree .v-treeview-node__root {
+    padding-left: 4px;
+    min-height: 28px;
+}
+#app .vg-tree .v-treeview-node__toggle {
+    width: 24px;
+    height: 24px;
+}
+#app .vg-tree .v-treeview-node__content {
+    margin-left: 0;
+}
+#app .vg-tree .v-treeview-node--leaf > .v-treeview-node__root > .v-treeview-node__content {
+    margin-left: 24px;
+}
+#app .vg-tree .v-treeview-node__children {
+    margin-left: 24px;
+}
+#app .vg-tree .v-treeview-node__children > .v-treeview-node {
+    position: relative;
+}
+/* Vertical line past this child, down to the next sibling. */
+#app .vg-tree .v-treeview-node__children > .v-treeview-node:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid #a2b0e1;
+    pointer-events: none;
+}
+/* Elbow into this child's row. */
+#app .vg-tree .v-treeview-node__children > .v-treeview-node > .v-treeview-node__root::after {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: 0;
+    height: 50%;
+    min-height: 0;
+    width: 12px;
+    border-left: 1px solid #a2b0e1;
+    border-bottom: 1px solid #a2b0e1;
+    pointer-events: none;
+}
+#app .vg-tree .v-treeview-node__children > .v-treeview-node--leaf > .v-treeview-node__root::after {
+    width: 34px;
+}

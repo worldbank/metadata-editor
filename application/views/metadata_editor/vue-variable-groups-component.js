@@ -7,7 +7,10 @@ Vue.component('variable-groups', {
             showDialog:false,            
             activeItem: null,
             treeActiveItem:[],
-            treeItemOpen:['-1'],            
+            treeItemOpen:[-1],
+            // The tree opens fully once, when the groups first show up; after that
+            // the user's own expand/collapse is kept.
+            expandedOnLoad:false,
             tree:[],
             conceptColumns:{
                 "key": "variable_groups.concepts",
@@ -55,7 +58,7 @@ Vue.component('variable-groups', {
         }
     }, 
     mounted: function () {
-        this.treeItemOpen.push('-1');
+        this.expandAllOnLoad();
         this.savedSnapshot = JSON.stringify(this.VariableGroups || []);
         window.addEventListener('beforeunload', this.handleBeforeUnload);
     },
@@ -81,6 +84,7 @@ Vue.component('variable-groups', {
             deep: true,
             handler: function () {
                 this.syncDirty();
+                this.expandAllOnLoad();
             }
         },
         treeActiveItem: function (val) {
@@ -98,6 +102,26 @@ Vue.component('variable-groups', {
         }
     }, 
     methods: {
+        expandAllOnLoad: function () {
+            if (this.expandedOnLoad || !this.VariableGroups.length){
+                return;
+            }
+            this.expandedOnLoad = true;
+            var open = [-1];
+            var walk = function (items) {
+                (items || []).forEach(function (item) {
+                    if (item.variable_groups && item.variable_groups.length){
+                        open.push(item.vgid);
+                        walk(item.variable_groups);
+                    }
+                });
+            };
+            walk(this.VariableGroups);
+            var vm = this;
+            this.$nextTick(function () {
+                vm.treeItemOpen = open;
+            });
+        },
         showUnsavedMessage: function () {
             if (this.is_dirty){
                 if (!confirm(this.$t("confirm_unsaved_changes"))){
@@ -544,9 +568,10 @@ Vue.component('variable-groups', {
 
                 <div class="row mt-2">
                     <div class="col-md-4">
-                        <div class="d-flex border bg-white" style="position:sticky; top:16px; max-height:320px; overflow:hidden;">
+                        <div class="d-flex border bg-white" style="position:sticky; top:16px; min-height:300px; max-height:320px; overflow:hidden;">
                         <div style="flex:1; min-width:0; min-height:0; overflow-y:auto;">
                         <v-treeview 
+                            class="vg-tree"
                             color="warning" 
                             :items="treeItems" 
                             activatable dense 
