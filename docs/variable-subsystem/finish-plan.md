@@ -153,7 +153,7 @@ Stata S15–S18 (shared label set, latin-1, long labels, wide file — generate 
 ~~Copy of `editor_release3` …~~ ✅ **2026-11-13** via `Baselines/upgrade_rehearsal.php`. Disposable `editor_release3_rehearsal`; N-07 PASS (`editor_variables` InnoDB; 5 child CASCADE + weight SET NULL); `migrate_variables/all` **ok=3 / not_applicable=18 / failed=0**, pending 21→0 in 6.08s; `repersist` + `cleanup_blank_categories` on sid 1; before/after JSON for 3 microdata projects, UNEXPLAINED=0. Report: `Baselines/out/upgrade-rehearsal/REPORT.md`. Note: `cli/migrate/latest` may need a second invocation after the first schema batch (script retries).
 
 ### 5.6 FastAPI
-~~Fix `/tmp/test.sav` getsize~~ ✅ 2026-11-13. Still open (F-15): un-ignore `tests/` in git; add endpoint tests for `/data-dictionary-queue` with the editor's exact payload shapes (contract test, test-strategy §5); `/version` returns the real version (F-14) and the editor logs a mismatch warning (handshake lite, P2-27).
+~~Fix `/tmp/test.sav` getsize~~ ✅ 2026-11-13. Still open: ~~un-ignore `tests/` in git~~ (won't fix 2026-11-20: tests are never committed); add endpoint tests for `/data-dictionary-queue` with the editor's exact payload shapes (contract test, test-strategy §5); `/version` returns the real version (F-14) and the editor logs a mismatch warning (handshake lite, P2-27).
 
 ### 5.7 Manual
 Run plan §14 (74 rows) once at the end of Phase 2 and once before merge; M1–M7 sessions from test-plan. Tick in plan.md.

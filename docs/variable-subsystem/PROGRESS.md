@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: **2026-11-20** — manual-checklist group 4 findings closed: F-53 recompute keeps ticked Frequencies, F-55 Delete data messages + `source_status` (`ed67187c`); F-54 rescoped (low), F-56 accepted. FastAPI `feature/value-fidelity` `046a6f1` (from `develop` 7e7798f; `feature/missing-values` already merged there): F-12 leading zeros (.dta/.sav text columns + CSV), F-24 NA tokens, F-31 letters in text columns, F-15 `tests/` tracked. Tests repo `1ad652d` (A37–A56 catch-up). Full scenario run 61 / 62 (only A55 F7b = F-54). Next: user's manual UI pass (56 rows open on the checklist page), then S6 1.5.0 upgrade rehearsal. Earlier: **2026-11-18** — all Phase 2–6 work committed; `develop` (1.5.0 + fixes to `293781a0`) merged in (`9c702be3`); feature migrations renumbered to `20261118000001`–`07` so 1.5.0 sites run them; weight links kept when a JSON import renames a clashing VID (`1d484f33`, scenario A50). Post-merge automated runs green: scenarios 56 / 56 (with worker), browser 18 / 18, i18n ok; local `nada_editor` migrated to `20261118000007`. Next: manual pass (P1-19, M1–M7) on the merged code, and the 1.5.0 database upgrade rehearsal (S6). Read this first when resuming; then finish-plan.md, then FINDINGS.md.
+Last updated: **2026-11-20** — manual-checklist group 4 findings closed: F-53 recompute keeps ticked Frequencies, F-55 Delete data messages + `source_status` (`ed67187c`); F-54 rescoped (low), F-56 accepted. FastAPI `feature/value-fidelity` `65f20fb` (from `develop` 7e7798f; `feature/missing-values` already merged there): F-12 leading zeros (.dta/.sav text columns + CSV), F-24 NA tokens, F-31 letters in text columns (FastAPI `tests/` stays out of git by the user's decision, 2026-11-20). Tests repo `1ad652d` (A37–A56 catch-up). Full scenario run 61 / 62 (only A55 F7b = F-54). Next: user's manual UI pass (56 rows open on the checklist page), then S6 1.5.0 upgrade rehearsal. Earlier: **2026-11-18** — all Phase 2–6 work committed; `develop` (1.5.0 + fixes to `293781a0`) merged in (`9c702be3`); feature migrations renumbered to `20261118000001`–`07` so 1.5.0 sites run them; weight links kept when a JSON import renames a clashing VID (`1d484f33`, scenario A50). Post-merge automated runs green: scenarios 56 / 56 (with worker), browser 18 / 18, i18n ok; local `nada_editor` migrated to `20261118000007`. Next: manual pass (P1-19, M1–M7) on the merged code, and the 1.5.0 database upgrade rehearsal (S6). Read this first when resuming; then finish-plan.md, then FINDINGS.md.
 
 **Merge notes (2026-11-18):** develop's "remove variables not in data" (`POST api/datafiles/remove_unmatched_variables/{sid}`, dry run by default) replaced this branch's `remove_metadata_columns`; it now also refuses locked (409) and un-upgraded projects. `populate_category_labels` is POST-only (develop's API hardening) and keeps the lock / data-layout guards. Scenarios A33, A33B, A34, A37, A42, A48 updated for both.
 
@@ -48,7 +48,7 @@ Commit rules (user): no Claude attribution, never push.
 0. ~~Phase 0–6 coding~~ done 2026-11-13. ~~Pre-merge automated verification~~ done 2026-11-13.
 1. **Before merge (manual)**: **P1-19** plan §14 + M1–M7 (user).
 2. **Phase 4 leftovers**: **D-09** with A26; **D-10** change log (can wait).
-3. Missing values leftovers: ~~F-24, F-31, F-15~~ done 2026-11-20 (FastAPI `feature/value-fidelity`, deploy with the editor); drop-old-columns SQL still unrun; F-54 `source_name` (low).
+3. Missing values leftovers: ~~F-24, F-31~~ done 2026-11-20; F-15 won't fix (tests never committed) (FastAPI `feature/value-fidelity`, deploy with the editor); drop-old-columns SQL still unrun; F-54 `source_name` (low).
 4. Merge call: `develop-variables` → `develop` (user); never push from here.
 
 ## How to resume
@@ -91,8 +91,8 @@ php Baselines/snapshot.php A && php Baselines/diff.php B A   # after a change; r
 - F-55 decided (delete both): new keys `confirm_delete_data_files`, `data_files_deleted` (5 languages), API message, `source_status = missing`; A55 checks it.
 - F-54: no UI action regenerates an existing CSV (API only); in the UI only missing-CSV paths rebuild. Checklist F7 reworded; low priority.
 - F-56 accepted (user): Frequencies is the user's choice; A52 checks clear all + recompute.
-- FastAPI `feature/value-fidelity` `046a6f1`: F-12, F-24, F-31, F-15. pytest 227 pass; `test_read_dta_brazil…` fails on base too. FastAPI must be restarted to pick up code (runs without `--reload`).
-- Commits: editor `ed67187c`, FastAPI `046a6f1`, tests `1ad652d`. Full scenarios 61 / 62.
+- FastAPI `feature/value-fidelity` `65f20fb`: F-12, F-24, F-31 (src only; `tests/` stays gitignored). pytest 227 pass; `test_read_dta_brazil…` fails on base too. FastAPI must be restarted to pick up code (runs without `--reload`).
+- Commits: editor `ed67187c`, FastAPI `65f20fb`, tests `1ad652d`. Full scenarios 61 / 62.
 
 ### 2026-11-13 (pre-merge automated verification)
 - First full scenario run: 52 pass / 3 fail — A2 solid (`sort_order` stripped from package JSON, writer exclude list); A14B / A29 flaked once then passed.
