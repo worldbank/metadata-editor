@@ -2176,6 +2176,16 @@ class Editor_variable_model extends ci_model {
             $this->db->where(($on ? 'EXISTS ' : 'NOT EXISTS ') . '(' . $sql . ')', null, false);
         };
 
+        if (isset($filters['uids']) && is_array($filters['uids'])) {
+            if ($filters['uids']) {
+                $this->db->where_in('v.uid', array_map('intval', $filters['uids']));
+            } else {
+                $this->db->where('1 = 0', null, false);
+            }
+        }
+        if (isset($filters['interval_type'])) {
+            $this->db->where('v.interval_type', $filters['interval_type']);
+        }
         if (isset($filters['type'])) {
             if ($filters['type'] === 'numeric') {
                 $this->db->where('v.field_dtype', 'numeric');

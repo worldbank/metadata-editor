@@ -6,8 +6,7 @@ Vue.component('dialog-batch-sum-stats-options', {
     props: {
         value: { type: Boolean, default: false },
         file_id: { type: [String, Number], default: null },
-        project_id: { type: [String, Number], default: null },
-        variables: { type: Array, default: function () { return []; } }
+        project_id: { type: [String, Number], default: null }
     },
     data() {
         return {
@@ -26,6 +25,10 @@ Vue.component('dialog-batch-sum-stats-options', {
                 stdev_wgt: false
             },
             applying: false,
+            // Counts per interval type in the whole file, from the API (no row download).
+            discreteCount: 0,
+            continCount: 0,
+            counting: false,
             message_success: '',
             message_error: ''
         };
@@ -35,17 +38,11 @@ Vue.component('dialog-batch-sum-stats-options', {
             get() { return this.value; },
             set(val) { this.$emit('input', val); }
         },
-        discreteCount() {
-            return this.variables.filter(v => this._varIntervalType(v) === 'discrete').length;
-        },
-        continCount() {
-            return this.variables.filter(v => this._varIntervalType(v) === 'contin').length;
-        },
         matchCount() {
             return this.interval_type === 'discrete' ? this.discreteCount : this.continCount;
         },
         canApply() {
-            return this.matchCount > 0 && !this.applying;
+            return this.matchCount > 0 && !this.applying && !this.counting;
         },
         optionKeys() {
             return ['wgt', 'freq', 'missing', 'vald', 'invd', 'min', 'max', 'mean', 'mean_wgt', 'stdev', 'stdev_wgt'];
@@ -72,6 +69,7 @@ Vue.component('dialog-batch-sum-stats-options', {
                 this.message_success = '';
                 this.message_error = '';
                 this.applyDefaultsForIntervalType();
+                this.fetchCounts();
             }
         },
         interval_type() {
@@ -97,8 +95,31 @@ Vue.component('dialog-batch-sum-stats-options', {
                 this.$set(this.sum_stats_options, k, defaults[k]);
             });
         },
-        _varIntervalType(v) {
-            return (v && (v.var_intrvl || v.interval_type)) || null;
+        /** Whole-file count per interval type: one limit=1 request each, read `total`. */
+        fetchCounts() {
+            const vm = this;
+            if (!vm.project_id || !vm.file_id) {
+                vm.discreteCount = 0;
+                vm.continCount = 0;
+                return Promise.resolve();
+            }
+            const url = (typeof CI !== 'undefined' ? CI.base_url : '') + '/api/variables/' + vm.project_id + '/' + encodeURIComponent(vm.file_id);
+            const count = function (type) {
+                return axios.get(url, { params: { interval_type: type, limit: 1 } })
+                    .then(function (res) { return Number((res.data && res.data.total) || 0); });
+            };
+            vm.counting = true;
+            return Promise.all([count('discrete'), count('contin')])
+                .then(function (counts) {
+                    vm.discreteCount = counts[0];
+                    vm.continCount = counts[1];
+                })
+                .catch(function (error) {
+                    vm.message_error = (error.response && error.response.data && error.response.data.message) ? error.response.data.message : (error.message || 'Request failed');
+                })
+                .then(function () {
+                    vm.counting = false;
+                });
         },
         apply() {
             if (!this.canApply) return;
@@ -118,6 +139,7 @@ Vue.component('dialog-batch-sum-stats-options', {
                     vm.message_success = vm.$t('batch_sum_stats_applied', { count: n }) || (n + ' variable(s) updated.');
                     EventBus.$emit('onSuccess', vm.message_success);
                     vm.$emit('applied');
+                    vm.fetchCounts();
                 })
                 .catch(function (error) {
                     const msg = (error.response && error.response.data && error.response.data.message) ? error.response.data.message : (error.message || 'Request failed');

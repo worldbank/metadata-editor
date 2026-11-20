@@ -1172,6 +1172,25 @@ class Variable_service
 		if (isset($input['type']) && in_array($input['type'], array('numeric', 'character'), true)) {
 			$out['type'] = $input['type'];
 		}
+		// interval_type: same column batch_sum_stats_options matches on, so the batch
+		// dialog's counts (limit=1, read total) agree with what it will update.
+		if (isset($input['interval_type']) && in_array($input['interval_type'], array('discrete', 'contin'), true)) {
+			$out['interval_type'] = $input['interval_type'];
+		}
+		// uids: only these variables (comma list or array; at most one page, 500). Used by
+		// the variable groups page to show a group's members without loading the project.
+		if (isset($input['uids']) && $input['uids'] !== '' && $input['uids'] !== null) {
+			$raw = is_array($input['uids']) ? $input['uids'] : explode(',', (string) $input['uids']);
+			$uids = array();
+			foreach ($raw as $uid) {
+				$uid = (int) trim((string) $uid);
+				if ($uid > 0) {
+					$uids[$uid] = $uid;
+				}
+			}
+			// An unusable list still filters (matches nothing) rather than meaning "any".
+			$out['uids'] = array_slice(array_values($uids), 0, 500);
+		}
 		return $out;
 	}
 

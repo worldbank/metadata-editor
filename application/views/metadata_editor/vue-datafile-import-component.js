@@ -57,9 +57,6 @@ Vue.component('datafile-import', {
         MaxFileID(){
             return this.$store.getters["getMaxFileId"];
         },
-        MaxVariableID(){
-            return this.$store.getters["getMaxVariableId"];
-        },
         FilesCount: function(){            
             if (!this.files){
                 return 0;
@@ -211,7 +208,6 @@ Vue.component('datafile-import', {
             this.current_upload_filename='';
             this.import_dialog_phase = this.has_errors ? 'partial' : 'success';
             await this.$store.dispatch('loadDataFiles',{dataset_id:this.ProjectID});
-            this.$store.dispatch('loadAllVariables',{dataset_id:this.ProjectID});
             this.$store.dispatch('loadVariableGroups',{dataset_id:this.ProjectID}); 
         },
         pingDataService: async function() {

@@ -637,9 +637,6 @@
                 data_files:[],
                 variable_groups:[],
                 geospatial_features:[],
-                variables:{
-                    "F1":{}
-                },
                 // Category/frequency pages for the variable currently open. Filled by the single
                 // detail request on click and cleared when another variable is opened, so nothing
                 // is reused across variables or across edits by other users.
@@ -753,12 +750,6 @@
                         }
                     }
                 },                
-                getVariablesAll(state) {                
-                    return state.variables;
-                },
-                getVariablesByFid: (state) => (fid) => {
-                    return state.variables[fid];
-                },
                 getMaxFileId: function(state){
                     var max_file_id=0;
                     let datafiles=state.data_files;
@@ -771,29 +762,6 @@
                     }
 
                     return parseInt(max_file_id);
-                },
-                getMaxVariableId: function(state){
-                    var max_var=0;
-                    let variables=state.variables;
-                    let datafile_names=Object.keys(variables);
-
-                    for(k=0;k<datafile_names.length;k++){
-                        fid=datafile_names[k];
-                        if (!Array.isArray(variables[fid])) {
-                            continue;
-                        }
-                        
-                        for(i=0;i<variables[fid].length;i++){
-                            variable=variables[fid][i];
-                            if (!variable || !variable.vid || typeof variable.vid !== 'string') {
-                                continue;
-                            }
-                            if(parseInt(variable.vid.substr(1))>max_var){
-                                max_var=variable.vid.substr(1);
-                            }
-                        }
-                    }
-                    return parseInt(max_var);
                 },
                 getVariablesActiveTab: function(state){
                     return state.variables_active_tab;
@@ -1039,69 +1007,6 @@
                         console.log("error loading geospatial features", error);
                     });                    
                 },
-                async loadAllVariables({commit,state},options) {                    
-                    i=0;
-                    for (let file of state.data_files) {
-                        await store.dispatch('loadVariables',{dataset_id:options.dataset_id, fid:file.file_id});
-                    }
-                },
-                async loadVariables({commit, state}, options) {//options {dataset_idno,fid,q}
-                    const compact = true;
-                    const BATCH_SIZE = compact ? 200 : 500;
-                    let offset = 0;
-                    let allVariables = [];
-                    let total = null;
-                    const q = options.q ? String(options.q) : '';
-                    
-                    do {
-                        let url = CI.base_url + '/api/variables/' + options.dataset_id + '/' + options.fid + '?offset=' + offset + '&limit=' + BATCH_SIZE;
-                        if (!compact) {
-                            url += '&detailed=1';
-                        }
-                        if (q) {
-                            url += '&q=' + encodeURIComponent(q);
-                        }
-                        
-                        try {
-                            let response = await axios.get(url);
-                            
-                            if(response.data.variables && response.data.variables.length > 0){
-                                // Accumulate variables from this batch
-                                allVariables = allVariables.concat(response.data.variables);
-                                
-                                // Get total count from first response
-                                if(total === null && response.data.total !== undefined){
-                                    total = response.data.total;
-                                }
-                                
-                                // Update offset for next batch
-                                offset += response.data.variables.length;
-                                
-                                // Continue if we got a full batch (might be more)
-                                if(response.data.variables.length < BATCH_SIZE){
-                                    // Last batch or no more data
-                                    break;
-                                }
-                            } else {
-                                // No more variables
-                                break;
-                            }
-                        } catch (error) {
-                            console.log("error loading variables batch", error);
-                            throw error;
-                        }
-                    } while(total === null || offset < total);
-
-                    // Always commit (including []): otherwise an empty file or a full
-                    // delete leaves a stale list for the group picker / weight dialog /
-                    // validation (review P1-8).
-                    commit('variables',{
-                        'variables':allVariables,
-                        'fid':options.fid
-                    });
-                    
-                    return allVariables;
-                },
                 async loadExternalResources({commit}, options) {
                     let url=CI.base_url + '/api/resources/'+options.dataset_id;
                     return axios
@@ -1249,68 +1154,6 @@
                 },
                 setMetadataTypes(state,data){
                     state.metadata_types=data;
-                },
-                variables(state,data){
-                    Vue.set(state.variables, data.fid, data.variables);
-                },
-                variable_add(state,data){
-                    if (!data || !data.fid || !data.variable) {
-                        return;
-                    }
-                    if (!Array.isArray(state.variables[data.fid])){
-                        Vue.set(state.variables, data.fid, []);
-                    }
-                    state.variables[data.fid].push(data.variable);
-                },
-                variable_replace(state,data){
-                    var list = state.variables[data.fid];
-                    if (!list || !data.variable) {
-                        return;
-                    }
-                    for (var i = 0; i < list.length; i++) {
-                        if (list[i] && Number(list[i].uid) === Number(data.uid)) {
-                            Vue.set(list, i, data.variable);
-                            return;
-                        }
-                    }
-                },
-                // Patch fields on a compact Vuex row (e.g. rename) without a full reload.
-                variable_patch(state,data){
-                    var list = state.variables[data.fid];
-                    if (!Array.isArray(list) || !data || data.uid == null) {
-                        return;
-                    }
-                    for (var i = 0; i < list.length; i++) {
-                        if (list[i] && Number(list[i].uid) === Number(data.uid)) {
-                            Vue.set(list, i, Object.assign({}, list[i], data.patch || {}));
-                            return;
-                        }
-                    }
-                },
-                variable_remove(state,data){
-                    if (!Array.isArray(state.variables[data.fid])){
-                        return;
-                    }
-                    if (data.uid != null) {
-                        var list = state.variables[data.fid];
-                        for (var i = list.length - 1; i >= 0; i--) {
-                            if (list[i] && Number(list[i].uid) === Number(data.uid)) {
-                                list.splice(i, 1);
-                            }
-                        }
-                        return;
-                    }
-                    if (data.idx !== undefined && data.idx !== null) {
-                        state.variables[data.fid].splice(data.idx, 1);
-                    }
-                },
-                // Drop the cached list so the next groups/weight open reloads it (P1-8).
-                variables_invalidate(state, fid){
-                    if (fid) {
-                        Vue.delete(state.variables, fid);
-                        return;
-                    }
-                    state.variables = {};
                 },
                 variable_values_set(state,data){
                     Vue.set(state,'variable_values',{

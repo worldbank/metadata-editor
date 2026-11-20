@@ -1427,9 +1427,6 @@ Vue.component('publish-options', {
         Datafiles(){
             return this.$store.state.data_files;
         },
-        Variables(){
-            return this.$store.state.variables;
-        },
         ProjectType(){
             return this.$store.state.project_type;
         },

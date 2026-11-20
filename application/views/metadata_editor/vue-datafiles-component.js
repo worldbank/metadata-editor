@@ -289,7 +289,6 @@ Vue.component('datafiles', {
                 });
                 if (response.data && response.data.status === 'success') {
                     this.dialog_import_variable_documentation.message_success = this.$t("import_variable_documentation_success") + ' (' + (response.data.updated || 0) + ' ' + this.$t("variables") + ')';
-                    await vm.reloadDataFileVariables(vm.dialog_import_variable_documentation.file_id);
                     await vm.reloadDataFiles();
                 } else {
                     this.dialog_import_variable_documentation.message_error = (response.data && response.data.message) ? response.data.message : vm.$t("failed");
@@ -338,7 +337,6 @@ Vue.component('datafiles', {
                 });
                 if (response.data && response.data.status === 'success') {
                     this.dialog_import_metadata.message_success = this.$t("import_metadata_success") + ' (' + (response.data.variables_count || 0) + ' ' + this.$t("variables") + ')';
-                    await vm.reloadDataFileVariables(vm.dialog_import_metadata.file_id);
                     await vm.reloadDataFiles();
                 } else {
                     this.dialog_import_metadata.message_error = (response.data && response.data.message) ? response.data.message : vm.$t("failed");
@@ -521,7 +519,6 @@ Vue.component('datafiles', {
                 if (result.data.job_status!=='done'){
                     this.importSummaryStatisticsQueueStatusCheck(file_id,job_id);
                 }else if (result.data.job_status==='done'){
-                    await this.reloadDataFileVariables(file_id);
                     await this.reloadDataFiles();
                     this.dialog.is_loading=false;
                     this.dialog.message_success=this.$t("sum_stats_imported_success");
@@ -532,9 +529,6 @@ Vue.component('datafiles', {
                 this.dialog.is_loading=false;
                 this.dialog.message_error="Failed to import summary statistics: "+(e.response && e.response.data && e.response.data.message ? e.response.data.message : e.message);
             }
-        },
-        reloadDataFileVariables: async function(file_id){
-            return await this.$store.dispatch('loadVariables',{dataset_id:this.dataset_id, fid:file_id});
         },
         reloadDataFiles: async function(){
             await store.dispatch('loadDataFiles',{dataset_id:this.dataset_id});
@@ -687,11 +681,6 @@ Vue.component('datafiles', {
                 this.expandUnmatchedDefaults();
                 d.removed_count = d.results.reduce((n, r) => n + (r.status === 'ok' ? r.removed.length : 0), 0);
                 d.done = true;
-                for (let r of d.results) {
-                    if (r.status === 'ok' && r.removed.length > 0) {
-                        await this.reloadDataFileVariables(r.file_id);
-                    }
-                }
                 await this.reloadDataFiles();
                 this.selected_files = [];
                 this.select_all_files = false;

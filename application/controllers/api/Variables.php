@@ -44,7 +44,8 @@ class Variables extends MY_REST_Controller
 	 * Pagination with offset, limit (default 200, max 500), and q (name/labl search).
 	 * Optional filters (1/0 each): is_weight, weighted, is_key, has_categories,
 	 * has_frequencies, stale, frequency_issue, has_warnings (stale stats, frequency issue,
-	 * or an empty/invalid/duplicate name), empty_label; and type=numeric|character.
+	 * or an empty/invalid/duplicate name), empty_label; type=numeric|character;
+	 * interval_type=discrete|contin; and uids=1,2,3 (only these variables, at most 500).
 	 * Default: compact rows (no categories). detailed=1 returns paged assembled variables.
 	 * Response includes has_more when more rows exist past this page.
 	 * 
@@ -70,7 +71,7 @@ class Variables extends MY_REST_Controller
 			// Grid filters, each optional: type=numeric|character, and 1/0 for the flags
 			// in Variable_service::LIST_FILTER_KEYS. Unknown values are ignored (= any).
 			$filters = array();
-			foreach (array_merge(Variable_service::LIST_FILTER_KEYS, array('type')) as $filter_key) {
+			foreach (array_merge(Variable_service::LIST_FILTER_KEYS, array('type', 'interval_type', 'uids')) as $filter_key) {
 				$filter_value = $this->input->get($filter_key);
 				if ($filter_value !== null && $filter_value !== '') {
 					$filters[$filter_key] = $filter_value;

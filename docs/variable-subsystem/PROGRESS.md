@@ -86,6 +86,12 @@ php Baselines/snapshot.php A && php Baselines/diff.php B A   # after a change; r
 
 ## Log
 
+### 2026-11-20 (pagination gap, after the goal review)
+- Review against the rewrite goals: the server pages, but the browser kept a full copy of every variable (F-57). Only variable groups and the batch summary-stats dialog needed it.
+- F-57 fixed: list API `uids=` and `interval_type=` filters; groups picker / member table and batch dialog use the API; full Vuex copy and its reloads removed (variables page, Data files, validation, import, publish, package).
+- F-58 fixed: project compare page paged by 500 (was cut at 500).
+- Scenarios A6 (new filter checks), A8, A9, A34, A37, A39, A47, A48, A49 pass. New spec `ui/specs/variable-list-loading.spec.js` (not run; manual UI). Manual check: groups picker (search, file filter, Load more, select), member table, batch dialog counts.
+
 ### 2026-11-20 (checklist group 4 follow-up + FastAPI value fidelity)
 - F-53 fixed (`persist_computed` drops pre-upsert skip reason / counts); A56 also covers the whole-file-only path (`str_letters`).
 - F-55 decided (delete both): new keys `confirm_delete_data_files`, `data_files_deleted` (5 languages), API message, `source_status = missing`; A55 checks it.

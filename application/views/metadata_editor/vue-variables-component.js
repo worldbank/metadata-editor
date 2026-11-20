@@ -148,8 +148,7 @@ Vue.component('variables', {
             },
             filter_menu: false,
             list_load_error: '',
-            duplicateNamesApi: { count: 0, names: {} },
-            batchDialogVariables: []
+            duplicateNamesApi: { count: 0, names: {} }
         }
     }, 
     created: async function(){
@@ -227,39 +226,6 @@ Vue.component('variables', {
             return fallback || 'Request failed';
         },
         /**
-         * Fetch every variable row in the current file (does not change list paging state).
-         */
-        fetchAllVariablesInFile: function() {
-            var vm = this;
-            if (!vm.fid || !vm.ProjectID) {
-                return Promise.resolve([]);
-            }
-            var batch = 500;
-            var offset = 0;
-            var all = [];
-            var total = null;
-            // Whole file, ignoring search and grid filters: the batch sum-stats dialog
-            // applies to every variable in the file, so its counts must too.
-            var params = { limit: batch };
-            var base = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid);
-            var fetchNext = function() {
-                params.offset = offset;
-                return axios.get(base, { params: params }).then(function(res) {
-                    var chunk = res.data.variables || [];
-                    if (total === null && res.data.total !== undefined) {
-                        total = res.data.total;
-                    }
-                    all = all.concat(chunk);
-                    offset += chunk.length;
-                    if (!chunk.length || chunk.length < batch || (total !== null && offset >= total)) {
-                        return all;
-                    }
-                    return fetchNext();
-                });
-            };
-            return fetchNext();
-        },
-        /**
          * Stata-safe unique name within the file (untitled, untitled2, …).
          */
         proposeNewVariableName: function(nameSet) {
@@ -279,17 +245,10 @@ Vue.component('variables', {
             }
             used[candidate.toLowerCase()] = true;
             return candidate;
-        },        openBatchSumStatsOptionsDialog: function() {
-            var vm = this;
-            vm.fetchAllVariablesInFile()
-                .then(function(rows) {
-                    vm.batchDialogVariables = rows;
-                    vm.batchSumStatsOptionsDialog = true;
-                })
-                .catch(function(err) {
-                    console.log('load variables for batch sum-stats', err);
-                    EventBus.$emit('onFail', vm.apiErrorMessage(err, 'Could not load variables'));
-                });
+        },
+        openBatchSumStatsOptionsDialog: function() {
+            // The dialog counts per interval type on the server (no row download).
+            this.batchSumStatsOptionsDialog = true;
         },        patchListRow: function(uid, variable) {
             if (!uid || !variable) {
                 return;
@@ -508,8 +467,6 @@ Vue.component('variables', {
                 })
                 .then(function() {
                     vm.fetchColumnsDiff();
-                    // Seed Vuex for group picker / other consumers (P1-8).
-                    return vm.syncStoreVariables();
                 });
         },
         fetchColumnsDiff: function() {
@@ -606,9 +563,7 @@ Vue.component('variables', {
         reloadVariablesAfterBatchSumStats: function(){
             var vm = this;
             if (!vm.fid || !vm.ProjectID) return;
-            vm.loadListPage(vm.listOffset).then(function() {
-                return vm.syncStoreVariables();
-            });
+            vm.loadListPage(vm.listOffset);
         },
         scrollToVariableBottom: function(){            
             document.getElementById('variables-table').scrollTop= document.getElementById('variables-table').scrollHeight;
@@ -741,12 +696,6 @@ Vue.component('variables', {
                     }
                     if (variable.uid) {
                         vm.patchListRow(variable.uid, { name: newName });
-                        // Keep the Vuex copy used by groups / weight picker in step (P1-8).
-                        vm.$store.commit('variable_patch', {
-                            fid: vm.fid,
-                            uid: variable.uid,
-                            patch: { name: newName }
-                        });
                     }
                     vm.fetchDuplicateNames();
                 })
@@ -986,7 +935,6 @@ Vue.component('variables', {
                                 });
                             }
                             detail._detail_loaded = true;
-                            vm.$store.commit('variable_replace', {fid: vm.fid, uid: row.uid, variable: detail});
                             vm.patchListRow(row.uid, detail);
                             vm.$store.commit('variable_values_set', {
                                 uid: row.uid,
@@ -1054,9 +1002,7 @@ Vue.component('variables', {
                             vm.editVariable(newIdx);
                             vm.scrollToVariableBottom();
                         }
-                        vm.fetchDuplicateNames();
-                        // Groups / weight dialogs read state.variables[fid] (P1-8).
-                        return vm.syncStoreVariables();
+                        return vm.fetchDuplicateNames();
                     });
                 });
             };
@@ -1535,13 +1481,11 @@ Vue.component('variables', {
                 vm.edit_items = [];
                 vm.loadListPage(vm.listOffset).then(function() {
                     vm.fetchDuplicateNames();
-                    return vm.syncStoreVariables().then(function() {
-                        if (!vm.variables.length) {
-                            return;
-                        }
-                        var newIdx = Math.min(prevIdx, vm.variables.length - 1);
-                        vm.editVariable(newIdx);
-                    });
+                    if (!vm.variables.length) {
+                        return;
+                    }
+                    var newIdx = Math.min(prevIdx, vm.variables.length - 1);
+                    vm.editVariable(newIdx);
                 });
             })
             .catch(function (error) {
@@ -1832,24 +1776,10 @@ Vue.component('variables', {
                 this.summaryStatsDialog.message_error=this.$t("failed") + ": " + this.apiErrorMessage(e, e && e.message ? e.message : 'Request failed');
             }
         },
-        /**
-         * Refresh Vuex state.variables[fid]. The paged list on this page is separate;
-         * group picker, weight dialog and validation still read the store (P1-8).
-         */
-        syncStoreVariables: function() {
-            if (!this.fid || !this.ProjectID) {
-                return Promise.resolve([]);
-            }
-            return this.$store.dispatch('loadVariables', {
-                dataset_id: this.ProjectID,
-                fid: this.fid
-            });
-        },
         reloadDataFileVariables: async function(){
             await this.loadListPage(this.listOffset);
             await this.fetchDuplicateNames();
             this.fetchColumnsDiff();
-            await this.syncStoreVariables();
             return this.listRows;
         },
         sleep: function(ms) {
@@ -2231,10 +2161,6 @@ Vue.component('variables', {
             });
             return names;
         },
-        /** Full file list for batch sum-stats (loaded when the dialog opens). */
-        variablesAllForFile(){
-            return this.batchDialogVariables.length ? this.batchDialogVariables : this.listRows;
-        }
     },
     template: `
         <div style="margin-top:20px;" class="variable-list-component" >
@@ -2609,7 +2535,6 @@ Vue.component('variables', {
                 v-model="batchSumStatsOptionsDialog"
                 :file_id="fid"
                 :project_id="ProjectID"
-                :variables="variablesAllForFile"
                 @applied="reloadVariablesAfterBatchSumStats">
             </dialog-batch-sum-stats-options>
 
