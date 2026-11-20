@@ -925,8 +925,12 @@ class Variable_service
 		$this->ci->Editor_variable_category_model->replace_frequencies($uid, $sid, $freq_rows);
 
 		// Judge show_freq against the user's own categories and frequency choice, not the
-		// labels the file carries.
-		$show_freq = $this->resolve_show_freq(is_array($current) ? $current : array(), count($freq_rows), $stats_payload);
+		// labels the file carries. $current was assembled before the upsert above, so its
+		// skip reason and value counts belong to the replaced stats row: drop them and let
+		// only the new result speak (F-53: an old not_labelled reason undid a ticked box).
+		$current = is_array($current) ? $current : array();
+		unset($current['frequencies_skipped_reason'], $current['distinct_value_count'], $current['labelled_value_count']);
+		$show_freq = $this->resolve_show_freq($current, count($freq_rows), $stats_payload);
 		$update = array(
 			'show_freq' => $show_freq,
 			'changed' => (int) date('U'),
@@ -1438,7 +1442,12 @@ class Variable_service
 		}
 
 		$new_wgt = array_key_exists('var_wgt_id', $update) ? (int) $update['var_wgt_id'] : $old_wgt;
-		if ($new_wgt !== $old_wgt) {
+		// Frequencies turned on: the stored stats have no frequencies until they are
+		// recomputed. Turning them off needs no refresh (display only).
+		$freq_turned_on = array_key_exists('show_freq', $update)
+			&& (int) $update['show_freq'] === 1
+			&& empty($row['show_freq']);
+		if ($new_wgt !== $old_wgt || $freq_turned_on) {
 			$this->ci->Editor_variable_stats_model->mark_stale($uid, $sid);
 		}
 

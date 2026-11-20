@@ -1339,9 +1339,11 @@ class Editor_datafile_model extends CI_Model {
 
 
 	/**
-	 * 
-	 * Delete data file
-	 * 
+	 * Delete the data stored for a file: the uploaded original (.dta / .sav / .csv) and the
+	 * working CSV. The file definition and its variables are kept. A Stata / SPSS file is
+	 * marked source_status = missing, as cleanup() does (FINDINGS F-55).
+	 *
+	 * @return bool true if any file was deleted; false if the file is unknown or nothing was deleted
 	 */
 	function delete_physical_file($sid,$file_id)
 	{
@@ -1394,6 +1396,14 @@ class Editor_datafile_model extends CI_Model {
 					$deleted_any = true;
 				}
 			}
+		}
+
+		$fmt = isset($datafile['source_format']) ? strtolower((string) $datafile['source_format']) : '';
+		$ext = !empty($datafile['file_physical_name'])
+			? strtolower((string) $this->get_file_extension($datafile['file_physical_name']))
+			: '';
+		if (!empty($datafile['id']) && (in_array($fmt, array('dta', 'sav'), true) || in_array($ext, array('dta', 'sav'), true))) {
+			$this->update($datafile['id'], array('source_status' => 'missing'));
 		}
 
 		return $deleted_any;

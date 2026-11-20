@@ -136,7 +136,8 @@ Vue.component('datafile-data-explorer', {
             if (!this.ProjectID || !this.fid) return;
             this.delete_in_progress = true;
             const vm = this;            
-            // Delete only the physical CSV file; keep the datafile definition
+            // Delete the uploaded original (.dta/.sav/.csv) and the working CSV; keep the
+            // file definition and its variables (FINDINGS F-55)
             const url = CI.base_url + '/api/datafiles/delete_file/' + this.ProjectID + '/' + encodeURIComponent(this.fid);
             try {
                 const res = await axios.post(url);
@@ -147,11 +148,11 @@ Vue.component('datafile-data-explorer', {
                     }
                     vm.variable_data = [];
                     if (typeof EventBus !== 'undefined') {
-                        EventBus.$emit('onSuccess', vm.$t('csv_data_deleted') || 'CSV data deleted successfully.');
+                        EventBus.$emit('onSuccess', vm.$t('data_files_deleted'));
                     }
                 } else {
                     if (typeof EventBus !== 'undefined') {
-                        EventBus.$emit('onFail', (res.data && res.data.message) || 'Failed to delete CSV data.');
+                        EventBus.$emit('onFail', (res.data && res.data.message) || vm.$t('failed'));
                     }
                 }
             } catch (err) {
@@ -330,7 +331,7 @@ Vue.component('datafile-data-explorer', {
                 <v-card>
                     <v-card-title class="text-subtitle-1">{{ $t("delete_data") || "Delete data" }}</v-card-title>
                     <v-card-text>
-                        {{ $t("confirm_remove_data")  }}
+                        {{ $t("confirm_delete_data_files") }}
                     </v-card-text>
                     <v-card-actions>
                         <v-spacer></v-spacer>

@@ -570,7 +570,7 @@ class Datafiles extends MY_REST_Controller
 
 			$response = array(
 				'status' => 'success',
-				'message' => 'Data file (CSV) deleted. Definition kept.'
+				'message' => 'Data deleted: original file and working CSV. File definition and variables kept.'
 			);
 			$this->set_response($response, REST_Controller::HTTP_OK);
 		}

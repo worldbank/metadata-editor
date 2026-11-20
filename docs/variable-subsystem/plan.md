@@ -537,7 +537,7 @@ Living list of **current** features. Use it as you go.
 | F4 | Replace data with CSV | Labels unchanged; frequencies refresh | Same | 7 | ☐ | ☐ |
 | F5 | Attach original `.dta`/`.sav` to a metadata-only file | Source present; export can use original | — | 3 | ☐ | ☐ |
 | F6 | Export data as Stata / SPSS / CSV; validate export | Value labels + missing codes applied; validation errors if invalid | Reads assembled labels | 6, 8 | ☐ | ☐ |
-| F7 | Regenerate CSV | CSV matches dictionary names | — | 5, 7 | ☐ | ☐ |
+| F7 | CSV rebuilt when missing after renames (package import, Retry CSV, Import summary statistics; no UI regenerate of an existing CSV) | Rebuilt header matches dictionary names | — | 5, 7 | ☐ | ☐ |
 | F8 | Columns diff; sync CSV (drop columns not in DB) | Report + sync | — | 7 | ☐ | ☐ |
 | F9 | Data explorer: preview rows | Paginated CSV | — | 4 | ☐ | ☐ |
 | F10 | Edit file metadata; rename file | Physical files renamed | — | — | ☐ | ☐ |
