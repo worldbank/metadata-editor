@@ -617,7 +617,6 @@ $lang['bundle_type']="Pacote";
 $lang['view_resource']="Ver recurso";
 $lang['back_to_list']="Voltar à lista";
 $lang['batch_sum_stats_options']="Opções de estatísticas descritivas em lote";
-$lang['batch_sum_stats_options_help']="Definir as opções de estatísticas descritivas para todas as variáveis do tipo de intervalo selecionado (Discreta ou Contínua) neste ficheiro.";
 $lang['apply_to_interval_type']="Aplicar a";
 $lang['batch_sum_stats_no_match']="Nenhuma variável corresponde ao tipo selecionado.";
 $lang['batch_sum_stats_will_apply']="Será aplicado a {count} variável(eis).";

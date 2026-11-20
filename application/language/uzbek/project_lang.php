@@ -618,7 +618,6 @@ $lang['back_to_list'] = "Ro'yxatga qaytish";
 
 // Batch summary stats options
 $lang['batch_sum_stats_options'] = "Partiyali qisqacha statistikalar parametrlari";
-$lang['batch_sum_stats_options_help'] = "Ushbu faylda tanlangan interval turi (Diskret yoki Uzluksiz) bo'yicha barcha o'zgaruvchilar uchun qisqacha statistikalar parametrlarini o'rnating.";
 $lang['apply_to_interval_type'] = "Qo'llash";
 $lang['batch_sum_stats_no_match'] = "Tanlangan turga mos o'zgaruvchi yo'q.";
 $lang['batch_sum_stats_will_apply'] = "{count} ta o'zgaruvchiga qo'llanadi.";

@@ -155,15 +155,13 @@ Vue.component('dialog-batch-sum-stats-options', {
         }
     },
     template: `
-        <v-dialog v-model="dialogVisible" max-width="480" persistent content-class="batch-sum-stats-options-dialog">
+        <v-dialog v-model="dialogVisible" max-width="480" persistent scrollable content-class="batch-sum-stats-options-dialog">
             <v-card>
                 <v-card-title class="text-subtitle-1 font-weight-medium">
                     {{ $t('batch_sum_stats_options') }}
                 </v-card-title>
-                <v-card-text>
-                    <div class="text-caption text--secondary mb-3">{{ $t('batch_sum_stats_options_help') }}</div>
-                    <v-divider class="mb-3"></v-divider>
-
+                <v-divider></v-divider>
+                <v-card-text class="pt-3">
                     <div class="text-caption text--secondary mb-2">{{ $t('apply_to_interval_type') }}</div>
                     <v-radio-group v-model="interval_type" hide-details class="mt-0 mb-3">
                         <v-radio :label="$t('discrete') + ' (' + discreteCount + ')'" value="discrete"></v-radio>
@@ -179,9 +177,6 @@ Vue.component('dialog-batch-sum-stats-options', {
 
                     <v-alert v-if="matchCount === 0" type="warning" dense outlined class="mt-3 mb-0">
                         {{ $t('batch_sum_stats_no_match') }}
-                    </v-alert>
-                    <v-alert v-else type="info" dense outlined class="mt-3 mb-0">
-                        {{ $t('batch_sum_stats_will_apply', { count: matchCount }) }}
                     </v-alert>
 
                     <v-alert v-if="message_success" type="success" dense outlined class="mt-3 mb-0">

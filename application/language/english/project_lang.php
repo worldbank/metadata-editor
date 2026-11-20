@@ -799,7 +799,6 @@ $lang['back_to_list'] = "Back to list";
 
 // Batch summary stats options (by interval type)
 $lang['batch_sum_stats_options'] = "Batch summary stats options";
-$lang['batch_sum_stats_options_help'] = "Set summary statistics options for all variables of the selected interval type (Discrete or Continuous) in this file.";
 $lang['apply_to_interval_type'] = "Apply to";
 $lang['batch_sum_stats_no_match'] = "No variables match the selected type.";
 $lang['batch_sum_stats_will_apply'] = "Will apply to {count} variable(s).";

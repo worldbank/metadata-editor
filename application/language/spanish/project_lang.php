@@ -641,7 +641,6 @@ $lang['back_to_list'] = "Volver a la lista";
 
 // Batch summary stats options
 $lang['batch_sum_stats_options'] = "Opciones de estadísticas resumidas por lotes";
-$lang['batch_sum_stats_options_help'] = "Establecer opciones de estadísticas resumidas para todas las variables del tipo de intervalo seleccionado (Discreto o Continuo) en este archivo.";
 $lang['apply_to_interval_type'] = "Aplicar a";
 $lang['batch_sum_stats_no_match'] = "Ninguna variable coincide con el tipo seleccionado.";
 $lang['batch_sum_stats_will_apply'] = "Se aplicará a {count} variable(s).";
