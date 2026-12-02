@@ -11,7 +11,6 @@ Vue.component('indicator-data-page', {
             binding: null,
             bindingLoading: true,
             hasPublishedData: false,
-            showNotesImport: false,
             /** data_notes report from the last data import (notes read from the data CSV + checks) */
             dataImportNotes: null
         };
@@ -74,13 +73,6 @@ Vue.component('indicator-data-page', {
                 EventBus.$emit('onSuccess', 'Indicator data imported');
             }
         },
-        onNotesImported: function() {
-            this.dataImportNotes = null;
-            var explorer = this.$refs.explorer;
-            if (explorer && typeof explorer.loadNotes === 'function') {
-                explorer.loadNotes();
-            }
-        },
         onExplorerDataState: function(state) {
             this.hasPublishedData = !!(state && state.hasData);
         },
@@ -127,9 +119,9 @@ Vue.component('indicator-data-page', {
                             <v-icon left small>mdi-upload</v-icon>
                             {{ $t('import_indicator_data') || 'Import data' }}
                         </v-btn>
-                        <v-btn color="primary" outlined small :disabled="bindingLoading" @click="showNotesImport = true">
+                        <v-btn color="primary" outlined small :disabled="bindingLoading" to="/indicator-notes">
                             <v-icon left small>mdi-note-text-outline</v-icon>
-                            {{ $t('import_data_notes') || 'Import notes' }}
+                            {{ $t('indicator_notes') || 'Notes' }}
                         </v-btn>
                         <v-btn
                             v-if="hasPublishedData"
@@ -181,8 +173,6 @@ Vue.component('indicator-data-page', {
                     @go-import="showImportView"
                 ></indicator-timeseries-data-explorer>
             </template>
-
-            <indicator-notes-import v-model="showNotesImport" @imported="onNotesImported"></indicator-notes-import>
         </div>
     `
 });

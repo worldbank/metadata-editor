@@ -805,6 +805,7 @@ $lang['table_layout_horizontal'] = 'Horizontal';
 $lang['table_layout_vertical'] = 'Vertical';
 $lang['data_notes_title'] = 'Notes';
 $lang['import_data_notes'] = 'Import notes';
+$lang['indicator_notes'] = 'Notes';
 $lang['data_note_missing_text'] = 'No text defined for this note.';
 $lang['table_layout_horizontal_help'] = 'One row per time period, one column per series';
 $lang['table_layout_vertical_help'] = 'One row per series, with a column for each dimension and time period';

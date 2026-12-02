@@ -189,10 +189,22 @@ class Indicator_csv_import
 				'expected_size' => isset($state['staging_size']) ? (int) $state['staging_size'] : null,
 				'expected_mtime' => isset($state['staging_mtime']) ? (int) $state['staging_mtime'] : null,
 			);
-			if (!empty($note_specs)) {
-				$body['note_columns'] = array_map(function ($spec) {
-					return array('column' => $spec['column'], 'text_columns' => $spec['text_columns']);
-				}, $note_specs);
+			// Every footnote column in the file is sent so the job returns cells per note ID (usage);
+			// note text is read only for the columns in $note_specs.
+			$note_columns = array();
+			foreach ($note_specs as $spec) {
+				$note_columns[strtoupper($spec['column'])] = array('column' => $spec['column'], 'text_columns' => $spec['text_columns']);
+			}
+			$headers_upper = array_map(function ($h) {
+				return strtoupper(trim((string) $h));
+			}, $column_names);
+			foreach ($this->ci->indicator_data_notes->get_footnote_columns($sid) as $fc) {
+				if (!isset($note_columns[strtoupper($fc)]) && in_array(strtoupper($fc), $headers_upper, true)) {
+					$note_columns[strtoupper($fc)] = array('column' => $fc, 'text_columns' => array());
+				}
+			}
+			if (!empty($note_columns)) {
+				$body['note_columns'] = array_values($note_columns);
 			}
 			if ($export_path) {
 				$body['export_csv_path'] = $export_path;
@@ -349,6 +361,11 @@ class Indicator_csv_import
 			isset($data['note_tuples']) ? $data['note_tuples'] : null,
 			isset($pending['note_specs']) && is_array($pending['note_specs']) ? $pending['note_specs'] : array(),
 			$finalize_user
+		);
+		// Cells per note ID for the Notes page; footnote columns absent from the file count as unused.
+		$this->ci->indicator_data_notes->save_usage(
+			$sid,
+			Indicator_data_notes::usage_from_tuples(isset($data['note_tuples']) && is_array($data['note_tuples']) ? $data['note_tuples'] : array())
 		);
 
 		$result = array(

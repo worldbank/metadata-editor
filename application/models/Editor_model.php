@@ -2256,6 +2256,12 @@ class Editor_model extends CI_Model {
 		// Delete project owners
 		$this->db->where('sid', $sid);
 		$this->db->delete("editor_project_owners");
+
+		// Indicator data notes (also removed by the foreign key cascade)
+		if ($this->db->table_exists('indicator_notes')) {
+			$this->db->where('sid', $sid);
+			$this->db->delete("indicator_notes");
+		}
 	}
 
 

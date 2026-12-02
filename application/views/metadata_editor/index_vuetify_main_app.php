@@ -426,6 +426,7 @@
             echo $this->load->view("metadata_editor/vue-indicator-dsd-chart-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-dsd-overview-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-notes-import-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-indicator-notes-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-data-page-component.js",null,true);
         ?>
 
@@ -555,6 +556,7 @@
             { path: '/indicator-dsd-import', redirect: { path: '/data-explorer/INDICATOR_DATA', query: { tab: 'import' } } },
             { path: '/indicator-dsd-chart', component: IndicatorDsdChart, name: 'indicator-dsd-chart', props: true },
             { path: '/indicator-dsd-overview', component: IndicatorDsdOverview, name: 'indicator-dsd-overview', props: true },
+            { path: '/indicator-notes', component: { template: '<div><indicator-notes/></div>' }, name: 'indicator-notes' },
             { path: '/translations', component: { template: '<project-translations/>' }, name: 'project-translations', beforeEnter: translationsRouteGuard },
             { path: '/translations/:language', component: { props: ['language'], template: '<project-translation-edit :language="language"/>' }, props: true, name: 'project-translation-edit', beforeEnter: translationsRouteGuard },
             { path: '/issues', component: { template: '<project-issues :project-id="$root.dataset_id" :can-edit="$root.UserHasEditAccess"/>' }, name: 'issues' },

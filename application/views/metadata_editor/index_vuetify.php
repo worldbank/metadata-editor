@@ -1028,12 +1028,15 @@
                   type: 'indicator-dsd-chart',
                   file: 'chart',
                   key:'indicator-dsd-chart'
+                },
+                {
+                  title: this.$t('indicator_notes') || 'Notes',
+                  type: 'indicator-notes',
+                  file: 'txt',
+                  key:'indicator-notes'
                 }
               ]
             });
-
-            //data notes section right below the data structure
-            this.move_item_to_end(tree_data, 'data_notes_container');
           }
           
           tree_data.push({
@@ -1094,6 +1097,10 @@
           else if (this.$route.path.startsWith("/geospatial-features")){
             // Handle geospatial features initialization on page load
             this.setTreeActiveNode(this.$route.path);
+          }
+          else if (this.$route.path.startsWith("/indicator-notes")){
+            this.initiallyOpen.push("indicator-dsd-container");
+            this.setTreeActiveNode("indicator-notes");
           }
           else if (this.$route.path.startsWith("/indicator-dsd")){
             this.initiallyOpen.push("indicator-dsd-container");
@@ -1269,6 +1276,11 @@
 
           if (node.type=='indicator-dsd-chart'){
             router.push('/indicator-dsd-chart');
+            return;
+          }
+
+          if (node.type=='indicator-notes'){
+            router.push('/indicator-notes');
             return;
           }
 

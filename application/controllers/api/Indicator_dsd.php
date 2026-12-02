@@ -1017,81 +1017,11 @@ class Indicator_dsd extends MY_REST_Controller
 	}
 
 	/**
-	 * Import cell notes from a notes CSV into project data_notes.
-	 *
-	 * POST /api/indicator_dsd/notes_import/{sid}
-	 * multipart: file or upload_id; optional delimiter, dry_run (0|1), replace (0|1).
-	 * CSV columns: note_id, note; optional indicator_id (rows for other indicators are skipped),
-	 * scope (only 'cell' or empty is imported), column.
-	 * Default merges by note_id (adds and updates); replace=1 also removes notes not in the file.
-	 */
-	function notes_import_post($sid = null)
-	{
-		try {
-			$sid = $this->get_sid($sid);
-			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
-
-			$dry_run = $this->parse_bool_request_flag($this->input->post('dry_run'), false);
-			$replace = $this->parse_bool_request_flag($this->input->post('replace'), false);
-			$delimiter = $this->input->post('delimiter');
-			if ($delimiter === null || $delimiter === '' || strlen($delimiter) !== 1) {
-				$delimiter = ',';
-			}
-
-			$this->load->model('Editor_project_dsd_model');
-			$binding = $this->Editor_project_dsd_model->get_by_sid($sid);
-			$indicator_id_value = $binding && isset($binding['indicator_id_value']) && trim((string) $binding['indicator_id_value']) !== ''
-				? trim((string) $binding['indicator_id_value']) : null;
-
-			$path = $this->save_indicator_csv_upload($sid, 'data/indicator_notes_upload.csv');
-
-			$this->load->library('Indicator_data_notes');
-			$parsed = Indicator_data_notes::parse_notes_csv($path, $indicator_id_value, $delimiter);
-			if (!empty($parsed['errors'])) {
-				$this->set_response(array(
-					'status' => 'failed',
-					'message' => 'Notes CSV has errors; nothing was imported.',
-					'errors' => $parsed['errors'],
-				), REST_Controller::HTTP_BAD_REQUEST);
-				return;
-			}
-
-			$existing = $this->indicator_data_notes->get_notes($sid);
-			$merge = Indicator_data_notes::merge_notes($existing, $parsed['notes'], $replace);
-			$changed = !empty($merge['added']) || !empty($merge['updated']) || !empty($merge['removed']);
-			if (!$dry_run && $changed) {
-				$this->indicator_data_notes->save_notes($sid, $merge['notes'], $this->get_api_user_id());
-			}
-
-			$this->set_response(array(
-				'status' => 'success',
-				'dry_run' => $dry_run,
-				'replace' => $replace,
-				'indicator_id_value' => $indicator_id_value,
-				'summary' => array(
-					'added' => $merge['added'],
-					'updated' => $merge['updated'],
-					'unchanged' => $merge['unchanged'],
-					'removed' => $merge['removed'],
-					'skipped_other_indicator' => $parsed['skipped_other_indicator'],
-					'skipped_scope' => $parsed['skipped_scope'],
-					'conflicts' => $parsed['conflicts'],
-				),
-				'notes_count' => count($merge['notes']),
-				'checks' => $this->indicator_data_notes->check_references($sid, $merge['notes']),
-			), REST_Controller::HTTP_OK);
-		} catch (Throwable $e) {
-			$this->set_response(array(
-				'status' => 'failed',
-				'message' => $e->getMessage(),
-			), REST_Controller::HTTP_BAD_REQUEST);
-		}
-	}
-
-	/**
-	 * Project data notes and footnote columns.
+	 * Notes attached through the data (used by the data explorer for footnote cells) and footnote columns.
+	 * Notes are managed under /api/indicator_notes.
 	 *
 	 * GET /api/indicator_dsd/notes/{sid}
+	 * Response notes: [ { id: note_idno, note, type } ]
 	 */
 	function notes_get($sid = null)
 	{
@@ -1100,10 +1030,14 @@ class Indicator_dsd extends MY_REST_Controller
 			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
 
 			$this->load->library('Indicator_data_notes');
+			$notes = array();
+			foreach (Indicator_data_notes::data_notes_by_idno($this->indicator_data_notes->get_notes($sid)) as $idno => $n) {
+				$notes[] = array('id' => (string) $idno, 'note' => (string) $n['note'], 'type' => $n['type']);
+			}
 			$this->set_response(array(
 				'status' => 'success',
 				'footnote_columns' => $this->indicator_data_notes->get_footnote_columns($sid),
-				'notes' => $this->indicator_data_notes->get_notes($sid),
+				'notes' => $notes,
 			), REST_Controller::HTTP_OK);
 		} catch (Throwable $e) {
 			$this->set_response(array(
@@ -1114,7 +1048,7 @@ class Indicator_dsd extends MY_REST_Controller
 	}
 
 	/**
-	 * Check note IDs used in the data against project data notes.
+	 * Check note IDs used in the data against the indicator's notes.
 	 *
 	 * GET /api/indicator_dsd/notes_check/{sid}
 	 */
@@ -1286,70 +1220,6 @@ class Indicator_dsd extends MY_REST_Controller
 		}
 
 		return filter_var($value, FILTER_VALIDATE_BOOLEAN);
-	}
-
-	/**
-	 * Save an uploaded CSV (upload_id or multipart file) to a project path, unchanged. Used by notes import.
-	 *
-	 * @param int    $sid
-	 * @param string $relative_path e.g. data/indicator_notes_upload.csv
-	 * @return string Absolute path
-	 * @throws Exception
-	 */
-	protected function save_indicator_csv_upload($sid, $relative_path)
-	{
-		$upload_id_raw = $this->input->post('upload_id');
-		$upload_id = is_string($upload_id_raw) ? trim($upload_id_raw) : '';
-		$has_file = isset($_FILES['file']) && is_uploaded_file($_FILES['file']['tmp_name']);
-
-		if ($upload_id !== '' && $has_file) {
-			throw new Exception('Provide either a file upload or upload_id, not both');
-		}
-
-		$this->Editor_model->create_project_folder($sid);
-		$dest = $this->Editor_model->resolve_project_file_path($sid, $relative_path);
-		if (!$dest) {
-			throw new Exception('Project folder not available');
-		}
-
-		$data_dir = dirname($dest);
-		if (!is_dir($data_dir)) {
-			@mkdir($data_dir, 0777, true);
-		}
-
-		if ($upload_id !== '') {
-			$this->load->library('Resumable_upload', null, 'uploader');
-			$this->uploader->assert_upload_access($upload_id, $this->get_api_user_id());
-			$completed = $this->uploader->get_completed_upload($upload_id);
-			if (!$completed) {
-				throw new Exception('Resumable upload not found or not yet complete');
-			}
-			$ext = strtolower(pathinfo($completed['filename'], PATHINFO_EXTENSION));
-			if ($ext !== 'csv') {
-				throw new Exception('Only CSV files are supported');
-			}
-			if (!@copy($completed['file_path'], $dest)) {
-				throw new Exception('Failed to save uploaded CSV');
-			}
-			$this->uploader->delete_upload($upload_id);
-		} elseif ($has_file) {
-			$ext = strtolower(pathinfo($_FILES['file']['name'], PATHINFO_EXTENSION));
-			if ($ext !== 'csv') {
-				throw new Exception('Only CSV files are supported');
-			}
-			if (!@move_uploaded_file($_FILES['file']['tmp_name'], $dest)) {
-				throw new Exception('Failed to save uploaded CSV');
-			}
-		} else {
-			throw new Exception('CSV file is required');
-		}
-
-		$real_path = $this->Editor_model->resolve_absolute_file_path($dest);
-		if ($real_path === null || $real_path === '') {
-			throw new Exception('Could not resolve CSV path');
-		}
-
-		return $real_path;
 	}
 
 	/**

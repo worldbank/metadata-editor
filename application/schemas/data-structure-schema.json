@@ -225,7 +225,7 @@
 				},
 				"display_role": {
 					"title": "Display as",
-					"description": "How attribute/annotation values are shown. 'footnote': the column holds note IDs (separated by ';') whose text is in the project's data_notes.",
+					"description": "How attribute/annotation values are shown. 'footnote': the column holds note IDs (separated by ';') whose text is in the indicator's notes.",
 					"type": "string",
 					"enum": ["none", "footnote"]
 				}

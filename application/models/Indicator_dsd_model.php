@@ -18,6 +18,9 @@ class Indicator_dsd_model extends CI_Model {
     private $INDICATOR_DATA_FILENAME = 'indicator_data.csv';
     private $INDICATOR_FILE_ID = 'INDICATOR_DATA'; // Fixed file_id
 
+    /** Indicator notes loaded for the current chart request: sid => rows (indicator_notes). */
+    private $chart_notes = array();
+
     public function __construct()
     {
         parent::__construct();
@@ -507,6 +510,10 @@ class Indicator_dsd_model extends CI_Model {
      */
     public function clear_published_data_tracking($sid)
     {
+        // Note ID usage was counted from the published data.
+        $this->load->library('Indicator_data_notes');
+        $this->indicator_data_notes->save_usage($sid, null);
+
         $this->load->model('Editor_project_dsd_model');
         if (!$this->Editor_project_dsd_model->get_by_sid($sid)) {
             return false;
@@ -1779,7 +1786,72 @@ class Indicator_dsd_model extends CI_Model {
             $body['include_missing_with_columns'] = true;
         }
 
+        // Scoped notes can explain a missing value: ask for empty-value rows too; rows that end up
+        // without any note are dropped again in attach_chart_notes().
+        foreach ($this->get_chart_notes($sid) as $n) {
+            if (Indicator_notes_service::kind_of($n) === Indicator_notes_service::KIND_SCOPED) {
+                $body['include_missing_rows'] = true;
+                break;
+            }
+        }
+
         return $body;
+    }
+
+    /**
+     * Indicator notes for chart requests (loaded once per request).
+     *
+     * @param int $sid
+     * @return array
+     */
+    private function get_chart_notes($sid)
+    {
+        $sid = (int) $sid;
+        if (!isset($this->chart_notes[$sid])) {
+            $this->load->library('Indicator_data_notes');
+            $this->chart_notes[$sid] = $this->indicator_data_notes->get_notes($sid);
+        }
+        return $this->chart_notes[$sid];
+    }
+
+    /**
+     * Key-column values of each chart record (from slice_values, before they are stripped): upper DSD name => code.
+     *
+     * @param int $sid
+     * @param array $page
+     * @param array $records
+     * @param array $metadata chart-aggregate metadata (slice_columns)
+     * @return array index => dims
+     */
+    private function chart_record_dims($sid, $page, array $records, array $metadata)
+    {
+        $this->load->library('Indicator_notes_service');
+        $slice_cols = isset($metadata['slice_columns']) && is_array($metadata['slice_columns']) ? $metadata['slice_columns'] : array();
+        $key_map = $this->timeseries_page_column_upper_to_physical($page);
+        $phys_to_name = array();
+        foreach ($this->select_all($sid, false) as $col) {
+            $ct = isset($col['column_type']) ? (string) $col['column_type'] : '';
+            if (!in_array($ct, Indicator_notes_service::$key_column_types, true)) {
+                continue;
+            }
+            $uk = $this->dsd_physical_column_key($col['name']);
+            if ($uk !== '' && isset($key_map[$uk])) {
+                $phys_to_name[strtoupper($key_map[$uk])] = strtoupper((string) $col['name']);
+            }
+        }
+        $out = array();
+        foreach ($records as $i => $rec) {
+            $dims = array();
+            $vals = isset($rec['slice_values']) && is_array($rec['slice_values']) ? $rec['slice_values'] : array();
+            foreach ($slice_cols as $idx => $phys) {
+                $pu = strtoupper(trim((string) $phys));
+                if (isset($phys_to_name[$pu]) && isset($vals[$idx])) {
+                    $dims[$phys_to_name[$pu]] = trim((string) $vals[$idx]);
+                }
+            }
+            $out[$i] = $dims;
+        }
+        return $out;
     }
 
     /**
@@ -1803,63 +1875,156 @@ class Indicator_dsd_model extends CI_Model {
         return $out;
     }
 
+    /** Key in record `notes` for notes matched by scope (other keys are footnote columns). */
+    const CHART_MATCHED_NOTES_KEY = '_matched';
+
     /**
-     * Replace FastAPI `attributes` on chart records with `notes` ({DSD footnote column => ids[]}) and
-     * return the dictionary of notes used: { id => { note, column? } }. IDs without text are listed in $missing.
+     * Attach notes to chart records and return the dictionary of notes used.
+     *
+     * - Footnote columns: FastAPI `attributes` become `notes[COLUMN] = [note_idno…]`.
+     * - Scoped notes matching a record: `notes._matched = ['#<id>'…]`.
+     * - A scoped note that matches every record is not marked per record: it goes to $view_notes.
+     * - With $drop_unnoted_missing, records without a value and without notes are removed.
+     *
+     * Dictionary keys: note_idno for notes attached through the data, '#<id>' for scoped notes.
+     * Entries: { note, type, type_label, scope }. note_idno used in the data without a note go to $missing.
      *
      * @param int   $sid
      * @param array $page
-     * @param array $records  modified in place
-     * @param array $missing  set to ids used in records but not defined in data_notes
+     * @param array $records      modified in place (re-indexed)
+     * @param array $record_dims  chart_record_dims()
+     * @param bool  $drop_unnoted_missing
+     * @param array $missing      set
+     * @param array $view_notes   set: [ { id, note, type, type_label, scope } ]
      * @return array
      */
-    private function attach_chart_notes($sid, $page, array &$records, &$missing)
+    private function attach_chart_notes($sid, $page, array &$records, array $record_dims, $drop_unnoted_missing, &$missing, &$view_notes)
     {
+        $this->load->library('Indicator_notes_service');
         $missing = array();
+        $view_notes = array();
+        $notes = $this->get_chart_notes($sid);
+        $by_idno = Indicator_data_notes::data_notes_by_idno($notes);
+        $by_id = array();
+        foreach ($notes as $n) {
+            $by_id[(int) $n['id']] = $n;
+        }
+        $matcher = Indicator_notes_service::build_matcher($notes);
         $phys_to_name = array_flip($this->chart_footnote_columns($sid, $page));
-        $used = array();
+
+        $used_idno = array();
+        $kept = array();
+        $match_count = array();
         foreach ($records as $i => $rec) {
             $attrs = isset($rec['attributes']) && is_array($rec['attributes']) ? $rec['attributes'] : array();
-            unset($records[$i]['attributes']);
-            $notes = array();
+            unset($rec['attributes']);
+            $rec_notes = array();
             foreach ($attrs as $phys => $value) {
                 if (!isset($phys_to_name[$phys])) {
                     continue;
                 }
                 $ids = Indicator_data_notes::split_ids($value);
                 if (!empty($ids)) {
-                    $notes[$phys_to_name[$phys]] = $ids;
+                    $rec_notes[$phys_to_name[$phys]] = $ids;
                     foreach ($ids as $id) {
-                        $used[$id] = true;
+                        $used_idno[$id] = true;
                     }
                 }
             }
-            if (!empty($notes)) {
-                $records[$i]['notes'] = $notes;
+            $matched = array();
+            if (!empty($matcher)) {
+                $range = Indicator_notes_service::parse_period(isset($rec['time_period']) ? $rec['time_period'] : '');
+                $matched = Indicator_notes_service::match_row($matcher, isset($record_dims[$i]) ? $record_dims[$i] : array(), $range);
+            }
+            $no_value = !isset($rec['observation_value']) || $rec['observation_value'] === null || $rec['observation_value'] === '';
+            if ($drop_unnoted_missing && $no_value && empty($rec_notes) && empty($matched)) {
+                continue;
+            }
+            foreach ($matched as $id) {
+                $match_count[$id] = isset($match_count[$id]) ? $match_count[$id] + 1 : 1;
+            }
+            $rec['_matched_ids'] = $matched;
+            if (!empty($rec_notes)) {
+                $rec['notes'] = $rec_notes;
+            }
+            $kept[] = $rec;
+        }
+
+        // Scoped notes that cover every record are listed once for the view instead of marking every cell.
+        $n_records = count($kept);
+        $whole_view = array();
+        foreach ($match_count as $id => $count) {
+            if ($n_records > 1 && $count === $n_records) {
+                $whole_view[$id] = true;
             }
         }
 
+        $columns = empty($match_count) ? array() : $this->indicator_notes_service->key_columns($sid);
+        $entry = function (array $n) use ($columns) {
+            return array(
+                'note' => (string) $n['note'],
+                'type' => Indicator_notes_service::normalize_type($n['type']),
+                'type_label' => $this->indicator_notes_service->type_label($n['type']),
+                'scope' => Indicator_notes_service::describe_scope($n, $columns),
+            );
+        };
+
         $dictionary = array();
-        if (empty($used)) {
-            return $dictionary;
-        }
-        foreach ($this->indicator_data_notes->get_notes($sid) as $n) {
-            $id = isset($n['id']) ? trim((string) $n['id']) : '';
-            if ($id === '' || !isset($used[$id])) {
-                continue;
+        foreach ($kept as $i => $rec) {
+            $keys = array();
+            foreach ($rec['_matched_ids'] as $id) {
+                if (!isset($whole_view[$id])) {
+                    $keys[] = '#' . $id;
+                    if (!isset($dictionary['#' . $id])) {
+                        $dictionary['#' . $id] = $entry($by_id[$id]);
+                    }
+                }
             }
-            $entry = array('note' => isset($n['note']) ? (string) $n['note'] : '');
-            if (!empty($n['column'])) {
-                $entry['column'] = (string) $n['column'];
-            }
-            $dictionary[$id] = $entry;
-        }
-        foreach (array_keys($used) as $id) {
-            if (!isset($dictionary[$id])) {
-                $missing[] = (string) $id;
+            unset($kept[$i]['_matched_ids']);
+            if (!empty($keys)) {
+                if (!isset($kept[$i]['notes'])) {
+                    $kept[$i]['notes'] = array();
+                }
+                $kept[$i]['notes'][self::CHART_MATCHED_NOTES_KEY] = $keys;
             }
         }
+        foreach ($notes as $n) {
+            if (isset($whole_view[(int) $n['id']])) {
+                $view_notes[] = array_merge(array('id' => '#' . $n['id']), $entry($n));
+            }
+        }
+        foreach (array_keys($used_idno) as $idno) {
+            $idno = (string) $idno;
+            if (isset($by_idno[$idno])) {
+                $dictionary[$idno] = $entry($by_idno[$idno]);
+            } else {
+                $missing[] = $idno;
+            }
+        }
+
+        $records = $kept;
         return $dictionary;
+    }
+
+    /**
+     * Dataset notes for chart/table views: [ { id, note, type, type_label } ].
+     *
+     * @param int $sid
+     * @return array
+     */
+    private function chart_dataset_notes($sid)
+    {
+        $this->load->library('Indicator_notes_service');
+        $out = array();
+        foreach (Indicator_data_notes::dataset_notes($this->get_chart_notes($sid)) as $n) {
+            $out[] = array(
+                'id' => '#' . $n['id'],
+                'note' => (string) $n['note'],
+                'type' => Indicator_notes_service::normalize_type($n['type']),
+                'type_label' => $this->indicator_notes_service->type_label($n['type']),
+            );
+        }
+        return $out;
     }
 
     /**
@@ -2303,17 +2468,20 @@ class Indicator_dsd_model extends CI_Model {
      * @param array $raw FastAPI JSON
      * @return array
      */
-    private function normalize_chart_aggregate_response($sid, $page, array $raw)
+    private function normalize_chart_aggregate_response($sid, $page, array $raw, array $spec = array())
     {
         $records = isset($raw['records']) && is_array($raw['records']) ? $raw['records'] : array();
         $metadata = isset($raw['metadata']) && is_array($raw['metadata']) ? $raw['metadata'] : array();
 
+        $record_dims = $this->chart_record_dims($sid, $page, $records, $metadata);
         $slice_dimensions = $this->enrich_chart_aggregate_records_from_dsd($sid, $page, $records, $metadata);
 
         $notes_missing = array();
-        $notes = !empty($metadata['include_columns'])
-            ? $this->attach_chart_notes($sid, $page, $records, $notes_missing)
-            : array();
+        $view_notes = array();
+        $notes = $this->attach_chart_notes(
+            $sid, $page, $records, $record_dims, !empty($spec['include_missing_rows']), $notes_missing, $view_notes
+        );
+        $metadata['total_records'] = count($records);
 
         $out = array(
             'records' => $records,
@@ -2322,6 +2490,7 @@ class Indicator_dsd_model extends CI_Model {
                 : array(),
             'metadata' => $metadata,
             'notes' => (object) $notes,
+            'view_notes' => $view_notes,
         );
         $out['metadata']['source'] = 'duckdb';
         $out['metadata']['slice_dimensions'] = $slice_dimensions;
@@ -2358,7 +2527,7 @@ class Indicator_dsd_model extends CI_Model {
             return null;
         }
 
-        return $this->normalize_chart_aggregate_response($sid, $page, $raw);
+        return $this->normalize_chart_aggregate_response($sid, $page, $raw, $spec);
     }
 
     /**
@@ -2375,7 +2544,7 @@ class Indicator_dsd_model extends CI_Model {
         $duck_ok = is_array($page) && empty($page['error']) && !empty($page['columns']) && is_array($page['columns']);
 
         $this->load->library('Indicator_data_notes');
-        $table_notes = $this->indicator_data_notes->get_table_notes($sid);
+        $table_notes = $this->chart_dataset_notes($sid);
 
         if ($duck_ok) {
             $agg = $this->try_get_chart_data_duckdb($sid, $filters, $page);

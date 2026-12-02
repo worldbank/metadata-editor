@@ -272,8 +272,22 @@ class Project_versions
 		$output['external_resources'] = $this->copy_external_resources($source_sid, $target_sid);
 		$output['files'] = $this->copy_project_files($source_sid, $target_sid);
 		$output['translations'] = $this->copy_project_translations($source_sid, $target_sid);
+		$output['indicator_notes'] = $this->copy_indicator_notes($source_sid, $target_sid);
 
 		return $output;
+	}
+
+	/**
+	 * Copy indicator data notes (note_idno kept, so footnote columns in copied data still resolve).
+	 *
+	 * @param int $source_sid
+	 * @param int $target_sid
+	 * @return int notes copied
+	 */
+	function copy_indicator_notes($source_sid, $target_sid)
+	{
+		$this->ci->load->model('Indicator_notes_model');
+		return $this->ci->Indicator_notes_model->copy_all((int) $source_sid, (int) $target_sid);
 	}
 
 	/**
@@ -384,6 +398,11 @@ class Project_versions
 			if ($this->ci->db->table_exists('editor_project_dsd')) {
 				$this->ci->db->where('sid', $sid);
 				$this->ci->db->delete('editor_project_dsd');
+			}
+
+			if ($this->ci->db->table_exists('indicator_notes')) {
+				$this->ci->db->where('sid', $sid);
+				$this->ci->db->delete('indicator_notes');
 			}
 
 			$this->ci->db->where('sid', $sid);

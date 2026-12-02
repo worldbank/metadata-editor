@@ -1206,6 +1206,32 @@ CREATE TABLE `editor_project_dsd` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+-- Indicator data notes (replaces project metadata data_notes; migration 20261129000001_indicator_notes)
+-- dims NULL = attached through the data footnote column (note_idno); '{}' = dataset note; else column => codes.
+CREATE TABLE `indicator_notes` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `sid` int NOT NULL COMMENT 'editor_projects.id',
+  `note_idno` varchar(50) DEFAULT NULL COMMENT 'Value used in the data footnote column; only for notes attached through the data',
+  `type` varchar(50) DEFAULT NULL COMMENT 'Note type code (CL_NOTE_TYPE); empty = GENERAL',
+  `note` text NOT NULL,
+  `dims` text DEFAULT NULL COMMENT 'JSON {column: [codes]}; NULL = attached through the data',
+  `time_from` varchar(30) DEFAULT NULL COMMENT 'Period as entered, e.g. 2020 or 2020-Q3',
+  `time_to` varchar(30) DEFAULT NULL,
+  `time_start` date DEFAULT NULL COMMENT 'First day of time_from',
+  `time_end` date DEFAULT NULL COMMENT 'Last day of time_to',
+  `source` varchar(20) NOT NULL DEFAULT 'manual' COMMENT 'manual or data_import',
+  `sort_order` int NOT NULL DEFAULT 0,
+  `created` int DEFAULT NULL,
+  `changed` int DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `changed_by` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_indicator_notes_idno` (`sid`, `note_idno`),
+  KEY `idx_indicator_notes_sid` (`sid`, `sort_order`),
+  CONSTRAINT `fk_indicator_notes_project` FOREIGN KEY (`sid`) REFERENCES `editor_projects` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- Project metadata issues (upgrades: install/schema.mysql-update-1.3.sql)
 CREATE TABLE `project_issues` (
   `id` int NOT NULL AUTO_INCREMENT,

@@ -1,10 +1,40 @@
-// Cell-level data notes (footnotes) for indicator chart/table views.
+// Data notes for indicator chart/table views.
 //
-// Chart-data records carry `notes: { FOOTNOTE_COLUMN: [ids] }`; the response carries the text once in
-// `notes: { id: { note, column? } }` and unknown ids in `metadata.notes_missing`.
+// Chart-data records carry `notes: { FOOTNOTE_COLUMN: [note_idno], _matched: ['#<id>'] }` (_matched = notes
+// matched by scope); the response carries each note once in `notes: { key: { note, type, type_label, scope } }`,
+// unknown note IDs in `metadata.notes_missing`, dataset notes in `table_notes` and notes that apply to every
+// row of the view in `view_notes` (listed without markers).
 // Markers are numbered 1..n per view in order of first appearance; each note is listed once.
 
 var IndicatorNotesUtil = {
+
+    /**
+     * Note categories (CL_NOTE_TYPE codes) that flag the values they are attached to in charts and tables.
+     * Only notes marked on individual values are used: dataset notes and notes that cover the whole view
+     * are listed without flags.
+     */
+    CATEGORY_FLAGS: {
+        ANOMALY: { key: 'anomaly', label: 'Anomaly', color: '#e65100', background: '#fff3e0', pointStyle: 'rectRot', icon: 'mdi-rhombus' }
+    },
+
+    /**
+     * Flag for a value from its note ids, or null.
+     * @param {string[]} ids  note ids of the value (record notes)
+     * @param {Object} dictionary  id => { type, ... } from the chart-data response
+     */
+    categoryFlag: function (ids, dictionary) {
+        if (!ids || !ids.length || !dictionary) {
+            return null;
+        }
+        for (var i = 0; i < ids.length; i++) {
+            var entry = dictionary[ids[i]];
+            var code = entry && entry.type ? String(entry.type).toUpperCase() : '';
+            if (code && IndicatorNotesUtil.CATEGORY_FLAGS[code]) {
+                return IndicatorNotesUtil.CATEGORY_FLAGS[code];
+            }
+        }
+        return null;
+    },
 
     /** Split a footnote cell ("N03; N04") into unique trimmed ids. */
     splitIds: function (value) {
@@ -66,7 +96,7 @@ var IndicatorNotesUtil = {
                 });
                 return nums.sort(function (a, b) { return a - b; });
             },
-            /** Notes used in this view: [{ number, id, text, column, missing }] in marker order. */
+            /** Notes used in this view: [{ number, id, text, column, missing, typeLabel, flag }] in marker order. */
             list: function () {
                 return order.map(function (id, i) {
                     var entry = dictionary[id];
@@ -76,11 +106,21 @@ var IndicatorNotesUtil = {
                         id: id,
                         text: missing ? '' : String(entry.note),
                         column: entry && entry.column ? String(entry.column) : '',
-                        missing: missing
+                        missing: missing,
+                        typeLabel: IndicatorNotesUtil.typeLabel(entry),
+                        flag: IndicatorNotesUtil.categoryFlag([id], dictionary)
                     };
                 });
             }
         };
+    },
+
+    /** Type label to show next to a note, or '' for general notes and notes without a type. */
+    typeLabel: function (entry) {
+        if (!entry || !entry.type || entry.type === 'GENERAL') {
+            return '';
+        }
+        return entry.type_label ? String(entry.type_label) : String(entry.type);
     },
 
     /** "1,3" for superscripts. */
