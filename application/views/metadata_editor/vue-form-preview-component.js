@@ -58,17 +58,19 @@ Vue.component('v-form-preview', {
             return tmp;
         },
         removeEmpty: function (obj) {
-            vm=this;
+            const vm=this;
+            if (obj === null || typeof obj !== 'object') { return; }
             try {
-            $.each(obj, function(key, value){
-                if (value === "" || value === null || ($.isArray(value) && value.length === 0) ){
+            Object.keys(obj).forEach(function(key){
+                const value=obj[key];
+                if (value === "" || value === null || (Array.isArray(value) && value.length === 0) ){
                     delete obj[key];
                 } else if (JSON.stringify(value) == '[{}]' || JSON.stringify(value) == '[[]]'){
                     delete obj[key];
                 } else if (Object.prototype.toString.call(value) === '[object Object]') {
                     vm.removeEmpty(value);
-                } else if ($.isArray(value)) {
-                    $.each(value, function (k,v) { vm.removeEmpty(v); });
+                } else if (Array.isArray(value)) {
+                    value.forEach(function (v) { vm.removeEmpty(v); });
                 }
             });
             }catch (error) {

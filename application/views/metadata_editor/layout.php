@@ -19,21 +19,21 @@
             <div class="editor-sidebar-header-icons d-flex justify-center align-center mb-5">
                 
                 <div class="text-center pa-2" >
-                    <v-btn text outlined title="Show mandatory fields" :class="{ active: show_fields_mandatory }" @click="toggleFields('mandatory')">
+                    <v-btn text outlined :title="$t('show_required_fields')" :class="{ active: show_fields_mandatory }" @click="toggleFields('mandatory')">
                         <v-icon class="icon">mdi-check-circle</v-icon>
                     </v-btn>
                     <div class="text-capitalize"><small>{{$t('required')}}</small></div>
                 </div>
 
                 <div class="text-center pa-2" >
-                    <v-btn text outlined title="Show recommended fields" :class="{ active: show_fields_recommended }" @click="toggleFields('recommended')">
+                    <v-btn text outlined :title="$t('show_recommended_fields')" :class="{ active: show_fields_recommended }" @click="toggleFields('recommended')">
                         <v-icon class="icon">mdi-circle-half-full</v-icon>
                     </v-btn>
                     <div class="text-capitalize"><small>{{$t('recommended')}}</small></div>
                 </div>
 
                 <div class="text-center pa-2" >
-                    <v-btn text outlined title="Show empty fields" :class="{ active: show_fields_empty }" @click="toggleFields('empty')">
+                    <v-btn text outlined :title="$t('show_empty_fields')" :class="{ active: show_fields_empty }" @click="toggleFields('empty')">
                         <v-icon class="icon">mdi-circle-outline</v-icon>
                     </v-btn>
                     <div class="text-capitalize"><small>{{$t('empty')}}</small></div>
@@ -42,7 +42,7 @@
             </div>
 
             <div class="mt-2" >
-                <v-text-field outlined clearable dense label="" v-model:value="tree_search" placeholder="Search..." prepend-inner-icon="mdi-magnify" ></v-text-field>
+                <v-text-field outlined clearable dense label="" v-model:value="tree_search" :placeholder="$t('search_fields')" prepend-inner-icon="mdi-magnify" ></v-text-field>
             </div>
             </div>
 

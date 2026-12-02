@@ -282,7 +282,7 @@ Vue.component("form-input", {
                 </div>
 
                 <div v-else-if="fieldDisplayType(field)=='textarea'">
-                    <div class="form-field-textarea"">
+                    <div class="form-field-textarea">
                         <label :for="'field-' + normalizeClassID(field.key)">{{field.title}}
                             <span v-if="isRequired" class="required-label"> * </span>
                         </label>                
@@ -304,18 +304,13 @@ Vue.component("form-input", {
                             
                             <v-textarea
                                 v-else
-                                variant="outlined"
                                 :disabled="isFieldReadOnly"
                                 v-model="local"
                                 v-bind="formTextFieldStyle"
                                 class="v-textarea-field"
                                 auto-grow
-                                clearable
                                 rows="2"
                                 row-height="40"
-                                max-height="200"
-                                max-rows="5"                            
-                                density="compact"
                             >
                                 <template v-slot:append v-if="projectId && field.key">
                                     <field-issues :field-path="field.key" :project-id="projectId"></field-issues>
@@ -374,8 +369,7 @@ Vue.component("form-input", {
                             <template v-slot:append v-if="projectId && field.key">
                                 <field-issues :field-path="field.key" :project-id="projectId"></field-issues>
                             </template>
-                        </v-combobox>                        
-                        <small class="text-muted">{{field.enum_store_column}} - {{local}}</small>                        
+                        </v-combobox>
                     </div>
                 </div>
                 
@@ -425,8 +419,6 @@ Vue.component("form-input", {
                             </v-select>
                             <span v-if="errors[0]" class="field-error">{{errors[0]}}</span>
                         </validation-provider>
-                        
-                        <small class="text-muted">{{local}}</small>
                     </div>
                 </div>
 

@@ -2,14 +2,12 @@
 <html>
 <head>
   <link rel="icon" href="<?php echo base_url();?>favicon.ico">
-  <link href="https://fonts.googleapis.com/css?family=Roboto:100,300,400,500,700,900" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css?family=Roboto:400,500,700&display=swap" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/mdi.min.css" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
-  <link href="<?php echo base_url();?>vue-app/assets/bootstrap.min.css" rel="stylesheet" >
-  <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
-  <script src="<?php echo base_url();?>vue-app/assets/popper.min.js"></script>
-  <script src="<?php echo base_url();?>vue-app/assets/bootstrap.bundle.min.js"></script>
-  
+  <link href="<?php echo base_url();?>vue-app/assets/editor-bs-compat.css" rel="stylesheet" >
+  <script src="<?php echo base_url();?>vue-app/assets/collapse-toggle.js"></script>
+
   <link href="<?php echo base_url();?>vue-app/assets/splitpanes.css" rel="stylesheet">
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="<?php echo base_url();?>vue-app/assets/leaflet.css" />
@@ -1401,21 +1399,21 @@
           });
       },
       removeEmpty: function (obj) {
-          vm=this;
+          const vm=this;
+          if (obj === null || typeof obj !== 'object') { return; }
           try {
-            if (typeof(obj) == "string") { return; }
-
-          $.each(obj, function(key, value){
-              if (value === "" || value === null || ($.isArray(value) && value.length === 0) ){
+            Object.keys(obj).forEach(function(key){
+              const value=obj[key];
+              if (value === "" || value === null || (Array.isArray(value) && value.length === 0) ){
                   delete obj[key];
               } else if (JSON.stringify(value) == '[{}]' || JSON.stringify(value) == '[[]]'){
                   delete obj[key];
               } else if (Object.prototype.toString.call(value) === '[object Object]') {
                   vm.removeEmpty(value);
-              } else if ($.isArray(value)) {
-                  $.each(value, function (k,v) { vm.removeEmpty(v); });
+              } else if (Array.isArray(value)) {
+                  value.forEach(function (v) { vm.removeEmpty(v); });
               }
-          });
+            });
           }catch (error) {
             console.error(error);
           }
@@ -1428,16 +1426,19 @@
 
   <script>
     function resize_variable_list(){
-        $(".variable-list-component").height($(".pane-main-content").height()-45)
+        const pane=document.querySelector(".pane-main-content");
+        if (!pane){
+          return;
+        }
+        const style=window.getComputedStyle(pane);
+        const contentHeight=pane.clientHeight - parseFloat(style.paddingTop || 0) - parseFloat(style.paddingBottom || 0);
+        document.querySelectorAll(".variable-list-component").forEach(function(el){
+          el.style.height=(contentHeight-45)+"px";
+        });
       }
 
-    $(document).ready(function(){
-      jQuery(window).resize(function() {
-        resize_variable_list();
-      });
-
-      resize_variable_list();
-    });
+    window.addEventListener("resize", resize_variable_list);
+    resize_variable_list();
   </script>
 
   <?php $this->load->view('common/analytics'); ?>

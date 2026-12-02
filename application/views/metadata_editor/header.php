@@ -1,4 +1,4 @@
-<nav class="main-header sticky-top navbar navbar-expand navbar-white navbar-light bg-light border-bottom elevation-2" style="margin-left:0px;">
+<nav class="main-header sticky-top navbar navbar-expand navbar-white navbar-light bg-light border-bottom" style="margin-left:0px;">
 
     <div class="pl-2" style="overflow:hidden;min-height:35px;margin-right:40px;">
         <div style="font-size:20px;display:flex;align-items:center;gap:8px;" :title="Title" class="wrap-text">
@@ -13,44 +13,31 @@
         <!--<div>{{ProjectMetadata.idno}} </div>-->        
     </div>
 
-    <ul class="navbar-nav ml-5 ml-auto" id="projectMenuBar" ref="projectMenuBar" v-show="!hideProjectSaveOnRoute">         
+    <div class="ml-auto d-flex align-center project-actions" id="projectMenuBar" ref="projectMenuBar" v-show="!hideProjectSaveOnRoute">
         <template v-if="UserHasEditAccess">
-        <template v-if="is_dirty">            
-            <v-btn                
+        <template v-if="is_dirty">
+            <v-btn
+                text
+                :title="$t('Cancel changes')"
+                @click="cancelProject"
+            >
+                {{$t('discard')}}
+            </v-btn>
+
+            <v-btn
                 color="primary"
                 dark
                 @click="saveProject"
-                style="margin-top:5px;"
             >
                 <v-icon left>mdi-content-save</v-icon>
                 {{$t('Save')}}
             </v-btn>
-
-            <v-tooltip bottom>
-                <template v-slot:activator="{ on, attrs }">
-                        <v-btn
-                        color="error"
-                        dark
-                        icon
-                        small 
-                        @click="cancelProject"
-                        style="margin-left:15px;margin-top:5px"
-                        v-bind="attrs"
-                        v-on="on"                        
-                    >
-                        <v-icon left>mdi-restore-alert</v-icon>            
-                    </v-btn>                    
-                </template>
-                <span>{{$t('Cancel changes')}}</span>
-            </v-tooltip>
-                            
         </template>
         <template v-else>
         <v-btn
             color="secondary"
             dark
             @click="saveProject"
-            style="margin-top:5px;"
         >
             <v-icon left>mdi-content-save</v-icon>
             {{$t('Save')}}
@@ -59,15 +46,16 @@
 
         </template>
         <template v-else-if="!UserHasEditAccess">
-            <v-btn
-                color="red"
-                dark
-                outlined             
-                >
-                <v-icon left>mdi-lock</v-icon>
+            <v-chip
+                small
+                outlined
+                color="error"
+                class="project-access-chip"
+            >
+                <v-icon left small>mdi-lock</v-icon>
                 <span v-if="ProjectIsLocked">{{$t('locked')}}</span>
                 <span v-else>{{$t('read_only')}}</span>
-            </v-btn>
+            </v-chip>
         </template>
 
         <!--
@@ -81,11 +69,10 @@
         <v-menu min-width="600px">
         <template v-slot:activator="{ on, attrs }">
             
-            <v-btn 
+            <v-btn
                 v-bind="attrs"
                 v-on="on"
                 icon
-                large
                 color="primary"
             >
                 <v-icon>mdi-dots-vertical</v-icon>
@@ -289,6 +276,6 @@
         </v-menu>
     </div>
     </template>
-    </ul>    
+    </div>
 
 </nav>

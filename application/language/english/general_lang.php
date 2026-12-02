@@ -976,6 +976,11 @@ $lang['job_release_failed'] = 'Release failed';
 $lang['jobs_held_count'] = '{n} job(s) held';
 $lang['jobs_released_count'] = '{n} job(s) released';
 $lang['close'] = 'Close';
+$lang['discard'] = 'Discard';
+$lang['show_required_fields'] = 'Show required fields';
+$lang['show_recommended_fields'] = 'Show recommended fields';
+$lang['show_empty_fields'] = 'Show empty fields';
+$lang['search_fields'] = 'Search fields...';
 
 /* End of file general_lang.php */
 /* Location: ./application/language/english/general_lang.php */
