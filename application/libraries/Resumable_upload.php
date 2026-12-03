@@ -976,12 +976,23 @@ class Resumable_upload {
 			throw new Exception('INVALID_UPLOAD_FILE_PATH');
 		}
 
-		$candidate = unix_path($base_real . '/' . $relative_name);
+		// realpath() returns backslashes on Windows; normalize both sides
+		// before the containment check so the prefix comparison holds.
+		$base_real = rtrim(unix_path($base_real), '/');
+		$candidate = $base_real . '/' . $relative_name;
 		$resolved = realpath($candidate);
 		$prefix = $base_real . '/';
 
 		if ($resolved !== false) {
-			if (strpos($resolved, $prefix) !== 0) {
+			$resolved = unix_path($resolved);
+			if (DIRECTORY_SEPARATOR === '\\') {
+				// Windows paths are case-insensitive
+				$resolved_cmp = strtolower($resolved);
+				$prefix = strtolower($prefix);
+			} else {
+				$resolved_cmp = $resolved;
+			}
+			if (strpos($resolved_cmp, $prefix) !== 0) {
 				throw new Exception('INVALID_UPLOAD_FILE_PATH');
 			}
 			return $resolved;
