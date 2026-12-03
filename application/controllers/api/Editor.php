@@ -861,7 +861,8 @@ class Editor extends MY_REST_Controller
 	 * Download project metadata as JSON
 	 * 
 	 * @exclude_private_fields - exclude private fields - 0 = include, 1 = exclude
-	 * @querystring params - version
+	 * @querystring params - version, external_resources, admin_metadata, exclude_variables,
+	 *   indicator_notes (1 = add an indicator_notes block; indicator/timeseries only)
 	 * 
 	 */
 	function json_get($sid=null,$exclude_private_fields=0)
@@ -911,11 +912,17 @@ class Editor extends MY_REST_Controller
 				$exclude_variables=1;
 			}
 
+			$inc_indicator_notes=0;
+			if ((int)$this->input->get("indicator_notes")===1){
+				$inc_indicator_notes=1;
+			}
+
 			$options=array(
 				'exclude_private_fields'=>$exclude_private_fields,
 				'external_resources'=>$inc_ext_resources,
 				'admin_metadata'=>$inc_adm_meta,
 				'exclude_variables'=>$exclude_variables,
+				'indicator_notes'=>$inc_indicator_notes,
 				'user_id'=>$this->get_api_user_id()
 			);
 
@@ -987,11 +994,17 @@ class Editor extends MY_REST_Controller
 				$exclude_variables=1;
 			}
 
+			$inc_indicator_notes=0;
+			if ((int)$this->input->get("indicator_notes")===1){
+				$inc_indicator_notes=1;
+			}
+
 			$options=array(
 				'exclude_private_fields'=>$exclude_private_fields,
 				'external_resources'=>$inc_ext_resources,
 				'admin_metadata'=>$inc_adm_meta,
 				'exclude_variables'=>$exclude_variables,
+				'indicator_notes'=>$inc_indicator_notes,
 				'user_id'=>$this->get_api_user_id()
 			);
 

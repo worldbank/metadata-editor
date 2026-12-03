@@ -79,6 +79,15 @@ class ImportPackage
             $user_id = $metadata_import_options['changed_by'];
         }
 
+        // Indicator notes CSV (after metadata: scoped notes need the data structure bound during metadata import)
+        $notes_result = $this->import_indicator_notes($sid, $project_path, $project_info, $user_id);
+        if ($notes_result !== null) {
+            if (!isset($metadata_stats['indicator']) || !is_array($metadata_stats['indicator'])) {
+                $metadata_stats['indicator'] = array();
+            }
+            $metadata_stats['indicator']['notes'] = $notes_result;
+        }
+
         // Link data files for microdata projects; generate working CSV when only native source is present
         $link_result = $this->link_data_files($sid, $project_path, array(
             'enqueue_csv' => true,
@@ -449,6 +458,44 @@ class ImportPackage
             'file_used' => $file_source,
             'file_path' => $metadata_file_path
         );
+    }
+
+
+    /**
+     * Import data/indicator_notes.csv (indicator packages), replacing the project's notes.
+     * IDs in the file belong to the exporting project and are ignored.
+     *
+     * @return array|null import result, or null when the package has no notes file
+     */
+    private function import_indicator_notes($sid, $project_path, $project_info, $user_id)
+    {
+        $type = isset($project_info['type']) ? $project_info['type'] : '';
+        if (!in_array($type, array('indicator', 'timeseries', 'timeseries-db', 'indicator-db'), true)) {
+            return null;
+        }
+
+        $relative = !empty($project_info['indicator_notes_file'])
+            ? $project_info['indicator_notes_file']
+            : 'data/indicator_notes.csv';
+        $csv_path = $this->resolve_package_file($project_path, $relative);
+        if (!$csv_path) {
+            return null;
+        }
+
+        $this->ci->load->library('Indicator_notes_service', null, 'indicator_notes_service');
+        try {
+            $result = $this->ci->indicator_notes_service->import_csv($sid, $csv_path, array(
+                'replace' => true,
+                'ignore_ids' => true,
+                'user_id' => $user_id,
+            ));
+        } catch (Exception $e) {
+            $result = array('status' => 'failed', 'errors' => array($e->getMessage()), 'warnings' => array());
+        }
+        if ($result['status'] !== 'success') {
+            log_message('error', 'Package import: indicator notes not imported for sid ' . $sid . ': ' . implode(' ', $result['errors']));
+        }
+        return $result;
     }
 
 
@@ -1112,6 +1159,14 @@ class ImportPackage
         if (in_array($canonical, array('indicator', 'timeseries', 'timeseries-db', 'indicator-db'), true)
             || in_array($type, array('indicator', 'timeseries', 'timeseries-db', 'indicator-db'), true)) {
             $extras['indicator'] = $this->describe_indicator_package_data($project_path);
+            if (isset($metadata_stats['indicator']) && is_array($metadata_stats['indicator'])) {
+                if (array_key_exists('dsd_binding', $metadata_stats['indicator'])) {
+                    $extras['indicator']['dsd_binding'] = $metadata_stats['indicator']['dsd_binding'];
+                }
+                if (array_key_exists('notes', $metadata_stats['indicator'])) {
+                    $extras['indicator']['notes'] = $metadata_stats['indicator']['notes'];
+                }
+            }
         }
 
         return $extras;
@@ -1198,6 +1253,16 @@ class ImportPackage
                         $has_warning = true;
                     }
                 }
+            }
+        }
+
+        if (isset($report['extras']['indicator']) && is_array($report['extras']['indicator'])) {
+            $ind = $report['extras']['indicator'];
+            if (isset($ind['dsd_binding']['status']) && $ind['dsd_binding']['status'] === 'failed') {
+                $has_warning = true;
+            }
+            if (isset($ind['notes']['status']) && $ind['notes']['status'] !== 'success') {
+                $has_warning = true;
             }
         }
 

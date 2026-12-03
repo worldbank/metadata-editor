@@ -6,7 +6,8 @@ Vue.component('project-export-json-component', {
             options: {
                 export_fields: 'public',
                 include_external_resources: false,
-                include_admin_metadata: false
+                include_admin_metadata: false,
+                include_indicator_notes: false
             },//'public',
             base_url: CI.base_url
         }
@@ -21,6 +22,9 @@ Vue.component('project-export-json-component', {
         },
         ProjectIDNo(){
             return this.$store.state.idno;
+        },
+        isIndicator(){
+            return ['indicator', 'timeseries'].indexOf(this.$store.getters.getProjectType) !== -1;
         },
         dialog: {
             get () {
@@ -41,6 +45,10 @@ Vue.component('project-export-json-component', {
 
             if (this.options.include_admin_metadata){
                 url_params.push('admin_metadata=1');
+            }
+
+            if (this.isIndicator && this.options.include_indicator_notes){
+                url_params.push('indicator_notes=1');
             }
 
             if (this.options.export_fields=='public'){
@@ -96,6 +104,14 @@ Vue.component('project-export-json-component', {
                             <v-checkbox
                                 v-model="options.include_admin_metadata"
                                 label="Include administrative metadata"
+                                class="font-weigh-normal ma-1 pa-1" hide-details="true"
+                                style="margin-top: 0px; padding:0px;"
+                            ></v-checkbox>
+
+                            <v-checkbox
+                                v-if="isIndicator"
+                                v-model="options.include_indicator_notes"
+                                label="Include data notes"
                                 class="font-weigh-normal ma-1 pa-1" hide-details="true"
                                 style="margin-top: 0px; padding:0px;"
                             ></v-checkbox>

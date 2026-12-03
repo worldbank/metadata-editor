@@ -305,6 +305,22 @@ Vue.component('import-report', {
                     <v-card-title class="subtitle-1">{{ $t('indicator_data') || 'Indicator data' }}</v-card-title>
                     <v-card-text>
                         <div>{{ $t('import_report_indicator_file') || 'Data file' }}: {{ indicator.data_file_present ? (indicator.data_file || 'yes') : ($t('none') || 'None') }}</div>
+                        <div v-if="indicator.dsd_binding && indicator.dsd_binding.status === 'bound'">Data structure: linked</div>
+                        <div v-if="indicator.dsd_binding && indicator.dsd_binding.status === 'failed'" class="error--text">
+                            Data structure not linked: {{ indicator.dsd_binding.message }}
+                        </div>
+                        <template v-if="indicator.notes">
+                            <div v-if="indicator.notes.status === 'success'">
+                                Notes imported: {{ indicator.notes.summary ? (indicator.notes.summary.added + indicator.notes.summary.updated + indicator.notes.summary.unchanged) : 0 }}
+                            </div>
+                            <div v-else class="error--text">
+                                Notes not imported:
+                                <ul><li v-for="(e, i) in indicator.notes.errors" :key="'ne' + i">{{ e }}</li></ul>
+                            </div>
+                            <ul v-if="indicator.notes.warnings && indicator.notes.warnings.length" class="text--secondary">
+                                <li v-for="(w, i) in indicator.notes.warnings" :key="'nw' + i">{{ w }}</li>
+                            </ul>
+                        </template>
                         <div v-if="indicator.note" class="text--secondary mt-2">{{ indicator.note }}</div>
                     </v-card-text>
                 </v-card>

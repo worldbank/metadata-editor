@@ -832,24 +832,94 @@ class Indicator_notes_service {
 	 *
 	 * @param int    $sid
 	 * @param string $csv_path
-	 * @param array  $options { delimiter, dry_run, replace (delete notes not in the file), user_id }
+	 * @param array  $options { delimiter, dry_run, replace (delete notes not in the file), user_id,
+	 *                         ignore_ids (ignore the ID column: the file comes from another project, e.g. a package) }
 	 * @return array { status, errors[], warnings[], summary: { added, updated, unchanged, removed }, unknown_columns[] }
 	 */
 	public function import_csv($sid, $csv_path, array $options = array())
 	{
-		$this->ci->load->model('Indicator_notes_model');
 		$delimiter = isset($options['delimiter']) ? $options['delimiter'] : ',';
-		$dry_run = !empty($options['dry_run']);
-		$replace = !empty($options['replace']);
-		$user_id = isset($options['user_id']) ? $options['user_id'] : null;
-
 		$columns = $this->key_columns($sid);
 		$parsed = self::parse_notes_csv($csv_path, $columns, $delimiter);
-		$errors = $parsed['errors'];
 		$warnings = array();
 		if (!empty($parsed['unknown_columns'])) {
 			$warnings[] = 'Columns ignored (not a dimension of this indicator): ' . implode(', ', $parsed['unknown_columns']) . '.';
 		}
+		$rows = $parsed['rows'];
+		if (!empty($options['ignore_ids'])) {
+			foreach ($rows as &$r) {
+				$r['id'] = null;
+			}
+			unset($r);
+		}
+		$result = $this->import_rows($sid, $rows, $columns, $options, $parsed['errors'], $warnings);
+		$result['unknown_columns'] = $parsed['unknown_columns'];
+		return $result;
+	}
+
+	/**
+	 * Import notes from a project JSON indicator_notes block (see Project_json_writer::export_indicator_notes).
+	 * Items: { note, type, dims ({} all data, null attached through the data), note_idno, time_from, time_to,
+	 * source, sort_order }. Same rules as import_csv(); source and sort_order are kept.
+	 *
+	 * @param int   $sid
+	 * @param array $notes
+	 * @param array $options { dry_run, replace, user_id }
+	 * @return array see import_csv()
+	 */
+	public function import_notes_array($sid, array $notes, array $options = array())
+	{
+		$columns = $this->key_columns($sid);
+		$rows = array();
+		$errors = array();
+		foreach (array_values($notes) as $i => $n) {
+			$line = $i + 1;
+			if (is_object($n)) {
+				$n = json_decode(json_encode($n), true);
+			}
+			if (!is_array($n)) {
+				$errors[] = "Note {$line}: must be an object.";
+				continue;
+			}
+			$input = array(
+				'note' => isset($n['note']) ? $n['note'] : '',
+				'type' => isset($n['type']) ? $n['type'] : null,
+				'dims' => array_key_exists('dims', $n) ? $n['dims'] : array(),
+				'note_idno' => isset($n['note_idno']) ? $n['note_idno'] : null,
+				'time_from' => isset($n['time_from']) ? $n['time_from'] : null,
+				'time_to' => isset($n['time_to']) ? $n['time_to'] : null,
+			);
+			$row = array('line' => $line, 'id' => null, 'input' => $input);
+			if (isset($n['source']) && in_array($n['source'], array(self::SOURCE_MANUAL, self::SOURCE_DATA_IMPORT), true)) {
+				$row['source'] = $n['source'];
+			}
+			if (isset($n['sort_order']) && is_numeric($n['sort_order'])) {
+				$row['sort_order'] = (int) $n['sort_order'];
+			}
+			$rows[] = $row;
+		}
+		$warnings = array();
+		return $this->import_rows($sid, $rows, $columns, $options, $errors, $warnings, 'Note');
+	}
+
+	/**
+	 * Plan and apply parsed note rows (shared by the CSV and JSON imports). Nothing is saved when any row has an error.
+	 *
+	 * @param int    $sid
+	 * @param array  $rows [ {line, id|null, input, source?, sort_order?} ]
+	 * @param array  $columns key_columns()
+	 * @param array  $options { dry_run, replace, user_id }
+	 * @param array  $errors errors found while parsing
+	 * @param array  $warnings warnings found while parsing
+	 * @param string $line_label prefix for row messages
+	 * @return array { status, dry_run, replace, errors[], warnings[], summary }
+	 */
+	protected function import_rows($sid, array $rows, array $columns, array $options, array $errors, array $warnings, $line_label = 'Line')
+	{
+		$this->ci->load->model('Indicator_notes_model');
+		$dry_run = !empty($options['dry_run']);
+		$replace = !empty($options['replace']);
+		$user_id = isset($options['user_id']) ? $options['user_id'] : null;
 
 		$existing = $this->ci->Indicator_notes_model->get_all($sid);
 		$by_id = array();
@@ -866,22 +936,22 @@ class Indicator_notes_service {
 		$plan = array();
 		$touched = array();
 		$seen_idno = array();
-		foreach ($parsed['rows'] as $r) {
+		foreach ($rows as $r) {
 			$row_errors = array();
 			$row_warnings = array();
 			$fields = self::normalize_note($r['input'], $columns, $row_errors, $row_warnings);
 			foreach ($row_warnings as $w) {
-				$warnings[] = "Line {$r['line']}: {$w}";
+				$warnings[] = "{$line_label} {$r['line']}: {$w}";
 			}
 			if (!empty($row_errors)) {
 				foreach ($row_errors as $e) {
-					$errors[] = "Line {$r['line']}: {$e}";
+					$errors[] = "{$line_label} {$r['line']}: {$e}";
 				}
 				continue;
 			}
 			if ($fields['note_idno'] !== null) {
 				if (isset($seen_idno[$fields['note_idno']])) {
-					$errors[] = "Line {$r['line']}: note ID '{$fields['note_idno']}' appears more than once in the file.";
+					$errors[] = "{$line_label} {$r['line']}: note ID '{$fields['note_idno']}' appears more than once in the file.";
 					continue;
 				}
 				$seen_idno[$fields['note_idno']] = true;
@@ -890,7 +960,7 @@ class Indicator_notes_service {
 			$target = null;
 			if ($r['id'] !== null) {
 				if (!isset($by_id[$r['id']])) {
-					$errors[] = "Line {$r['line']}: note ID {$r['id']} does not exist in this indicator (leave ID empty to add a note).";
+					$errors[] = "{$line_label} {$r['line']}: note ID {$r['id']} does not exist in this indicator (leave ID empty to add a note).";
 					continue;
 				}
 				$target = $r['id'];
@@ -901,7 +971,7 @@ class Indicator_notes_service {
 			}
 			if ($target !== null && $fields['note_idno'] !== null && isset($by_idno[$fields['note_idno']])
 				&& $by_idno[$fields['note_idno']] !== $target) {
-				$errors[] = "Line {$r['line']}: note ID '{$fields['note_idno']}' is already used by another note.";
+				$errors[] = "{$line_label} {$r['line']}: note ID '{$fields['note_idno']}' is already used by another note.";
 				continue;
 			}
 
@@ -910,6 +980,12 @@ class Indicator_notes_service {
 				$same = self::content_key($by_id[$target]) === self::content_key($fields);
 				$plan[] = array('op' => $same ? 'unchanged' : 'update', 'id' => $target, 'fields' => $fields, 'line' => $r['line']);
 			} else {
+				if (isset($r['source'])) {
+					$fields['source'] = $r['source'];
+				}
+				if (isset($r['sort_order'])) {
+					$fields['sort_order'] = $r['sort_order'];
+				}
 				$plan[] = array('op' => 'add', 'id' => null, 'fields' => $fields, 'line' => $r['line']);
 			}
 		}
@@ -935,7 +1011,6 @@ class Indicator_notes_service {
 			'errors' => $errors,
 			'warnings' => $warnings,
 			'summary' => $summary,
-			'unknown_columns' => $parsed['unknown_columns'],
 		);
 		if (!empty($errors) || $dry_run) {
 			return $result;
@@ -950,7 +1025,9 @@ class Indicator_notes_service {
 				$this->ci->Indicator_notes_model->update($sid, $p['id'], $p['fields'], $user_id);
 			} elseif ($p['op'] === 'add') {
 				$fields = $p['fields'];
-				$fields['source'] = self::SOURCE_MANUAL;
+				if (!isset($fields['source'])) {
+					$fields['source'] = self::SOURCE_MANUAL;
+				}
 				$this->ci->Indicator_notes_model->insert($sid, $fields, $user_id);
 			}
 		}

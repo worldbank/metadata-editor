@@ -194,6 +194,7 @@ class Project_json_writer
 	 * 	- exclude_private_fields - Exclude private fields
 	 *  - external_resources - include external resources
 	 *  - admin_metadata -include admin metadata
+	 *  - indicator_notes - include indicator data notes (indicator/timeseries only)
 	 * 
 	 */
 	function generate_project_json($sid, $options=array())
@@ -333,6 +334,13 @@ class Project_json_writer
 			foreach ($ds_fields as $k => $v) {
 				$output[$k] = $v;
 			}
+
+			if (isset($options['indicator_notes']) && (int) $options['indicator_notes'] === 1) {
+				$notes = $this->export_indicator_notes($sid);
+				if (!empty($notes)) {
+					$output['indicator_notes'] = $notes;
+				}
+			}
 		}
 		
 		$encoder = new \Violet\StreamingJsonEncoder\StreamJsonEncoder(
@@ -351,6 +359,33 @@ class Project_json_writer
 	/**
 	 * Count value categories stored on a variable (max of var_catgry and var_catgry_labels).
 	 */
+	/**
+	 * Indicator data notes for export: writable fields only (no id, sid or audit fields).
+	 * dims is an object of dimension => list of codes; {} for a note on all data,
+	 * null for a note attached through the data's footnote column.
+	 *
+	 * @param int $sid
+	 * @return array
+	 */
+	function export_indicator_notes($sid)
+	{
+		$this->ci->load->model('Indicator_notes_model');
+		$out = array();
+		foreach ($this->ci->Indicator_notes_model->get_all($sid) as $n) {
+			$out[] = array(
+				'note_idno' => $n['note_idno'],
+				'type' => $n['type'],
+				'note' => $n['note'],
+				'dims' => is_array($n['dims']) ? (object) $n['dims'] : null,
+				'time_from' => $n['time_from'],
+				'time_to' => $n['time_to'],
+				'source' => $n['source'],
+				'sort_order' => $n['sort_order'],
+			);
+		}
+		return $out;
+	}
+
 	public static function count_variable_categories($metadata)
 	{
 		if (!is_array($metadata)) {
