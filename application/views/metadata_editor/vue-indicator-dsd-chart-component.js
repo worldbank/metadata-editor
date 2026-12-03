@@ -146,7 +146,12 @@ Vue.component('indicator-dsd-chart', {
             }
             .indicator-dsd-chart-component .indicator-noted-cell {
                 cursor: help;
+                white-space: nowrap;
                 border-bottom: 1px dotted rgba(0, 0, 0, 0.35);
+            }
+            /* Category flag (e.g. Anomaly) at the start of the note superscript; the cell also gets a tint and a left bar. */
+            .indicator-dsd-chart-component .indicator-note-flag {
+                margin-right: 1px;
             }
             .indicator-dsd-chart-component .indicator-notes-list {
                 margin-top: 16px !important;
@@ -161,6 +166,13 @@ Vue.component('indicator-dsd-chart', {
             }
             .indicator-dsd-chart-component .indicator-notes-list .indicator-note-type {
                 font-weight: 500;
+            }
+            /* Where a numbered note is marked: its periods (and series when several are plotted). */
+            .indicator-dsd-chart-component .indicator-notes-list .indicator-note-where {
+                color: rgba(0, 0, 0, 0.6);
+            }
+            .indicator-dsd-chart-component .indicator-notes-list .indicator-note-sep {
+                margin-right: 0.3em;
             }
             .indicator-dsd-chart-component .indicator-notes-list .indicator-table-note {
                 margin: 0 0 10px !important;
@@ -870,15 +882,17 @@ Vue.component('indicator-dsd-chart', {
          * Number the notes of the plotted points (by category, then series) and store per-point markers on
          * each dataset (`noteMarkers`), shown in the tooltip and listed under the chart.
          */
-        applyChartNotes: function(datasets, labels, chartData) {
+        applyChartNotes: function(datasets, labels, chartData, singlePeriod) {
             const dictionary = this.rawData ? this.rawData.notes : null;
             const numbering = IndicatorNotesUtil.createNumbering(dictionary);
             datasets.forEach(ds => {
                 ds.noteMarkers = (ds.noteIds || []).map(() => []);
                 ds.noteFlags = (ds.noteIds || []).map(() => null);
             });
+            // note id => plotted points it is marked on, for where each note applies in this view
+            const pointsById = {};
             labels.forEach((label, i) => {
-                datasets.forEach(ds => {
+                datasets.forEach((ds, dsIndex) => {
                     const ids = ds.noteIds && ds.noteIds[i];
                     // Only plotted points; notes on values without data are shown in the Table tab.
                     if (ids && ids.length && ds.data[i] !== null && ds.data[i] !== undefined) {
@@ -887,10 +901,17 @@ Vue.component('indicator-dsd-chart', {
                         if (flag) {
                             ds.noteFlags[i] = flag;
                         }
+                        ids.forEach(id => {
+                            (pointsById[id] = pointsById[id] || []).push({ dsIndex: dsIndex, index: i });
+                        });
                     }
                 });
             });
-            return { notes: numbering.list() };
+            const model = { singlePeriod: !!singlePeriod, labels: labels, datasets: datasets };
+            const notes = numbering.list().map(n => Object.assign({}, n, {
+                where: IndicatorNotesUtil.describeNotePoints(model, pointsById[n.id] || [])
+            }));
+            return { notes: notes };
         },
         /**
          * Draw flagged values (e.g. Anomaly) differently: a larger diamond point on line charts,
@@ -1018,7 +1039,7 @@ Vue.component('indicator-dsd-chart', {
                 hiddenCount = bars.hidden;
             }
 
-            const notesView = this.applyChartNotes(datasets, labels, chartData);
+            const notesView = this.applyChartNotes(datasets, labels, chartData, transposed);
             this.chartNotes = notesView.notes;
             this.applyChartFlags(datasets, isBar);
 
@@ -1560,7 +1581,8 @@ Vue.component('indicator-dsd-chart', {
                                     <ol v-if="chartNotes.length" class="mb-0">
                                         <li v-for="n in chartNotes" :key="n.id" :value="n.number">
                                             <v-icon v-if="n.flag" x-small :color="n.flag.color" class="mr-1" style="vertical-align:baseline;">{{ n.flag.icon }}</v-icon>
-                                            <span v-if="n.typeLabel" class="indicator-note-type">{{ n.typeLabel }}:</span>
+                                            <span v-if="n.typeLabel" class="indicator-note-type">{{ n.typeLabel }}</span>
+                                            <span v-if="n.where" class="indicator-note-where">{{ n.typeLabel ? '(' + n.where + ')' : n.where }}</span><span v-if="n.typeLabel || n.where" class="indicator-note-sep">:</span>
                                             <span v-if="!n.missing">{{ n.text }}</span>
                                             <span v-else class="warning--text">{{ $t('data_note_missing_text') || 'No text defined for this note.' }}</span>
                                             <span v-if="n.id.charAt(0) !== '#'" class="grey--text text-caption ml-1">[{{ n.id }}]</span>
@@ -1610,11 +1632,12 @@ Vue.component('indicator-dsd-chart', {
                                         <template v-slot:item="{ item, headers }">
                                             <tr>
                                                 <td v-for="h in headers" :key="h.value" :class="h.align === 'right' ? 'text-right' : ''"
-                                                    :style="item._flags && item._flags[h.value] ? { backgroundColor: item._flags[h.value].background } : null">
+                                                    :style="item._flags && item._flags[h.value] ? { backgroundColor: item._flags[h.value].background, boxShadow: 'inset 3px 0 0 ' + item._flags[h.value].color } : null">
                                                     <v-tooltip v-if="item._noteNums && item._noteNums[h.value]" bottom max-width="420">
                                                         <template v-slot:activator="{ on, attrs }">
-                                                            <span v-bind="attrs" v-on="on" class="indicator-noted-cell"><v-icon v-if="item._flags && item._flags[h.value]" x-small :color="item._flags[h.value].color" class="mr-1" style="vertical-align:baseline;">{{ item._flags[h.value].icon }}</v-icon>{{ item[h.value] }}<sup class="indicator-note-marker">{{ item._notes[h.value] }}</sup></span>
+                                                            <span v-bind="attrs" v-on="on" class="indicator-noted-cell">{{ item[h.value] }}<sup class="indicator-note-marker"><span v-if="item._flags && item._flags[h.value]" class="indicator-note-flag" :style="{ color: item._flags[h.value].color }"><span aria-hidden="true">&#9670;</span><span class="d-sr-only">{{ item._flags[h.value].label }}</span></span>{{ item._notes[h.value] }}</sup></span>
                                                         </template>
+                                                        <div v-if="item._flags && item._flags[h.value]" class="font-weight-bold">{{ item._flags[h.value].label }}</div>
                                                         <div v-for="line in tableCellNoteLines(item._noteNums[h.value])" :key="line">{{ line }}</div>
                                                     </v-tooltip>
                                                     <strong v-else-if="h.value === 'time_period'">{{ item.time_period }}</strong>

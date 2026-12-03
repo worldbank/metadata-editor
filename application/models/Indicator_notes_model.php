@@ -45,6 +45,20 @@ class Indicator_notes_model extends CI_Model {
 	}
 
 	/**
+	 * Number of notes of an indicator.
+	 *
+	 * @param int $sid
+	 * @return int
+	 */
+	public function count($sid)
+	{
+		if (!$this->table_ready()) {
+			return 0;
+		}
+		return (int) $this->db->where('sid', (int) $sid)->count_all_results($this->table);
+	}
+
+	/**
 	 * @param int $sid
 	 * @param int $id
 	 * @return array|null

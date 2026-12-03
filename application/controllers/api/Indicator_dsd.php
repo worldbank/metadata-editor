@@ -770,6 +770,7 @@ class Indicator_dsd extends MY_REST_Controller
 				'implied_freq_code' => $implied_freq !== '' ? $implied_freq : null,
 				'has_published_data' => $has_published_data,
 				'published_row_count' => $published_row_count !== null ? (int) $published_row_count : null,
+				'notes_count' => $this->_indicator_notes_count($sid),
 				'data_imported_at' => $data_imported_at !== null ? (int) $data_imported_at : null,
 				'import_ready' => count($import_blocked_reasons) === 0,
 				'pending_import_job_id' => $pending_import_job_id,
@@ -1213,6 +1214,13 @@ class Indicator_dsd extends MY_REST_Controller
 	 * @param bool  $default
 	 * @return bool
 	 */
+	/** Number of data notes of the indicator (0 when the notes table is missing). */
+	protected function _indicator_notes_count($sid)
+	{
+		$this->load->model('Indicator_notes_model');
+		return $this->Indicator_notes_model->count((int) $sid);
+	}
+
 	protected function parse_bool_request_flag($value, $default = false)
 	{
 		if ($value === null || $value === '') {

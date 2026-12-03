@@ -618,6 +618,7 @@ class Editor_publish_model extends ci_model {
 			'local' => $local,
 			'nada_dsd' => null,
 			'nada_data' => null,
+			'nada_notes' => null,
 		);
 
 		if (!$local['bound'] || empty($local['data_structure_reference'])) {
@@ -641,6 +642,10 @@ class Editor_publish_model extends ci_model {
 					$client,
 					$local['study_idno']
 				);
+				$out['nada_notes'] = $this->editor_nada_indicator_publish->get_nada_notes_count(
+					$client,
+					$local['study_idno']
+				);
 			}
 		} catch (Exception $e) {
 			$out['prefetch_error'] = $e->getMessage();
@@ -650,12 +655,12 @@ class Editor_publish_model extends ci_model {
 	}
 
 	/**
-	 * Publish indicator DSD and/or DuckDB data to NADA.
+	 * Publish indicator DSD, DuckDB data and/or data notes to NADA.
 	 *
 	 * @param int $sid
 	 * @param int $user_id
 	 * @param int $catalog_connection_id
-	 * @param array $options publish_dsd, dsd_overwrite, publish_indicator_data
+	 * @param array $options publish_dsd, dsd_overwrite, publish_indicator_data, publish_indicator_notes
 	 * @return array
 	 */
 	public function publish_indicator_extras($sid, $user_id, $catalog_connection_id, $options = array())

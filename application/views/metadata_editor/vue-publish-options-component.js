@@ -27,6 +27,7 @@ Vue.component('publish-options', {
             dsd_overwrite:false,
             indicator_publish_defaults_key:null,
             publish_indicator_data:true,
+            publish_indicator_notes:false,
             indicator_publish:null,
             nada_version:null,
             nada_resumable_uploads:false,
@@ -156,6 +157,7 @@ Vue.component('publish-options', {
             if (!this.isIndicatorProject) {
                 this.publish_dsd = false;
                 this.publish_indicator_data = false;
+                this.publish_indicator_notes = false;
                 this.dsd_overwrite = false;
                 return;
             }
@@ -163,6 +165,7 @@ Vue.component('publish-options', {
             if (!this.indicator_publish || !this.indicator_publish.local) {
                 this.publish_dsd = false;
                 this.publish_indicator_data = false;
+                this.publish_indicator_notes = false;
                 this.dsd_overwrite = false;
                 return;
             }
@@ -177,6 +180,9 @@ Vue.component('publish-options', {
 
             this.publish_dsd = !!local.bound;
             this.publish_indicator_data = !!local.has_published_data
+                && (this.studyExistsOnNada || this.publish_metadata);
+            // On by default when the project has notes; with none, publishing would remove NADA's notes.
+            this.publish_indicator_notes = this.localNotesCount > 0
                 && (this.studyExistsOnNada || this.publish_metadata);
 
             if (isNewContext) {
@@ -212,6 +218,7 @@ Vue.component('publish-options', {
                 publish_resources: this.publish_resources === true,
                 publish_dsd: !!this.publish_dsd,
                 publish_indicator_data: !!this.publish_indicator_data,
+                publish_indicator_notes: !!this.publish_indicator_notes,
                 delete_nada_resources: !!this.delete_nada_resources_before_publish,
                 is_indicator_project: !!this.isIndicatorProject,
                 resources_selected_count: Array.isArray(this.resources_selected)
@@ -273,6 +280,10 @@ Vue.component('publish-options', {
                     "errors":[],
                 },
                 "indicator_data":{
+                    "messages":[],
+                    "errors":[],
+                },
+                "indicator_notes":{
                     "messages":[],
                     "errors":[],
                 }
@@ -596,6 +607,11 @@ Vue.component('publish-options', {
                 return false;
             }
 
+            if (this.isIndicatorProject && this.publish_indicator_notes && !this.indicatorNotesPublishAllowed) {
+                alert(this.$t('indicator_notes_require_metadata'));
+                return false;
+            }
+
             this.dialog_process=true;
             let formData=this.PublishOptions;
             vm=this;
@@ -669,6 +685,16 @@ Vue.component('publish-options', {
                         return false;
                     }
                 }
+            }
+            if (this.isPublishCancelled()) {
+                this.completePublishRun(true);
+                return false;
+            }
+
+            // After the data structure and data: NADA checks the notes against the study's data structure.
+            if (this.isIndicatorProject && this.publish_indicator_notes) {
+                this.publish_processing_message=this.$t("publishing_indicator_notes_to_nada");
+                await this.publishIndicatorExtras({ publish_indicator_notes: true });
             }
             if (this.isPublishCancelled()) {
                 this.completePublishRun(true);
@@ -999,6 +1025,18 @@ Vue.component('publish-options', {
                 if (options && options.publish_indicator_data && data && data.data) {
                     vm.publish_responses.indicator_data.messages.push(vm.$t('indicator_data_published_successfully'));
                 }
+                if (options && options.publish_indicator_notes && data && data.notes) {
+                    var notesCount = data.notes.count || 0;
+                    vm.publish_responses.indicator_notes.messages.push(notesCount > 0
+                        ? vm.$t('indicator_notes_published_successfully').replace('{count}', notesCount)
+                        : vm.$t('indicator_notes_cleared_on_nada'));
+                    (data.notes.warnings || []).forEach(function(w) {
+                        vm.publish_responses.indicator_notes.messages.push(w);
+                    });
+                    if (vm.indicator_publish) {
+                        vm.indicator_publish.nada_notes = { count: notesCount };
+                    }
+                }
             } catch (error) {
                 console.log('indicator publish failed', error);
                 var normalized = vm.normalizePublishError(error);
@@ -1007,6 +1045,9 @@ Vue.component('publish-options', {
                 }
                 if (options && (options.publish_indicator_data || options.nada_upload_id)) {
                     vm.publish_responses.indicator_data.errors.push(normalized);
+                }
+                if (options && options.publish_indicator_notes) {
+                    vm.publish_responses.indicator_notes.errors.push(normalized);
                 }
             }
         },
@@ -1067,6 +1108,7 @@ Vue.component('publish-options', {
                     }
                     vm.indicator_publish.local.bound = !!data.bound;
                     vm.indicator_publish.local.has_published_data = !!data.has_published_data;
+                    vm.indicator_publish.local.notes_count = data.notes_count != null ? data.notes_count : 0;
                     vm.indicator_publish.local.published_row_count = data.published_row_count != null
                         ? data.published_row_count
                         : null;
@@ -1392,6 +1434,9 @@ Vue.component('publish-options', {
             if (!val && !this.studyExistsOnNada && this.publish_indicator_data) {
                 this.publish_indicator_data = false;
             }
+            if (!val && !this.studyExistsOnNada && this.publish_indicator_notes) {
+                this.publish_indicator_notes = false;
+            }
         },
         resources_selected: {
             handler: function (val) {
@@ -1555,6 +1600,28 @@ Vue.component('publish-options', {
             }
             return this.studyExistsOnNada;
         },
+        /** Data notes in the editor (0 when unknown). */
+        localNotesCount(){
+            var local = this.indicator_publish && this.indicator_publish.local;
+            return local && local.notes_count ? Number(local.notes_count) : 0;
+        },
+        /** Data notes on NADA, or null when unknown (study not on NADA, or NADA without the notes API). */
+        nadaNotesCount(){
+            var n = this.indicator_publish && this.indicator_publish.nada_notes;
+            return n && n.count != null ? Number(n.count) : null;
+        },
+        /** Notes need the study on NADA (published now or before) and its data structure. */
+        indicatorNotesPublishAllowed(){
+            if (!this.canPublishDsd || !this.catalogSelected || !this.hasStudyIdno) {
+                return false;
+            }
+            return this.publish_metadata || this.studyExistsOnNada;
+        },
+        indicatorNotesPublishHint(){
+            return this.$t('publish_indicator_notes_hint')
+                .replace('{local}', this.localNotesCount)
+                .replace('{nada}', this.nadaNotesCount === null ? '—' : this.nadaNotesCount);
+        },
         catalogSupportsResumableUploads(){
             return !!this.nada_resumable_uploads;
         },
@@ -1568,7 +1635,7 @@ Vue.component('publish-options', {
                 || this.publish_thumbnail
                 || this.publish_resources
                 || (this.delete_nada_resources_before_publish && this.studyExistsOnNada)
-                || (this.isIndicatorProject && (this.publish_dsd || this.publish_indicator_data));
+                || (this.isIndicatorProject && (this.publish_dsd || this.publish_indicator_data || this.publish_indicator_notes));
         },
         indicatorPublishInfoJson(){
             if (!this.indicator_publish) return '';
@@ -1856,6 +1923,20 @@ Vue.component('publish-options', {
                                         ></v-switch>
                                         <div v-if="canPublishIndicatorData && !indicatorDataPublishAllowed" class="switch-control-hint text-warning">
                                             {{ $t('indicator_data_requires_metadata') }}
+                                        </div>
+                                        <v-switch
+                                            v-model="publish_indicator_notes"
+                                            :true-value="true"
+                                            :false-value="false"
+                                            :disabled="!indicatorNotesPublishAllowed"
+                                            :label="$t('publish_indicator_notes_to_nada')"
+                                            dense
+                                            hide-details
+                                            class="ma-0 pa-0"
+                                        ></v-switch>
+                                        <div class="switch-control-hint text-muted">{{ indicatorNotesPublishHint }}</div>
+                                        <div v-if="canPublishDsd && !indicatorNotesPublishAllowed && catalogSelected" class="switch-control-hint text-warning">
+                                            {{ $t('indicator_notes_require_metadata') }}
                                         </div>
                                     </div>
                                 </div>
@@ -2165,6 +2246,26 @@ Vue.component('publish-options', {
                                     </div>
                                     <div v-if="publish_responses.indicator_data.messages.length>0">
                                         <div class="border-bottom m-1 text-success" v-for="(message, msg_index) in publish_responses.indicator_data.messages" :key="'pub-data-msg-' + msg_index">
+                                            <span class="mdi mdi-check-circle text-success"></span> {{ message }}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.is_indicator_project && publish_selection_snapshot.publish_indicator_notes" class="mt-3">
+                                    <strong>{{$t('indicator_notes')}}</strong>
+                                    <div v-if="publish_responses.indicator_notes.errors.length>0">
+                                        <div class="border rounded p-2 mb-2 mt-2 text-left text-body" v-for="(err, response_index) in publish_responses.indicator_notes.errors" :key="'pub-notes-err-' + response_index">
+                                            <div class="text-danger font-weight-bold">{{ err.summary }}</div>
+                                            <div v-if="err.httpStatus != null" class="text-muted small">Editor API: HTTP {{ err.httpStatus }}</div>
+                                            <div v-if="err.nada && err.nada.api_url" class="text-muted small text-break">URL: {{ err.nada.api_url }}</div>
+                                            <div v-if="err.nada && err.nada.payload_idno" class="text-muted small">Study IDNO: {{ err.nada.payload_idno }}</div>
+                                            <div v-if="err.bodyFormat" class="text-muted small">Catalog response: {{ err.bodyFormat }}</div>
+                                            <pre v-if="err.jsonDetail != null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
+                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ err.rawBody }}</pre>
+                                        </div>
+                                    </div>
+                                    <div v-if="publish_responses.indicator_notes.messages.length>0">
+                                        <div class="border-bottom m-1 text-success" v-for="(message, msg_index) in publish_responses.indicator_notes.messages" :key="'pub-notes-msg-' + msg_index">
                                             <span class="mdi mdi-check-circle text-success"></span> {{ message }}
                                         </div>
                                     </div>
