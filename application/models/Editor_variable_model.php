@@ -993,6 +993,21 @@ class Editor_variable_model extends ci_model {
 			}
 			unset($var_metadata['var_qstn_ivuinstr']);
 		}
+
+		// Legacy key var_resp_unit (older DDI imports) → canonical var_respunit
+		if (array_key_exists('var_resp_unit', $var_metadata)) {
+			$legacy = $var_metadata['var_resp_unit'];
+			if (($var_metadata['var_respunit'] ?? '') === '' && $legacy !== '' && $legacy !== null) {
+				$var_metadata['var_respunit'] = $legacy;
+			}
+			unset($var_metadata['var_resp_unit']);
+		}
+
+		// var_std_catgry: editor stores a one-row array; JSON export/schema use a single object
+		if (isset($var_metadata['var_std_catgry']) && is_array($var_metadata['var_std_catgry'])
+			&& !empty($var_metadata['var_std_catgry']) && !isset($var_metadata['var_std_catgry'][0])) {
+			$var_metadata['var_std_catgry'] = array($var_metadata['var_std_catgry']);
+		}
 	}
 
 	/**
@@ -1011,6 +1026,25 @@ class Editor_variable_model extends ci_model {
 			return (string)$canonical;
 		}
 		$legacy = $variable['var_qstn_ivuinstr'] ?? '';
+		return $legacy !== null ? (string)$legacy : '';
+	}
+
+	/**
+	 * Response unit (DDI respUnit), canonical metadata key var_respunit.
+	 *
+	 * @param array $variable Variable row or metadata array
+	 * @return string
+	 */
+	public static function var_respunit_value($variable)
+	{
+		if (!is_array($variable)) {
+			return '';
+		}
+		$canonical = $variable['var_respunit'] ?? '';
+		if ($canonical !== '' && $canonical !== null) {
+			return (string)$canonical;
+		}
+		$legacy = $variable['var_resp_unit'] ?? '';
 		return $legacy !== null ? (string)$legacy : '';
 	}
 

@@ -73,7 +73,7 @@ Vue.component('variables', {
                 "var_codinstr",
                 "var_imputation",
                 "var_qstn_ivulnstr",
-                "var_resp_unit",
+                "var_respunit",
                 "sum_stats_options",
                 "var_wgt_id",
                 "var_wgt",

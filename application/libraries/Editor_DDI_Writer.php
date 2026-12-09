@@ -406,12 +406,14 @@ class Editor_DDI_Writer
         $this->write_xml_text_element($writer, 'labl', $var['labl'] ?? '');
         $this->write_xml_text_element($writer, 'imputation', $var['var_imputation'] ?? '');
         $this->write_xml_text_element($writer, 'security', $var['var_security'] ?? '');
-        $this->write_xml_text_element($writer, 'respUnit', $var['var_respunit'] ?? '');
+        $this->write_xml_text_element($writer, 'respUnit', Editor_variable_model::var_respunit_value($var));
 
         $qstn_fields = array(
             'preQTxt' => $var['var_qstn_preqtxt'] ?? '',
             'qstnLit' => $var['var_qstn_qstnlit'] ?? '',
             'postQTxt' => $var['var_qstn_postqtxt'] ?? '',
+            'forward' => $var['var_forward'] ?? '',
+            'backward' => $var['var_backward'] ?? '',
             'ivuInstr' => Editor_variable_model::var_qstn_ivulnstr_value($var),
         );
         $has_qstn = false;
@@ -514,6 +516,13 @@ class Editor_DDI_Writer
 
         if (isset($var['var_concept']) && is_scalar($var['var_concept']) && $var['var_concept'] !== '') {
             $this->write_xml_text_element($writer, 'concept', $var['var_concept']);
+        }
+
+        $derivation = $var['var_derivation'] ?? '';
+        if (is_scalar($derivation) && trim((string)$derivation) !== '') {
+            $writer->startElement('derivation');
+            $this->write_xml_text_element($writer, 'drvdesc', (string)$derivation);
+            $writer->endElement();
         }
 
         $writer->endElement();

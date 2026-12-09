@@ -79,8 +79,8 @@
 		},
 		"var_derivation": {
 			"type": "string",
-			"title": "Derivation",
-			"description": "Used only in the case of a derived variable, this element provides both a description of how the derivation was performed and the command used to generate the derived variable, as well as a specification of the other variables in the study used to generate the derivation. The `var` attribute provides the ID values of the other variables in the study used to generate this derived variable."
+			"title": "Derivation description",
+			"description": "A description of how the derived variable was derived (DDI derivation/drvdesc). Used only in the case of a derived variable."
 		},
 		"var_security": {
 			"type": "string",

@@ -394,6 +394,8 @@ class Editor_partial_import
 				?? $variable_import['var_qstn_ivuinstr']
 				?? ($variable_db['var_qstn_ivulnstr'] ?? '');
 			unset($variable_db['var_qstn_ivuinstr']);
+			$variable_db['var_forward'] = $variable_import['var_forward'] ?? null;
+			$variable_db['var_backward'] = $variable_import['var_backward'] ?? null;
 		}
 
 		//variable documentation - everything except questions, categories, and labl
@@ -402,11 +404,14 @@ class Editor_partial_import
 			//$variable_db['var_dcml']=$variable_import['var_dcml'];
 			$variable_db['var_imputation']=$variable_import['var_imputation'];
 			$variable_db['var_security']=$variable_import['var_security'];
-			$variable_db['var_resp_unit']=$variable_import['var_resp_unit'];
+			$variable_db['var_respunit'] = Editor_variable_model::var_respunit_value($variable_import);
+			unset($variable_db['var_resp_unit']);
 			$variable_db['var_analysis_unit']=$variable_import['var_analysis_unit'];
 			$variable_db['var_universe']=$variable_import['var_universe'];
 			$variable_db['var_txt']=$variable_import['var_txt'];
 			$variable_db['var_codinstr']=$variable_import['var_codinstr'];
+			$variable_db['var_derivation'] = $variable_import['var_derivation'] ?? null;
+			$variable_db['var_std_catgry'] = $variable_import['var_std_catgry'] ?? null;
 			$variable_db['var_concept']=$variable_import['var_concept'];
 			$variable_db['var_format']=$variable_import['var_format'];
 			$variable_db['var_notes']=$variable_import['var_notes'];

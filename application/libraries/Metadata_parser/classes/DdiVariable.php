@@ -139,7 +139,7 @@ class DdiVariable
         $output["labl"] = $this->get_element_value('labl');
         $output["var_imputation"] = $this->get_element_value('imputation');
         $output["var_security"] = $this->get_element_value('security');
-        $output["var_resp_unit"] = $this->get_element_value('respUnit');
+        $output["var_respunit"] = $this->get_element_value('respUnit');
         $output["var_analysis_unit"] = $this->get_element_value('anlysUnit');
 
         //question
@@ -148,6 +148,8 @@ class DdiVariable
         $output["var_qstn_qstnlit"] = $this->get_element_value('qstnLit',$question);
         $output["var_qstn_postqtxt"] = $this->get_element_value('postQTxt',$question);
         $output["var_qstn_ivulnstr"] = $this->get_element_value('ivuInstr',$question);
+        $output["var_forward"] = $this->get_skip_value('forward',$question);
+        $output["var_backward"] = $this->get_skip_value('backward',$question);
 
         $output["var_universe"] = $this->get_element_value('universe');
         $output["var_universe_clusion"] = $this->get_attribute_value($this->get_simple_element('universe'),'clusion');
@@ -231,6 +233,31 @@ class DdiVariable
             );
         }
         $output["var_concept"] = $concepts;
+
+        //derivation - var_derivation holds the description (drvdesc) only;
+        //drvcmd and @var are not stored
+        $output["var_derivation"] = $this->get_derivation_value();
+
+        //stdCatgry - DDI form: <stdCatgry date="" URI="">name</stdCatgry>
+        //also accepts child elements (<name>, <source>, <date>, <uri>) as written by Editor_DDI_Writer
+        $std_catgry=$this->get_simple_element('stdCatgry');
+        if (is_array($std_catgry) && !empty($std_catgry)){
+            $std=array(
+                'name'=>$this->get_element_text($std_catgry),
+                'source'=>null,
+                'date'=>$this->get_attribute_value($std_catgry,'date'),
+                'uri'=>$this->get_attribute_value($std_catgry,'URI')
+            );
+            foreach(array_keys($std) as $std_key){
+                if (($std[$std_key]===null || $std[$std_key]==='') && isset($std_catgry[$std_key])){
+                    $std[$std_key]=$this->get_element_text($this->get_simple_element($std_key,$std_catgry));
+                }
+            }
+            $std=array_filter($std,function($v){ return $v!==null && $v!==''; });
+            if (!empty($std)){
+                $output["var_std_catgry"]=array($std); //editor stores as a one-row array
+            }
+        }
         
         //format
         $var_format=$this->get_simple_element('varFormat');
@@ -252,6 +279,59 @@ class DdiVariable
             )
         );                
         return $output;
+    }
+
+
+    /**
+     * qstn/forward or qstn/backward: text, or the @qstn IDREFS when the element has no text
+     */
+    private function get_skip_value($name,$question)
+    {
+        if (!is_array($question) || !isset($question[$name])){
+            return null;
+        }
+
+        $text=$this->get_element_value($name,$question);
+        if (is_array($text)){
+            $text=implode("\n",array_filter($text,'strlen'));
+        }
+        if ($text!==null && $text!==''){
+            return $text;
+        }
+
+        return $this->get_attribute_value($this->get_simple_element($name,$question),'qstn');
+    }
+
+    /**
+     * derivation/drvdesc text (repeated drvdesc joined by newline)
+     */
+    private function get_derivation_value()
+    {
+        $derivation=$this->get_simple_element('derivation');
+        if (!is_array($derivation) || empty($derivation)){
+            return null;
+        }
+
+        $parts=array();
+        if (isset($derivation['drvdesc'])){
+            $value=$this->get_element_value('drvdesc',$derivation);
+            $value=is_array($value) ? $value : array($value);
+            foreach($value as $v){
+                if ($v!==null && trim($v)!==''){
+                    $parts[]=$v;
+                }
+            }
+        }
+
+        //plain text inside <derivation> (no child elements)
+        if (empty($parts)){
+            $text=$this->get_element_text($derivation);
+            if ($text!==null && $text!==''){
+                $parts[]=$text;
+            }
+        }
+
+        return empty($parts) ? null : implode("\n",$parts);
     }
 
 
