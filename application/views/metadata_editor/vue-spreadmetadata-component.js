@@ -18,9 +18,14 @@ Vue.component('spread-metadata', {
                     'var_txt',
                     'var_notes',
                     'var_universe',
-                    'var_resp_unit',
+                    'var_respunit',
+                    'var_concept',
                     'var_imputation',
-                    'var_codinstr'
+                    'var_derivation',
+                    'var_security',
+                    'var_codinstr',
+                    'var_forward',
+                    'var_backward'
                 ],
                 'question':[
                     "var_qstn_preqtxt",
@@ -66,7 +71,8 @@ Vue.component('spread-metadata', {
                     if(option_field=='var_catgry'){
                         targetVariable[option_field]=this.getVariableCategories(sourceVariable);
                     }else{
-                        targetVariable[option_field]=sourceVariable[option_field];
+                        let value=sourceVariable[option_field];
+                        targetVariable[option_field]=(value && typeof value==='object') ? JSON.parse(JSON.stringify(value)) : value;
                     }
                 });
             });
