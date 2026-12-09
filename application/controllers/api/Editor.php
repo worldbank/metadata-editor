@@ -1662,7 +1662,13 @@ class Editor extends MY_REST_Controller
 
 	/**
 	 * 
-	 * Transfer project ownership
+	 * Transfer ownership of one or more projects
+	 * 
+	 * Body: { "owner_id": int, "projects": [id|idno, ...] }
+	 * 
+	 * All projects are resolved and access-checked before any change is made,
+	 * so a request either transfers every project or none of them.
+	 * Projects already owned by the new owner are skipped.
 	 * 
 	 */
 	function transfer_ownership_post()
@@ -1682,58 +1688,117 @@ class Editor extends MY_REST_Controller
 			}
 
 			$new_user_id=(int)$options['owner_id'];
-			
+
+			//new owner must exist and be active
+			$this->db->select('id,active');
+			$this->db->where('id',$new_user_id);
+			$new_owner=$this->db->get('users')->row_array();
+
+			if (!$new_owner){
+				throw new Exception("New owner not found");
+			}
+
+			if ((int)$new_owner['active']!==1){
+				throw new Exception("New owner account is not active");
+			}
+
+			//resolve to main project IDs and check access for all before changing anything
+			$to_transfer=array();//sid => previous owner id
+			$skipped=array();
+
 			foreach($options['projects'] as $project_id){
+				$sid=(int)$this->editor_acl->get_project_main_id($this->get_sid($project_id));
 
-				$sid=$this->get_sid($project_id);
-				$this->editor_acl->user_has_project_access($sid,$permission='admin',$this->api_user);
-
-				$previous_owner_id=0;
-				$this->load->model('editor_owners_model');
-				$previous_owner=$this->editor_owners_model->get_project_owner($sid);
-				if (is_array($previous_owner) && !empty($previous_owner['id'])){
-					$previous_owner_id=(int)$previous_owner['id'];
+				if (isset($to_transfer[$sid]) || in_array($sid,$skipped)){
+					continue;
 				}
 
-				$result=$this->Editor_model->transfer_ownership($project_id,$new_user_id);
+				//owner id is read from the project row, not the users table, so
+				//projects whose owner account was deleted can still be transferred
+				$this->db->select('created_by');
+				$this->db->where('id',$sid);
+				$project_row=$this->db->get('editor_projects')->row_array();
+
+				if (!$project_row){
+					throw new Exception("Project not found: ".$project_id);
+				}
+
+				try{
+					$this->editor_acl->user_has_project_access($sid,$permission='admin',$this->api_user);
+				}
+				catch(Exception $e){
+					throw new Exception($e->getMessage().": ".$project_id);
+				}
+
+				$previous_owner_id=(int)$project_row['created_by'];
+
+				if ($previous_owner_id===$new_user_id){
+					$skipped[]=$sid;
+					continue;
+				}
+
+				$to_transfer[$sid]=$previous_owner_id;
+			}
+
+			$this->db->trans_start();
+			try{
+				foreach($to_transfer as $sid=>$previous_owner_id){
+					$this->Editor_model->transfer_ownership($sid,$new_user_id);
+				}
+			}
+			catch(Exception $e){
+				$this->db->trans_rollback();
+				throw $e;
+			}
+			$this->db->trans_complete();
+
+			if ($this->db->trans_status()===false){
+				throw new Exception("Failed to transfer ownership");
+			}
+
+			$this->load->library('Notification_service');
+
+			foreach($to_transfer as $sid=>$previous_owner_id){
 				$this->audit_log->log_event(
 					$obj_type='project',
-					$obj_id=$project_id,
+					$obj_id=$sid,
 					$action='ownership', 
-					$metadata=array('new_owner_id'=>$new_user_id),
+					$metadata=array(
+						'new_owner_id'=>$new_user_id,
+						'previous_owner_id'=>$previous_owner_id
+					),
 					$user_id
 				);
 
-				if ($new_user_id > 0 && $new_user_id !== $previous_owner_id){
-					$context=array(
-						'sid'=>(int)$sid,
-						'new_owner_id'=>$new_user_id,
-						'previous_owner_id'=>$previous_owner_id,
-					);
-					$this->load->library('Notification_service');
-					$new_context=$context;
-					$new_context['audience']='new';
+				$context=array(
+					'sid'=>(int)$sid,
+					'new_owner_id'=>$new_user_id,
+					'previous_owner_id'=>$previous_owner_id,
+				);
+				$new_context=$context;
+				$new_context['audience']='new';
+				$this->notification_service->notify_safe(
+					'project.ownership_transferred',
+					array($new_user_id),
+					$new_context,
+					$user_id
+				);
+				if ($previous_owner_id > 0){
+					$previous_context=$context;
+					$previous_context['audience']='previous';
 					$this->notification_service->notify_safe(
 						'project.ownership_transferred',
-						array($new_user_id),
-						$new_context,
+						array($previous_owner_id),
+						$previous_context,
 						$user_id
 					);
-					if ($previous_owner_id > 0){
-						$previous_context=$context;
-						$previous_context['audience']='previous';
-						$this->notification_service->notify_safe(
-							'project.ownership_transferred',
-							array($previous_owner_id),
-							$previous_context,
-							$user_id
-						);
-					}
 				}
 			}
 
 			$response=array(
-				'status'=>'success'
+				'status'=>'success',
+				'transferred'=>array_keys($to_transfer),
+				'skipped'=>$skipped
 			);
 
 			$this->set_response($response, REST_Controller::HTTP_OK);

@@ -344,6 +344,9 @@
                                 <v-list-item @click="addProjectsToCollection">
                                   <v-icon left small>mdi-folder-plus</v-icon>
                                   {{$t('add_to_collection')}}</v-list-item>
+                                <v-list-item @click="transferSelectedProjects">
+                                  <v-icon left small>mdi-account-switch</v-icon>
+                                  {{$t('transfer_ownership')}}</v-list-item>
                                 <v-list-item v-if="selected_projects.length === 2" @click="compareSelectedProjects">
                                   <v-icon left small>mdi-compare</v-icon>
                                   {{$t('compare_projects')}}
@@ -460,7 +463,7 @@
 
     </div>
 
-    <vue-transfer-ownership v-model="dialog_transfer_ownership" v-bind="dialog_transfer_ownership_options" v-on:transfer-ownership="search">
+    <vue-transfer-ownership v-model="dialog_transfer_ownership" v-bind="dialog_transfer_ownership_options" v-on:transfer-ownership="onOwnershipTransferred">
     </vue-transfer-ownership>
     
     <vue-project-access-dialog v-model="dialog_access_project" v-bind="dialog_access_options">
@@ -1447,6 +1450,21 @@
             'projects': [id]
           };
           this.dialog_transfer_ownership = true;
+        },
+        transferSelectedProjects: async function() {
+          if (this.selected_projects.length == 0) {
+            await this.$alert(this.$t("select_atleast_one_project"), { color: 'warning' });
+            return false;
+          }
+          this.dialog_transfer_ownership_options = {
+            'projects': this.selected_projects.slice()
+          };
+          this.dialog_transfer_ownership = true;
+        },
+        onOwnershipTransferred: function() {
+          this.selected_projects = [];
+          this.select_all_projects = false;
+          this.search();
         },
         ExportProjectPackage: function(id) {
           let url = CI.site_url + '/api/packager/download_zip/' + id + '/1';

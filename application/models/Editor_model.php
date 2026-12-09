@@ -2418,26 +2418,37 @@ class Editor_model extends CI_Model {
 
 
 	/**
-	 * 
+	 *
 	 * Transfer project ownership
-	 * 
+	 *
+	 * Ownership is a property of the main project; version rows (pid = main id)
+	 * are updated too so the owner shown in listings stays consistent.
+	 * Last-modified info (changed, changed_by) is left untouched: a transfer is
+	 * not a content edit and is recorded in the audit log instead.
+	 *
+	 * @param int $sid - Main project ID
+	 * @param int $new_owner_id
 	 */
 	function transfer_ownership($sid,$new_owner_id)
 	{
-		$project=$this->get_row($sid);
+		$sid=(int)$sid;
+		$new_owner_id=(int)$new_owner_id;
 
-		if (!$project){
-			throw new Exception("Project not found");
+		if ($new_owner_id<=0){
+			throw new Exception("Invalid owner");
 		}
 
-		$options=array(
-			'changed'=>date("U"),
-			'changed_by'=>$new_owner_id,
-			'created_by'=>$new_owner_id
-		);
-
+		$this->db->select('id');
 		$this->db->where('id',$sid);
-		return $this->db->update('editor_projects',$options);
+		if (!$this->db->get('editor_projects')->row_array()){
+			throw new Exception("Project not found: ".$sid);
+		}
+
+		$this->db->group_start();
+		$this->db->where('id',$sid);
+		$this->db->or_where('pid',$sid);
+		$this->db->group_end();
+		return $this->db->update('editor_projects',array('created_by'=>$new_owner_id));
 	}
 		
 	

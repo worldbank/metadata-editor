@@ -5,6 +5,7 @@ Vue.component('vue-transfer-ownership', {
             users:[],
             selected_user:'',
             is_loading: false,
+            is_transferring: false,
             search: null,
         }
     },
@@ -22,26 +23,42 @@ Vue.component('vue-transfer-ownership', {
     },
     methods: {        
         transferOwnership: async function() {
-            
-            vm=this;
+            let vm=this;
+            if (!vm.selected_user || !vm.selected_user.id || vm.is_transferring) {
+                return;
+            }
+
             let url=CI.site_url + '/api/editor/transfer_ownership/';
             let options={
                 "projects":vm.projects,
                 "owner_id":vm.selected_user.id
             }
 
+            vm.is_transferring=true;
             try {
                 let response = await axios.post(url, options);
-                vm.selected_user=[];
+                let transferred = (response.data && response.data.transferred) ? response.data.transferred.length : 0;
+                let skipped = (response.data && response.data.skipped) ? response.data.skipped.length : 0;
+
+                vm.selected_user='';
                 vm.dialog=false;
                 vm.$emit('transfer-ownership','updated');
+
+                if (vm.projects.length > 1 || skipped > 0) {
+                    let message = vm.$t('transfer_ownership_done').replace('{count}', transferred);
+                    if (skipped > 0) {
+                        message += ' ' + vm.$t('transfer_ownership_skipped').replace('{count}', skipped);
+                    }
+                    await vm.$alert(message, { color: 'success' });
+                }
             } catch (error) {
                 console.log("transfer ownership error", error);
-                vm.errors=error;
                 await vm.$alert(vm.$extractErrorMessage(error), { 
                     title: "Transfer Failed",
                     color: 'error' 
                 });
+            } finally {
+                vm.is_transferring=false;
             }
         },    
         searchUsers: _.debounce(function(val) {
@@ -83,6 +100,9 @@ Vue.component('vue-transfer-ownership', {
                     </v-card-title>
                     <v-card-subtitle>
                         {{ $t('select_user_to_transfer_ownership') }}
+                        <div v-if="projects && projects.length > 1" class="mt-1 font-weight-medium">
+                            {{ $t('transfer_ownership_selected_count').replace('{count}', projects.length) }}
+                        </div>
                     </v-card-subtitle>
                     
                     <v-card-text>
@@ -108,7 +128,7 @@ Vue.component('vue-transfer-ownership', {
                                 :input-value="data.selected"
                                 close
                                 @click="data.select"                                
-                                @click:close="selected_user=[]"
+                                @click:close="selected_user=''"
                             >                                
                                 {{ data.item.username }}
                             </v-chip>
@@ -134,7 +154,8 @@ Vue.component('vue-transfer-ownership', {
                     <v-card-actions>
                     
                         <v-btn
-                            :disabled="selected_user.length==0"                            
+                            :disabled="!selected_user || !selected_user.id || is_transferring"
+                            :loading="is_transferring"
                             class="mr-3"                            
                             color="primary"
                             small                         
