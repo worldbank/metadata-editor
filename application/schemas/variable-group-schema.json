@@ -13,14 +13,12 @@
 		"variables": {
 		  "title": "Variables",
 		  "description": "List of variables for the group seperated by space e.g. V1 V2 V3",
-		  "type": "string",
-		  "maxLength": 5000
+		  "type": "string"
 		},
 		"variable_groups": {
 		  "title": "Variable groups",
 		  "description": "List of sub-groups e.g. VG2 VG3 VG4",
-		  "type": "string",
-		  "maxLength": 1000
+		  "type": "string"
 		},
 		"group_type": {
 		  "title": "Type",
@@ -45,28 +43,44 @@
 		},
 		"label": {
 		  "title": "Label",
-		  "type": "string",
-		  "maxLength": 255
+		  "type": "string"
 		},
 		"universe": {
 		  "title": "Universe",
-		  "type": "string",
-		  "maxLength": 255
+		  "type": "string"
 		},
 		"notes": {
 		  "title": "Notes",
-		  "type": "string",
-		  "maxLength": 500
+		  "type": "string"
 		},
 		"txt": {
 		  "title": "Text",
-		  "type": "string",
-		  "maxLength": 500
+		  "type": "string"
 		},
 		"definition": {
 		  "title": "Definition",
-		  "type": "string",
-		  "maxLength": 500
+		  "type": "string"
+		},
+		"concepts": {
+		  "title": "Concepts",
+		  "type": "array",
+		  "items": {
+			"type": "object",
+			"properties": {
+			  "concept": {
+				"title": "Concept",
+				"type": "string"
+			  },
+			  "vocab": {
+				"title": "Vocabulary",
+				"type": "string"
+			  },
+			  "uri": {
+				"title": "Vocabulary URI",
+				"type": "string"
+			  }
+			}
+		  }
 		}
 	  },
 	  "required": [

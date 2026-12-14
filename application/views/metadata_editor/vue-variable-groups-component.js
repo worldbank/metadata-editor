@@ -480,6 +480,19 @@ Vue.component('variable-groups', {
                 }
                 let items=this.$store.state.formTemplate.template.items;
                 let item=this.findTemplateByItemKey(items,key);
+                if (!item){
+                    return item;
+                }
+
+                item=_.cloneDeep(item);
+                let group_type=this.findTemplateByItemKey(item.items,'variable_groups.group_type');
+                if (group_type){
+                    // the schema only accepts the listed codes: store the code, not "Label [code]"
+                    group_type.enum_store_column='code';
+                    if (Array.isArray(group_type.enum) && group_type.enum.length>0){
+                        group_type.display_type='dropdown';
+                    }
+                }
                 return item;        
         },
 

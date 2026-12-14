@@ -760,7 +760,8 @@ class Editor_DDI_Writer
     }
 
     /**
-     * Append repeating DDI concept children. ArrayToXml cannot emit these.
+     * Add repeating DDI concept children. ArrayToXml cannot emit these.
+     * DDI expects them after labl and txt, before defntn, universe and notes.
      *
      * @param DOMDocument $dom
      * @param mixed $concepts
@@ -774,6 +775,14 @@ class Editor_DDI_Writer
         $root = $dom->documentElement;
         if (!$root) {
             return;
+        }
+
+        $next = null;
+        foreach ($root->childNodes as $node) {
+            if (in_array($node->nodeName, array('defntn', 'universe', 'notes'), true)) {
+                $next = $node;
+                break;
+            }
         }
 
         foreach ((array) $concepts as $row) {
@@ -798,7 +807,7 @@ class Editor_DDI_Writer
             if ($uri !== '') {
                 $el->setAttribute('vocabURI', $uri);
             }
-            $root->appendChild($el);
+            $root->insertBefore($el, $next);
         }
     }
 
