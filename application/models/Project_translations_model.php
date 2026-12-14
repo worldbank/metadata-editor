@@ -630,7 +630,13 @@ class Project_translations_model extends CI_Model {
 			return $raw;
 		}
 		$decoded = json_decode((string) $raw, true);
-		return is_array($decoded) ? $decoded : array();
+		if (!is_array($decoded)) {
+			return array();
+		}
+
+		// keep translated text in the same place as the project metadata
+		$this->load->library('Metadata_helper');
+		return $this->metadata_helper->move_misplaced_analysis_info($decoded);
 	}
 
 	private function map_folder_to_code($language)

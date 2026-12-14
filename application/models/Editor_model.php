@@ -454,6 +454,11 @@ class Editor_model extends CI_Model {
 			$survey['metadata'] = $this->metadata_helper->prepare_geospatial_metadata_for_editor($survey['metadata']);
 		}
 
+		if (in_array($survey['type'], array('microdata', 'survey'), true)) {
+			$this->load->library('Metadata_helper');
+			$survey['metadata'] = $this->metadata_helper->move_misplaced_analysis_info($survey['metadata']);
+		}
+
 		if (!is_array($survey['metadata']) || empty($survey['metadata'])){
 			$survey['metadata']=array(
 				'type'=>$survey['type']			
@@ -687,6 +692,11 @@ class Editor_model extends CI_Model {
 		//template
 		if (isset($options['template_uid'])){
 			$this->update_project_template($id,$type,$options['template_uid']);
+		}
+
+		if (in_array($type, array('microdata', 'survey'), true)) {
+			$this->load->library('Metadata_helper');
+			$options = $this->metadata_helper->move_misplaced_analysis_info($options);
 		}
 
 		if ($validate){
