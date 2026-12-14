@@ -68,6 +68,7 @@ Vue.component('variables', {
                 "time_stamp":0
               },
             variableMultiple:{},
+            variableMultipleSaved:{}, //last saved (or initial) values of variableMultiple, used to find edited fields
             variableMultipleUpdateFields: //fields to be updated for multiple selection
             [
                 "var_txt",
@@ -133,6 +134,7 @@ Vue.component('variables', {
     watch: {
         '$route.params.file_id': function(newFileId) {
             if (newFileId && newFileId !== this.fid) {
+                this.flushPendingSave();
                 this.fid = newFileId;
                 this.ensureVariablesLoaded();
             }
@@ -166,7 +168,7 @@ Vue.component('variables', {
 
                 if (this.variableSelectedCount()>1){
                     // For multi-variable, check if any actual changes were made
-                    if (this.hasMultiVariableDataChanged(val)) {
+                    if (this.multiVariableChangedFields(val).length>0) {
                         //console.log("multi-variable CHANGE DETECTED");
                         this.saveVariableDebounce(val);
                     } else {
@@ -184,6 +186,9 @@ Vue.component('variables', {
               }
             }
           }
+    },
+    beforeDestroy: function() {
+        this.flushPendingSave();
     },
     methods: {
         ensureVariablesLoaded: function() {
@@ -397,6 +402,7 @@ Vue.component('variables', {
         },
         editVariableMultiple: function(index,isShift=0)
         {
+            this.flushPendingSave();
             if (isShift==1){
                 start=this.getSelectionLastVariableIndex;
                 end=index;
@@ -443,6 +449,7 @@ Vue.component('variables', {
         },
         editVariable:function(index)
         {
+            this.flushPendingSave();
             this.exitEditMode();
             this.is_navigating = true;
             this.$nextTick().then(() => {
@@ -524,15 +531,27 @@ Vue.component('variables', {
                 return;
             }
 
-            for(i=0;i<this.edit_items.length;i++){
-                variable_=this.variables[this.edit_items[i]];
-                variable_copy=_.cloneDeep(variable_);
+            //only fields edited by the user, a cleared field is saved as empty
+            let changed_fields=this.multiVariableChangedFields(this.variableMultiple);
+
+            if (changed_fields.length==0){
+                return;
+            }
+
+            for(let i=0;i<this.edit_items.length;i++){
+                let variable_=this.variables[this.edit_items[i]];
+                let variable_copy=_.cloneDeep(variable_);
                 //update key/values
-                for(k=0;k<this.variableMultipleUpdateFields.length;k++){
-                    field_name=this.variableMultipleUpdateFields[k];
+                for(let k=0;k<changed_fields.length;k++){
+                    let field_name=changed_fields[k];
+
+                    if (this.isEmptyFieldValue(this.variableMultiple[field_name]) && field_name!=='var_wgt_id'){
+                        Vue.set(variable_,field_name,Array.isArray(this.variableMultipleTemplate[field_name]) ? [] : '');
+                        continue;
+                    }
 
                     //key exists and is not null
-                    if(this.variableMultiple[field_name]!=null){
+                    if(this.variableMultiple[field_name]!=null || field_name==='var_wgt_id'){
 
                         if (field_name=='sum_stats_options'){
                             // Skip if the entire sum_stats_options is null (means all variables have different values)
@@ -594,6 +613,13 @@ Vue.component('variables', {
                 
                 this.saveVariable(variable_);
             }
+
+            this.variableMultipleSaved=_.cloneDeep(this.variableMultiple);
+        },
+        /** Run a pending debounced save now, before the selection it belongs to changes. */
+        flushPendingSave: function() {
+            // Vue binds methods, which drops lodash's flush(); use the original function
+            this.$options.methods.saveVariableDebounce.flush();
         },
         saveVariableDebounce: _.debounce(function(data) {
             
@@ -645,15 +671,28 @@ Vue.component('variables', {
             if (this.edit_items.length === 0) return false;
             return JSON.stringify(this.variables[this.edit_items[0]])!==JSON.stringify(this.variable_copy);
         },
-        hasMultiVariableDataChanged: function(val) {
-            // Check if any of the editable fields have been modified from template
-            for (let field of this.variableMultipleUpdateFields) {
-                if (val[field] !== null && val[field] !== undefined && 
-                    JSON.stringify(val[field]) !== JSON.stringify(this.variableMultipleTemplate[field])) {
-                    return true;
-                }
+        /** True for null, '', [], {} and lists with only empty rows. */
+        isEmptyFieldValue: function(value) {
+            if (value === null || value === undefined || value === '') {
+                return true;
+            }
+            if (Array.isArray(value)) {
+                return value.every(item => this.isEmptyFieldValue(item));
+            }
+            if (typeof value === 'object') {
+                return Object.values(value).every(item => this.isEmptyFieldValue(item));
             }
             return false;
+        },
+        /** Fields edited since the selection was made or last saved. Null/empty count as the same value. */
+        multiVariableChangedFields: function(val) {
+            return this.variableMultipleUpdateFields.filter(field => {
+                let saved = this.variableMultipleSaved[field];
+                if (this.isEmptyFieldValue(val[field]) && this.isEmptyFieldValue(saved)) {
+                    return false;
+                }
+                return JSON.stringify(val[field]) !== JSON.stringify(saved);
+            });
         },
         titleCase: function(str) {
             return str.replace(
@@ -761,7 +800,8 @@ Vue.component('variables', {
                             this.variableMultiple[field] = JSON.parse(JSON.stringify(this.variableMultipleTemplate[field]));
                         }
                     } else {
-                        this.variableMultiple[field] = first_variable[field];
+                        // Copy lists so edits don't change the first variable directly
+                        this.variableMultiple[field] = _.cloneDeep(first_variable[field]);
                     }
                 }        
             }
@@ -813,6 +853,8 @@ Vue.component('variables', {
                     }
                 }
             }
+
+            this.variableMultipleSaved=_.cloneDeep(this.variableMultiple);
 
             // Clear the flag after initialization is complete
             this.$nextTick(() => {
