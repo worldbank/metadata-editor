@@ -80,8 +80,17 @@ class Editor_partial_import
 			$this->ci->Editor_model->update_project($type='survey',$sid,$project_db['metadata'],$validate=true);
 		}
 
-		if (in_array("data_files",$import_options)){
-					
+		$import_data_files=in_array("data_files",$import_options);
+		$import_variables=$import_data_files || !empty(array_intersect(
+			array("variable_info","variable_documentation","variable_categories","variable_questions","variable_weights"),
+			$import_options
+		));
+
+		//DDI file id => data file, needed to match variables even when data files are not imported
+		$data_files=array();
+
+		if ($import_variables){
+
 			//get list of data files
 			$files=(array)$parser->get_data_files();
 
@@ -104,7 +113,6 @@ class Editor_partial_import
 			// - if exists: update only the description field
 			// - if not exists: create new data file entry (only if $import_new_data is true)
 
-			$data_files=array();
 			foreach($files as $file){
 				if(trim($file['id'])=='' && trim($file['file_id'])!='' ){
 					$file['id']=$file['file_id'];
@@ -119,8 +127,8 @@ class Editor_partial_import
 				);
 				$data_files[$file['id']]=$data_file;
 
-				// Skip if file_name is empty
-				if (empty($data_file['file_name'])) {
+				// Skip if data files are not imported or file_name is empty
+				if (!$import_data_files || empty($data_file['file_name'])) {
 					continue;
 				}
 
@@ -177,7 +185,7 @@ class Editor_partial_import
 
 
 		$this->ci->load->library('DDI_Utils');
-		$variable_iterator=$parser->get_variable_iterator();
+		$variable_iterator=$import_variables ? $parser->get_variable_iterator() : array();
 		$variable_warnings=array();
 
 		foreach($variable_iterator as $var_obj)
@@ -285,8 +293,8 @@ class Editor_partial_import
 						throw new Exception("Failed to update variable '{$variable['name']}': " . $e->getMessage());
 					}
 				} else {
-					// Only create new variable if $import_new_data is true
-					if ($import_new_data) {
+					// Only create new variables when data files are imported too
+					if ($import_new_data && $import_data_files) {
 						// Create new variable
 						$fid = isset($db_datafiles_names_map[$data_file_name]) ? $db_datafiles_names_map[$data_file_name] : null;
 						if (!$fid) {
@@ -328,7 +336,7 @@ class Editor_partial_import
 						}
 					} else {
 						// Skip creating new variable when $import_new_data is false
-						log_message('debug', "Skipping creation of new variable '{$variable['name']}' - import_new_data is false");
+						log_message('debug', "Skipping creation of new variable '{$variable['name']}' - new data is not imported");
 					}
 				}
 			}
