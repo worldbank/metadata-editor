@@ -3407,3 +3407,103 @@ tr .action-buttons-hover {
 #app .v-btn.page-btn.page-btn-primary.v-btn--disabled:not(.v-btn--loading) {
     color: #8a91a6 !important;
 }
+
+/* project validation card: one block per validation layer */
+.val-layer {
+    padding: 10px 0;
+}
+
+.val-layer + .val-layer {
+    border-top: 1px solid #eef0f5;
+}
+
+.val-layer-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.val-layer-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.val-layer-head .ov-label {
+    margin: 0;
+    font-weight: 400;
+}
+
+.val-status {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #5c6378;
+}
+
+#app .val-status .v-icon {
+    color: inherit;
+}
+
+.val-status.is-ok {
+    color: #1d6b3a;
+}
+
+.val-status.is-issues {
+    color: #c62828;
+}
+
+.val-issues {
+    max-height: 320px;
+    margin: 6px -8px 0;
+    overflow-y: auto;
+}
+
+.val-issue {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 6px;
+    text-align: left;
+}
+
+.val-issue.is-link {
+    cursor: pointer;
+}
+
+.val-issue.is-link:hover {
+    background: #f3f5f9;
+}
+
+.val-issue.is-link:focus-visible {
+    outline: 2px solid #3c52a8;
+    outline-offset: -2px;
+}
+
+.val-issue-main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    word-break: break-word;
+}
+
+.val-issue-message {
+    font-size: 13.5px;
+    color: #1b2440;
+}
+
+.val-issue-detail,
+.val-note {
+    font-size: 12px;
+    color: #5c6378;
+}
+
+.val-note {
+    margin-top: 4px;
+}
