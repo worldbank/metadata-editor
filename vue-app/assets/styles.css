@@ -2813,3 +2813,294 @@ tr .action-buttons-hover {
     padding: 4px 0 8px 24px !important;
     border: 0 !important;
 }
+
+/* ------------------------------------------------------------------
+   Files page: folder pane, toolbar, table, confirm dialog
+   ------------------------------------------------------------------ */
+.file-manager .fm-layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+@media (max-width: 960px) {
+    .file-manager .fm-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.fm-folders {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 6px;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+}
+
+.fm-folder {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    text-align: left;
+    font-size: 13px;
+    color: #3d4560;
+    cursor: pointer;
+}
+
+.fm-folder:hover {
+    background: #f3f5f9;
+}
+
+.fm-folder:focus-visible {
+    outline: 2px solid #3c52a8;
+    outline-offset: -2px;
+}
+
+.fm-folder.is-active {
+    background: #e8eefc;
+    color: #1b2440;
+    font-weight: 600;
+}
+
+#app .fm-folder .fm-folder-icon {
+    color: #8a91a6;
+}
+
+#app .fm-folder.is-active .fm-folder-icon {
+    color: #3c52a8;
+}
+
+.fm-folder-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fm-folder-count {
+    flex: none;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #8a91a6;
+}
+
+.fm-tag {
+    flex: none;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #eef0f5;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 16px;
+    letter-spacing: 0.02em;
+    text-transform: lowercase;
+    color: #5c6378;
+}
+
+.fm-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.fm-toolbar-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+#app .fm-search {
+    flex: 0 1 260px;
+}
+
+#app .fm-search.v-text-field--outlined.v-input--dense > .v-input__control > .v-input__slot {
+    min-height: 32px !important;
+}
+
+#app .fm-search .v-input__prepend-inner,
+#app .fm-search .v-input__append-inner {
+    margin-top: 4px !important;
+}
+
+#app .fm-search input {
+    font-size: 13px;
+}
+
+.fm-table {
+    width: 100%;
+}
+
+.fm-table th.fm-col-check,
+.fm-table td.fm-col-check {
+    width: 44px;
+    padding-left: 12px;
+    padding-right: 0;
+}
+
+#app .fm-table .v-input--checkbox {
+    margin-top: 0;
+    padding-top: 0;
+}
+
+#app .fm-table .v-input--checkbox .v-input__slot {
+    margin-bottom: 0;
+}
+
+.fm-table thead th,
+.fm-table tbody td {
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+
+.fm-table .fm-col-size,
+.fm-table .fm-col-date {
+    white-space: nowrap;
+    color: #5c6378;
+}
+
+.fm-table td.fm-col-size,
+.fm-table td.fm-col-date {
+    font-size: 13px;
+}
+
+.fm-table .fm-col-actions {
+    width: 84px;
+    white-space: nowrap;
+    text-align: right;
+}
+
+#app .fm-table .fm-col-actions .v-btn .v-icon {
+    color: #8a91a6;
+}
+
+.fm-table tbody tr.is-selected {
+    background: #f3f6fe;
+}
+
+.fm-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+#app .fm-sort .v-icon {
+    color: #a9b2c8;
+}
+
+#app .fm-sort.is-sorted .v-icon,
+.fm-sort.is-sorted {
+    color: #1b2440;
+}
+
+.fm-sort:focus-visible {
+    outline: 2px solid #3c52a8;
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+
+.fm-name {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+#app .fm-name .page-table-icon {
+    margin-top: 2px;
+}
+
+.fm-name-text {
+    min-width: 0;
+}
+
+.fm-file-name {
+    word-break: break-word;
+}
+
+.fm-table td.fm-empty {
+    padding: 32px 16px;
+    text-align: center;
+    color: #5c6378;
+}
+
+/* confirm dialog */
+.fm-confirm-body {
+    padding: 20px 20px 8px;
+}
+
+.fm-confirm-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+#app .fm-confirm-icon {
+    color: #c62828;
+}
+
+.fm-confirm-message {
+    margin: 8px 0 0;
+    font-size: 13.5px;
+    color: #3d4560;
+}
+
+.fm-confirm-list {
+    margin: 10px 0 0;
+    padding: 8px 12px;
+    list-style: none;
+    border: 1px solid #eef0f5;
+    border-radius: 8px;
+    background: #f7f8fb;
+    max-height: 200px;
+    overflow: auto;
+    font-size: 12.5px;
+    color: #3d4560;
+    word-break: break-all;
+}
+
+.fm-confirm-list li + li {
+    margin-top: 2px;
+}
+
+.fm-confirm-more {
+    color: #8a91a6;
+}
+
+.fm-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 20px 16px;
+}
+
+#app .v-btn.page-btn.fm-btn-danger {
+    background-color: #c62828 !important;
+    color: #fff !important;
+}
+
+#app .v-btn.page-btn.fm-btn-danger:hover {
+    background-color: #b02020 !important;
+}
+
+#app .fm-menu-danger .v-list-item__title,
+#app .fm-menu-danger .v-icon {
+    color: #c62828 !important;
+}

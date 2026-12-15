@@ -7,6 +7,11 @@ Vue.component('file-manager', {
             errors: '',
             selectedFolderPath: null,  // null = "All files", else folder path (e.g. 'data', 'documentation', '.')
             selectedFiles: [],         // array of file path strings "dir_path/name" for batch actions
+            folderInfo: null,
+            search: '',
+            sortBy: 'name',
+            sortDesc: false,
+            confirmDialog: { show: false, title: '', message: '', items: [], confirmLabel: '', danger: true, resolve: null },
         }
     }, 
     mounted () {
@@ -48,6 +53,7 @@ Vue.component('file-manager', {
             return list;
         },
         selectFolder(path) {
+            if (this.selectedFolderPath !== path) this.selectedFiles = [];
             this.selectedFolderPath = path;
         },
         downloadFileUrl(file) {
@@ -68,32 +74,63 @@ Vue.component('file-manager', {
         },
         toggleSelectAll() {
             if (this.isAllSelected) {
-                this.selectedFiles = [];
+                const shown = this.filesToShow.map(f => this.fileKey(f));
+                this.selectedFiles = this.selectedFiles.filter(k => shown.indexOf(k) === -1);
             } else {
-                this.selectedFiles = this.filesToShow.map(f => this.fileKey(f));
+                const keys = this.selectedFiles.slice();
+                this.filesToShow.forEach(f => { const k = this.fileKey(f); if (keys.indexOf(k) === -1) keys.push(k); });
+                this.selectedFiles = keys;
             }
         },
-        batchDelete() {
-            const n = this.selectedFiles.length;
-            if (!n || !confirm(this.$t('confirm_delete') + ' ' + n + ' ' + this.$t('files') + '?')) return;
+        askConfirm(opts) {
+            // in-app confirm dialog; resolves true on confirm, false on cancel
             const vm = this;
-            const url = CI.base_url + '/api/files/delete/' + this.ProjectID;
-            const toDelete = this.filesToShow.filter(f => vm.selectedFiles.indexOf(vm.fileKey(f)) !== -1);
-            let done = 0;
-            const next = function() {
-                if (done >= toDelete.length) {
-                    vm.selectedFiles = [];
-                    vm.loadFiles();
-                    return;
-                }
-                const formData = new FormData();
-                formData.append('file', toDelete[done].dir_path + '/' + toDelete[done].name);
-                axios.post(url, formData)
-                    .then(function() { done++; next(); })
-                    .catch(function(err) { vm.errors = err; });
-            };
-            next();
-        },      
+            if (vm.confirmDialog.resolve) vm.confirmDialog.resolve(false);
+            return new Promise(function(resolve) {
+                vm.confirmDialog = Object.assign({
+                    show: true,
+                    title: '',
+                    message: '',
+                    items: [],
+                    confirmLabel: vm.$t('Delete'),
+                    danger: true
+                }, opts, { show: true, resolve: resolve });
+            });
+        },
+        closeConfirm(result) {
+            const resolve = this.confirmDialog.resolve;
+            this.confirmDialog.show = false;
+            this.confirmDialog.resolve = null;
+            if (resolve) resolve(result);
+        },
+        batchDelete() {
+            const vm = this;
+            const toDelete = this.files.filter(f => !f.is_dir && vm.selectedFiles.indexOf(vm.fileKey(f)) !== -1);
+            const n = toDelete.length;
+            if (!n) return;
+            this.askConfirm({
+                title: 'Delete ' + n + ' ' + (n === 1 ? 'file' : 'files') + '?',
+                message: 'These files will be permanently removed from the project folder.',
+                items: toDelete.map(f => vm.fileKey(f).replace(/^\.\//, ''))
+            }).then(function(ok) {
+                if (!ok) return;
+                const url = CI.base_url + '/api/files/delete/' + vm.ProjectID;
+                let done = 0;
+                const next = function() {
+                    if (done >= toDelete.length) {
+                        vm.selectedFiles = [];
+                        vm.loadFiles();
+                        return;
+                    }
+                    const formData = new FormData();
+                    formData.append('file', toDelete[done].dir_path + '/' + toDelete[done].name);
+                    axios.post(url, formData)
+                        .then(function() { done++; next(); })
+                        .catch(function(err) { vm.errors = err; });
+                };
+                next();
+            });
+        },
         momentDate(date) {
             return moment.utc(date).format("YYYY-MM-DD HH:mm:ss");
         },  
@@ -102,21 +139,25 @@ Vue.component('file-manager', {
             return;
         },
         deleteFile: function(file){
-            if (!confirm(this.$t("confirm_delete") + ' ' + file.name)){
-                return;
-            }
-
-            vm=this;
-            let url=CI.base_url + '/api/files/delete/'+ this.ProjectID;
-            let formData=new FormData();
-            formData.append('file', file.dir_path+'/'+file.name);
-
-            axios.post( url, formData,
-            ).then(function(response){
-                vm.loadFiles();
-            })
-            .catch(function(response){
-                vm.errors=response;
+            const vm = this;
+            this.askConfirm({
+                title: 'Delete file?',
+                message: 'This file will be permanently removed from the project folder.',
+                items: [vm.fileKey(file).replace(/^\.\//, '')]
+            }).then(function(ok) {
+                if (!ok) return;
+                let url = CI.base_url + '/api/files/delete/' + vm.ProjectID;
+                let formData = new FormData();
+                formData.append('file', file.dir_path + '/' + file.name);
+                axios.post(url, formData)
+                .then(function(){
+                    const i = vm.selectedFiles.indexOf(vm.fileKey(file));
+                    if (i !== -1) vm.selectedFiles.splice(i, 1);
+                    vm.loadFiles();
+                })
+                .catch(function(response){
+                    vm.errors = response;
+                });
             });
         },
         importGeospatialMetadata: function(file){
@@ -139,7 +180,8 @@ Vue.component('file-manager', {
     
                 axios.get(url)
                 .then(function(response){
-                    vm.files=response.data.files;                    
+                    vm.files=response.data.files;
+                    vm.folderInfo=response.data.folder_info || null;
                 })
                 .catch(function(response){
                     vm.errors=response;
@@ -160,22 +202,40 @@ Vue.component('file-manager', {
             return parts[0]=='data';
         },
 
-        colorByFolderType: function(dir_path){
-            let parts=dir_path.split('/');
-
-            if (dir_path=='data/tmp' || dir_path=='.'){
-                return 'red';
+        isTemporary: function(dir_path){
+            return dir_path == 'data/tmp' || dir_path == '.';
+        },
+        folderLabel: function(path){
+            if (path === null) return this.$t('All files');
+            if (path === '.') return this.$t('Project root');
+            return path;
+        },
+        fileIcon: function(name){
+            const ext = (this.getFileExtension(name) || '').toLowerCase();
+            if (ext === 'pdf') return 'mdi-file-pdf-box';
+            if (['csv','tsv','dta','sav','sas7bdat','xpt','rds','rdata','parquet','xls','xlsx'].includes(ext)) return 'mdi-file-table-outline';
+            if (['json','xml','yaml','yml','ddi'].includes(ext)) return 'mdi-file-code-outline';
+            if (['png','jpg','jpeg','gif','svg','webp','bmp'].includes(ext)) return 'mdi-file-image-outline';
+            if (['tif','tiff','geotiff','shp','geojson','gpkg','kml'].includes(ext)) return 'mdi-map-outline';
+            if (['zip','gz','tar','7z'].includes(ext)) return 'mdi-folder-zip-outline';
+            if (['doc','docx','txt','md','rtf'].includes(ext)) return 'mdi-file-document-outline';
+            return 'mdi-file-outline';
+        },
+        setSort: function(key){
+            if (this.sortBy === key) {
+                this.sortDesc = !this.sortDesc;
+            } else {
+                this.sortBy = key;
+                this.sortDesc = key !== 'name';
             }
-
-            if (parts[0]=='data'){
-                return 'purple';
-            }
-
-            if (parts[0]=='documentation'){
-                return 'green';
-            }
-
-            return 'black';
+        },
+        sortIcon: function(key){
+            if (this.sortBy !== key) return 'mdi-swap-vertical';
+            return this.sortDesc ? 'mdi-arrow-down' : 'mdi-arrow-up';
+        },
+        ariaSort: function(key){
+            if (this.sortBy !== key) return 'none';
+            return this.sortDesc ? 'descending' : 'ascending';
         },
 
         isTypeGeospatial: function(fileName){
@@ -190,23 +250,27 @@ Vue.component('file-manager', {
         },        
         extractZip:function(file)
         {
-            if (!confirm(this.$t("confirm_extract"))){
-                return;
-            }
-
-            vm=this;
-            let url=CI.base_url + '/api/files/unzip/'+ this.ProjectID;
-            let formData=new FormData();
-            formData.append('file_name', encodeURIComponent(file.dir_path+'/'+file.name));
-
-            axios.post( url, formData,
-            ).then(function(response){
-                vm.loadFiles();
-            })
-            .catch(function(response){
-                vm.errors=response;
-            });            
-        }        
+            const vm = this;
+            this.askConfirm({
+                title: this.$t('extract_zip') + '?',
+                message: 'The files in this zip will be extracted into the project folder.',
+                items: [vm.fileKey(file).replace(/^\.\//, '')],
+                confirmLabel: this.$t('extract_zip'),
+                danger: false
+            }).then(function(ok) {
+                if (!ok) return;
+                let url = CI.base_url + '/api/files/unzip/' + vm.ProjectID;
+                let formData = new FormData();
+                formData.append('file_name', encodeURIComponent(file.dir_path + '/' + file.name));
+                axios.post(url, formData)
+                .then(function(){
+                    vm.loadFiles();
+                })
+                .catch(function(response){
+                    vm.errors = response;
+                });
+            });
+        }
     },
     computed: {
         ExternalResources()
@@ -237,158 +301,222 @@ Vue.component('file-manager', {
         FilesFlatView() {
             return this.files;
         },
+        allFiles() {
+            return this.files.filter(f => !f.is_dir);
+        },
+        folderCounts() {
+            const counts = {};
+            this.allFiles.forEach(f => { counts[f.dir_path] = (counts[f.dir_path] || 0) + 1; });
+            return counts;
+        },
+        totalSizeHuman() {
+            if (this.folderInfo && this.folderInfo.folder_size_human) return this.folderInfo.folder_size_human;
+            return '';
+        },
         filesToShow() {
-            const filesOnly = this.files.filter(f => !f.is_dir);
-            if (this.selectedFolderPath === null) return filesOnly;
-            return filesOnly.filter(f => f.dir_path === this.selectedFolderPath);
+            let list = this.allFiles;
+            if (this.selectedFolderPath !== null) {
+                list = list.filter(f => f.dir_path === this.selectedFolderPath);
+            }
+            const q = (this.search || '').trim().toLowerCase();
+            if (q) {
+                list = list.filter(f => (f.name || '').toLowerCase().indexOf(q) !== -1);
+            }
+            const key = this.sortBy;
+            const dir = this.sortDesc ? -1 : 1;
+            return list.slice().sort((a, b) => {
+                let r = 0;
+                if (key === 'size') r = (a.size || 0) - (b.size || 0);
+                else if (key === 'date') r = String(a.timestamp || '').localeCompare(String(b.timestamp || ''));
+                if (r === 0) r = (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+                return r * dir;
+            });
         },
         isAllSelected() {
             if (!this.filesToShow.length) return false;
             return this.filesToShow.every(f => this.isSelected(f));
         },
         isSomeSelected() {
-            return this.selectedFiles.length > 0;
+            return this.filesToShow.some(f => this.isSelected(f));
         },
     },
     template: `
-        <div class="file-manager container-fluid mt-5">
+        <div class="file-manager container-fluid pt-5 mt-5">
 
-        <v-card>
-            <v-card-title>{{$t("file_manager")}}</v-card-title>
-            <v-card-text>
-
-                <div v-if="errors" class="mb-3">
-                    <pre>{{errors}}</pre>
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div>
+                        <h5 class="page-card-title">{{$t("file_manager")}}</h5>
+                        <div class="page-card-sub">
+                            {{ allFiles.length }} {{ allFiles.length === 1 ? 'file' : 'files' }}<template v-if="totalSizeHuman"> · {{ totalSizeHuman }}</template>
+                        </div>
+                    </div>
+                    <div class="page-card-actions">
+                        <v-btn v-if="selectedFiles.length > 0" class="page-btn page-btn-danger" small outlined @click="batchDelete">
+                            <v-icon small left>mdi-delete-outline</v-icon>
+                            {{$t('delete_selected')}} ({{ selectedFiles.length }})
+                        </v-btn>
+                    </div>
                 </div>
 
-                <v-row no-gutters>
-                    <!-- Left sidebar: Files view | Tree view -->
-                    <v-col cols="12" md="3" class="pr-md-3">
-                        <v-card class="mb-4">
-                            <v-card-text class="pt-5 pb-2">
-                                <v-list dense class="py-0">
-                                    <v-list-item
-                                        v-for="item in flattenedFolders"
-                                        :key="item.path === null ? '_all_' : item.path"
-                                        @click="selectFolder(item.path)"
-                                        :class="{ 'primary lighten-4': (selectedFolderPath === item.path) || (item.path === null && selectedFolderPath === null) }"
-                                        class="file-manager-folder-item"
-                                        :style="{ paddingLeft: (8 + item.indent * 20) + 'px' }"
-                                    >
-                                        <v-list-item-icon class="mr-2" style="min-width: 24px;">
-                                            <v-icon v-if="item.path === null" small>mdi-folder-open</v-icon>
-                                            <v-icon v-else small>mdi-folder</v-icon>
-                                        </v-list-item-icon>
-                                        <v-list-item-content>
-                                            <v-list-item-title class="subtitle-2">
-                                                {{ item.name.toUpperCase() }}
-                                            </v-list-item-title>
-                                        </v-list-item-content>
-                                    </v-list-item>
-                                </v-list>
-                            </v-card-text>
-                        </v-card>
-                    </v-col>
+                <v-card-text class="page-card-body">
 
-                    <!-- Main content: files table -->
-                    <v-col cols="12" md="9">
-                        <v-card>
-                            <v-card-title class="text-subtitle-1 py-2 d-flex align-center flex-wrap">
-                                <span class="mr-2" v-if="selectedFolderPath === null">{{$t('All files')}} ({{ filesToShow.length }})</span>
-                                <span class="mr-2" v-else>{{ selectedFolderPath === '.' ? ($t('Project root') || 'Project root') : selectedFolderPath.toUpperCase() }} ({{ filesToShow.length }} {{$t('files')}})</span>
-                                <v-btn
-                                    v-if="selectedFiles.length > 0"
-                                    color="error"
-                                    small
+                    <div v-if="errors" class="mb-3">
+                        <pre>{{errors}}</pre>
+                    </div>
+
+                    <div class="fm-layout">
+                        <!-- folders -->
+                        <nav class="fm-folders" aria-label="Folders">
+                            <button
+                                v-for="item in flattenedFolders"
+                                :key="item.path === null ? '_all_' : item.path"
+                                type="button"
+                                class="fm-folder"
+                                :class="{ 'is-active': selectedFolderPath === item.path }"
+                                :aria-current="selectedFolderPath === item.path ? 'true' : null"
+                                :style="{ paddingLeft: (10 + (item.path === null ? 0 : item.indent) * 14) + 'px' }"
+                                @click="selectFolder(item.path)"
+                            >
+                                <v-icon small class="fm-folder-icon">{{ item.path === null ? 'mdi-folder-multiple-outline' : (selectedFolderPath === item.path ? 'mdi-folder-open-outline' : 'mdi-folder-outline') }}</v-icon>
+                                <span class="fm-folder-name" :title="folderLabel(item.path)">{{ (item.path === null || item.path === '.') ? folderLabel(item.path) : item.name }}</span>
+                                <span v-if="item.path !== null && isTemporary(item.path)" class="fm-tag">{{$t('temporary')}}</span>
+                                <span class="fm-folder-count">{{ item.path === null ? allFiles.length : (folderCounts[item.path] || 0) }}</span>
+                            </button>
+                        </nav>
+
+                        <!-- files -->
+                        <div class="fm-main">
+                            <div class="fm-toolbar">
+                                <div class="fm-toolbar-title">
+                                    {{ folderLabel(selectedFolderPath) }}
+                                    <span class="page-group-count">{{ filesToShow.length }}</span>
+                                </div>
+                                <v-text-field
+                                    v-model="search"
+                                    class="fm-search"
+                                    :placeholder="$t('search')"
+                                    prepend-inner-icon="mdi-magnify"
+                                    clearable
                                     outlined
-                                    @click="batchDelete"
-                                    class="mt-1 mt-sm-0"
-                                >
-                                    <v-icon left small>mdi-trash-can-outline</v-icon>
-                                    {{$t('Delete')}} {{ selectedFiles.length }} {{$t('selected')}}
-                                </v-btn>
-                            </v-card-title>
-                            <v-card-text>
+                                    dense
+                                    hide-details
+                                    aria-label="Search files by name"
+                                ></v-text-field>
+                            </div>
 
-                            <v-simple-table class="elevation-1 border file-manager-table" dense>
-                                <template v-slot:default>
-                                    <thead>
-                                        <tr>
-                                            <th style="width:48px;" class="pl-2">
-                                                <v-checkbox
-                                                    :input-value="isAllSelected"
-                                                    :indeterminate="isSomeSelected && !isAllSelected"
-                                                    hide-details
-                                                    dense
-                                                    @change="toggleSelectAll"
-                                                ></v-checkbox>
-                                            </th>
-                                            <th style="width:40px;"></th>
-                                            <!--
-                                            <th class="text-left">{{$t('Type')}}</th>
-                                            -->
-                                            <th class="text-left">{{$t('Name')}}</th>
-                                            <th class="text-left">{{$t('Size')}}</th>
-                                            <th class="text-left">{{$t('Created')}}</th>
-                                            <th class="text-left" style="width:100px;"></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="(file, index) in filesToShow" :key="(file.dir_path || '') + '/' + file.name" class="resource-row">
-                                            <td class="pl-2">
-                                                <v-checkbox
-                                                    :input-value="isSelected(file)"
-                                                    hide-details
-                                                    dense
-                                                    @change="toggleSelect(file)"
-                                                ></v-checkbox>
-                                            </td>
-                                            <td>
-                                                <v-icon :title="file.dir_path" style="font-size:22px;" :color="colorByFolderType(file.dir_path)">mdi-file-document-outline</v-icon>
-                                            </td>
-                                            <!--
-                                            <td>
-                                                <v-chip :color="colorByFolderType(file.dir_path)" small outlined class="text-caption text-uppercase">
-                                                    <span v-if="file.dir_path=='data/tmp' || file.dir_path=='.'">{{$t('temporary')}}</span>
-                                                    <span v-else>{{ file.dir_path }}</span>
-                                                </v-chip>
-                                            </td>
-                                            -->
-                                            <td>
-                                            {{ file.name }}
-                                             </td>
-                                            <td>{{ file.size_human }}</td>
-                                            <td>{{ momentDate(file.timestamp) }}</td>
-                                            <td>
-                                                <v-btn icon x-small :href="downloadFileUrl(file)" :title="$t('download')" target="_blank" rel="noopener">
-                                                    <v-icon small>mdi-download</v-icon>
-                                                </v-btn>
-                                                <v-btn icon x-small color="error" @click="deleteFile(file)" :title="$t('Delete')">
-                                                    <v-icon small>mdi-trash-can-outline</v-icon>
-                                                </v-btn>
-                                                <v-btn v-if="ProjectType=='geospatial' && isZip(file.name)" x-small text color="primary" @click="extractZip(file)">
-                                                    {{$t('extract_zip')}}
-                                                </v-btn>
-                                            </td>
-                                        </tr>
-                                        <tr v-if="filesToShow.length === 0">
-                                            <td colspan="7" class="text-center text--secondary py-4">
-                                                {{ selectedFolderPath === null ? $t('no_files_found') : $t('No files in this folder') }}
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </template>
-                            </v-simple-table>
-
-                            </v-card-text>
-                        </v-card>
-                    </v-col>
-                </v-row>
-
+                            <table class="table page-table fm-table">
+                                <thead>
+                                    <tr>
+                                        <th class="fm-col-check">
+                                            <v-checkbox
+                                                :input-value="isAllSelected"
+                                                :indeterminate="isSomeSelected && !isAllSelected"
+                                                :disabled="filesToShow.length === 0"
+                                                hide-details
+                                                dense
+                                                aria-label="Select all"
+                                                @change="toggleSelectAll"
+                                            ></v-checkbox>
+                                        </th>
+                                        <th :aria-sort="ariaSort('name')">
+                                            <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'name' }" @click="setSort('name')">
+                                                {{$t('Name')}} <v-icon x-small>{{ sortIcon('name') }}</v-icon>
+                                            </button>
+                                        </th>
+                                        <th class="fm-col-size" :aria-sort="ariaSort('size')">
+                                            <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'size' }" @click="setSort('size')">
+                                                {{$t('Size')}} <v-icon x-small>{{ sortIcon('size') }}</v-icon>
+                                            </button>
+                                        </th>
+                                        <th class="fm-col-date" :aria-sort="ariaSort('date')">
+                                            <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'date' }" @click="setSort('date')">
+                                                {{$t('Created')}} <v-icon x-small>{{ sortIcon('date') }}</v-icon>
+                                            </button>
+                                        </th>
+                                        <th class="fm-col-actions"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="file in filesToShow" :key="fileKey(file)" :class="{ 'is-selected': isSelected(file) }">
+                                        <td class="fm-col-check">
+                                            <v-checkbox
+                                                :input-value="isSelected(file)"
+                                                hide-details
+                                                dense
+                                                :aria-label="'Select ' + file.name"
+                                                @change="toggleSelect(file)"
+                                            ></v-checkbox>
+                                        </td>
+                                        <td>
+                                            <div class="fm-name">
+                                                <v-icon small class="page-table-icon">{{ fileIcon(file.name) }}</v-icon>
+                                                <div class="fm-name-text">
+                                                    <div class="fm-file-name">{{ file.name }}</div>
+                                                    <div v-if="selectedFolderPath === null || isTemporary(file.dir_path)" class="page-table-sub">
+                                                        <span v-if="selectedFolderPath === null">{{ folderLabel(file.dir_path) }}</span>
+                                                        <span v-if="isTemporary(file.dir_path)" class="fm-tag">{{$t('temporary')}}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="fm-col-size">{{ file.size_human }}</td>
+                                        <td class="fm-col-date">{{ momentDate(file.timestamp) }}</td>
+                                        <td class="fm-col-actions">
+                                            <v-btn icon small :href="downloadFileUrl(file)" :title="$t('download')" :aria-label="$t('download') + ' ' + file.name" target="_blank" rel="noopener">
+                                                <v-icon small>mdi-download-outline</v-icon>
+                                            </v-btn>
+                                            <v-menu offset-y left>
+                                                <template v-slot:activator="{ on, attrs }">
+                                                    <v-btn icon small v-bind="attrs" v-on="on" :title="$t('more_options')" :aria-label="$t('more_options')">
+                                                        <v-icon small>mdi-dots-vertical</v-icon>
+                                                    </v-btn>
+                                                </template>
+                                                <v-list dense>
+                                                    <v-list-item v-if="ProjectType=='geospatial' && isZip(file.name)" @click="extractZip(file)">
+                                                        <v-list-item-icon><v-icon small>mdi-folder-zip-outline</v-icon></v-list-item-icon>
+                                                        <v-list-item-title>{{$t('extract_zip')}}</v-list-item-title>
+                                                    </v-list-item>
+                                                    <v-list-item class="fm-menu-danger" @click="deleteFile(file)">
+                                                        <v-list-item-icon><v-icon small color="red">mdi-delete-outline</v-icon></v-list-item-icon>
+                                                        <v-list-item-title class="red--text">{{$t('Delete')}}</v-list-item-title>
+                                                    </v-list-item>
+                                                </v-list>
+                                            </v-menu>
+                                        </td>
+                                    </tr>
+                                    <tr v-if="filesToShow.length === 0">
+                                        <td colspan="5" class="fm-empty">
+                                            <template v-if="search">No files match "{{ search }}"</template>
+                                            <template v-else>{{ selectedFolderPath === null ? $t('no_files_found') : 'No files in this folder' }}</template>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </v-card-text>
             </v-card>
+
+            <v-dialog v-model="confirmDialog.show" max-width="440" content-class="fm-confirm" @input="v => { if (!v) closeConfirm(false) }">
+                <v-card class="page-card">
+                    <div class="fm-confirm-body">
+                        <div class="fm-confirm-title">
+                            <v-icon v-if="confirmDialog.danger" class="fm-confirm-icon">mdi-alert-circle-outline</v-icon>
+                            {{ confirmDialog.title }}
+                        </div>
+                        <p class="fm-confirm-message">{{ confirmDialog.message }}</p>
+                        <ul v-if="confirmDialog.items && confirmDialog.items.length" class="fm-confirm-list">
+                            <li v-for="(it, i) in confirmDialog.items.slice(0, 8)" :key="i">{{ it }}</li>
+                            <li v-if="confirmDialog.items.length > 8" class="fm-confirm-more">and {{ confirmDialog.items.length - 8 }} more</li>
+                        </ul>
+                    </div>
+                    <div class="fm-confirm-actions">
+                        <v-btn class="page-btn" outlined small @click="closeConfirm(false)">{{$t('cancel')}}</v-btn>
+                        <v-btn class="page-btn" :class="confirmDialog.danger ? 'fm-btn-danger' : 'page-btn-primary'" :color="confirmDialog.danger ? 'error' : 'primary'" depressed small @click="closeConfirm(true)">{{ confirmDialog.confirmLabel }}</v-btn>
+                    </div>
+                </v-card>
+            </v-dialog>
         </div>
     `
 })
-
-
