@@ -61,9 +61,10 @@ Vue.component("form-input", {
         }
         
         const enumList = this.dropdownEnumList;
-        const enumItem = enumList.find(
-          (code) => code.code === this.getEnumCodeFromLabel(this.local)
-        );
+        const code = this.getEnumCodeFromLabel(this.local);
+        // values stored as the label only (enum_store_column=label) have no code to match
+        const enumItem = enumList.find((item) => item.code === code)
+          || enumList.find((item) => item.label === this.local);
 
         // Return the enum object so v-combobox can display the label properly
         // The validation rule will accept enum objects for dropdown-custom fields
@@ -108,6 +109,16 @@ Vue.component("form-input", {
         return [];
       }
       return Array.isArray(this.field.enum) ? this.field.enum : [];
+    },
+    // v-select shows nothing for a value that isn't one of its items, so list a stored value
+    // that matches no code or label (e.g. imported, or saved with another template's labels)
+    dropdownSelectItems: function () {
+      const list = this.dropdownEnumList;
+      const current = this.fieldEnumByCode;
+      if (typeof current !== "string" || current === "") {
+        return list;
+      }
+      return list.concat([{ code: current, label: current }]);
     },
   },
   template: `
@@ -403,7 +414,7 @@ Vue.component("form-input", {
                             <v-select
                                 v-else
                                 v-model="fieldEnumByCode"
-                                :items="dropdownEnumList"  
+                                :items="dropdownSelectItems"
                                 item-text="label"
                                 item-value="code"                            
                                 label=""
