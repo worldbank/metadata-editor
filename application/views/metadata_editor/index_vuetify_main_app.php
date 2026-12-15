@@ -277,6 +277,7 @@
             echo $this->load->view("vue/vue-alert-dialog-component.js",null,true);
             echo $this->load->view("editor_common/global-site-header-component.js", null, true);
             echo $this->load->view("metadata_editor/vue-project-export-json-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-validation-layers-util.js",null,true);
             echo $this->load->view("metadata_editor/vue-template-validation-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-field-validation-rules-util.js",null,true);
             echo $this->load->view("metadata_editor/vue-template-defaults-util.js",null,true);

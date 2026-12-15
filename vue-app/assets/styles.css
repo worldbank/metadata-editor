@@ -3507,3 +3507,137 @@ tr .action-buttons-hover {
 .val-note {
     margin-top: 4px;
 }
+
+/* validation report page */
+.val-help {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 12px;
+    padding: 10px 14px;
+    border: 1px solid #e3e6ee;
+    border-radius: 6px;
+    background: #f8f9fc;
+    font-size: 13px;
+    color: #3d4356;
+}
+
+.val-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 20px 16px;
+}
+
+.val-summary-item {
+    display: flex;
+    flex: 1 1 160px;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.val-summary-item:hover {
+    background: #f7f8fb;
+}
+
+.val-summary-item:focus-visible {
+    outline: 2px solid #3c52a8;
+    outline-offset: -2px;
+}
+
+.val-report-layer {
+    margin-top: 20px;
+    scroll-margin-top: 20px;
+}
+
+.val-report-body {
+    padding: 12px 20px 16px;
+}
+
+.val-report-body + .val-report-body {
+    padding-top: 0;
+}
+
+.val-report-body .val-issue {
+    margin: 0 -8px;
+    width: calc(100% + 16px);
+}
+
+.val-path {
+    font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 12px;
+    word-break: break-all;
+}
+
+.val-value {
+    word-break: break-word;
+}
+
+.val-group {
+    padding: 10px 0;
+}
+
+.val-group:first-child {
+    padding-top: 0;
+}
+
+.val-group + .val-group {
+    border-top: 1px solid #eef0f5;
+}
+
+.val-group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.val-group-file {
+    margin-left: auto;
+    font-size: 13px;
+}
+
+.val-names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 8px;
+}
+
+.val-name {
+    padding: 1px 8px;
+    border-radius: 4px;
+    background: #f3f5f9;
+    font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 12px;
+    color: #3d4560;
+}
+
+.val-extra-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 12px;
+}
+
+.val-notice,
+.val-error {
+    margin-bottom: 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #eef1fb;
+    font-size: 13px;
+    color: #2f3f86;
+}
+
+.val-error {
+    background: #fdf3f3;
+    color: #c62828;
+}
