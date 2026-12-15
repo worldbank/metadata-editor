@@ -1915,12 +1915,19 @@ tr .action-buttons-hover {
     border-color: #5c6378;
 }
 
-/* light blue-grey fill inside fields, white while editing */
+/* light blue-grey fill inside fields, white while editing.
+   The fill goes on the outline (fieldset), which starts 5px above the input
+   box; filling the box itself left a white strip under the top border.
+   The box is made transparent, also where a dropdown sets it white inline. */
 #app .section-form .v-text-field--outlined > .v-input__control > .v-input__slot {
+    background: transparent !important;
+}
+
+#app .section-form .v-text-field--outlined fieldset {
     background: #f1f4fa;
 }
 
-#app .section-form .v-text-field--outlined.v-input--is-focused > .v-input__control > .v-input__slot {
+#app .section-form .v-text-field--outlined.v-input--is-focused fieldset {
     background: #fff;
 }
 
@@ -2051,4 +2058,3 @@ tr .action-buttons-hover {
     background: #fdf3f3;
     color: #c62828;
 }
-
