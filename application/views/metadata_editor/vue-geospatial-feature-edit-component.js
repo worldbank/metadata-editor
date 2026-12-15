@@ -568,7 +568,7 @@ Vue.component('geospatial-feature-edit', {
         }
     },
     template: `
-        <div class="geospatial-feature-edit-component">
+        <div class="geospatial-feature-edit-component feature-page section-form">
             <style>
                 .metadata-json-display {
                     background-color: #f5f5f5;
@@ -583,45 +583,30 @@ Vue.component('geospatial-feature-edit', {
                     white-space: pre-wrap;
                     word-wrap: break-word;
                 }
-                
-                .editable-section {
-                    border-left: 4px solid #1976d2;
-                    padding-left: 16px;
-                }
-                
-                .readonly-section {
-                    border-left: 4px solid #9e9e9e;
-                    padding-left: 16px;
-                }
-                
-                .editable-section .v-card {
-                    border-left: 3px solid #1976d2 !important;
-                }
-                
-                .readonly-section .v-card {
-                    border-left: 3px solid #9e9e9e !important;
-                }
             </style>
             <div class="m-3">
                 <v-row>
                     <v-col cols="12">
-                        <v-card>
-                            <v-card-title class="d-flex justify-space-between">
+                        <v-card class="page-card">
+                            <div class="page-card-head">
                                 <div>
-                                    <v-icon class="mr-2">{{getFileTypeIcon(form_data.file_type)}}</v-icon>
-                                    {{$t("edit_geospatial_feature")}}: {{form_data.name || $t('loading')}}
+                                    <h5 class="page-card-title">
+                                        <v-icon class="page-card-title-icon">{{getFileTypeIcon(form_data.file_type)}}</v-icon>
+                                        {{form_data.name || $t('loading')}}
+                                    </h5>
+                                    <div class="page-card-sub">{{$t("edit_geospatial_feature")}}</div>
                                 </div>
-                                <div>
-                                    <v-btn color="primary" @click="saveFeature" :loading="loading" :disabled="!form_data.id || !hasUnsavedChanges">
-                                        <v-icon left>mdi-content-save</v-icon>
-                                        {{$t("Save")}}
-                                    </v-btn>
-                                    <v-btn @click="exitEdit" class="ml-2">
-                                        <v-icon left>mdi-arrow-left</v-icon>
+                                <div class="page-card-actions">
+                                    <v-btn class="page-btn" outlined small @click="exitEdit">
+                                        <v-icon small left>mdi-arrow-left</v-icon>
                                         {{$t("back_to_features")}}
                                     </v-btn>
+                                    <v-btn class="page-btn page-btn-primary" depressed small color="primary" @click="saveFeature" :loading="loading" :disabled="!form_data.id || !hasUnsavedChanges">
+                                        <v-icon small left>mdi-content-save</v-icon>
+                                        {{$t("Save")}}
+                                    </v-btn>
                                 </div>
-                            </v-card-title>
+                            </div>
                             
                             <v-card-text>
                                 <v-alert v-if="errors" type="error" class="mb-4">
@@ -639,83 +624,78 @@ Vue.component('geospatial-feature-edit', {
                                     <v-row class="mb-4">
                                         <v-col cols="12">
                                             <div class="editable-section">
-                                                <v-card outlined  class="mb-4 elevation-1">
-                                                    <v-card-title class="text-h6 ">
-                                                        <v-icon class="mr-2" color="white">mdi-pencil</v-icon>
+                                                <v-card outlined  class="mb-4 sub-card">
+                                                    <v-card-title class="sub-card-title">
                                                         {{$t('feature_catalogue')}}
                                                     </v-card-title>
                                                     <v-card-text class="pt-4">
                                                         <v-row>
                                                             <v-col cols="12" md="6">
+                                                                <label class="feature-field-label">{{$t('type_name')}} <span class="required-label">*</span></label>
+                                                                <div class="feature-field-help">{{$t('type_name_hint')}}</div>
                                                                 <v-text-field
                                                                     v-model="form_data.name"
-                                                                    :label="$t('type_name') + ' *'"
-                                                                    :hint="$t('type_name_hint')"
-                                                                    persistent-hint
+                                                                    hide-details="auto"
                                                                     required
                                                                     :rules="[v => !!v || 'Type Name is required']"
                                                                     outlined
                                                                     dense
                                                                     color="primary"
-                                                                    :prepend-icon="'mdi-pencil'"
                                                                 ></v-text-field>
                                                             </v-col>
                                                             <v-col cols="12" md="6">
+                                                                <label class="feature-field-label">{{$t('feature_code')}}</label>
+                                                                <div class="feature-field-help">{{$t('feature_code_hint')}}</div>
                                                                 <v-text-field
                                                                     v-model="form_data.code"
-                                                                    :label="$t('feature_code')"
-                                                                    :hint="$t('feature_code_hint')"
-                                                                    persistent-hint
+                                                                    hide-details="auto"
                                                                     outlined
                                                                     dense
                                                                     color="primary"
-                                                                    :prepend-icon="'mdi-pencil'"
                                                                 ></v-text-field>
                                                             </v-col>
                                                         </v-row>
                                                         
                                                         <v-row>
                                                             <v-col cols="12">
+                                                                <label class="feature-field-label">{{$t('definition')}} <span class="required-label">*</span></label>
+                                                                <div class="feature-field-help">{{$t('definition_hint')}}</div>
                                                                 <v-textarea
                                                                     v-model="form_data.definition"
-                                                                    :label="$t('definition') + ' *'"
-                                                                    :hint="$t('definition_hint')"
-                                                                    persistent-hint
+                                                                    hide-details="auto"
                                                                     required
                                                                     :rules="[v => !!v || 'Definition is required']"
                                                                     outlined
                                                                     dense
                                                                     rows="3"
                                                                     color="primary"
-                                                                    :prepend-icon="'mdi-pencil'"
                                                                 ></v-textarea>
                                                             </v-col>
                                                         </v-row>
                                                         
                                                         <v-row>
                                                             <v-col cols="12" md="6">
+                                                                <label class="feature-field-label">{{$t('is_abstract')}} <span class="required-label">*</span></label>
+                                                                <div class="feature-field-help">{{$t('is_abstract_hint')}}</div>
                                                                 <v-switch
                                                                     v-model="form_data.is_abstract"
-                                                                    :label="$t('is_abstract') + ' *'"
-                                                                    :hint="$t('is_abstract_hint')"
-                                                                    persistent-hint
+                                                                    class="mt-1"
+                                                                    hide-details="auto"
                                                                     color="primary"
-                                                                    :prepend-icon="'mdi-pencil'"
                                                                 ></v-switch>
                                                             </v-col>
                                                             <v-col cols="12" md="6">
+                                                                <label class="feature-field-label">{{$t('aliases')}}</label>
+                                                                <div class="feature-field-help">{{$t('aliases_hint')}}</div>
                                                                 <v-combobox
                                                                     v-model="form_data.aliases"
-                                                                    :label="$t('aliases')"
-                                                                    :hint="$t('aliases_hint')"
-                                                                    persistent-hint
+                                                                    hide-details="auto"
                                                                     chips
                                                                     multiple
                                                                     deletable-chips
                                                                     outlined
                                                                     dense
                                                                     color="primary"
-                                                                    :prepend-icon="'mdi-pencil'"
                                                                 ></v-combobox>
                                                             </v-col>
                                                         </v-row>
@@ -729,8 +709,8 @@ Vue.component('geospatial-feature-edit', {
                                     <v-row class="mb-4">
                                         <v-col cols="12">
                                             <div class="readonly-section">
-                                                <v-card outlined  class="mb-4">
-                                                    <v-card-title class="text-h6">
+                                                <v-card outlined  class="mb-4 sub-card">
+                                                    <v-card-title class="sub-card-title">
                                                         <v-icon class="mr-2">mdi-lock</v-icon>
                                                         {{$t('file_information')}}
                                                     </v-card-title>
@@ -800,8 +780,8 @@ Vue.component('geospatial-feature-edit', {
                                     <!-- Map Visualization -->
                                     <v-row v-if="hasMapData">
                                         <v-col cols="12">
-                                            <v-card outlined>
-                                                <v-card-title>
+                                            <v-card outlined class="sub-card">
+                                                <v-card-title class="sub-card-title">
                                                     <v-icon class="mr-2">mdi-map</v-icon>
                                                     {{$t('geographic_extent')}}
                                                 </v-card-title>
@@ -845,8 +825,8 @@ Vue.component('geospatial-feature-edit', {
                                     <!-- CRS Information Panel -->
                                     <v-row v-if="crsInfo">
                                         <v-col cols="12">
-                                            <v-card outlined>
-                                                <v-card-title class="text-subtitle-1">
+                                            <v-card outlined class="sub-card">
+                                                <v-card-title class="sub-card-title">
                                                     <v-icon class="mr-2">mdi-information</v-icon>
                                                     {{$t('coordinate_reference_system_crs')}}
                                                 </v-card-title>
@@ -977,8 +957,8 @@ Vue.component('geospatial-feature-edit', {
                                     
                                     <v-row v-if="form_data.metadata">
                                         <v-col cols="12">
-                                            <v-card outlined style="height: 400px; overflow-y: auto;">
-                                                <v-card-title class="text-subtitle-1">
+                                            <v-card outlined class="sub-card" style="height: 400px; overflow-y: auto;">
+                                                <v-card-title class="sub-card-title">
                                                     <v-icon class="mr-2">mdi-code-json</v-icon>
                                                     {{$t('Metadata')}}
                                                 </v-card-title>

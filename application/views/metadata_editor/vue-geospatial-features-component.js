@@ -376,32 +376,30 @@ Vue.component('geospatial-features', {
             </div>
             
             <div v-else class="container-fluid pt-5 mt-5 mb-5 pb-5">
-                <v-card>
-                    <v-card-title>{{$t("geospatial_features")}}</v-card-title>
+                <v-card class="page-card">
+                    <div class="page-card-head">
+                        <div>
+                            <h5 class="page-card-title">{{$t("geospatial_features")}}</h5>
+                            <div class="page-card-sub">{{geospatialFeatures.length}} {{$t("features")}}</div>
+                        </div>
+                        <div class="page-card-actions">
+                            <button v-if="selected_features.length>0" 
+                                    type="button" 
+                                    class="btn btn-sm btn-outline-danger" 
+                                    @click="batchDelete">
+                                {{$t("delete")}} {{selected_features.length}} {{$t("selected")}}
+                            </button>
+                            <v-btn class="page-btn"
+                                   :to="'geospatial-features/import'" 
+                                   :disabled="!isProjectEditable"
+                                   outlined small>
+                                <v-icon small left>mdi-upload</v-icon>{{$t("import_files")}}
+                            </v-btn>
+                        </div>
+                    </div>
                     <v-card-text>
                         <div>
-                            <strong>{{geospatialFeatures.length}}</strong> {{$t("features")}}
-                            
-                            <v-row>
-                                <v-col md="8">
-                                    <button v-if="selected_features.length>0" 
-                                            type="button" 
-                                            class="btn btn-sm btn-outline-danger" 
-                                            @click="batchDelete">
-                                        {{$t("delete")}} {{selected_features.length}} {{$t("selected")}}
-                                    </button>
-                                </v-col>
-                                <v-col md="4" align="right" class="mb-2">
-                                    <v-btn color="primary" 
-                                           :to="'geospatial-features/import'" 
-                                           :disabled="!isProjectEditable"
-                                           outlined small>
-                                        {{$t("import_files")}}
-                                    </v-btn>
-                                </v-col>
-                            </v-row>
-                            
-                            <table class="table table-striped" v-if="geospatialFeatures.length>0">
+                            <table class="table page-table" v-if="geospatialFeatures.length>0">
                                 <thead>
                                     <tr>
                                         <th>
@@ -426,19 +424,19 @@ Vue.component('geospatial-features', {
                                                    :value="feature.id" />
                                         </td>
                                         <td>
-                                            <v-icon color="primary">mdi-map-marker</v-icon> 
+                                            <v-icon small class="page-table-icon">mdi-map-marker-outline</v-icon> 
                                             {{feature.id}}
                                         </td>
                                         <td>
-                                            <div style="cursor:pointer;color:#0D47A1;font-weight:500" 
-                                                 @click="editFeature(index)">
+                                            <div class="page-table-link" role="link" tabindex="0"
+                                                 @click="editFeature(index)" @keydown.enter="editFeature(index)">
                                                 {{feature.name}}
                                             </div>
                                             <!-- File name under feature name -->
-                                            <div class="text-muted text-small mt-2" v-if="feature.file_name">                                                
+                                            <div class="text-muted text-small mt-1" v-if="feature.file_name">                                                
                                                 {{feature.file_name}}
                                             </div>
-                                            <div v-else class="text-muted text-small mt-2">
+                                            <div v-else class="text-muted text-small mt-1">
                                                 <v-icon color="grey" small class="mr-1">mdi-file-remove</v-icon>
                                                 {{$t("no_file")}}
                                             </div>

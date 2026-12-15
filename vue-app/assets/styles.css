@@ -2330,3 +2330,209 @@ tr .action-buttons-hover {
     justify-content: flex-start !important;
     margin: 10px 0 0 !important;
 }
+
+/* ------------------------------------------------------------------
+   Pages outside the section form (feature catalogue, ...):
+   card, card header, buttons, simple tables, empty state
+   ------------------------------------------------------------------ */
+#app .page-card.v-card {
+    border: 1px solid #e3e6ef;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+}
+
+.page-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 20px 12px;
+    border-bottom: 1px solid #eef0f5;
+}
+
+.page-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #1b2440;
+}
+
+#app .page-card-title .page-card-title-icon {
+    font-size: 20px;
+    color: #8a91a6;
+}
+
+.page-card-sub {
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: #5c6378;
+}
+
+.page-card-actions,
+.pane-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
+
+#app .v-btn.page-btn {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    box-shadow: none;
+}
+
+#app .v-btn.page-btn.v-btn--outlined {
+    border-color: #cfd5e3;
+    color: #1b2440;
+    background: #fff;
+}
+
+#app .v-btn.page-btn.v-btn--outlined:hover {
+    border-color: #a9b2c8;
+    background: #f7f8fb;
+}
+
+#app .v-btn.page-btn .v-icon {
+    color: inherit;
+    margin-right: 4px;
+}
+
+.page-table {
+    margin-bottom: 0;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+}
+
+.page-table thead th {
+    background: #f7f8fb;
+    border-top: 0;
+    border-bottom: 1px solid #e3e6ef;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5c6378;
+    vertical-align: middle;
+}
+
+.page-table tbody td {
+    border-top: 1px solid #eef0f5;
+    vertical-align: middle;
+    font-size: 13.5px;
+    color: #1b2440;
+}
+
+.page-table tbody tr:first-child td {
+    border-top: 0;
+}
+
+.page-table tbody tr:hover {
+    background: #f7f8fb;
+}
+
+.page-table-link {
+    color: #3c52a8;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.page-table-link:hover,
+.page-table-link:focus-visible {
+    text-decoration: underline;
+}
+
+#app .page-table-icon {
+    color: #8a91a6;
+}
+
+.page-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 40px 16px;
+    color: #5c6378;
+    font-size: 13.5px;
+}
+
+#app .page-empty-state .v-icon {
+    color: #a9b2c8;
+}
+
+/* feature pages: bordered sub-cards, labels above the fields */
+#app .feature-page .v-card.sub-card {
+    border: 1px solid #e3e6ef !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+}
+
+#app .feature-page .sub-card-title {
+    padding: 10px 16px;
+    background: #f7f8fb;
+    border-bottom: 1px solid #e3e6ef;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: #1b2440;
+}
+
+#app .feature-page .sub-card-title .v-icon {
+    font-size: 18px;
+    color: #8a91a6;
+}
+
+.feature-page .feature-field-label {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.feature-page .feature-field-help {
+    margin-bottom: 6px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #5c6378;
+}
+
+.feature-page .feature-field-label + .v-input,
+.feature-page .feature-field-help + .v-input {
+    margin-top: 4px;
+}
+
+/* characteristics: two panes with matching white headers */
+#app .feature-page .v-card.pane-card {
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    border-right: 1px solid #e3e6ef;
+}
+
+#app .feature-page .pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 56px;
+    padding: 10px 20px;
+    background: #fff;
+    border-bottom: 1px solid #e3e6ef;
+    z-index: 2;
+}
+
+.feature-page .pane-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #1b2440;
+}
