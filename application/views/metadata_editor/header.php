@@ -1,4 +1,4 @@
-<nav class="project-header sticky-top" v-cloak>
+<nav class="project-header" v-cloak>
 
     <div class="ph-crumbs">
         <a :href="base_url + '/editor'">{{tLabel('projects', 'Projects')}}</a>

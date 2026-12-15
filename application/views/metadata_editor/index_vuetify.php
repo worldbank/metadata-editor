@@ -29,7 +29,7 @@
   }
   .translation-edit { font-size: 0.875rem; background: #fff; color: #222; }
   .translation-edit h5 { font-size: 1.05rem; }
-  .translation-toolbar { position: sticky; top: var(--project-header-h, 56px); z-index: 6; background: #fff; padding: 16px 0 10px; border-bottom: 1px solid #e0e0e0; }
+  .translation-toolbar { position: sticky; top: 0; z-index: 6; background: #fff; padding: 16px 0 10px; border-bottom: 1px solid #e0e0e0; }
   .translation-language-list { max-height: 360px; overflow-y: auto; border: 1px solid #eee; }
   .translation-lang-chip { min-width: 36px; justify-content: center; font-weight: 600; letter-spacing: 0.03em; }
   .translation-language-list .v-list-item--active { background: #e3f2fd; }
@@ -237,6 +237,7 @@
         items: [],
         tree_active_items:[],
         tree_search:'',
+        open_before_search:null,
         login_dialog:false,
         export_json_dialog:false,
         base_url:CI.base_url,
@@ -310,6 +311,14 @@
         },
         ProjectVersionInfo(){
           return this.$store.state.project_version_info;
+        },
+        // field filters that are on, for the badge and the chips under the tree search
+        TreeFilters(){
+          const filters = [];
+          if (this.show_fields_mandatory) { filters.push({ type: 'mandatory', label: this.$t('required') }); }
+          if (this.show_fields_recommended) { filters.push({ type: 'recommended', label: this.$t('recommended') }); }
+          if (this.show_fields_empty) { filters.push({ type: 'empty', label: this.$t('empty') }); }
+          return filters;
         },
         ProjectTypeLabel(){
           const type = this.dataset_type || this.$store.state.project_type || '';
@@ -574,6 +583,30 @@
         }
       },      
       watch: {
+        // while searching, open every group that has matches; put the previous state back when cleared
+        tree_search: function(val, oldVal) {
+          const searching = !!(val && val.length);
+          const wasSearching = !!(oldVal && oldVal.length);
+          if (searching && !wasSearching) {
+            this.open_before_search = this.initiallyOpen.slice();
+          }
+          if (searching) {
+            const keys = [];
+            const collect = function(items) {
+              (items || []).forEach(function(item) {
+                if (item.items && item.items.length) {
+                  keys.push(item.key);
+                  collect(item.items);
+                }
+              });
+            };
+            collect(this.Items);
+            this.initiallyOpen = keys;
+          } else if (wasSearching) {
+            this.initiallyOpen = this.open_before_search || [];
+            this.open_before_search = null;
+          }
+        },
         '$store.state.formTemplate': function() {
             this.init_tree_data();
         },
@@ -936,8 +969,16 @@
             this.show_fields_nonempty=!this.show_fields_nonempty;
             this.show_fields_empty=false;
           }
+          // apply in place: stay on the current page
           this.init_tree_data();
-          router.push('/');
+        },
+        clearTreeFilters: function()
+        {
+          this.show_fields_mandatory=false;
+          this.show_fields_recommended=false;
+          this.show_fields_empty=false;
+          this.show_fields_nonempty=false;
+          this.init_tree_data();
         },
         cloneObject: function(obj)
         {
