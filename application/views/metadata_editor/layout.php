@@ -92,7 +92,7 @@
                             <span @click="treeClick(item)" :title="item.title" class="tree-item-label">
                                 <span v-if="item.type=='resource'">{{item.title}}</span>
                                 <span v-else>
-                                    <span v-if="item.is_required"><strong>{{item.title}}</strong></span>
+                                    <span v-if="item.is_required">{{item.title}}<span class="tree-required" :title="$t('required')"> *</span></span>
                                     <span v-else>{{item.title}}</span>
                                 </span>
                             </span>

@@ -1187,10 +1187,6 @@ html {
     color: #3d5396 !important
 }
 
-#app .side-navigation .v-treeview-node__root:has(.v-treeview-node__toggle--open) .v-icon, #app .side-navigation .v-treeview-node__root:has(.v-treeview-node__toggle--open) .v-treeview-node__content {
-    color: #1b2440
-}
-
 #app .side-navigation .v-treeview-node__content {
     color: #1b2440
 }
@@ -1200,6 +1196,57 @@ html {
     color: #1b2440;
     -webkit-transition: .3s ease-in-out;
     transition: .3s ease-in-out
+}
+
+/* tree sizes: 32px rows; fields (leaves inside a group) a step smaller and muted */
+#app .side-navigation .v-treeview-node__content {
+    min-height: 32px;
+    padding: 4px 8px;
+}
+
+#app .side-navigation .v-treeview-node__label {
+    font-size: 13.5px;
+    line-height: 20px;
+    color: #1b2440;
+}
+
+#app .side-navigation .v-treeview-node__children .v-treeview-node--leaf > .v-treeview-node__root .v-treeview-node__label {
+    font-size: 13px;
+    color: #3d4560;
+}
+
+#app .side-navigation .v-treeview-node__prepend {
+    min-width: 18px;
+    margin-right: 8px;
+}
+
+#app .side-navigation .v-treeview-node__prepend .v-icon {
+    font-size: 16px;
+    color: #8a91a6;
+}
+
+#app .side-navigation .v-treeview-node__children .v-treeview-node__prepend .v-icon {
+    font-size: 16px;
+}
+
+#app .side-navigation .v-treeview-node__children .v-treeview-node--leaf > .v-treeview-node__root .v-treeview-node__prepend .v-icon {
+    font-size: 15px;
+}
+
+/* expand arrows: light grey, darker on hover, same colour open or closed */
+#app .side-navigation .v-treeview-node__toggle.v-icon {
+    font-size: 18px;
+    color: #a9b2c8;
+}
+
+#app .side-navigation .v-treeview-node__root:hover .v-treeview-node__toggle.v-icon {
+    color: #5c6378;
+}
+
+/* required fields: red asterisk after the label (same marker as the form) */
+#app .side-navigation .tree-required {
+    color: #d32f2f;
+    font-weight: 600;
 }
 
 /* active row: light blue, bold */
@@ -1212,6 +1259,12 @@ html {
 
 #app .side-navigation .v-treeview-node__root.v-treeview-node--active > .v-treeview-node__content .v-icon {
     background-color: transparent
+}
+
+#app .side-navigation .v-treeview-node__root.v-treeview-node--active .v-treeview-node__label,
+#app .side-navigation .v-treeview-node__root.v-treeview-node--active .v-treeview-node__prepend .v-icon {
+    color: #3c52a8 !important;
+    font-weight: 600
 }
 
 
