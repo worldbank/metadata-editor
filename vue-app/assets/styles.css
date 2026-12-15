@@ -1836,3 +1836,219 @@ tr .action-buttons-hover {
   margin-right: 6px;
   flex-shrink: 0;
 }
+
+
+/* ------------------------------------------------------------------
+   Section form pages (form-main): card layout, labels, inputs, tables
+   Scoped to .section-form so other forms using .metadata-form keep
+   their look.
+   ------------------------------------------------------------------ */
+.metadata-form.section-form {
+    margin: 36px 24px 24px !important; /* 24px visible: a parent pulls the card up 12px */
+    padding: 0 28px 28px !important;
+    background: #fff;
+    border: 1px solid #e3e6ef;
+    border-radius: 12px;
+    color: #1b2440;
+}
+
+/* section header: group name above the section title, rule under it */
+.section-form .section-form-head {
+    margin: 0 -28px 8px;
+    padding: 14px 28px 12px;
+    border-bottom: 1px solid #eef0f5;
+}
+
+.section-form .section-form-group {
+    font-size: 12px;
+    color: #8a91a6;
+    margin-bottom: 2px;
+}
+
+.section-form .section-form-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #1b2440;
+}
+
+/* fields: spacing, labels */
+.section-form .form-input-field.mt-3 {
+    margin-top: 24px !important;
+}
+
+.section-form .form-input-field label {
+    margin-bottom: 0;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.section-form .form-input-field .form-field > .d-flex:first-child,
+.section-form .form-input-field .form-field > label:first-child {
+    margin-bottom: 6px;
+}
+
+.section-form .form-input-field .help-text {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #5c6378 !important;
+}
+
+.section-form .field-error {
+    font-size: 12.5px;
+}
+
+/* inputs: 36px, 14px text, light border */
+#app .section-form .v-text-field--outlined.v-input--dense > .v-input__control > .v-input__slot {
+    min-height: 36px;
+    border-radius: 8px;
+}
+
+/* outline #8a93a8: 3.08:1 against white (WCAG 1.4.11 asks 3:1 for field outlines) */
+#app .section-form .v-text-field--outlined:not(.v-input--is-focused):not(.error--text) fieldset {
+    border-color: #8a93a8;
+}
+
+#app .section-form .v-text-field--outlined:not(.v-input--is-focused):not(.error--text) > .v-input__control > .v-input__slot:hover fieldset {
+    border-color: #5c6378;
+}
+
+/* light blue-grey fill inside fields, white while editing */
+#app .section-form .v-text-field--outlined > .v-input__control > .v-input__slot {
+    background: #f1f4fa;
+}
+
+#app .section-form .v-text-field--outlined.v-input--is-focused > .v-input__control > .v-input__slot {
+    background: #fff;
+}
+
+#app .section-form .v-input input,
+#app .section-form .v-input textarea,
+#app .section-form .v-select__selection {
+    font-size: 14px;
+    color: #1b2440;
+}
+
+#app .section-form .v-input textarea {
+    line-height: 1.55;
+}
+
+#app .section-form .v-text-field--outlined.v-input--dense .v-input__append-inner {
+    margin-top: 6px;
+}
+
+/* tables (repeating fields): no shadow, white rows, borderless cells */
+#app .section-form .table-grid-component.elevation-1 {
+    box-shadow: none !important;
+    border: 1px solid #e3e6ef !important;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.section-form .table-grid-component .table {
+    margin-bottom: 0;
+}
+
+.section-form .table-grid-component thead th {
+    background: #f7f8fb;
+    border-top: 0;
+    border-bottom: 1px solid #e3e6ef;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5c6378;
+}
+
+.section-form .table-grid-component .table-striped tbody tr:nth-of-type(odd) {
+    background: transparent;
+}
+
+.section-form .table-grid-component tbody td {
+    border-top: 1px solid #eef0f5;
+    vertical-align: middle;
+}
+
+.section-form .table-grid-component tbody .form-control {
+    border-color: #a9b2c8;
+    background: #f1f4fa;
+    font-size: 13.5px;
+    color: #1b2440;
+    box-shadow: none;
+}
+
+.section-form .table-grid-component tbody .form-control:hover {
+    border-color: #5c6378;
+}
+
+.section-form .table-grid-component tbody .form-control:focus {
+    background: #fff;
+    border-color: #526bc7;
+    box-shadow: 0 0 0 3px #eef1fb;
+}
+
+.section-form .table-grid-component .move-row {
+    color: #a9b2c8;
+}
+
+#app .section-form .table-grid-component .v-delete-icon {
+    color: #a9b2c8 !important;
+    font-size: 18px;
+}
+
+#app .section-form .table-grid-component .v-delete-icon:hover {
+    color: #d32f2f !important;
+}
+
+/* "Add row": small left-aligned button under the table */
+.section-form .table-grid-component > .d-flex.justify-content-center {
+    justify-content: flex-start !important;
+    padding: 8px 10px;
+    border-top: 1px solid #eef0f5;
+}
+
+/* one button style for Add row, Add section and Clear / Remove */
+#app .section-form .table-grid-component > .d-flex.justify-content-center .v-btn,
+.section-form .btn.btn-outline-primary,
+.section-form .btn.btn-outline-danger,
+.section-form .nested-section .btn.btn-link {
+    margin: 0 !important;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid #cfd5e3;
+    border-radius: 8px;
+    background: #fff;
+    color: #1b2440;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 28px;
+    letter-spacing: normal;
+    text-transform: none;
+    text-decoration: none;
+    box-shadow: none;
+}
+
+#app .section-form .table-grid-component > .d-flex.justify-content-center .v-btn:hover,
+.section-form .btn.btn-outline-primary:hover,
+.section-form .nested-section .btn.btn-link:hover {
+    border-color: #a9b2c8;
+    background: #f7f8fb;
+    color: #1b2440;
+}
+
+#app .section-form .table-grid-component > .d-flex.justify-content-center .v-btn .v-icon {
+    font-size: 16px;
+    color: #5c6378;
+    margin-right: 4px;
+}
+
+.section-form .btn.btn-outline-danger {
+    color: #c62828;
+}
+
+.section-form .btn.btn-outline-danger:hover {
+    border-color: #e8b4b4;
+    background: #fdf3f3;
+    color: #c62828;
+}
+

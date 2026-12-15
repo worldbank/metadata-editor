@@ -51,6 +51,25 @@ Vue.component('form-main', {
         {
             return this.activeSection;
         },
+        // title of the top-level group (e.g. "Study description") that holds the open section
+        parentGroupTitle(){
+            const key = this.activeSection && this.activeSection.key;
+            const groups = this.$store.state.treeItems || [];
+            if (!key) {
+                return '';
+            }
+            const contains = function(items) {
+                return (items || []).some(function(item) {
+                    return item.key === key || contains(item.items);
+                });
+            };
+            for (const group of groups) {
+                if (group.key !== key && contains(group.items)) {
+                    return group.title;
+                }
+            }
+            return '';
+        },
         localColumns(){
             const field = this.activeSection;
             return field && field.items ? field.items : [];
@@ -63,7 +82,7 @@ Vue.component('form-main', {
         
     },
     template: `
-        <div class="metadata-form p-3 pt-5 mb-3" >
+        <div class="metadata-form section-form p-3 pt-5 mb-3" >
 
             <div v-if="!activeSection" class="text-muted font-small py-3">
                 {{ $t('select_form_section') || 'Select a section from the tree.' }}
@@ -84,7 +103,10 @@ Vue.component('form-main', {
 
             <!-- form-section -->
             <div v-if="activeFormFieldDisplayType()=='section'"  class="form-section" >        
-                <h5 class="mt-3">{{formField.title}}</h5>
+                <div class="section-form-head">
+                    <div class="section-form-group" v-if="parentGroupTitle">{{parentGroupTitle}}</div>
+                    <h5 class="section-form-title">{{formField.title}}</h5>
+                </div>
                 <div v-for="(column,idx_col) in localColumns" scope="row" :key="column.key" >
                     <template v-if="column.type=='section'">
                         <form-section
