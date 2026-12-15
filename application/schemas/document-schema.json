@@ -8,7 +8,7 @@
     "idno": {
       "type": "string",
       "title": "Project unique identifier",
-      "description": "Project unique identifier"
+      "description": "Asset unique identifier"
     },
     "metadata_information": {
       "type": "object",
@@ -17,17 +17,17 @@
       "properties": {
         "title": {
           "title": "Document title",
-          "description": "Document title",
+          "description": "The name or heading assigned to an asset that identifies its content or subject matter.",
           "type": "string"
         },
         "idno": {
-          "title": "Unique ID number for the document",
+          "title": "A unique, persistent identifier for the asset enabling unambiguous reference",
           "type": "string"
         },
         "producers": {
           "type": "array",
           "title": "Producers",
-          "description": "List of producers",
+          "description": "List of the designated information and data governance roles",
           "items": {
             "type": "object",
             "properties": {
@@ -74,7 +74,7 @@
       "properties": {
         "title_statement": {
           "type": "object",
-          "description": "Study title",
+          "description": "The name or heading assigned to an asset that identifies its content or subject matter.",
           "properties": {
             "idno": {
               "type": "string",
@@ -106,7 +106,7 @@
         "authors": {
           "type": "array",
           "title": "Authors",
-          "description": "Authors",
+          "description": "The entity primarily responsible for creating the asset.",
           "items": {
             "type": "object",
             "properties": {
@@ -160,7 +160,7 @@
         "editors": {
           "type": "array",
           "title": "Editors",
-          "description": "Editors",
+          "description": "Entities that contributed to the asset's creation but are not the primary creator.",
           "items": {
             "type": "object",
             "properties": {
@@ -189,27 +189,27 @@
         "date_created": {
           "type": "string",
           "title": "Date created",
-          "description": "Date of creation"
+          "description": "The date of the asset creation."
         },
         "date_available": {
           "type": "string",
           "title": "Date available",
-          "description": "Date (often a range) that the resource will become or did become available."
+          "description": "Date (often a range) that the asset will become or did become available."
         },
         "date_modified": {
           "type": "string",
           "title": "Date last modified",
-          "description": "Date on which the resource was changed."
+          "description": "Date on which the asset was changed."
         },
         "date_published": {
           "type": "string",
           "title": "Date published",
-          "description": "Date on which document was published."
+          "description": "Date on which the asset was published."
         },
         "identifiers": {
           "type": "array",
           "title": "Other identifiers",
-          "description": "Other identifiers",
+          "description": "Other type of the identifiers (e.g., DOI, ISBN, URN, or internal asset ID)",
           "items": {
             "type": "object",
             "properties": {
@@ -230,18 +230,18 @@
         },
         "type": {
           "type": "string",
-          "title": "Resource type",
-          "description": "Valid values include - `article`, `book`, `booklet`, `collection`, `conference`, `inbook`, `incollection`, `inproceeding`,`manual`, `masterthesis`, `patent`, `phdthesis`, `proceedings`, `techreport`, `working-paper`, `website`, `other` "
+          "title": "Document type",
+          "description": "The nature or genre of the asset"
         },
         "status": {
           "title": "Status",
           "type": "string",
-          "description": "Status of the document - e.g. `Draft`, `Draft released for comment`, `Final draft released for comment`, `Final` "
+          "description": "The current lifecycle state of the asset within the asset workflow, such as Draft, Under Review, Approved, Final, or Archived."
         },
         "description": {
           "title": "Description",
           "type": "string",
-          "description": "An account of the content of the resource."
+          "description": "A concise plain-language summary of the asset's content, purpose, and scope."
         },
         "toc": {
           "title": "Table of contents",
@@ -251,7 +251,7 @@
         "toc_structured": {
           "type": "array",
           "title": "Table of contents",
-          "description": "Table of contents",
+          "description": "A machine-readable layer that defines an asset's hierarchical outline.",
           "items": {
             "type": "object",
             "properties": {
@@ -296,11 +296,12 @@
         "scope": {
           "title": "Scope",
           "type": "string",
-          "description": "The extent or scope of the content of the resource. This fields maps to Dublin Core's coverage field."
+          "description": "The extent or scope of the content of the asset. This fields maps to Dublin Core's coverage field."
         },
         "ref_country": {
           "type": "array",
           "title": "Reference country",
+          "description": "The list of countries covered by or applicable to the asset.",
           "items": {
             "type": "object",
             "properties": {
@@ -317,7 +318,7 @@
         },
         "geographic_units": {
           "title": "Geographic locations",
-          "description": "List of geographic locations (regions, countries, states, provinces, etc.) describing the geographic coverahe of the research project.",
+          "description": "List of geographic locations (regions, countries, states, provinces, etc.) describing the geographic coverahe of the asset.",
           "type": "array",
           "items": {
             "type": "object",
@@ -371,22 +372,22 @@
         "spatial_coverage": {
           "title": "Spatial coverage",
           "type": "string",
-          "description": "The spatial extent or scope of the content of the resource."
+          "description": "The spatial extent or scope of the content of the asset."
         },
         "temporal_coverage": {
           "title": "Temporal coverage",
           "type": "string",
-          "description": "The temporal extent or scope of the content of the resource."
+          "description": "The temporal extent or scope of the content of the asset."
         },
         "publication_frequency": {
           "type": "string",
           "title": "Publication frequency",
-          "description": "Current stated publication frequency of either an item or an update to an item. Dates are included when the beginning date of the current frequency is not the same as the beginning date of publication."
+          "description": "Current stated publication frequency of either an asset or an update to an asset. Dates are included when the beginning date of the current frequency is not the same as the beginning date of publication."
         },
         "languages": {
           "type": "array",
           "title": "Language",
-          "description": "Documentation language e.g. English, French, etc.",
+          "description": "The primary language of the asset.",
           "items": {
             "type": "object",
             "properties": {
@@ -407,6 +408,7 @@
         "license": {
           "type": "array",
           "title": "License",
+          "description": "The license(s) governing permitted uses, reproduction rights, and redistribution terms for the asset, such as Creative Commons, MIT, or proprietary licenses.",
           "items": {
             "type": "object",
             "properties": {
@@ -427,7 +429,7 @@
         "bibliographic_citation": {
           "type": "array",
           "title": "Bibliographic citation",
-          "description": "A bibliographic reference for the resource.",
+          "description": "A bibliographic reference for the asset.",
           "items": {
             "type": "object",
             "properties": {
@@ -488,7 +490,7 @@
         "publisher": {
           "type": "string",
           "title": "Publisher",
-          "description": "Entity responsible for making the resource available"
+          "description": "Entity responsible for making the asset available"
         },
         "publisher_address": {
           "type": "string",
@@ -531,12 +533,12 @@
             "array"
           ],
           "title": "URL",
-          "description": "URL of the document, preferably a permanent URL"
+          "description": "URL of the asset, preferably a permanent URL"
         },
         "translators": {
           "type": "array",
           "title": "Translators",
-          "description": "Translators",
+          "description": "Entities that responsible for translating the asset from its original language into one or more additional languages.",
           "items": {
             "type": "object",
             "properties": {
@@ -565,7 +567,7 @@
         "contributors": {
           "type": "array",
           "title": "Contributors",
-          "description": "Contributors",
+          "description": "Entities that contributed to the asset's creation but are not the primary creator.",
           "items": {
             "type": "object",
             "properties": {
@@ -607,7 +609,7 @@
         "contacts": {
           "type": "array",
           "title": "Contacts",
-          "description": "Contacts",
+          "description": "Contact information (name, email, phone, or organizational unit) for individuals or offices who can respond to inquiries about the asset.",
           "items": {
             "type": "object",
             "properties": {
@@ -644,12 +646,12 @@
         "rights": {
           "type": "string",
           "title": "Rights",
-          "description": "Information about rights held in and over the resource."
+          "description": "Information about rights held in and over the asset."
         },
         "copyright": {
           "type": "string",
           "title": "Copyright",
-          "description": "Statement and identifier indicating the legal ownership and rights regarding use and re-use of all or part of the resource."
+          "description": "Statement and identifier indicating the legal ownership and rights regarding use and re-use of all or part of the asset."
         },
         "usage_terms": {
           "type": "string",
@@ -659,7 +661,7 @@
         "disclaimer": {
           "type": "string",
           "title": "Disclaimer",
-          "description": "Disclaimer"
+          "description": "A standard legal statement limiting liability of the authors and publishers."
         },
         "security_classification": {
           "type": "string",
@@ -725,7 +727,7 @@
         "keywords": {
           "type": "array",
           "title": "Keywords",
-          "description": "Keywords",
+          "description": "Index terms or key phrases describing the asset's content for search optimization.",
           "items": {
             "type": "object",
             "properties": {
@@ -746,7 +748,7 @@
         },
         "themes": {
           "type": "array",
-          "description": "Themes",
+          "description": "Structured data used to categorize, describe, and track the underlying concepts, topics, or artistic subjects within an asset.",
           "items": {
             "type": "object",
             "properties": {
@@ -781,7 +783,7 @@
         "topics": {
           "type": "array",
           "title": "Topics",
-          "description": "Topics covered by the table (ideally, the list of topics will be a controlled vocabulary)",
+          "description": "Topics covered by the asset.",
           "items": {
             "type": "object",
             "properties": {
@@ -817,7 +819,7 @@
         "disciplines": {
           "type": "array",
           "title": "Disciplines",
-          "description": "Disciplines e.g. `Social sciences, economics`, `Natural sciences, biology`",
+          "description": "List of specific academic or professional fields for discovery and reuse of the asset.",
           "items": {
             "type": "object",
             "properties": {
@@ -853,10 +855,11 @@
         "audience": {
           "title": "Audience",
           "type": "string",
-          "description": "A category of user for whom the resource is intended."
+          "description": "A category of user for whom the asset is intended."
         },
         "mandate": {
           "title": "Mandate",
+          "description": ""description": "The legislative or regulatory mandate under which the asset was produced.",
           "type": "string"
         },
         "pricing": {
@@ -867,7 +870,7 @@
         "relations": {
           "type": "array",
           "title": "Document relations",
-          "description": "Related documents",
+          "description": "References to related assets with specification of the relationship type.",
           "items": {
             "type": "object",
             "properties": {
@@ -900,6 +903,7 @@
         },
         "reproducibility": {
           "title": "Reproducibility",
+          "description": "Structured context, history, and technical specifications so an independent researcher or automated system can re-execute an analysis and achieve identical results",
           "type": "object",
           "properties": {
             "statement": {
@@ -940,7 +944,7 @@
     "tags": {
       "type": "array",
       "title": "Tags",
-      "description": "Tags",
+      "description": "A structured key-value label attached to an asset.",
       "items": {
         "type": "object",
         "properties": {
