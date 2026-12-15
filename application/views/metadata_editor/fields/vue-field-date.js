@@ -196,7 +196,7 @@ Vue.component('editor-date-field', {
               clearable
               v-bind="attrs"
               dense
-              solo
+              outlined
               prepend-inner-icon="mdi-calendar"
               @click:prepend-inner="openPicker"
               @blur="commitDraft"

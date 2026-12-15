@@ -104,8 +104,11 @@ Vue.component('form-main', {
             <!-- form-section -->
             <div v-if="activeFormFieldDisplayType()=='section'"  class="form-section" >        
                 <div class="section-form-head">
-                    <div class="section-form-group" v-if="parentGroupTitle">{{parentGroupTitle}}</div>
-                    <h5 class="section-form-title">{{formField.title}}</h5>
+                    <div class="section-form-heading">
+                        <div class="section-form-group" v-if="parentGroupTitle">{{parentGroupTitle}}</div>
+                        <h5 class="section-form-title">{{formField.title}}</h5>
+                    </div>
+                    <field-help-toggle></field-help-toggle>
                 </div>
                 <div v-for="(column,idx_col) in localColumns" scope="row" :key="column.key" >
                     <template v-if="column.type=='section'">

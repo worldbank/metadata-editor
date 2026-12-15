@@ -342,6 +342,7 @@
             echo $this->load->view("metadata_editor/vue-global-registry-scalar-field-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-table-grid-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-form-input-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-field-help-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-nested-array-component.js",null,true);
 
             echo $this->load->view("metadata_editor/vue-simple-array-component.js",null,true);

@@ -109,7 +109,7 @@ Vue.component('repeated-field', {
                 </td>
                 <td scope="row">
                     <div class="mr-1">
-                        <v-icon class="v-delete-icon"  :disabled="isReadOnly()" v-on:click="remove(index)">mdi-close-circle-outline</v-icon>
+                        <v-icon class="v-delete-icon"  :disabled="isReadOnly()" v-on:click="remove(index)">mdi-trash-can-outline</v-icon>
                     </div>                    
                 </td>
             </tr>

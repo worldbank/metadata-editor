@@ -1885,8 +1885,8 @@ tr .action-buttons-hover {
     color: #1b2440;
 }
 
-.section-form .form-input-field .form-field > .d-flex:first-child,
-.section-form .form-input-field .form-field > label:first-child {
+.section-form .form-input-field > div > div > .d-flex:first-child,
+.section-form .form-input-field > div > div > label:first-child {
     margin-bottom: 6px;
 }
 
@@ -1929,6 +1929,13 @@ tr .action-buttons-hover {
 
 #app .section-form .v-text-field--outlined.v-input--is-focused fieldset {
     background: #fff;
+}
+
+/* icons inside the field (calendar, clear, ...) stay above the filled outline */
+#app .section-form .v-text-field--outlined .v-input__prepend-inner,
+#app .section-form .v-text-field--outlined .v-input__append-inner {
+    position: relative;
+    z-index: 1;
 }
 
 #app .section-form .v-input input,
@@ -2057,4 +2064,269 @@ tr .action-buttons-hover {
     border-color: #e8b4b4;
     background: #fdf3f3;
     color: #c62828;
+}
+
+/* help on the form: title bar switch, (?) next to a label, help text under it */
+.section-form .section-form-head {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.section-form .section-form-heading {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.field-help-toggle {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid #d5dae6;
+    border-radius: 8px;
+    background: #fff;
+    color: #3d4560;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.field-help-toggle:hover {
+    border-color: #a9b2c8;
+}
+
+.field-help-toggle[aria-checked="true"] {
+    border-color: #b9c4ec;
+    background: #eef1fb;
+    color: #3c52a8;
+}
+
+.field-help-toggle .sw {
+    position: relative;
+    width: 26px;
+    height: 15px;
+    border-radius: 8px;
+    background: #a9b2c8;
+    transition: background .15s;
+}
+
+.field-help-toggle .sw::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .15s;
+}
+
+.field-help-toggle[aria-checked="true"] .sw {
+    background: #526bc7;
+}
+
+.field-help-toggle[aria-checked="true"] .sw::after {
+    transform: translateX(11px);
+}
+
+.field-help-toggle:focus-visible,
+.field-help-btn:focus-visible {
+    outline: 2px solid #526bc7;
+    outline-offset: 2px;
+}
+
+.field-help-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: #5c6378;
+    font-size: 13px;
+    vertical-align: baseline;
+    cursor: pointer;
+}
+
+.field-help-btn:hover,
+.field-help-btn[aria-pressed="true"] {
+    color: #3c52a8;
+}
+
+.form-input-field .field-help {
+    margin: 2px 0 8px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #5c6378;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+/* repeated single values (simple arrays): same look as the tables */
+#app .section-form .simple-array-component {
+    padding: 0 !important;
+    border: 1px solid #e3e6ef !important;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.section-form .simple-array-component .table {
+    margin-bottom: 0;
+}
+
+.section-form .simple-array-component .table-striped tbody tr:nth-of-type(odd) {
+    background: transparent;
+}
+
+.section-form .simple-array-component tbody td {
+    padding: 8px 6px 8px 12px;
+    border-top: 0;
+    vertical-align: middle;
+}
+
+.section-form .simple-array-component tbody tr + tr td {
+    border-top: 1px solid #eef0f5;
+}
+
+.section-form .simple-array-component tbody td:last-child {
+    width: 44px;
+    padding-left: 0;
+}
+
+.section-form .simple-array-component tbody .form-control {
+    height: 36px;
+    border-color: #a9b2c8;
+    border-radius: 6px;
+    background: #f1f4fa;
+    font-size: 14px;
+    color: #1b2440;
+    box-shadow: none;
+}
+
+.section-form .simple-array-component tbody .form-control:hover {
+    border-color: #5c6378;
+}
+
+.section-form .simple-array-component tbody .form-control:focus {
+    background: #fff;
+    border-color: #526bc7;
+    box-shadow: 0 0 0 3px #eef1fb;
+}
+
+#app .section-form .simple-array-component .v-delete-icon {
+    color: #a9b2c8 !important;
+    font-size: 18px;
+}
+
+#app .section-form .simple-array-component .v-delete-icon:hover {
+    color: #d32f2f !important;
+}
+
+.section-form .simple-array-component > .d-flex.justify-content-center {
+    justify-content: flex-start !important;
+    padding: 8px 10px;
+    border-top: 1px solid #eef0f5;
+}
+
+#app .section-form .simple-array-component > .d-flex.justify-content-center .v-btn {
+    margin: 0 !important;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid #cfd5e3;
+    border-radius: 8px;
+    background: #fff;
+    color: #1b2440;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+#app .section-form .simple-array-component > .d-flex.justify-content-center .v-btn:hover {
+    border-color: #a9b2c8;
+    background: #f7f8fb;
+}
+
+#app .section-form .simple-array-component > .d-flex.justify-content-center .v-btn .v-icon {
+    font-size: 16px;
+    color: #5c6378;
+    margin-right: 4px;
+}
+
+/* collapsible sections on the form (repeatable groups and sections inside a section):
+   bordered cards like the tables */
+#app .section-form .v-expansion-panels {
+    gap: 8px;
+}
+
+#app .section-form .v-expansion-panel {
+    margin-top: 0;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px !important;
+    overflow: hidden;
+}
+
+#app .section-form .v-expansion-panel::before {
+    box-shadow: none;
+}
+
+#app .section-form .v-expansion-panel::after {
+    display: none;
+}
+
+#app .section-form .v-expansion-panel-header {
+    min-height: 48px;
+    padding: 6px 12px 6px 16px;
+    background: #f7f8fb;
+}
+
+#app .section-form .v-expansion-panel--active > .v-expansion-panel-header {
+    min-height: 48px;
+    border-bottom: 1px solid #e3e6ef;
+}
+
+#app .section-form .v-expansion-panel-header > .row {
+    align-items: center;
+    margin: 0;
+}
+
+#app .section-form .v-expansion-panel-header > .row > .col {
+    padding: 0;
+}
+
+#app .section-form .v-expansion-panel-header .float-left.mr-2,
+#app .section-form .v-expansion-panel-header > span {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+#app .section-form .v-expansion-panel-header .float-left.mr-2 .v-icon,
+#app .section-form .v-expansion-panel-header > span > .v-icon {
+    font-size: 18px;
+    color: #8a91a6;
+    margin-right: 4px;
+    vertical-align: -3px;
+}
+
+#app .section-form .v-expansion-panel-header .text-muted {
+    font-size: 13px;
+    line-height: 21px;
+}
+
+#app .section-form .v-expansion-panel-header .v-expansion-panel-header__icon .v-icon {
+    color: #8a91a6;
+}
+
+#app .section-form .v-expansion-panel-content__wrap {
+    padding: 0 20px 20px;
+}
+
+/* "Add section": left-aligned under the cards */
+#app .section-form .nested-array > .d-flex.justify-content-center {
+    justify-content: flex-start !important;
+    margin: 10px 0 0 !important;
 }
