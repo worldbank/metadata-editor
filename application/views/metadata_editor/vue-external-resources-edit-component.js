@@ -554,36 +554,40 @@ const VueExternalResourcesEdit= Vue.component('external-resources-edit', {
 
             <section style="display: flex; flex-flow: column;height: calc(100vh - 140px);" v-if="Resource">
 
-            <v-card class="mt-4 mb-2">                    
-                    <v-card-title class="d-flex justify-space-between">
-                        <div style="font-weight:normal">
-                            {{$t("edit_resource")}}
-                            <div v-if="microdataEditSubtitle" class="text-caption text--secondary mt-1">{{ microdataEditSubtitle }}</div>
+            <v-card class="page-card resource-head">
+                    <div class="page-card-head">
+                        <div>
+                            <h5 class="page-card-title">{{ Resource.title || $t("edit_resource") }}</h5>
+                            <div class="page-card-sub">{{$t("edit_resource")}}<span v-if="microdataEditSubtitle"> · {{ microdataEditSubtitle }}</span></div>
                         </div>
-
-                        <div class="d-flex align-center" style="gap: 8px;">
-                            <v-btn
-                                v-if="isProjectEditable"
-                                color="error"
-                                small
-                                outlined
-                                @click="deleteResource"
-                                :disabled="is_saving || is_uploading || is_deleting"
-                                :loading="is_deleting"
-                            >
-                                <v-icon small left>mdi-delete-outline</v-icon>{{ $t('delete') }}
-                            </v-btn>
+                        <div class="page-card-actions">
+                            <field-help-toggle></field-help-toggle>
+                            <v-btn class="page-btn" outlined small @click="cancelSave" :disabled="is_saving || is_deleting">{{$t("cancel")}}</v-btn>
                             <v-btn 
                                 color="primary" 
+                                class="page-btn page-btn-primary"
+                                depressed
                                 small 
                                 @click="uploadFile" 
                                 :disabled="!isProjectEditable || is_saving || is_uploading || is_deleting || (attachment_type=='file' && file && file instanceof File && !uploadedFileName)"
                                 :loading="is_saving || is_uploading">
                                 {{$t("Save")}} <span v-if="is_dirty || (attachment_type=='file' && file && file instanceof File && !uploadedFileName)">*</span>
                             </v-btn>
-                            <v-btn @click="cancelSave" small :disabled="is_saving || is_deleting">{{$t("cancel")}}</v-btn>
+                            <v-menu v-if="isProjectEditable" offset-y left>
+                                <template v-slot:activator="{ on, attrs }">
+                                    <v-btn class="page-btn page-btn-icon" outlined small v-bind="attrs" v-on="on" :aria-label="$t('more_options')" :disabled="is_saving || is_uploading || is_deleting" :loading="is_deleting">
+                                        <v-icon small>mdi-dots-horizontal</v-icon>
+                                    </v-btn>
+                                </template>
+                                <v-list dense>
+                                    <v-list-item @click="deleteResource">
+                                        <v-list-item-icon><v-icon small color="red">mdi-delete-outline</v-icon></v-list-item-icon>
+                                        <v-list-item-title class="red--text">{{ $t('delete') }}</v-list-item-title>
+                                    </v-list-item>
+                                </v-list>
+                            </v-menu>
                         </div>
-                    </v-card-title>
+                    </div>
 
                     <v-card-text v-if="errors && errors.response">
                         <v-alert type="error" v-if="errors.response.data && errors.response.data.errors">
@@ -602,7 +606,7 @@ const VueExternalResourcesEdit= Vue.component('external-resources-edit', {
                 </v-card>
 
 
-            <v-card style="flex: 1;overflow:auto;">
+            <v-card class="page-card section-form resource-form" style="flex: 1;overflow:auto;">
             <v-card-text class="mb-5" v-if="ResourceTemplate && ResourceTemplate.items">
 
             <div  v-for="(column,idx_col) in ResourceTemplate.items" scope="row" :key="column.key"  >
@@ -643,16 +647,12 @@ const VueExternalResourcesEdit= Vue.component('external-resources-edit', {
                 :can-edit="isProjectEditable"
             ></microdata-resource-details>
 
-            <v-card v-if="!isMicrodataResource || !isGeneratedResource" class="mt-2">
-                <v-card-title class="d-flex justify-space-between">
-                    <div style="font-weight:normal">
-                        {{ $t('resource_attachment') }}
-                    </div>
-                </v-card-title>
+            <v-card v-if="!isMicrodataResource || !isGeneratedResource" outlined class="mt-4 sub-card attachment-card">
+                <v-card-title class="sub-card-title">{{ $t('resource_attachment') }}</v-card-title>
 
             <v-card-text>
             <div>                
-                <div class="bg-light border p-2 text-small" style="font-size:12px;">
+                <div class="attachment-current">
                     <!-- File status indicator icon before filename -->
                     <v-icon 
                         v-if="ResourceAttachmentType=='file' && Resource.filename && file_exists===true" 
@@ -678,7 +678,7 @@ const VueExternalResourcesEdit= Vue.component('external-resources-edit', {
                     
                     <span v-if="Resource.filename">
                         <i class="mdi mdi-check-circle text-success" title="File attached"></i>
-                        <button type="button" class="btn btn-link btn-sm" @click="resourceDeleteFile">{{$t("remove")}}</button>
+                        <button type="button" class="attachment-remove" @click="resourceDeleteFile">{{$t("remove")}}</button>
                     </span>
                     <span v-else class="text-muted">{{$t("no_file_attached")}}</span>
 
@@ -690,7 +690,7 @@ const VueExternalResourcesEdit= Vue.component('external-resources-edit', {
                         <span v-if="file_info.modified_date">{{file_info.modified_date}}</span>
                     </div>
                     
-                    <div v-if="attachment_type=='file' && file && file instanceof File && !uploadedFileName" class="border bg-info text-dark p-2 m-2">
+                    <div v-if="attachment_type=='file' && file && file instanceof File && !uploadedFileName" class="attachment-pending">
                         <strong>{{file.name}}</strong> {{$t("file_selected_but_not_uploaded") || "File selected but not uploaded. Click 'Upload' button to upload the file."}}
                     </div>
                 </div>

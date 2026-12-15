@@ -2470,14 +2470,14 @@ tr .action-buttons-hover {
     color: #a9b2c8;
 }
 
-/* feature pages: bordered sub-cards, labels above the fields */
-#app .feature-page .v-card.sub-card {
+/* bordered sub-cards (feature pages, resource attachment); labels above the fields on feature pages */
+#app .v-card.sub-card {
     border: 1px solid #e3e6ef !important;
     border-radius: 10px !important;
     box-shadow: none !important;
 }
 
-#app .feature-page .sub-card-title {
+#app .sub-card-title {
     padding: 10px 16px;
     background: #f7f8fb;
     border-bottom: 1px solid #e3e6ef;
@@ -2487,7 +2487,7 @@ tr .action-buttons-hover {
     color: #1b2440;
 }
 
-#app .feature-page .sub-card-title .v-icon {
+#app .sub-card-title .v-icon {
     font-size: 18px;
     color: #8a91a6;
 }
@@ -2652,3 +2652,164 @@ tr .action-buttons-hover {
 
 .gallery-stage .gallery-nav-prev { left: 12px; }
 .gallery-stage .gallery-nav-next { right: 12px; }
+
+/* page buttons: primary, icon-only, danger */
+#app .v-btn.page-btn.page-btn-primary {
+    color: #fff !important;
+}
+
+#app .v-btn.page-btn.page-btn-icon {
+    min-width: 30px;
+    width: 30px;
+    padding: 0;
+}
+
+#app .v-btn.page-btn.page-btn-danger.v-btn--outlined {
+    border-color: #e8b4b4;
+    color: #c62828;
+}
+
+#app .v-btn.page-btn.page-btn-danger.v-btn--outlined:hover {
+    background: #fdf3f3;
+}
+
+/* list pages: body, group headings, hints, second line in a table cell */
+#app .page-card .page-card-body {
+    padding: 20px;
+}
+
+.page-group-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.page-group-count {
+    padding: 0 6px;
+    border-radius: 9px;
+    background: #eef0f5;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 18px;
+    color: #5c6378;
+}
+
+.page-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding: 14px 16px;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+    background: #f7f8fb;
+    font-size: 13.5px;
+    color: #3d4560;
+}
+
+#app .page-hint .page-hint-icon {
+    color: #8a91a6;
+}
+
+.page-table-sub {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+    font-size: 12px;
+    color: #5c6378;
+}
+
+/* external resource edit / create */
+#app .edit-resource-container .resource-head {
+    margin: 16px 0 12px;
+}
+
+#app .edit-resource-container .resource-form > .v-card__text {
+    padding: 4px 24px 24px;
+}
+
+/* the one "Resource description" section shows as a plain heading, not a collapsible card */
+#app .resource-form > .v-card__text > div > .form-section > .v-expansion-panels > .v-expansion-panel {
+    border: 0;
+    border-radius: 0 !important;
+}
+
+#app .resource-form > .v-card__text > div > .form-section > .v-expansion-panels > .v-expansion-panel > .v-expansion-panel-header {
+    min-height: 0;
+    padding: 12px 0 4px;
+    background: transparent;
+    border-bottom: 0;
+    pointer-events: none;
+    font-size: 15px;
+}
+
+#app .resource-form > .v-card__text > div > .form-section > .v-expansion-panels > .v-expansion-panel > .v-expansion-panel-header .v-expansion-panel-header__icon,
+#app .resource-form > .v-card__text > div > .form-section > .v-expansion-panels > .v-expansion-panel > .v-expansion-panel-header > span > .v-icon {
+    display: none;
+}
+
+#app .resource-form > .v-card__text > div > .form-section > .v-expansion-panels > .v-expansion-panel > .v-expansion-panel-content > .v-expansion-panel-content__wrap {
+    padding: 0;
+}
+
+/* attachment: current file row, upload / URL choices */
+.attachment-card .v-card__text {
+    padding: 16px;
+}
+
+.attachment-current {
+    padding: 10px 12px;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+    background: #f7f8fb;
+    font-size: 13.5px;
+    color: #1b2440;
+    overflow-wrap: anywhere;
+}
+
+.attachment-current .small {
+    font-size: 12px;
+}
+
+.attachment-remove {
+    margin-left: 6px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: #c62828;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.attachment-remove:hover {
+    background: #fdf3f3;
+}
+
+.attachment-pending {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid #f0d58c;
+    border-radius: 6px;
+    background: #fff8e1;
+    font-size: 12.5px;
+}
+
+.attachment-card .form-check {
+    margin-top: 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.attachment-card .file-group,
+.attachment-card .form-group.form-field {
+    margin: 4px 0 0 !important;
+    padding: 4px 0 8px 24px !important;
+    border: 0 !important;
+}

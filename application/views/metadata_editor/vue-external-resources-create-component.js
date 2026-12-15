@@ -453,22 +453,26 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
 
             <section style="display: flex; flex-flow: column;height: calc(100vh - 140px);" v-if="Resource">
 
-            <v-card class="mt-4 mb-2">                    
-                    <v-card-title class="d-flex justify-space-between">
-                        <div style="font-weight:normal">{{$t("Create new resource")}}</div>
-
+            <v-card class="page-card resource-head">
+                    <div class="page-card-head">
                         <div>
+                            <h5 class="page-card-title">{{$t("Create new resource")}}</h5>
+                        </div>
+                        <div class="page-card-actions">
+                            <field-help-toggle></field-help-toggle>
+                            <v-btn class="page-btn" outlined small @click="cancelSave" :disabled="is_saving">{{$t("cancel")}}</v-btn>
                             <v-btn 
                                 color="primary" 
+                                class="page-btn page-btn-primary"
+                                depressed
                                 small 
                                 @click="uploadFile" 
                                 :disabled="!isProjectEditable || is_saving || is_uploading || (attachment_type=='file' && file && file instanceof File && !uploadedFileName)"
                                 :loading="is_saving || is_uploading">
                                 {{$t("Save")}} <span v-if="is_dirty || (attachment_type=='file' && file && file instanceof File && !uploadedFileName)">*</span>
                             </v-btn>
-                            <v-btn @click="cancelSave" small :disabled="is_saving">{{$t("cancel")}}</v-btn>
                         </div>
-                    </v-card-title>
+                    </div>
 
                     <v-card-text v-if="errors && errors.response">
                         <v-alert type="error" v-if="errors.response.data && errors.response.data.errors">
@@ -488,7 +492,7 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
                 </v-card>
 
 
-            <v-card style="flex: 1;overflow:auto;">
+            <v-card class="page-card section-form resource-form" style="flex: 1;overflow:auto;">
             <v-card-text class="mb-5" v-if="ResourceTemplate && ResourceTemplate.items">
 
 
@@ -516,22 +520,20 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
                 </template>
             </div>
                         
-            <v-card class="mt-2">
-                <v-card-title class="d-flex justify-space-between">
-                    <div style="font-weight:normal">{{$t("resource_attachment")}}</div>
-                </v-card-title>
+            <v-card outlined class="mt-4 sub-card attachment-card">
+                <v-card-title class="sub-card-title">{{ $t('resource_attachment') }}</v-card-title>
 
             <v-card-text>
             <div>                
-                <div class="bg-light border p-2 text-small" style="font-size:12px;">                    
+                <div class="attachment-current">                    
                     {{Resource.filename}}
                     <span v-if="Resource.filename">
                         <i class="mdi mdi-check-circle text-success" title="File attached"></i>
-                        <button type="button" class="btn btn-link btn-sm" @click="resourceDeleteFile">{{$t("remove")}}</button>
+                        <button type="button" class="attachment-remove" @click="resourceDeleteFile">{{$t("remove")}}</button>
                     </span>
                     <span v-else>{{$t("no_file_attached")}}</span>
                     
-                    <div v-if="attachment_type=='file' && file && file instanceof File && !uploadedFileName" class="border bg-info text-dark p-2 m-2">
+                    <div v-if="attachment_type=='file' && file && file instanceof File && !uploadedFileName" class="attachment-pending">
                         <strong>{{file.name}}</strong> {{$t("file_selected_but_not_uploaded") || "File selected but not uploaded. Click 'Upload' button to upload the file."}}
                     </div>
                 </div>
@@ -585,7 +587,7 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
             </v-card-text>
             </v-card>
 
-            <v-card v-if="isMicrodataResource" class="mt-2">
+            <v-card v-if="isMicrodataResource" outlined class="mt-4 sub-card">
                 <v-card-text>
                     <microdata-resource-datafile-links
                         v-model="selected_datafile_ids"
