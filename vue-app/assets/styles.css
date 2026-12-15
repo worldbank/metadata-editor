@@ -178,7 +178,7 @@ html {
  }
 
  .sticky-offset {
-     top: 56px;
+     top: var(--project-header-h, 56px);
  }
 
 
@@ -806,9 +806,205 @@ html {
     display: none;
  }
 
-/* project sub-header actions (Save row) */
-.project-actions {
+/* project header (above the form): breadcrumb, title, type, IDNO, template, actions */
+#app {
+    --project-header-h: 84px;
+ }
+
+.project-header {
+    height: var(--project-header-h);
+    padding: 8px 20px 0;
+    background: #fff;
+    border-bottom: 1px solid #e3e6ef;
+    overflow: hidden;
+ }
+
+.project-header .ph-crumbs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 18px;
+    font-size: 12.5px;
+    color: #8a91a6;
+    white-space: nowrap;
+    min-width: 0;
+ }
+
+.project-header .ph-crumbs a {
+    color: #5c6378;
+    text-decoration: none;
+ }
+
+.project-header .ph-crumbs a:hover {
+    color: #526bc7;
+    text-decoration: underline;
+ }
+
+.project-header .ph-crumbs .v-icon {
+    font-size: 14px;
+    color: #8a91a6;
+ }
+
+.project-header .ph-crumb-current {
+    overflow: hidden;
+    text-overflow: ellipsis;
+ }
+
+.project-header .ph-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 54px;
+    min-width: 0;
+ }
+
+.project-header .ph-type-icon {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    background: #eef1fb;
+    display: inline-grid;
+    place-items: center;
+ }
+
+.project-header .ph-type-icon img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+ }
+
+.project-header .ph-type-icon .v-icon {
+    font-size: 21px;
+    color: #526bc7;
+ }
+
+.project-header .ph-text {
+    flex: 1;
+    min-width: 0;
+ }
+
+.project-header .ph-title {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: #1b2440;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+ }
+
+.project-header .ph-meta {
+    display: flex;
+    align-items: center;
     gap: 8px;
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: #8a91a6;
+    white-space: nowrap;
+    overflow: hidden;
+ }
+
+.project-header .ph-type-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 5px;
+    background: #eef1fb;
+    color: #3c52a8;
+    font-size: 11.5px;
+    font-weight: 600;
+ }
+
+.project-header .ph-idno {
+    font-family: SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    color: #5c6378;
+    overflow: hidden;
+    text-overflow: ellipsis;
+ }
+
+.project-header .ph-copy {
+    border: 0;
+    background: none;
+    padding: 2px;
+    border-radius: 4px;
+    line-height: 0;
+    cursor: pointer;
+ }
+
+.project-header .ph-copy .v-icon {
+    font-size: 14px;
+    color: #8a91a6;
+ }
+
+.project-header .ph-copy:hover {
+    background: #eef1f6;
+ }
+
+.project-header .ph-copy:hover .v-icon {
+    color: #1b2440;
+ }
+
+.project-header .ph-template {
+    color: #5c6378;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+ }
+
+.project-header .ph-template:hover {
+    color: #526bc7;
+    text-decoration: underline;
+ }
+
+.project-header .ph-save-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 4px;
+    font-size: 12.5px;
+    color: #5c6378;
+    white-space: nowrap;
+ }
+
+.project-header .ph-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #2e9d63;
+ }
+
+.project-header .ph-save-state.is-dirty .ph-dot {
+    background: #e0912b;
+ }
+
+.project-header .ph-more.v-btn {
+    min-width: 40px;
+    padding: 0 8px;
+ }
+
+/* project header actions (Save row) */
+.project-actions {
+    flex: none;
+    gap: 8px;
+ }
+
+.project-actions .v-btn {
+    text-transform: none;
+    letter-spacing: normal;
+ }
+
+.project-actions .v-btn.v-btn--outlined {
+    border-color: #cfd5e3;
+    color: #1b2440;
+    background: #fff;
+ }
+
+.project-actions .v-btn.v-btn--outlined:hover {
+    border-color: #a9b2c8;
  }
  
 

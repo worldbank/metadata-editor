@@ -182,7 +182,7 @@ Vue.component('vue-global-site-header', {
     },
     template: `
         <div class="vue-global-site-header">
-            <v-app-bar color="primary-dark" dark>
+            <v-app-bar color="primary-dark" dark height="52">
                 <v-toolbar-title>
                 <a :href="BaseUrl" style="color: white;text-decoration: none;">
                 <img :src="BaseUrl + '/vue-app/assets/images/logo-white.svg'" style="height: 20px;margin-right: 1px;">

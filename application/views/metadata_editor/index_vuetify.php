@@ -29,7 +29,7 @@
   }
   .translation-edit { font-size: 0.875rem; background: #fff; color: #222; }
   .translation-edit h5 { font-size: 1.05rem; }
-  .translation-toolbar { position: sticky; top: 56px; z-index: 6; background: #fff; padding: 16px 0 10px; border-bottom: 1px solid #e0e0e0; }
+  .translation-toolbar { position: sticky; top: var(--project-header-h, 56px); z-index: 6; background: #fff; padding: 16px 0 10px; border-bottom: 1px solid #e0e0e0; }
   .translation-language-list { max-height: 360px; overflow-y: auto; border: 1px solid #eee; }
   .translation-lang-chip { min-width: 36px; justify-content: center; font-weight: 600; letter-spacing: 0.03em; }
   .translation-language-list .v-list-item--active { background: #e3f2fd; }
@@ -126,7 +126,7 @@
   <script src="<?php echo base_url();?>vue-app/assets/leaflet.js"></script>
   <!-- Chart.js for data visualization -->
   <script src="<?php echo base_url();?>vue-app/assets/chart.min.js"></script>
-  <link href="<?php echo base_url();?>vue-app/assets/styles.css" rel="stylesheet">
+  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/project-preview.css" rel="stylesheet">
 
   <script src="<?php echo base_url();?>vue-app/assets/json-diff-kit/json-diff-kit.umd.min.js"></script>
@@ -310,6 +310,20 @@
         },
         ProjectVersionInfo(){
           return this.$store.state.project_version_info;
+        },
+        ProjectTypeLabel(){
+          const type = this.dataset_type || this.$store.state.project_type || '';
+          if (!type) {
+            return '';
+          }
+          return this.tLabel(type, type.charAt(0).toUpperCase() + type.slice(1));
+        },
+        ProjectTemplateLabel(){
+          const tpl = this.$store.state.formTemplate || {};
+          if (!tpl.name) {
+            return '';
+          }
+          return tpl.version ? tpl.name + ' ' + tpl.version : tpl.name;
         },
         Title(){          
           const paths = this.schema_core_fields.title || [];
@@ -651,6 +665,21 @@
               this.schema_core_fields = { idno:[], title:[] };
               this.schema_icon = null;
             });
+        },
+        // Translated label, or the fallback when the key is missing from the language files
+        tLabel: function(key, fallback){
+          return (this.$te && this.$te(key)) ? this.$t(key) : fallback;
+        },
+        copyIdno: function(){
+          const idno = this.StudyIDNO;
+          if (!idno || !navigator.clipboard) {
+            return;
+          }
+          navigator.clipboard.writeText(idno).then(() => {
+            EventBus.$emit('onSuccess', this.tLabel('copied', 'Copied') + ': ' + idno);
+          }).catch(() => {
+            EventBus.$emit('onFail', this.tLabel('copy_failed', 'Could not copy'));
+          });
         },
         templateApplyDefaults: function(){
             this.apply_defaults_dialog_key+=1;

@@ -1,22 +1,43 @@
-<nav class="main-header sticky-top navbar navbar-expand navbar-white navbar-light bg-light border-bottom" style="margin-left:0px;">
+<nav class="project-header sticky-top" v-cloak>
 
-    <div class="pl-2" style="overflow:hidden;min-height:35px;margin-right:40px;">
-        <div style="font-size:20px;display:flex;align-items:center;gap:8px;" :title="Title" class="wrap-text">
-            <template v-if="schema_icon">
-                <img :src="schema_icon" alt="" style="width:24px;height:24px;object-fit:contain;">
-            </template>
-            <template v-else>
-                <v-icon style="font-size:x-large;">mdi-file-tree</v-icon>
-            </template>
-            <strong v-cloak>{{Title}}</strong>
-        </div>
-        <!--<div>{{ProjectMetadata.idno}} </div>-->        
+    <div class="ph-crumbs">
+        <a :href="base_url + '/editor'">{{tLabel('projects', 'Projects')}}</a>
+        <v-icon small>mdi-chevron-right</v-icon>
+        <span class="ph-crumb-current" :title="Title">{{Title}}</span>
     </div>
 
-    <div class="ml-auto d-flex align-center project-actions" id="projectMenuBar" ref="projectMenuBar" v-show="!hideProjectSaveOnRoute">
+    <div class="ph-row">
+        <span class="ph-type-icon">
+            <img v-if="schema_icon" :src="schema_icon" alt="" width="22" height="22">
+            <v-icon v-else>mdi-file-tree</v-icon>
+        </span>
+
+        <div class="ph-text">
+            <h1 class="ph-title" :title="Title" dir="auto">{{Title}}</h1>
+            <div class="ph-meta">
+                <span class="ph-type-badge">{{ProjectTypeLabel}}</span>
+                <template v-if="StudyIDNO">
+                    <span class="ph-idno">{{StudyIDNO}}</span>
+                    <button type="button" class="ph-copy" :title="tLabel('copy', 'Copy')" :aria-label="tLabel('copy', 'Copy') + ' IDNO'" @click="copyIdno">
+                        <v-icon small>mdi-content-copy</v-icon>
+                    </button>
+                </template>
+                <template v-if="ProjectTemplateLabel">
+                    <span class="ph-sep">&middot;</span>
+                    <a class="ph-template" @click.prevent="onRouterLinkClick('/')" href="#">{{ProjectTemplateLabel}}</a>
+                </template>
+            </div>
+        </div>
+
+    <div class="d-flex align-center project-actions" id="projectMenuBar" ref="projectMenuBar" v-show="!hideProjectSaveOnRoute">
         <template v-if="UserHasEditAccess">
-        <template v-if="is_dirty">
+            <span class="ph-save-state" :class="{ 'is-dirty': is_dirty }" role="status">
+                <span class="ph-dot"></span>
+                {{ is_dirty ? tLabel('unsaved_changes', 'Unsaved changes') : tLabel('saved', 'Saved') }}
+            </span>
+
             <v-btn
+                v-if="is_dirty"
                 text
                 :title="$t('Cancel changes')"
                 @click="cancelProject"
@@ -25,8 +46,9 @@
             </v-btn>
 
             <v-btn
-                color="primary"
-                dark
+                :color="is_dirty ? 'primary' : undefined"
+                :outlined="!is_dirty"
+                depressed
                 @click="saveProject"
             >
                 <v-icon left>mdi-content-save</v-icon>
@@ -34,18 +56,6 @@
             </v-btn>
         </template>
         <template v-else>
-        <v-btn
-            color="secondary"
-            dark
-            @click="saveProject"
-        >
-            <v-icon left>mdi-content-save</v-icon>
-            {{$t('Save')}}
-        </v-btn>
-        </template>
-
-        </template>
-        <template v-else-if="!UserHasEditAccess">
             <v-chip
                 small
                 outlined
@@ -58,24 +68,26 @@
             </v-chip>
         </template>
 
-        <!--
-        <v-btn color="primary"  large icon  style="margin-left:23px;">
-            <v-icon>mdi-alpha-t-box-outline</v-icon>
+        <v-btn outlined depressed @click="onRouterLinkClick('/validation-report')" :title="tLabel('validation_report', 'Validation report')">
+            <v-icon left>mdi-shield-check-outline</v-icon>
+            {{tLabel('validate_project', 'Validate')}}
         </v-btn>
-        -->
 
     <template>
     <div class="text-center">
         <v-menu min-width="600px">
         <template v-slot:activator="{ on, attrs }">
-            
+
             <v-btn
                 v-bind="attrs"
                 v-on="on"
-                icon
-                color="primary"
+                outlined
+                depressed
+                class="ph-more"
+                :aria-label="tLabel('more_actions', 'More actions')"
+                :title="tLabel('more_actions', 'More actions')"
             >
-                <v-icon>mdi-dots-vertical</v-icon>
+                <v-icon>mdi-dots-horizontal</v-icon>
             </v-btn>
 
         </template>
@@ -276,6 +288,12 @@
         </v-menu>
     </div>
     </template>
+
+        <v-btn color="primary" depressed @click="onRouterLinkClick('/publish')">
+            <v-icon left>mdi-arrow-top-right-thick</v-icon>
+            {{tLabel('publish', 'Publish')}}
+        </v-btn>
+    </div>
     </div>
 
 </nav>
