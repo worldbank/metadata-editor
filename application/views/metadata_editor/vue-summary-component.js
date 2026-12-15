@@ -26,6 +26,11 @@ Vue.component('summary-component', {
         ProjectType(state){
             return this.$store.state.project_type;
         },
+        templateLabel(){
+            const t = this.$store.state.formTemplate;
+            if (!t || !t.name) return '—';
+            return t.version ? (t.name + ' · ' + t.version) : t.name;
+        },
         summaryTemplatesComponentKey(){
             return String(this.ProjectID) + '-' + String(this.projectTemplateUID || '');
         }
@@ -64,99 +69,64 @@ Vue.component('summary-component', {
         },
     },
     template: `
-            <div class="summary-component mt-3 container-fluid">
+            <div class="summary-component container-fluid pt-5 mt-5">
 
-                <div class="row">
-                    <div class="col-12">
-                        <v-card>
-                            <v-card-text>
-                            <div class="row">
-                            <div class="col-3" >
-                                <div class="thumbnail-container">
-                                    <project-thumbnail/>
-                                </div>
-                            </div>
-                            <div class="col-9" >
-
-                            <!-- project info -->
-                            <div class="project-info-container row">
-                                <div class="col-6">
-
-                                    <div class="mb-3">
-                                        <strong>{{$t("Project owner")}}:</strong>
-                                        <div class="text-capitalize">{{project_edit_stats.username_cr}}</div>
-                                    </div>
-
-                                    <div class="mb-3">
-                                        <strong>{{$t("Last changed by")}}:</strong>
-                                        <div class="text-capitalize">{{project_edit_stats.username}}</div>
-                                    </div>
-
-                                    <div class="mb-3">
-                                        <strong>{{$t("Project IDNO")}}:</strong>
-                                        <div class="text-capitalize">{{ProjectIDNo}}</div>
-                                    </div>
-
-
-                                </div>
-                                <div class="col-6">
-
-                                    <div class="mb-3">
-                                        <strong>{{$t("Created on")}}:</strong>
-                                        <div>{{momentDate(project_edit_stats.created)}}</div>
-                                    </div>
-
-                                    <div class="mb-3">
-                                        <strong>{{$t("Changed on")}}:</strong>
-                                        <div>{{momentDate(project_edit_stats.changed)}}</div>
-                                    </div>
-
-                                    <div class="mb-3">
-                                        <strong>{{$t("version")}}:</strong>
-                                        <div v-if="ProjectVersionInfo && ProjectVersionInfo.version_number">{{ProjectVersionInfo.version_number}}</div>
-                                        <div v-else>{{$t('latest')}}</div>
-                                    </div>
-
-                                </div>
-
-                            </div>
-
-                            <!-- end -->
-
-
-                            </div>
-                            </div>
-
-                            </v-card-text>
-                        </v-card>
-                    </div>
-
-                    <div class="col-6">
-                        <div>
-                            <summary-templates-component :key="summaryTemplatesComponentKey"></summary-templates-component>
+                <v-card class="page-card ov-project-card mb-5">
+                    <div class="ov-project">
+                        <div class="ov-thumb">
+                            <project-thumbnail/>
                         </div>
+                        <dl class="ov-facts">
+                            <div class="ov-fact">
+                                <dt>{{$t("Project IDNO")}}</dt>
+                                <dd class="ov-mono">{{ProjectIDNo || '—'}}</dd>
+                            </div>
+                            <div class="ov-fact">
+                                <dt>{{$t("Template")}}</dt>
+                                <dd>{{templateLabel}}</dd>
+                            </div>
+                            <div class="ov-fact">
+                                <dt>{{$t("version")}}</dt>
+                                <dd v-if="ProjectVersionInfo && ProjectVersionInfo.version_number">{{ProjectVersionInfo.version_number}}</dd>
+                                <dd v-else>{{$t('latest')}}</dd>
+                            </div>
+                            <div class="ov-fact">
+                                <dt>{{$t("Project owner")}}</dt>
+                                <dd class="ov-name">{{project_edit_stats.username_cr || '—'}}</dd>
+                            </div>
+                            <div class="ov-fact">
+                                <dt>{{$t("Created on")}}</dt>
+                                <dd>{{project_edit_stats.created ? momentDate(project_edit_stats.created) : '—'}}</dd>
+                            </div>
+                            <div class="ov-fact">
+                                <dt>{{$t("Changed on")}}</dt>
+                                <dd>
+                                    {{project_edit_stats.changed ? momentDate(project_edit_stats.changed) : '—'}}
+                                    <span v-if="project_edit_stats.username" class="ov-muted">by <span class="ov-name">{{project_edit_stats.username}}</span></span>
+                                </dd>
+                            </div>
+                        </dl>
+                    </div>
+                </v-card>
+
+                <div class="ov-columns">
+                    <div class="ov-col">
+                        <summary-templates-component :key="summaryTemplatesComponentKey"></summary-templates-component>
 
                         <div class="project-validation-container">
                             <template-validation-component></template-validation-component>
                         </div>
                     </div>
 
-                    <div class="col-6" >
+                    <div class="ov-col">
+                        <!-- project sharing -->
+                        <vue-summary-sharing-stats></vue-summary-sharing-stats>
 
-                        <div class="mb-5">
-                            <!-- project sharing -->
-                            <vue-summary-sharing-stats></vue-summary-sharing-stats>
-                        </div>
+                        <!-- project collections -->
+                        <vue-summary-collections></vue-summary-collections>
 
-                        <div class="mb-5">
-                            <!-- project collections -->
-                            <vue-summary-collections></vue-summary-collections>
-                        </div>
-
-                        <div class="mb-5">
-                            <!-- project tags -->
-                            <vue-project-tags></vue-project-tags>
-                        </div>
+                        <!-- project tags -->
+                        <vue-project-tags></vue-project-tags>
 
                         <v-card>
                             <v-card-title class="d-flex justify-space-between">
@@ -173,9 +143,7 @@ Vue.component('summary-component', {
                                 </div>
                             </v-card-text>
                         </v-card>
-
                     </div>
-
                 </div>
 
             </div>
