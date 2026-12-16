@@ -1271,20 +1271,22 @@ html {
     position: sticky;
     top: 0;
     z-index: 1001;
-    padding: 8px 20px 12px;
+    padding: 6px 16px 8px;
     background: #fff;
     border-bottom: 1px solid #eef0f5;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
 }
 
 #app .sidebar-search .v-text-field--outlined.v-input--dense > .v-input__control > .v-input__slot {
-    min-height: 36px;
-    padding: 0 10px;
+    min-height: 32px;
+    padding: 0 8px;
     border-radius: 8px;
     background: #fff;
 }
 
+/* the label gap is hidden globally, so the border must not leave room for it */
 #app .sidebar-search .v-text-field--outlined fieldset {
+    top: 0;
     border: 1px solid #cfd5e3;
     border-radius: 8px;
 }
@@ -1334,10 +1336,10 @@ html {
     position: relative;
     display: inline-grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     margin-left: 2px;
-    margin-right: -4px;
+    margin-right: -2px;
     border-radius: 6px;
     border: 0;
     background: none;
