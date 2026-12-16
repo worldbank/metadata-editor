@@ -81,7 +81,7 @@ Vue.component('variables-validation', {
         },
         pageTitle: function() {
             var label = this.fileLabel || this.fid || '';
-            return (this.$t('variables_validation') || 'Variables validation') + (label ? ' — ' + label : '');
+            return label;
         },
         renamesToApply: function() {
             var vm = this;
@@ -107,14 +107,14 @@ Vue.component('variables-validation', {
         suggestOptions: function() {
             var opts = [];
             if (this.leadingUnderscoreItems.length > 0) {
-                opts.push({ value: 'add_prefix_leading_underscore', text: (this.$t('add_prefix_leading_underscore') || 'Add prefix') + ' (' + this.leadingUnderscoreItems.length + ')' });
-                opts.push({ value: 'remove_leading_underscore', text: (this.$t('remove_leading_underscore') || 'Remove leading _') + ' (' + this.leadingUnderscoreItems.length + ')' });
+                opts.push({ value: 'add_prefix_leading_underscore', text: (this.$t('add_prefix_leading_underscore')) + ' (' + this.leadingUnderscoreItems.length + ')' });
+                opts.push({ value: 'remove_leading_underscore', text: (this.$t('remove_leading_underscore')) + ' (' + this.leadingUnderscoreItems.length + ')' });
             }
             if (this.startsWithNumberItems.length > 0) {
-                opts.push({ value: 'add_prefix_starts_with_number', text: (this.$t('add_prefix_starts_with_number') || 'Add prefix (numbers)') + ' (' + this.startsWithNumberItems.length + ')' });
+                opts.push({ value: 'add_prefix_starts_with_number', text: (this.$t('add_prefix_starts_with_number')) + ' (' + this.startsWithNumberItems.length + ')' });
             }
             if (this.invalidCharsItems.length > 0) {
-                opts.push({ value: 'replace_invalid_chars', text: (this.$t('replace_invalid_chars') || 'Replace invalid chars') + ' (' + this.invalidCharsItems.length + ')' });
+                opts.push({ value: 'replace_invalid_chars', text: (this.$t('replace_invalid_chars')) + ' (' + this.invalidCharsItems.length + ')' });
             }
             return opts;
         },
@@ -184,12 +184,12 @@ Vue.component('variables-validation', {
             var newNamesSeen = {};
             for (var r = 0; r < renames.length; r++) {
                 var n = String(renames[r].new_name).trim();
-                if (n.length > 32) return { valid: false, message: vm.$t('too_long') || 'Variable name cannot be longer than 32 characters.' };
-                if (!/^[a-zA-Z]/.test(n)) return { valid: false, message: vm.$t('leading_underscore') || 'Variable name must start with a letter.' };
-                if (!/^[a-zA-Z0-9_]+$/.test(n)) return { valid: false, message: vm.$t('invalid_chars') || 'Variable name may only contain letters, numbers, and underscores.' };
-                if (newNamesSeen[n] && newNamesSeen[n] !== renames[r].old_name) return { valid: false, message: (vm.$t('duplicate_new_name') || 'Duplicate new name: ') + n };
+                if (n.length > 32) return { valid: false, message: n + ': ' + vm.$t('var_rule_max_length') };
+                if (!/^[a-zA-Z]/.test(n)) return { valid: false, message: n + ': ' + vm.$t('var_rule_start_letter') };
+                if (!/^[a-zA-Z0-9_]+$/.test(n)) return { valid: false, message: n + ': ' + vm.$t('var_rule_chars') };
+                if (newNamesSeen[n] && newNamesSeen[n] !== renames[r].old_name) return { valid: false, message: (vm.$t('duplicate_new_name')) + n };
                 newNamesSeen[n] = renames[r].old_name;
-                if (namesNotBeingRenamed.indexOf(n) !== -1) return { valid: false, message: (vm.$t('name_already_used') || 'Name already in use: ') + n };
+                if (namesNotBeingRenamed.indexOf(n) !== -1) return { valid: false, message: (vm.$t('name_already_used')) + n };
             }
             return { valid: true, message: '' };
         },
@@ -224,28 +224,35 @@ Vue.component('variables-validation', {
                 return vm.selectedInvalidNames.indexOf(i.name) !== -1;
             });
         },
-        openSuggestConfirm: function(opt, scopeAll) {
+        openSuggestConfirm: async function(opt, scopeAll) {
+            var count = this.getSuggestAffectedItems(opt.value, scopeAll).length;
+            var confirmed = await PageConfirm.ask({
+                title: this.$t('apply_suggestion'),
+                message: this.$t('confirm_bulk_fix', { count: count }),
+                confirmLabel: this.$t('apply')
+            });
+            if (!confirmed) return;
             this.suggestConfirmActionType = opt.value;
             this.suggestConfirmActionLabel = opt.text;
             this.suggestConfirmScopeAll = !!scopeAll;
-            this.suggestConfirmCount = this.getSuggestAffectedItems(opt.value, scopeAll).length;
-            this.suggestConfirmDialog = true;
+            this.suggestConfirmCount = count;
+            this.confirmApplySuggestion();
         },
         batchRemoveLeadingUnderscore: function() {
             var n = this.leadingUnderscoreItems.length;
-            this.openSuggestConfirm({ value: 'remove_leading_underscore', text: (this.$t('remove_leading_underscore') || 'Remove leading underscore') + ' (' + n + ')' }, true);
+            this.openSuggestConfirm({ value: 'remove_leading_underscore', text: (this.$t('remove_leading_underscore')) + ' (' + n + ')' }, true);
         },
         batchAddPrefixLeadingUnderscore: function() {
             var n = this.leadingUnderscoreItems.length;
-            this.openSuggestConfirm({ value: 'add_prefix_leading_underscore', text: (this.$t('add_prefix_leading_underscore') || 'Add prefix') + ' (' + n + ')' }, true);
+            this.openSuggestConfirm({ value: 'add_prefix_leading_underscore', text: (this.$t('add_prefix_leading_underscore')) + ' (' + n + ')' }, true);
         },
         batchReplaceInvalidChars: function() {
             var n = this.invalidCharsOrTooLongItems.length;
-            this.openSuggestConfirm({ value: 'replace_invalid_chars', text: (this.$t('replace_invalid_chars') || 'Replace invalid chars with _') + ' (' + n + ')' }, true);
+            this.openSuggestConfirm({ value: 'replace_invalid_chars', text: (this.$t('replace_invalid_chars')) + ' (' + n + ')' }, true);
         },
         batchAddPrefixStartsWithNumber: function() {
             var n = this.startsWithNumberItems.length;
-            this.openSuggestConfirm({ value: 'add_prefix_starts_with_number', text: (this.$t('add_prefix_starts_with_number') || 'Add prefix for numbers') + ' (' + n + ')' }, true);
+            this.openSuggestConfirm({ value: 'add_prefix_starts_with_number', text: (this.$t('add_prefix_starts_with_number')) + ' (' + n + ')' }, true);
         },
         closeSuggestConfirm: function() {
             this.suggestConfirmDialog = false;
@@ -289,10 +296,17 @@ Vue.component('variables-validation', {
         resetRowSuggestion: function(item) {
             this.$set(this.proposedNewNames, item.name, this.getDefaultSuggestion(item));
         },
-        openApplyConfirm: function() {
+        openApplyConfirm: async function() {
             this.pendingRenamesCount = this.renamesToApply.length;
             this.applyError = '';
-            this.applyConfirmDialog = true;
+            var confirmed = await PageConfirm.ask({
+                title: this.$t('apply_renames'),
+                message: this.$t('confirm_apply_renames', { count: this.pendingRenamesCount }),
+                confirmLabel: this.$t('apply')
+            });
+            if (confirmed) {
+                this.applyRenames();
+            }
         },
         closeApplyConfirm: function() {
             this.applyConfirmDialog = false;
@@ -317,7 +331,7 @@ Vue.component('variables-validation', {
                     vm.renameLoading = false;
                     var data = response.data || {};
                     if (data.errors && data.errors.length > 0) {
-                        vm.applyError = (data.errors[0].message) || 'Some renames failed';
+                        vm.applyError = data.errors[0].message || vm.$t('failed');
                         return;
                     }
                     vm.closeApplyConfirm();
@@ -326,12 +340,12 @@ Vue.component('variables-validation', {
                         vm.$store.dispatch('loadVariables', { dataset_id: vm.projectId, fid: vm.fid });
                     }
                     if (typeof EventBus !== 'undefined') {
-                        EventBus.$emit('onSuccess', (vm.$t('variables_renamed') || 'Variables renamed.'));
+                        EventBus.$emit('onSuccess', (vm.$t('variables_renamed')));
                     }
                 })
                 .catch(function(err) {
                     vm.renameLoading = false;
-                    vm.applyError = (err.response && err.response.data && err.response.data.message) ? err.response.data.message : (vm.$t('failed') || 'Failed');
+                    vm.applyError = (err.response && err.response.data && err.response.data.message) ? err.response.data.message : (vm.$t('failed'));
                 });
         },
         applyRenames: function() {
@@ -373,12 +387,12 @@ Vue.component('variables-validation', {
                         vm.invalid_names = [];
                     }
                     if ((cols && cols.status !== 'success') || (names && names.status !== 'success')) {
-                        vm.error = vm.$t('failed') || 'Failed to load';
+                        vm.error = vm.$t('failed');
                     }
                 })
                 .catch(function(err) {
                     vm.loading = false;
-                    vm.error = (err.response && err.response.data && err.response.data.message) ? err.response.data.message : (vm.$t('failed') || 'Failed to load');
+                    vm.error = (err.response && err.response.data && err.response.data.message) ? err.response.data.message : (vm.$t('failed'));
                 });
         },
         suggestNewName: function(item, actionType, prefix) {
@@ -408,15 +422,15 @@ Vue.component('variables-validation', {
             return axios.post(url, { file_ids: [this.fid], dry_run: dryRun }).then(function(response) {
                 var results = (response.data && response.data.results) || [];
                 var r = results[0];
-                if (!r) throw new Error('No result');
-                if (r.status === 'failed') throw new Error(r.message || 'Failed');
+                if (!r) throw new Error('');
+                if (r.status === 'failed') throw new Error(r.message || '');
                 return r;
             });
         },
         errorMessage: function(err) {
             if (err && err.response && err.response.data && err.response.data.message) return err.response.data.message;
             if (err && err.message) return err.message;
-            return this.$t('failed') || 'Failed';
+            return this.$t('failed');
         },
         removeFromMetadata: function() {
             var vm = this;
@@ -467,258 +481,214 @@ Vue.component('variables-validation', {
         },
         reasonLabel: function(reason) {
             var labels = {
-                leading_underscore: this.$t('leading_underscore') || 'Leading underscore',
-                starts_with_number: this.$t('starts_with_number') || 'Starts with number',
-                invalid_chars: this.$t('invalid_chars') || 'Invalid characters',
-                too_long: this.$t('too_long') || 'Too long',
-                empty: this.$t('empty') || 'Empty'
+                leading_underscore: this.$t('leading_underscore'),
+                starts_with_number: this.$t('starts_with_number'),
+                invalid_chars: this.$t('invalid_chars'),
+                too_long: this.$t('too_long'),
+                empty: this.$t('empty')
             };
             return labels[reason] || reason;
         }
     },
     template: `
-        <div class="variables-validation-page container-fluid pt-4 pb-5">
-            <v-card>
-                <v-card-title class="mt-4">
-                    <v-btn icon class="mr-2" @click="goToVariables" :title="$t('variables')">
-                        <v-icon>mdi-arrow-left</v-icon>
-                    </v-btn>
-                    <span>{{ pageTitle }}</span>
-                </v-card-title>
-                <v-card-text class="pt-4">
-                    <div v-if="loading" class="d-flex align-center justify-center py-5">
-                        <v-progress-circular indeterminate color="primary" size="40"></v-progress-circular>
-                        <span class="ml-3">{{ $t('loading') }}...</span>
+        <div class="variables-validation-page container-fluid pt-5 mt-5">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div class="d-flex align-center vv-head-title">
+                        <v-btn icon small class="mr-2" @click="goToVariables" :title="$t('variables')" :aria-label="$t('variables')">
+                            <v-icon small>mdi-arrow-left</v-icon>
+                        </v-btn>
+                        <div>
+                            <div class="page-card-title">{{ $t('variables_validation') }}</div>
+                            <div class="page-card-sub" v-if="pageTitle">{{ pageTitle }}</div>
+                        </div>
                     </div>
-                    <div v-else-if="error" class="alert alert-danger">{{ error }}</div>
-                    <template v-else>
-                        <v-tabs v-model="activeTab" class="mb-3">
-                            <v-tab>
-                                {{ $t('metadata_columns_diff') || 'Sync with CSV' }}
-                                <v-badge v-if="columnsInDbNotInCsvCount > 0" color="error" inline class="ml-1">
-                                    <template v-slot:badge><span class="white--text">{{ columnsInDbNotInCsvCount }}</span></template>
-                                </v-badge>
-                            </v-tab>
-                            <v-tab>
-                                {{ $t('invalid_variable_names') || 'Invalid variable names' }}
-                                <v-badge v-if="invalidNamesCount > 0" color="error" inline class="ml-1">
-                                    <template v-slot:badge><span class="white--text">{{ invalidNamesCount }}</span></template>
-                                </v-badge>
-                            </v-tab>
-                        </v-tabs>
-                        <v-tabs-items v-model="activeTab">
-                            <v-tab-item>
-                                <div v-if="!hasSyncMismatch && columns_diff" class="alert alert-success">
-                                    {{ $t('variables_match_csv') || 'Variables match CSV.' }}
+                </div>
+
+                <div v-if="loading" class="page-empty-state">
+                    <v-progress-circular indeterminate color="primary" size="28" width="3"></v-progress-circular>
+                    <div>{{ $t('loading') }}</div>
+                </div>
+                <div v-else-if="error" class="page-card-body">
+                    <div class="vv-note is-error">{{ error }}</div>
+                </div>
+                <template v-else>
+                    <v-tabs v-model="activeTab" class="vv-tabs">
+                        <v-tab>
+                            {{ $t('metadata_columns_diff') }}
+                            <span v-if="columnsInDbNotInCsvCount > 0" class="vv-tab-count">{{ columnsInDbNotInCsvCount }}</span>
+                        </v-tab>
+                        <v-tab>
+                            {{ $t('invalid_variable_names') }}
+                            <span v-if="invalidNamesCount > 0" class="vv-tab-count">{{ invalidNamesCount }}</span>
+                        </v-tab>
+                    </v-tabs>
+
+                    <v-tabs-items v-model="activeTab">
+                        <v-tab-item>
+                            <div v-if="!hasSyncMismatch" class="page-empty-state">
+                                <v-icon size="40" class="vv-ok-icon">mdi-check-circle-outline</v-icon>
+                                <div class="page-empty-title">{{ $t('variables_match_csv') }}</div>
+                            </div>
+                            <div v-else class="page-card-body">
+                                <p class="vv-help">{{ $t('columns_in_db_not_in_csv_help') }}</p>
+                                <table v-if="columnsInDbNotInCsvCount > 0" class="table table-sm page-table vv-table vv-sync-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="vv-num">#</th>
+                                            <th>{{ $t('variable') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="(name, index) in columnsInDbNotInCsv" :key="'sync-' + name">
+                                            <td class="vv-num">{{ index + 1 }}</td>
+                                            <td class="vv-name">{{ name }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <div class="vv-actions" v-if="columnsInDbNotInCsvCount > 0">
+                                    <v-btn class="page-btn page-btn-danger" outlined small @click="removeFromMetadata">
+                                        <v-icon small>mdi-trash-can-outline</v-icon>{{ $t('remove_n_variables', { count: columnsInDbNotInCsvCount }) }}
+                                    </v-btn>
                                 </div>
-                                <div v-else-if="hasSyncMismatch" class="pt-2">
-                                    <p class="text-body-2 mb-3">{{ $t('columns_in_db_not_in_csv_help') || 'Variables in metadata that are not in the CSV:' }}</p>
-                                    <div v-if="columnsInDbNotInCsvCount > 0" class="mb-3" style="width: fit-content;">
-                                        <table class="table table-bordered table-sm">
-                                            <thead>
-                                                <tr>
-                                                    <th style="width: 60px;">#</th>
-                                                    <th>{{ $t('variable') || 'Variable' }}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr v-for="(name, index) in columnsInDbNotInCsv" :key="'sync-' + name">
-                                                    <td>{{ index + 1 }}</td>
-                                                    <td>{{ name }}</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
+                            </div>
+                        </v-tab-item>
+
+                        <v-tab-item>
+                            <div v-if="!hasInvalidNames" class="page-empty-state">
+                                <v-icon size="40" class="vv-ok-icon">mdi-check-circle-outline</v-icon>
+                                <div class="page-empty-title">{{ $t('all_variable_names_valid') }}</div>
+                            </div>
+                            <div v-else class="page-card-body">
+                                <div class="vv-note is-info vv-rules">
+                                    <v-icon small>mdi-information-outline</v-icon>
+                                    <div>
+                                        <span class="vv-rules-title">{{ $t('invalid_variable_names_rules_title') }}</span>
+                                        {{ $t('var_rule_start_letter') }} · {{ $t('var_rule_chars') }} · {{ $t('var_rule_max_length') }}
                                     </div>
-                                    <p v-else class="text-body-2 text-secondary">{{ $t('none') || 'None' }}</p>
-                                    <v-btn v-if="columnsInDbNotInCsvCount > 0" color="warning" dark @click="removeFromMetadata">
-                                        {{ $t('remove') }} ({{ columnsInDbNotInCsvCount }})
+                                </div>
+
+                                <div v-if="hasBatchFixSections" class="vv-fix">
+                                    <div class="vv-fix-head">
+                                        <div>
+                                            <div class="vv-fix-title">{{ $t('batch_fix') }}</div>
+                                            <div class="vv-fix-note">{{ $t('batch_fix_note') }}</div>
+                                        </div>
+                                        <label class="vv-prefix">
+                                            <span>{{ $t('prefix') }}</span>
+                                            <input type="text" v-model="batchPrefix" class="vv-input vv-prefix-input">
+                                        </label>
+                                    </div>
+                                    <div v-if="leadingUnderscoreItems.length > 0" class="vv-fix-row">
+                                        <span class="page-group-count">{{ leadingUnderscoreItems.length }}</span>
+                                        <span class="vv-fix-label">{{ $t('variables_with_leading_underscores') }}</span>
+                                        <div class="vv-fix-actions">
+                                            <v-btn class="page-btn" outlined small @click="batchRemoveLeadingUnderscore">{{ $t('remove_leading_underscore') }}</v-btn>
+                                            <v-btn class="page-btn" outlined small @click="batchAddPrefixLeadingUnderscore">{{ $t('add_prefix_leading_underscore') }}</v-btn>
+                                        </div>
+                                    </div>
+                                    <div v-if="invalidCharsOrTooLongItems.length > 0" class="vv-fix-row">
+                                        <span class="page-group-count">{{ invalidCharsOrTooLongItems.length }}</span>
+                                        <span class="vv-fix-label">{{ $t('variables_with_invalid_characters') }}</span>
+                                        <div class="vv-fix-actions">
+                                            <v-btn class="page-btn" outlined small @click="batchReplaceInvalidChars">{{ $t('replace_invalid_chars') }}</v-btn>
+                                        </div>
+                                    </div>
+                                    <div v-if="startsWithNumberItems.length > 0" class="vv-fix-row">
+                                        <span class="page-group-count">{{ startsWithNumberItems.length }}</span>
+                                        <span class="vv-fix-label">{{ $t('variables_starting_with_number') }}</span>
+                                        <div class="vv-fix-actions">
+                                            <v-btn class="page-btn" outlined small @click="batchAddPrefixStartsWithNumber">{{ $t('add_prefix_starts_with_number') }}</v-btn>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <p class="vv-help">{{ $t('edit_new_name_help') }}</p>
+                                <div v-if="applyError" class="vv-note is-error">{{ applyError }}</div>
+                                <table class="table table-sm page-table vv-table vv-rename-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="vv-check-col">
+                                                <input type="checkbox" class="vv-check" :checked="allInvalidSelected" @change="setSelectAll($event.target.checked)" :aria-label="$t('select_all')">
+                                            </th>
+                                            <th class="vv-num">#</th>
+                                            <th>{{ $t('variable') }}</th>
+                                            <th>{{ $t('issue') }}</th>
+                                            <th>{{ $t('new_name') }}</th>
+                                            <th class="vv-row-actions"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="(item, index) in invalid_names" :key="'inv-' + item.name" :class="{ 'is-selected': isSelected(item.name) }">
+                                            <td class="vv-check-col">
+                                                <input type="checkbox" class="vv-check" :checked="isSelected(item.name)" @change="toggleSelect(item.name)" :aria-label="item.name">
+                                            </td>
+                                            <td class="vv-num">{{ index + 1 }}</td>
+                                            <td class="vv-name">{{ item.name }}</td>
+                                            <td><span class="vv-issue" :class="'is-' + item.reason">{{ reasonLabel(item.reason) }}</span></td>
+                                            <td>
+                                                <input type="text" class="vv-input vv-name-input" :value="proposedNewNames[item.name]" @input="updateProposedName(item.name, $event.target.value)" :placeholder="getDefaultSuggestion(item)">
+                                            </td>
+                                            <td class="vv-row-actions">
+                                                <v-btn icon x-small @click="resetRowSuggestion(item)" :title="$t('reset')" :aria-label="$t('reset')">
+                                                    <v-icon small>mdi-restore</v-icon>
+                                                </v-btn>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <div class="vv-actions">
+                                    <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="!hasPendingRenames" :loading="renameLoading" @click="openApplyConfirm">
+                                        {{ $t('apply_rename') }} ({{ renamesToApply.length }})
                                     </v-btn>
                                 </div>
-                            </v-tab-item>
-                            <v-tab-item>
-                                <v-alert v-if="hasInvalidNames" type="warning" outlined dense class="mb-3">
-                                    <div class="font-weight-medium mb-2">{{ $t('invalid_variable_names_rules_title') || 'Variable name rules:' }}</div>
-                                    <ul class="mb-0 pl-3" style="list-style-type: disc;">
-                                        <li>{{ $t('var_rule_start_letter') || 'Must start with a letter (a–z, A–Z)' }}</li>
-                                        <li>{{ $t('var_rule_chars') || 'Only letters, numbers, and underscores (no spaces or special characters)' }}</li>
-                                        <li>{{ $t('var_rule_max_length') || 'Maximum 32 characters' }}</li>
-                                    </ul>
-                                </v-alert>
-                                <div v-if="!hasInvalidNames" class="alert alert-success">
-                                    {{ $t('all_variable_names_valid') || 'All variable names are valid.' }}
-                                </div>
-                                <div v-else>
-                                    <v-expansion-panels v-if="hasBatchFixSections" v-model="batchFixExpanded" flat class="mb-3" style="border: 1px solid rgba(0,0,0,.12); border-radius: 4px;">
-                                        <v-expansion-panel>
-                                            <v-expansion-panel-header class="py-2">
-                                                <div>
-                                                    <div class="font-weight-medium">{{ $t('batch_fix') || 'Bulk fix' }}</div>
-                                                    <div class="text-caption grey--text text--darken-1 mt-0 pt-0">{{ $t('batch_fix_note') || 'Apply bulk fix to all variables with the same issue.' }}</div>
-                                                </div>
-                                            </v-expansion-panel-header>
-                                            <v-expansion-panel-content class="pt-0">
-                                                <v-card v-if="leadingUnderscoreItems.length > 0" outlined class="mb-3">
-                                                    <v-card-subtitle class="font-weight-medium pb-1 d-flex align-center">
-                                                        <v-chip small class="mr-2" color="grey lighten-2">{{ leadingUnderscoreItems.length }}</v-chip>
-                                                        {{ $t('variables_with_leading_underscores') || 'Variables with leading underscores' }}
-                                                    </v-card-subtitle>
-                                                    <v-card-text class="pt-0">
-                                                        <v-row no-gutters class="flex-column">
-                                                            <v-col class="pa-3 rounded grey lighten-4 mb-2">
-                                                                <div class="text-caption grey--text text--darken-1 mb-1">{{ $t('remove_leading_underscore') || 'Remove leading underscore' }}</div>
-                                                                <v-btn small outlined @click="batchRemoveLeadingUnderscore">{{ $t('remove_leading_underscore') || 'Remove underscore' }}</v-btn>
-                                                            </v-col>
-                                                            <v-col class="pa-3 rounded grey lighten-4">
-                                                                <div class="text-caption grey--text text--darken-1 mb-2">{{ $t('add_prefix_leading_underscore') || 'Add prefix' }}</div>
-                                                                <v-row align="center" no-gutters>
-                                                                    <v-col cols="12" sm="auto" class="pr-2 mb-2 mb-sm-0">
-                                                                        <label class="text-body-2 grey--text text--darken-1 mr-2">{{ $t('prefix') || 'Prefix' }}</label>
-                                                                        <input type="text" v-model="batchPrefix" class="form-control form-control-sm d-inline-block" style="width: 80px; vertical-align: middle;">
-                                                                    </v-col>
-                                                                    <v-col cols="12" sm="auto">
-                                                                        <v-btn small outlined @click="batchAddPrefixLeadingUnderscore">{{ $t('add_prefix_leading_underscore') || 'Add prefix' }}</v-btn>
-                                                                    </v-col>
-                                                                </v-row>
-                                                            </v-col>
-                                                        </v-row>
-                                                    </v-card-text>
-                                                </v-card>
-                                                <v-card v-if="invalidCharsOrTooLongItems.length > 0" outlined class="mb-3">
-                                                    <v-card-subtitle class="font-weight-medium pb-1 d-flex align-center">
-                                                        <v-chip small class="mr-2" color="grey lighten-2">{{ invalidCharsOrTooLongItems.length }}</v-chip>
-                                                        {{ $t('variables_with_invalid_characters') || 'Variables with invalid characters' }}
-                                                    </v-card-subtitle>
-                                                    <v-card-text class="pt-0">
-                                                        <v-btn small outlined @click="batchReplaceInvalidChars">{{ $t('replace_invalid_chars') || 'Replace special characters with underscore' }}</v-btn>
-                                                    </v-card-text>
-                                                </v-card>
-                                                <v-card v-if="startsWithNumberItems.length > 0" outlined>
-                                                    <v-card-subtitle class="font-weight-medium pb-1 d-flex align-center">
-                                                        <v-chip small class="mr-2" color="grey lighten-2">{{ startsWithNumberItems.length }}</v-chip>
-                                                        {{ $t('variables_starting_with_number') || 'Variables starting with a number' }}
-                                                    </v-card-subtitle>
-                                                    <v-card-text class="pt-0">
-                                                        <div class="d-flex flex-wrap align-center">
-                                                            <span class="text-body-2 mr-2 mb-1">{{ $t('prefix') || 'Prefix' }}:</span>
-                                                            <input type="text" v-model="batchPrefix" class="form-control form-control-sm mr-2 mb-1" style="width: 80px;">
-                                                            <v-btn small outlined class="mb-1" @click="batchAddPrefixStartsWithNumber">{{ $t('add_prefix_starts_with_number') || 'Add prefix' }}</v-btn>
-                                                        </div>
-                                                    </v-card-text>
-                                                </v-card>
-                                            </v-expansion-panel-content>
-                                        </v-expansion-panel>
-                                    </v-expansion-panels>
-                                    <p class="text-body-2 mb-2 mt-5">{{ $t('edit_new_name_help') || 'Edit the New name column. Check the variables you want to rename, then click Apply rename. Use Bulk fix to apply actions by issue type.' }}</p>
-                                    <div v-if="applyError" class="alert alert-danger mb-2">{{ applyError }}</div>
-                                    <table class="table table-bordered table-sm mb-3" style="width: 100%; max-width: 900px;">
-                                        <thead>
-                                            <tr>
-                                                <th style="width: 44px;">
-                                                    <input type="checkbox" :checked="allInvalidSelected" @change="setSelectAll($event.target.checked)" title="">
-                                                </th>
-                                                <th style="width: 50px;">#</th>
-                                                <th>{{ $t('variable') || 'Variable' }}</th>
-                                                <th>{{ $t('issue') || 'Issue' }}</th>
-                                                <th style="min-width: 200px;">{{ $t('new_name') || 'New name' }}</th>
-                                                <th style="width: 80px;"></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr v-for="(item, index) in invalid_names" :key="'inv-' + item.name">
-                                                <td>
-                                                    <input type="checkbox" :checked="isSelected(item.name)" @change="toggleSelect(item.name)" title="">
-                                                </td>
-                                                <td>{{ index + 1 }}</td>
-                                                <td><code>{{ item.name }}</code></td>
-                                                <td>{{ reasonLabel(item.reason) }}</td>
-                                                <td>
-                                                    <input type="text" :value="proposedNewNames[item.name]" @input="updateProposedName(item.name, $event.target.value)" :placeholder="getDefaultSuggestion(item)" style="width: 200px;" class="form-control form-control-sm">
-                                                </td>
-                                                <td>
-                                                    <v-btn x-small text @click="resetRowSuggestion(item)" :title="$t('reset') || 'Reset'">{{ $t('reset') || 'Reset' }}</v-btn>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                    <v-btn color="primary" :disabled="!hasPendingRenames" :loading="renameLoading" @click="openApplyConfirm">
-                                        {{ $t('apply_rename') || 'Apply rename' }} ({{ renamesToApply.length }})
-                                    </v-btn>
-                                </div>
-                            </v-tab-item>
-                        </v-tabs-items>
-                    </template>
-                </v-card-text>
+                            </div>
+                        </v-tab-item>
+                    </v-tabs-items>
+                </template>
             </v-card>
 
-            <!-- Confirm remove from metadata -->
-            <v-dialog v-model="confirmRemove" max-width="560" persistent scrollable>
-                <v-card>
-                    <v-card-title class="text-subtitle-1">{{ $t('remove_unmatched_variables') }}</v-card-title>
-                    <v-card-text>
+            <v-dialog v-model="confirmRemove" max-width="560" persistent scrollable content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{ $t('remove_unmatched_variables') }}</div>
+                        <v-btn icon small @click="cancelRemove" :disabled="actionLoading" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                    </div>
+                    <div class="page-dialog-body">
                         <div v-if="removePreviewLoading" class="d-flex align-center py-3">
-                            <v-progress-circular indeterminate color="primary" size="24"></v-progress-circular>
-                            <span class="ml-3">{{ $t('loading') }}...</span>
+                            <v-progress-circular indeterminate color="primary" size="20" width="2"></v-progress-circular>
+                            <span class="ml-3">{{ $t('loading') }}</span>
                         </div>
                         <template v-else-if="removePreview">
-                            <p class="text-body-2">{{ $t('remove_unmatched_variables_help') }}</p>
-                            <div v-if="removePreview.status === 'skipped'" class="text-body-2 grey--text">
+                            <p class="page-dialog-help">{{ $t('remove_unmatched_variables_help') }}</p>
+                            <div v-if="removePreview.status === 'skipped'" class="page-dialog-note">
                                 {{ removePreview.message === 'no_csv' ? $t('unmatched_no_csv') : $t('unmatched_csv_unreadable') }}
                             </div>
                             <template v-else>
-                                <div v-if="removePreview.removed.length" class="text-body-2 mb-2">
-                                    <div class="font-weight-medium mb-1">{{ $t('variables_to_remove') }} ({{ removePreview.removed.length }})</div>
-                                    <code v-for="v in removePreview.removed" :key="'rm-' + v.uid" class="mr-1">{{ v.name }}</code>
+                                <div v-if="removePreview.removed.length" class="page-dialog-section">
+                                    <div class="page-dialog-label">{{ $t('variables_to_remove') }} ({{ removePreview.removed.length }})</div>
+                                    <div class="vv-chips">
+                                        <span v-for="v in removePreview.removed" :key="'rm-' + v.uid" class="vv-chip">{{ v.name }}</span>
+                                    </div>
                                 </div>
-                                <p v-else class="text-body-2">{{ $t('remove_unmatched_variables_none') }}</p>
-                                <div v-if="removePreview.skipped_case.length" class="text-caption warning--text mt-2">
+                                <div v-else class="page-dialog-note">{{ $t('remove_unmatched_variables_none') }}</div>
+                                <div v-if="removePreview.skipped_case.length" class="page-dialog-note is-warning">
                                     {{ $t('unmatched_skipped_case') }}:
-                                    <span v-for="v in removePreview.skipped_case" :key="'sc-' + v.name" class="mr-2"><code>{{ v.name }}</code> ≈ <code>{{ v.csv_column }}</code></span>
+                                    <span v-for="v in removePreview.skipped_case" :key="'sc-' + v.name" class="vv-pair"><code>{{ v.name }}</code> ≈ <code>{{ v.csv_column }}</code></span>
                                 </div>
-                                <div v-if="removePreview.skipped_weight.length" class="text-caption warning--text mt-2">
+                                <div v-if="removePreview.skipped_weight.length" class="page-dialog-note is-warning">
                                     {{ $t('unmatched_skipped_weight') }}:
                                     <code v-for="v in removePreview.skipped_weight" :key="'sw-' + v.uid" class="mr-1">{{ v.name }}</code>
                                 </div>
                             </template>
                         </template>
-                        <div v-if="actionError" class="alert alert-danger mt-2">{{ actionError }}</div>
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text @click="cancelRemove" :disabled="actionLoading">{{ removableCount > 0 ? ($t('cancel') || 'Cancel') : ($t('close') || 'Close') }}</v-btn>
-                        <v-btn v-if="!removePreviewLoading && removableCount > 0" color="error" dark depressed
+                        <div v-if="actionError" class="page-dialog-note is-error">{{ actionError }}</div>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small @click="cancelRemove" :disabled="actionLoading">{{ removableCount > 0 ? $t('cancel') : $t('close') }}</v-btn>
+                        <v-btn v-if="!removePreviewLoading && removableCount > 0" class="page-btn" color="error" depressed small
                             :loading="actionLoading" @click="confirmRemoveSubmit">{{ $t('remove_n_variables', { count: removableCount }) }}</v-btn>
-                    </v-card-actions>
-                </v-card>
-            </v-dialog>
-
-            <!-- Suggest confirmation -->
-            <v-dialog v-model="suggestConfirmDialog" max-width="440" persistent>
-                <v-card>
-                    <v-card-title class="text-subtitle-1">{{ $t('apply_suggestion') || 'Apply suggestion' }}</v-card-title>
-                    <v-card-text>
-                        <p class="text-body-2">{{ $t('confirm_bulk_fix', { count: suggestConfirmCount }) || 'Update ' + suggestConfirmCount + ' variable name(s)? Changes will be applied immediately.' }}</p>
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text @click="closeSuggestConfirm">{{ $t('cancel') || 'Cancel' }}</v-btn>
-                        <v-btn color="primary" depressed @click="confirmApplySuggestion">{{ $t('apply') || 'Apply' }}</v-btn>
-                    </v-card-actions>
-                </v-card>
-            </v-dialog>
-
-            <!-- Apply renames confirmation -->
-            <v-dialog v-model="applyConfirmDialog" max-width="440" persistent>
-                <v-card>
-                    <v-card-title class="text-subtitle-1">{{ $t('apply_renames') || 'Apply renames' }}</v-card-title>
-                    <v-card-text>
-                        <p class="text-body-2">{{ $t('confirm_apply_renames', { count: pendingRenamesCount }) || 'Apply ' + pendingRenamesCount + ' rename(s)?' }}</p>
-                        <div v-if="applyError" class="alert alert-danger mt-2">{{ applyError }}</div>
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text @click="closeApplyConfirm">{{ $t('cancel') || 'Cancel' }}</v-btn>
-                        <v-btn color="primary" depressed :loading="renameLoading" @click="applyRenames">{{ $t('apply') || 'Apply' }}</v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
         </div>

@@ -1637,8 +1637,8 @@ html {
  }
 
 .project-header .ph-more.v-btn {
-    min-width: 40px;
-    padding: 0 8px;
+    min-width: 32px;
+    padding: 0 6px;
  }
 
 /* project header actions (Save row) */
@@ -1650,6 +1650,27 @@ html {
 .project-actions .v-btn {
     text-transform: none;
     letter-spacing: normal;
+ }
+
+#app .project-actions .v-btn:not(.v-btn--icon) {
+    height: 30px;
+    padding: 0 12px;
+    font-size: 13px;
+    border-radius: 7px;
+ }
+
+#app .project-actions .v-btn.ph-more {
+    min-width: 32px;
+    padding: 0 6px;
+ }
+
+#app .project-actions .v-btn .v-icon {
+    font-size: 17px;
+ }
+
+#app .project-actions .v-btn .v-icon--left {
+    margin-left: -2px;
+    margin-right: 6px;
  }
 
 .project-actions .v-btn.v-btn--outlined {
@@ -5426,4 +5447,263 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
 .variable-selection-dialog .vsel-count {
     font-size: 13px;
     color: #5c6378;
+}
+
+/* variables validation page */
+#app .variables-validation-page .vv-tabs .v-tabs-bar {
+    height: 38px;
+    padding: 0 12px;
+    border-bottom: 1px solid #eef0f5;
+}
+
+#app .variables-validation-page .vv-tabs .v-tab {
+    min-width: 0;
+    padding: 0 12px;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    color: #5b6278 !important;
+}
+
+#app .variables-validation-page .vv-tabs .v-tab--active {
+    color: #2f45a0 !important;
+    font-weight: 600;
+}
+
+.variables-validation-page .vv-tab-count {
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: #fdecea;
+    color: #b3261e;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+}
+
+#app .variables-validation-page .vv-ok-icon {
+    color: #2e9d63;
+}
+
+.variables-validation-page .vv-help {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: #5b6278;
+}
+
+.variables-validation-page .vv-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+#app .variables-validation-page .vv-note .v-icon {
+    margin-top: 1px;
+    color: inherit;
+}
+
+.variables-validation-page .vv-note.is-info {
+    background: #eef1fb;
+    color: #2f45a0;
+}
+
+.variables-validation-page .vv-note.is-error {
+    background: #fdecea;
+    color: #b3261e;
+}
+
+.variables-validation-page .vv-rules-title {
+    font-weight: 600;
+    margin-right: 4px;
+}
+
+.variables-validation-page .vv-fix {
+    margin-bottom: 16px;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+}
+
+.variables-validation-page .vv-fix-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #eef0f5;
+    background: #f7f8fb;
+    border-radius: 8px 8px 0 0;
+}
+
+.variables-validation-page .vv-fix-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.variables-validation-page .vv-fix-note {
+    font-size: 12px;
+    color: #5b6278;
+}
+
+.variables-validation-page .vv-prefix {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-weight: 500;
+    font-size: 12.5px;
+    color: #5b6278;
+}
+
+.variables-validation-page .vv-fix-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #1b2440;
+}
+
+.variables-validation-page .vv-fix-row + .vv-fix-row {
+    border-top: 1px solid #eef0f5;
+}
+
+.variables-validation-page .vv-fix-label {
+    flex: 1;
+}
+
+.variables-validation-page .vv-fix-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.variables-validation-page .vv-input {
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid #cfd5e3;
+    border-radius: 0;
+    background: #fff;
+    font-size: 13px;
+    color: #1b2440;
+    outline: none;
+}
+
+.variables-validation-page .vv-input:focus {
+    border-color: #526bc7;
+    box-shadow: 0 0 0 2px rgba(82, 107, 199, 0.15);
+}
+
+.variables-validation-page .vv-prefix-input {
+    width: 72px;
+}
+
+.variables-validation-page .vv-name-input {
+    width: 100%;
+    max-width: 260px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.variables-validation-page .vv-table {
+    width: 100%;
+    max-width: 900px;
+}
+
+.variables-validation-page .vv-sync-table {
+    max-width: 480px;
+}
+
+.variables-validation-page .vv-table td,
+.variables-validation-page .vv-table th {
+    padding: 6px 10px;
+    font-size: 13px;
+}
+
+.variables-validation-page .vv-table th {
+    text-align: left;
+    font-size: 12px;
+}
+
+.variables-validation-page .vv-num {
+    width: 48px;
+    color: #8a91a8;
+}
+
+.variables-validation-page .vv-name {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.variables-validation-page .vv-check-col {
+    width: 36px;
+}
+
+.variables-validation-page .vv-check {
+    accent-color: #526bc7;
+    vertical-align: middle;
+}
+
+.variables-validation-page .vv-rename-table tr.is-selected td {
+    background: #eef1fb;
+}
+
+.variables-validation-page .vv-row-actions {
+    width: 1%;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.variables-validation-page .vv-issue {
+    display: inline-block;
+    padding: 0 7px;
+    border-radius: 5px;
+    background: #fff3dc;
+    color: #8a5300;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 20px;
+    white-space: nowrap;
+}
+
+.variables-validation-page .vv-issue.is-empty,
+.variables-validation-page .vv-issue.is-too_long {
+    background: #fdecea;
+    color: #b3261e;
+}
+
+.variables-validation-page .vv-actions {
+    display: flex;
+    justify-content: flex-end;
+    max-width: 900px;
+    margin-top: 12px;
+}
+
+.variables-validation-page .vv-sync-table + .vv-actions {
+    max-width: 480px;
+}
+
+.page-dialog .vv-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.page-dialog .vv-chip {
+    padding: 0 7px;
+    border-radius: 5px;
+    background: #f2f4fa;
+    border: 1px solid #e3e6ef;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 20px;
+    color: #1b2440;
+}
+
+.page-dialog .vv-pair {
+    margin-right: 8px;
 }
