@@ -573,43 +573,43 @@
 			"type": "object",
 			"title": "Parameter",
 			"description": "Service parameter",
-			"_xpath": "gmd:SV_Parameter",
+			"_xpath": "srv:SV_Parameter",
 			"properties": {
 				"name": {
 					"type": "string",
 					"title": "Name",
 					"description": "Service parameter name",
-					"_xpath": "gmd:SV_Parameter/gmd:name/gco:CharacterString"
+					"_xpath": "srv:SV_Parameter/srv:name/gco:aName/gco:CharacterString"
 				},
 				"direction": {
 					"type": "string",
 					"title": "Direction",
 					"description": "Direction of the parameter. Suggested values: {in, out, inout}",
-					"_xpath": "gmd:SV_Parameter/gmd:direction/gmd:SV_ParameterDirection"
+					"_xpath": "srv:SV_Parameter/srv:direction/srv:SV_ParameterDirection"
 				},
 				"description": {
 					"type": "string",
 					"title": "Description",
 					"description": "Service parameter description",
-					"_xpath": "gmd:SV_Parameter/gmd:description/gco:CharacterString"
+					"_xpath": "srv:SV_Parameter/srv:description/gco:CharacterString"
 				},
 				"optionality": {
 					"type": "string",
 					"title": "Optionality",
 					"description": "Optionality, either 'Optional' or 'Mandatory' value",
-					"_xpath": "gmd:SV_Parameter/gmd:optionality/gco:CharacterString"
+					"_xpath": "srv:SV_Parameter/srv:optionality/gco:CharacterString"
 				},
 				"repeatability": {
 					"type": "boolean",
 					"title": "Repeatability",
 					"description": "Service parameter repeatability",
-					"_xpath": "gmd:SV_Parameter/gmd:repeatability/gco:Boolean"
+					"_xpath": "srv:SV_Parameter/srv:repeatability/gco:Boolean"
 				},
 				"valueType": {
 					"type": "string",
 					"title": "Value type",
 					"description": "Value type",
-					"_xpath": "gmd:SV_Parameter/gmd:valueType/gco:TypeName/gco:aName/gco:CharacterString"
+					"_xpath": "srv:SV_Parameter/srv:valueType/gco:TypeName/gco:aName/gco:CharacterString"
 				}
 			}
 		},
@@ -617,23 +617,23 @@
 			"type": "object",
 			"title": "Operation metadata",
 			"description": "Service operation metadata descriptions",
-			"_xpath": "gmd:SV_OperationMetadata",
+			"_xpath": "srv:SV_OperationMetadata",
 			"properties": {
 				"operationName": {
 					"title": "Operation name",
 					"type": "string",
-					"_xpath": "gmd:SV_OperationMetadata/gmd:operationName/gco:CharacterString"
+					"_xpath": "srv:SV_OperationMetadata/srv:operationName/gco:CharacterString"
 				},
 				"DCP": {
 					"type": "array",
 					"title": "DCP(s)",
 					"description": "Distributed Computing Plateform(s). Recommended value: 'WebServices'",
-					"_xpath": "gmd:SV_OperationMetadata/gmd:DCP",
+					"_xpath": "srv:SV_OperationMetadata/srv:DCP",
 					"items": {
 						"type": "string",
 						"title": "DCP",
 						"description": "Distributed Computing Plateform",
-						"_xpath": "gmd:SV_OperationMetadata/gmd:DCP/gmd:DCPList",
+						"_xpath": "srv:SV_OperationMetadata/srv:DCP/srv:DCPList",
 						"properties": {
 							"codeListValue": {
 								"title": "DCP, eg. 'WebServices'. Recommended code following the [ISO/TS 19139](http://standards.iso.org/iso/19139/resources/gmxCodelists.xml#DCPList) DCP codelist. Suggested values: {COM, CORBA, JAVA, SQL, WebServices, XML}",
@@ -656,18 +656,18 @@
 				"operationDescription": {
 					"type": "string",
 					"title": "Operation description",
-					"_xpath": "gmd:SV_OperationMetadata/gmd:operationDescription/gco:CharacterString"
+					"_xpath": "srv:SV_OperationMetadata/srv:operationDescription/gco:CharacterString"
 				},
 				"invocationName": {
 					"type": "string",
 					"title": "Invocation name",
-					"_xpath": "gmd:SV_OperationMetadata/gmd:invocationName/gco:CharacterString"
+					"_xpath": "srv:SV_OperationMetadata/srv:invocationName/gco:CharacterString"
 				},
 				"parameters": {
 					"type": "array",
 					"title": "Parameters",
 					"description": "Operation parameters",
-					"_xpath": "gmd:SV_OperationMetadata/gmd:parameters",
+					"_xpath": "srv:SV_OperationMetadata/srv:parameters",
 					"items": {
 						"type": "object",
 						"$ref": "#/definitions/parameter"
@@ -676,7 +676,7 @@
 				"connectPoint": {
 					"type": "object",
 					"title": "Connect Point(s)",
-					"_xpath": "gmd:SV_OperationMetadata/gmd:connectPoint",
+					"_xpath": "srv:SV_OperationMetadata/srv:connectPoint",
 					"$ref": "#/definitions/onlineResource"
 				},
 				"dependsOn": {
@@ -1389,55 +1389,55 @@
 							"type": "object",
 							"title": "Service identification",
 							"description": "Service identification",
-							"_xpath": "gmd:identificationInfo/gmd:SV,_ServiceIdentification",
+							"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification",
 							"properties": {
 								"serviceType": {
 									"type": "string",
 									"title": "Service type",
 									"description": "Service type name",
-									"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:serviceType/gco:CharacterString"
+									"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:serviceType/gco:LocalName"
 								},
 								"serviceTypeVersion": {
 									"type": "string",
 									"title": "Service type version",
 									"description": "Service type version",
-									"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:serviceTypeVersion/gco:CharacterString"
+									"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:serviceTypeVersion/gco:CharacterString"
 								},
 								"accessProperties": {
 									"type": "object",
 									"title": "Access properties",
-									"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:accessProperties/gmd:MD_StandardOrderProcess",
+									"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:accessProperties/gmd:MD_StandardOrderProcess",
 									"properties": {
 										"fees": {
 											"type": "string",
 											"title": "Fees",
 											"description": "Eventual fees associated with the service",
-											"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:accessProperties/gmd:MD_StandardOrderProcess/gmd:fees/gco:CharacterString"
+											"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:accessProperties/gmd:MD_StandardOrderProcess/gmd:fees/gco:CharacterString"
 										},
 										"plannedAvailableDateTime": {
 											"title": "Service availability Date Stamp",
 											"type": "string",
 											"description": "Date and time when the metadata record was created or updated. Requires an extended ISO 8601 formatted combined UTC date and time string (2009-11-17T10:00:00)",
-											"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:accessProperties/gmd:MD_StandardOrderProcess/gmd:plannedAvailableDateTime/gco:DateTime"
+											"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:accessProperties/gmd:MD_StandardOrderProcess/gmd:plannedAvailableDateTime/gco:DateTime"
 										},
 										"orderingInstructions": {
 											"type": "string",
 											"title": "Ordering instructions",
 											"description": "Eventual instructions for the ordering",
-											"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:accessProperties/gmd:MD_StandardOrderProcess/gmd:orderingInstructions/gco:CharacterString"
+											"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:accessProperties/gmd:MD_StandardOrderProcess/gmd:orderingInstructions/gco:CharacterString"
 										},
 										"turnaround": {
 											"type": "string",
 											"title": "Turnaround",
 											"description": "Turnaround",
-											"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:accessProperties/gmd:MD_StandardOrderProcess/gmd:turnaround/gco:CharacterString"
+											"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:accessProperties/gmd:MD_StandardOrderProcess/gmd:turnaround/gco:CharacterString"
 										}
 									}
 								},
 								"restrictions": {
 									"title": "Service constraints",
 									"description": "Constraints associated to the service",
-									"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:restrictions",
+									"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:restrictions",
 									"_xpath_note": "gmd:MD_LegalConstraints or gmd:MD_SecurityConstraints",
 									"type": "array",
 									"items": {
@@ -1448,7 +1448,7 @@
 								"keywords": {
 									"title": "Service keywords",
 									"description": "Service keywords, organized by keyword type",
-									"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:descriptiveKeywords/gmd:MD_Keywords",
+									"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:keywords/gmd:MD_Keywords",
 									"type": "array",
 									"items": {
 										"type": "object",
@@ -1459,11 +1459,11 @@
 									"type": "array",
 									"title": "Coupled resource(s)",
 									"description": "Coupled resource(s)",
-									"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:coupledResource",
+									"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:coupledResource",
 									"items": {
 										"type": "object",
 										"title": "Coupled resource",
-										"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:coupledResource/gmd:SV_CoupledResource",
+										"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:coupledResource/srv:SV_CoupledResource",
 										"properties": {
 											"operationName": {
 												"type": "string",
@@ -1480,7 +1480,7 @@
 									"type": "string",
 									"title": "Coupling type",
 									"description": "Coupling type",
-									"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:couplingType/gmd:SV_CouplingType",
+									"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:couplingType/srv:SV_CouplingType",
 									"properties": {
 										"codeListValue": {
 											"title": "Coupling type, eg. 'loose'. Recommended code following the [ISO/TS 19139](http://standards.iso.org/iso/19139/resources/gmxCodelists.xml#SV_CouplingTypeCode) CouplingType codelist. Suggested values: {loose, mixed, tight}",
@@ -1503,7 +1503,7 @@
 									"type": "array",
 									"title": "Contained operation(s)",
 									"description": "Operation(s) contained in the service",
-									"_xpath": "gmd:identificationInfo/gmd:SV_ServiceIdentification/gmd:containsOperations",
+									"_xpath": "gmd:identificationInfo/srv:SV_ServiceIdentification/srv:containsOperations",
 									"items": {
 										"type": "object",
 										"$ref": "#/definitions/operationMetadata"

@@ -553,7 +553,7 @@
                     "items": [
                         {
                             "key": "description.identificationInfo1746454315586",
-                            "title": "Dataset identification",
+                            "title": "Resource identification",
                             "type": "section",
                             "items": [
                                 {
@@ -2206,7 +2206,8 @@
                                     "prop_key": "description.identificationInfo.spatialRepresentationType",
                                     "help_text": "The spatial representation type of the dataset. Values should be selected from the controlled vocabulary.",
                                     "display_type": "dropdown-custom",
-                                    "is_required": true,
+                                    "is_required": false,
+                                    "is_recommended": true,
                                     "enum_store_column": "code"
                                 },
                                 {

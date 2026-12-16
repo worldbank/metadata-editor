@@ -1,7 +1,27 @@
 <?php
 
+/**
+ * SimpleXMLElement::addChild() does not escape "&": the whole value is dropped with a warning.
+ * Child nodes are created with the same class, so this covers every exported value.
+ */
+class ISO19139Element extends SimpleXMLElement
+{
+    #[\ReturnTypeWillChange]
+    public function addChild($qualifiedName, $value = null, $namespace = null)
+    {
+        if (is_string($value)) {
+            $value = str_replace('&', '&amp;', $value);
+        }
+        return parent::addChild($qualifiedName, $value, $namespace);
+    }
+}
+
 class ISO19139Writer
 {
+    const NS_GMD = 'http://www.isotc211.org/2005/gmd';
+    const NS_GCO = 'http://www.isotc211.org/2005/gco';
+    const NS_SRV = 'http://www.isotc211.org/2005/srv';
+
     private $xml;
     private $metadata;
 
@@ -13,7 +33,7 @@ class ISO19139Writer
     public function generate($metadata)
     {
         $metadata = new \Adbar\Dot($metadata);
-        $this->xml = new SimpleXMLElement('<gmd:MD_Metadata xmlns:gmd="http://www.isotc211.org/2005/gmd" xmlns:gco="http://www.isotc211.org/2005/gco" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:gmi="http://www.isotc211.org/2005/gmi" xmlns:xlink="http://www.w3.org/1999/xlink" />');
+        $this->xml = new ISO19139Element('<gmd:MD_Metadata xmlns:gmd="http://www.isotc211.org/2005/gmd" xmlns:gco="http://www.isotc211.org/2005/gco" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:gmi="http://www.isotc211.org/2005/gmi" xmlns:xlink="http://www.w3.org/1999/xlink" />');
 
         //fileIdentifier
         $fileIdentifier = $this->xml->addChild('gmd:fileIdentifier');
@@ -41,6 +61,8 @@ class ISO19139Writer
         $hierarchyLevelCode->addAttribute('codeListValue', $metadata['hierarchyLevel']);
 
         //hierarchyLevelName
+        $hierarchyLevelName = $this->xml->addChild('gmd:hierarchyLevelName');
+        $hierarchyLevelName->addChild('gco:CharacterString', $metadata['hierarchyLevelName'], self::NS_GCO);
 
         //contact
         if (isset($metadata['contact'])) {
@@ -72,7 +94,14 @@ class ISO19139Writer
         $this->createReferenceSystemInfo($this->xml,$metadata['referenceSystemInfo']);
 
         //identificationInfo
-        $this->createIdentificationInfo($this->xml,$metadata['identificationInfo']);
+        //a service is described by SV_ServiceIdentification, everything else by MD_DataIdentification.
+        //a dataset record that also has service details gets both blocks
+        $isService = $metadata['hierarchyLevel'] === 'service';
+        $this->createIdentificationInfo($this->xml, $metadata['identificationInfo'], $isService);
+
+        if (!$isService && $this->hasContent($metadata['identificationInfo.serviceIdentification'])) {
+            $this->createIdentificationInfo($this->xml, $metadata['identificationInfo'], true);
+        }
 
         //contentInfo
         $this->createContentInfo($this->xml,$metadata['contentInfo']);
@@ -158,7 +187,7 @@ class ISO19139Writer
         $iterationCount = 0;
 
         do {
-            $emptyNodes = $xpath->query('//*[not(node())]');
+            $emptyNodes = $xpath->query('//*[not(node()) and not(@uuidref)]');
             foreach ($emptyNodes as $emptyNode) {
                 $emptyNode->parentNode->removeChild($emptyNode);
             }
@@ -277,14 +306,16 @@ class ISO19139Writer
 
     }
 
-    function createIdentificationInfo($xmlNode, $identificationInfo)
+    function createIdentificationInfo($xmlNode, $identificationInfo, $isService = false)
     {
         $metadata=new \Adbar\Dot($identificationInfo);
 
         //citation
         $identificationInfo = $xmlNode->addChild('gmd:identificationInfo');
-        $dataIdentification = $identificationInfo->addChild('gmd:MD_DataIdentification');
-        $citation = $dataIdentification->addChild('gmd:citation');
+        $dataIdentification = $isService
+            ? $identificationInfo->addChild('srv:SV_ServiceIdentification', null, self::NS_SRV)
+            : $identificationInfo->addChild('gmd:MD_DataIdentification');
+        $citation = $dataIdentification->addChild('gmd:citation', null, self::NS_GMD);
         $ciCitation = $citation->addChild('gmd:CI_Citation');
 
 
@@ -335,7 +366,7 @@ class ISO19139Writer
 
 
         //citeResponsibleParty
-        $ciCiteResponsibleParty=$ciCitation->addChild('gmd:citeResponsibleParty');        
+        $ciCiteResponsibleParty=$ciCitation->addChild('gmd:citedResponsibleParty');        
         $this->createContacts($ciCiteResponsibleParty,$metadata['citation.citedResponsibleParty']);
 
         //presentationForm [array]
@@ -347,33 +378,33 @@ class ISO19139Writer
         }
 
         //abstract
-        $abstract = $dataIdentification->addChild('gmd:abstract');
+        $abstract = $dataIdentification->addChild('gmd:abstract', null, self::NS_GMD);
         $abstract->addChild('gco:CharacterString', $metadata['abstract'], 'http://www.isotc211.org/2005/gco');        
 
         //purpose
-        $purpose = $dataIdentification->addChild('gmd:purpose');
+        $purpose = $dataIdentification->addChild('gmd:purpose', null, self::NS_GMD);
         $purpose->addChild('gco:CharacterString', $metadata['purpose'], 'http://www.isotc211.org/2005/gco');
 
         //credit
-        $credit = $dataIdentification->addChild('gmd:credit');
+        $credit = $dataIdentification->addChild('gmd:credit', null, self::NS_GMD);
         $credit->addChild('gco:CharacterString', $metadata['credit'], 'http://www.isotc211.org/2005/gco');
 
         //status [array]
         foreach ((array)$metadata['status'] as $status) {
-            $statusNode = $dataIdentification->addChild('gmd:status');
+            $statusNode = $dataIdentification->addChild('gmd:status', null, self::NS_GMD);
             $statusCode = $statusNode->addChild('gmd:MD_ProgressCode', $status);
             $statusCode->addAttribute('codeList', 'http://www.isotc211.org/2005/resources/Codelist/gmxCodelists.xml#MD_ProgressCode');
             $statusCode->addAttribute('codeListValue', $status);
         }        
 
         //pointOfContact [array]
-        $pointOfContact = $dataIdentification->addChild('gmd:pointOfContact');
+        $pointOfContact = $dataIdentification->addChild('gmd:pointOfContact', null, self::NS_GMD);
         $this->createContacts($pointOfContact,$metadata['pointOfContact']);
         
 
         //resourceMaintenance [array]
         foreach ((array)$metadata['resourceMaintenance'] as $resourceMaintenance) {
-            $resourceMaintenanceNode = $dataIdentification->addChild('gmd:resourceMaintenance');
+            $resourceMaintenanceNode = $dataIdentification->addChild('gmd:resourceMaintenance', null, self::NS_GMD);
             $maintenanceInfo = $resourceMaintenanceNode->addChild('gmd:MD_MaintenanceInformation');
             $maintenanceAndUpdateFrequency = $maintenanceInfo->addChild('gmd:maintenanceAndUpdateFrequency');
             $maintenanceAndUpdateFrequencyCode = $maintenanceAndUpdateFrequency->addChild('gmd:MD_MaintenanceFrequencyCode', $resourceMaintenance['maintenanceAndUpdateFrequency']);
@@ -383,7 +414,7 @@ class ISO19139Writer
 
         //graphicOverview [array]
         foreach ((array)$metadata['graphicOverview'] as $graphicOverview) {
-            $graphicOverviewNode = $dataIdentification->addChild('gmd:graphicOverview');
+            $graphicOverviewNode = $dataIdentification->addChild('gmd:graphicOverview', null, self::NS_GMD);
             $ciImage = $graphicOverviewNode->addChild('gmd:MD_BrowseGraphic');
             $fileName = $ciImage->addChild('gmd:fileName');
             $fileName->addChild('gco:CharacterString', $graphicOverview['fileName'], 'http://www.isotc211.org/2005/gco');
@@ -400,7 +431,7 @@ class ISO19139Writer
 
         //resourceFormat [array]
         foreach ((array)$metadata['resourceFormat'] as $resourceFormat) {
-            $resourceFormatNode = $dataIdentification->addChild('gmd:resourceFormat');
+            $resourceFormatNode = $dataIdentification->addChild('gmd:resourceFormat', null, self::NS_GMD);
             $formatCode = $resourceFormatNode->addChild('gmd:MD_Format');
             $name = $formatCode->addChild('gmd:name');
             $name->addChild('gco:CharacterString', $resourceFormat['name'], 'http://www.isotc211.org/2005/gco');
@@ -418,7 +449,7 @@ class ISO19139Writer
                 continue;
             }
 
-            $descriptiveKeywordsNode = $dataIdentification->addChild('gmd:descriptiveKeywords');
+            $descriptiveKeywordsNode = $dataIdentification->addChild('gmd:descriptiveKeywords', null, self::NS_GMD);
             $keyword = $descriptiveKeywordsNode->addChild('gmd:MD_Keywords');
             $keyword->addChild('gmd:keyword')->addChild('gco:CharacterString', $descriptiveKeywords['keyword'], 'http://www.isotc211.org/2005/gco');
 
@@ -443,7 +474,7 @@ class ISO19139Writer
 
         //resourceConstraints
         foreach ((array)$metadata['resourceConstraints'] as $resourceConstraints) {
-            $resourceConstraintsNode = $dataIdentification->addChild('gmd:resourceConstraints');
+            $resourceConstraintsNode = $dataIdentification->addChild('gmd:resourceConstraints', null, self::NS_GMD);
             $ciResourceConstraints = $resourceConstraintsNode->addChild('gmd:MD_LegalConstraints');
 
             //legalConstraints [array]
@@ -491,11 +522,68 @@ class ISO19139Writer
 
         //aggregationInfo
 
-        //extent
-        $extent=$metadata['extent'];
+        if ($isService) {
+            $this->createServiceIdentification($dataIdentification, $metadata);
+            return;
+        }
 
-        $extentNode = $dataIdentification->addChild('gmd:extent');
-        $geoExtent = $extentNode->addChild('gmd:EX_Extent');
+        //extent
+        $this->createExtent($dataIdentification->addChild('gmd:extent', null, self::NS_GMD), $metadata['extent']);
+
+
+        //spatialRepresentationType [array]
+        foreach ((array)$metadata['spatialRepresentationType'] as $spatialRepresentationType) {
+            $spatialRepresentationTypeNode = $dataIdentification->addChild('gmd:spatialRepresentationType', null, self::NS_GMD);
+            $spatialRepresentationTypeCode = $spatialRepresentationTypeNode->addChild('gmd:MD_SpatialRepresentationTypeCode', $spatialRepresentationType);
+            $spatialRepresentationTypeCode->addAttribute('codeList', 'http://www.isotc211.org/2005/resources/Codelist/gmxCodelists.xml#MD_SpatialRepresentationTypeCode');
+            $spatialRepresentationTypeCode->addAttribute('codeListValue', $spatialRepresentationType);
+        }
+
+
+        //spatialResolution [array]
+        foreach ((array)$metadata['spatialResolution'] as $spatialResolution) {
+            $spatialResolutionNode = $dataIdentification->addChild('gmd:spatialResolution', null, self::NS_GMD);
+            $mdResolution = $spatialResolutionNode->addChild('gmd:MD_Resolution');
+            $gmdDistance = $mdResolution->addChild('gmd:distance');
+            $gcoDistance=$gmdDistance->addChild('gco:Distance', $spatialResolution['value'], 'http://www.isotc211.org/2005/gco');
+            $gcoDistance->addAttribute('uom', $spatialResolution['uom']);
+        }
+
+        //language [array]
+        foreach((array)$metadata['language'] as $language) {
+            $gmdLanguage = $dataIdentification->addChild('gmd:language', null, self::NS_GMD);
+            $languageGco=$gmdLanguage->addChild('gco:CharacterString', $language, 'http://www.isotc211.org/2005/gco');
+        }
+                
+        
+        //characterSet [array]
+        foreach((array)$metadata['characterSet'] as $characterSet) {            
+            $characterSetNode = $dataIdentification->addChild('gmd:characterSet', null, self::NS_GMD);
+            $characterSetCode = $characterSetNode->addChild('gmd:MD_CharacterSetCode', $characterSet['codeListValue']);
+            $characterSetCode->addAttribute('codeList', 'http://www.isotc211.org/2005/resources/Codelist/gmxCodelists.xml#MD_CharacterSetCode');
+            $characterSetCode->addAttribute('codeListValue', $characterSet['codeListValue']);
+        }
+
+
+        //topicCategory
+        foreach ((array)$metadata['topicCategory'] as $topicCategory) {
+            $topicCategoryNode = $dataIdentification->addChild('gmd:topicCategory', null, self::NS_GMD);
+            $topicCategoryCode = $topicCategoryNode->addChild('gmd:MD_TopicCategoryCode', $topicCategory);
+            $topicCategoryCode->addAttribute('codeList', 'http://www.isotc211.org/2005/resources/Codelist/gmxCodelists.xml#MD_TopicCategoryCode');
+            $topicCategoryCode->addAttribute('codeListValue', $topicCategory);
+        }
+
+        //supplementalInformation
+        $supplementalInformation = $dataIdentification->addChild('gmd:supplementalInformation', null, self::NS_GMD);
+        $supplementalInformation->addChild('gco:CharacterString', $metadata['supplementalInformation'], 'http://www.isotc211.org/2005/gco');
+
+
+    }
+
+
+    function createExtent($extentNode, $extent)
+    {
+        $geoExtent = $extentNode->addChild('gmd:EX_Extent', null, self::NS_GMD);
 
         //geographicElement [array]
         if (!empty($extent['geographicElement'])) {            
@@ -532,7 +620,7 @@ class ISO19139Writer
         //verticalElement [array]
         /*foreach ($metadata['extent.verticalElement'] as $verticalEl) {
             $verticalEl=new \Adbar\Dot($verticalEl);
-            $verticalElement = $dataIdentification->addChild('gmd:EX_VerticalExtent');
+            $verticalElement = $dataIdentification->addChild('gmd:EX_VerticalExtent', null, self::NS_GMD);
             $verticalElement = $verticalElement->addChild('gmd:EX_VerticalExtent');
             $verticalElement = $verticalElement->addChild('gmd:extent');
             $verticalElement = $verticalElement->addChild('gml:VerticalExtent');
@@ -541,57 +629,193 @@ class ISO19139Writer
             $maximumValue = $verticalElement->addChild('gml:maximumValue');
             $maximumValue->addChild('gco:Double', $verticalEl['verticalExtent.maximumValue'], 'http://www.isotc211.org/2005/gco');
         }*/
+    }
 
 
-        //spatialRepresentationType [array]
-        foreach ((array)$metadata['spatialRepresentationType'] as $spatialRepresentationType) {
-            $spatialRepresentationTypeNode = $dataIdentification->addChild('gmd:spatialRepresentationType');
-            $spatialRepresentationTypeCode = $spatialRepresentationTypeNode->addChild('gmd:MD_SpatialRepresentationTypeCode', $spatialRepresentationType);
-            $spatialRepresentationTypeCode->addAttribute('codeList', 'http://www.isotc211.org/2005/resources/Codelist/gmxCodelists.xml#MD_SpatialRepresentationTypeCode');
-            $spatialRepresentationTypeCode->addAttribute('codeListValue', $spatialRepresentationType);
+    /**
+     * Service part of SV_ServiceIdentification (ISO 19119), in schema order
+     */
+    private function createServiceIdentification($node, $metadata)
+    {
+        $service = new \Adbar\Dot((array)$metadata['serviceIdentification']);
+
+        $this->addService($node, 'serviceType')->addChild('gco:LocalName', trim((string)$service['serviceType']), self::NS_GCO);
+        $this->addServiceText($node, 'serviceTypeVersion', $service['serviceTypeVersion']);
+
+        //accessProperties
+        $order = $this->addService($node, 'accessProperties')->addChild('gmd:MD_StandardOrderProcess', null, self::NS_GMD);
+        $order->addChild('gmd:fees')->addChild('gco:CharacterString', $service['accessProperties.fees'], self::NS_GCO);
+        $order->addChild('gmd:plannedAvailableDateTime')->addChild('gco:DateTime', $service['accessProperties.plannedAvailableDateTime'], self::NS_GCO);
+        $order->addChild('gmd:orderingInstructions')->addChild('gco:CharacterString', $service['accessProperties.orderingInstructions'], self::NS_GCO);
+        $order->addChild('gmd:turnaround')->addChild('gco:CharacterString', $service['accessProperties.turnaround'], self::NS_GCO);
+
+        //restrictions [array]
+        foreach ((array)$service['restrictions'] as $restriction) {
+            if ($this->hasContent($restriction['legalConstraints'] ?? null)) {
+                $this->createServiceLegalConstraints($this->addService($node, 'restrictions'), $restriction['legalConstraints']);
+            }
+            if ($this->hasContent($restriction['securityConstraints'] ?? null)) {
+                $this->createServiceSecurityConstraints($this->addService($node, 'restrictions'), $restriction['securityConstraints']);
+            }
         }
 
-
-        //spatialResolution [array]
-        foreach ((array)$metadata['spatialResolution'] as $spatialResolution) {
-            $spatialResolutionNode = $dataIdentification->addChild('gmd:spatialResolution');
-            $mdResolution = $spatialResolutionNode->addChild('gmd:MD_Resolution');
-            $gmdDistance = $mdResolution->addChild('gmd:distance');
-            $gcoDistance=$gmdDistance->addChild('gco:Distance', $spatialResolution['value'], 'http://www.isotc211.org/2005/gco');
-            $gcoDistance->addAttribute('uom', $spatialResolution['uom']);
+        //keywords [array]
+        foreach ((array)$service['keywords'] as $row) {
+            if (empty($row['keyword'])) {
+                continue;
+            }
+            $keywords = $this->addService($node, 'keywords')->addChild('gmd:MD_Keywords', null, self::NS_GMD);
+            $keywords->addChild('gmd:keyword')->addChild('gco:CharacterString', $row['keyword'], self::NS_GCO);
+            if (!empty($row['type'])) {
+                $this->addCode($keywords->addChild('gmd:type'), 'MD_KeywordTypeCode', $row['type']);
+            }
+            if (!empty($row['thesaurusName'])) {
+                $keywords->addChild('gmd:thesaurusName')->addChild('gmd:CI_Citation')->addChild('gmd:title')
+                    ->addChild('gco:CharacterString', $row['thesaurusName'], self::NS_GCO);
+            }
         }
 
-        //language [array]
-        foreach((array)$metadata['language'] as $language) {
-            $gmdLanguage = $dataIdentification->addChild('gmd:language');
-            $languageGco=$gmdLanguage->addChild('gco:CharacterString', $language, 'http://www.isotc211.org/2005/gco');
-        }
-                
-        
-        //characterSet [array]
-        foreach((array)$metadata['characterSet'] as $characterSet) {            
-            $characterSetNode = $dataIdentification->addChild('gmd:characterSet');
-            $characterSetCode = $characterSetNode->addChild('gmd:MD_CharacterSetCode', $characterSet['codeListValue']);
-            $characterSetCode->addAttribute('codeList', 'http://www.isotc211.org/2005/resources/Codelist/gmxCodelists.xml#MD_CharacterSetCode');
-            $characterSetCode->addAttribute('codeListValue', $characterSet['codeListValue']);
+        $this->createExtent($this->addService($node, 'extent'), $metadata['extent']);
+
+        //coupledResource [array]
+        foreach ((array)$service['coupledResource'] as $row) {
+            $coupled = $this->addService($this->addService($node, 'coupledResource'), 'SV_CoupledResource');
+            $this->addServiceText($coupled, 'operationName', $row['operationName'] ?? null);
+            $this->addServiceText($coupled, 'identifier', $row['identifier'] ?? null);
         }
 
-
-        //topicCategory
-        foreach ((array)$metadata['topicCategory'] as $topicCategory) {
-            $topicCategoryNode = $dataIdentification->addChild('gmd:topicCategory');
-            $topicCategoryCode = $topicCategoryNode->addChild('gmd:MD_TopicCategoryCode', $topicCategory);
-            $topicCategoryCode->addAttribute('codeList', 'http://www.isotc211.org/2005/resources/Codelist/gmxCodelists.xml#MD_TopicCategoryCode');
-            $topicCategoryCode->addAttribute('codeListValue', $topicCategory);
+        if (!empty($service['couplingType'])) {
+            $this->addCode($this->addService($node, 'couplingType'), 'SV_CouplingType', $service['couplingType'], 'srv', self::NS_SRV);
         }
 
-        //supplementalInformation
-        $supplementalInformation = $dataIdentification->addChild('gmd:supplementalInformation');
-        $supplementalInformation->addChild('gco:CharacterString', $metadata['supplementalInformation'], 'http://www.isotc211.org/2005/gco');
+        //containsOperations [array]
+        foreach ((array)$service['containsOperations'] as $operation) {
+            $this->createServiceOperation($this->addService($node, 'containsOperations'), $operation);
+        }
 
+        //operatesOn [array]
+        foreach ((array)$service['operatesOn'] as $row) {
+            if (!empty($row['uuidref'])) {
+                $this->addService($node, 'operatesOn')->addAttribute('uuidref', $row['uuidref']);
+            }
+        }
+    }
 
-        //serviceIdentification
+    private function createServiceOperation($parent, $operation)
+    {
+        $node = $this->addService($parent, 'SV_OperationMetadata');
+        $this->addServiceText($node, 'operationName', $operation['operationName'] ?? null);
 
+        foreach ((array)($operation['DCP'] ?? array()) as $dcp) {
+            if (!empty($dcp)) {
+                $this->addCode($this->addService($node, 'DCP'), 'DCPList', $dcp, 'srv', self::NS_SRV);
+            }
+        }
+
+        $this->addServiceText($node, 'operationDescription', $operation['operationDescription'] ?? null);
+        $this->addServiceText($node, 'invocationName', $operation['invocationName'] ?? null);
+
+        foreach ((array)($operation['parameters'] ?? array()) as $row) {
+            $parameter = $this->addService($this->addService($node, 'parameters'), 'SV_Parameter');
+            $name = $this->addService($parameter, 'name');
+            $name->addChild('gco:aName', null, self::NS_GCO)->addChild('gco:CharacterString', $row['name'] ?? null, self::NS_GCO);
+            $name->addChild('gco:attributeType', null, self::NS_GCO)->addChild('gco:TypeName', null, self::NS_GCO)
+                ->addChild('gco:aName', null, self::NS_GCO)->addChild('gco:CharacterString', $row['valueType'] ?? null, self::NS_GCO);
+            $this->addService($parameter, 'direction')->addChild('srv:SV_ParameterDirection', $row['direction'] ?? null, self::NS_SRV);
+            $this->addServiceText($parameter, 'description', $row['description'] ?? null);
+            $this->addServiceText($parameter, 'optionality', $row['optionality'] ?? null);
+
+            if (isset($row['repeatability']) && $row['repeatability'] !== '') {
+                $repeatable = filter_var($row['repeatability'], FILTER_VALIDATE_BOOLEAN) ? 'true' : 'false';
+                $this->addService($parameter, 'repeatability')->addChild('gco:Boolean', $repeatable, self::NS_GCO);
+            }
+
+            $this->addService($parameter, 'valueType')->addChild('gco:TypeName', null, self::NS_GCO)
+                ->addChild('gco:aName', null, self::NS_GCO)->addChild('gco:CharacterString', $row['valueType'] ?? null, self::NS_GCO);
+        }
+
+        //connectPoint: an object in the JSON schema, a list when entered in the form
+        $connectPoints = (array)($operation['connectPoint'] ?? array());
+        if ($connectPoints && !isset($connectPoints[0])) {
+            $connectPoints = array($connectPoints);
+        }
+        foreach ($connectPoints as $row) {
+            $online = $this->addService($node, 'connectPoint')->addChild('gmd:CI_OnlineResource', null, self::NS_GMD);
+            $online->addChild('gmd:linkage')->addChild('gmd:URL', $row['linkage'] ?? null);
+            $online->addChild('gmd:protocol')->addChild('gco:CharacterString', $row['protocol'] ?? null, self::NS_GCO);
+            $online->addChild('gmd:name')->addChild('gco:CharacterString', $row['name'] ?? null, self::NS_GCO);
+            $online->addChild('gmd:description')->addChild('gco:CharacterString', $row['description'] ?? null, self::NS_GCO);
+            if (!empty($row['function'])) {
+                $this->addCode($online->addChild('gmd:function'), 'CI_OnLineFunctionCode', $row['function']);
+            }
+        }
+
+        foreach ((array)($operation['dependsOn'] ?? array()) as $row) {
+            $this->createServiceOperation($this->addService($node, 'dependsOn'), $row);
+        }
+    }
+
+    private function createServiceLegalConstraints($parent, $constraints)
+    {
+        $node = $parent->addChild('gmd:MD_LegalConstraints', null, self::NS_GMD);
+        foreach ((array)($constraints['useLimitation'] ?? array()) as $value) {
+            $node->addChild('gmd:useLimitation')->addChild('gco:CharacterString', $value, self::NS_GCO);
+        }
+        foreach (array('accessConstraints', 'useConstraints') as $name) {
+            foreach ((array)($constraints[$name] ?? array()) as $value) {
+                $this->addCode($node->addChild('gmd:' . $name), 'MD_RestrictionCode', $value);
+            }
+        }
+        foreach ((array)($constraints['otherConstraints'] ?? array()) as $value) {
+            $node->addChild('gmd:otherConstraints')->addChild('gco:CharacterString', $value, self::NS_GCO);
+        }
+    }
+
+    private function createServiceSecurityConstraints($parent, $constraints)
+    {
+        $node = $parent->addChild('gmd:MD_SecurityConstraints', null, self::NS_GMD);
+        foreach ((array)($constraints['useLimitation'] ?? array()) as $value) {
+            $node->addChild('gmd:useLimitation')->addChild('gco:CharacterString', $value, self::NS_GCO);
+        }
+        if (!empty($constraints['classification'])) {
+            $this->addCode($node->addChild('gmd:classification'), 'MD_ClassificationCode', $constraints['classification']);
+        }
+        foreach (array('userNote', 'classificationSystem', 'handlingDescription') as $name) {
+            $node->addChild('gmd:' . $name)->addChild('gco:CharacterString', $constraints[$name] ?? null, self::NS_GCO);
+        }
+    }
+
+    private function addService($parent, $name)
+    {
+        return $parent->addChild('srv:' . $name, null, self::NS_SRV);
+    }
+
+    private function addServiceText($parent, $name, $value)
+    {
+        $this->addService($parent, $name)->addChild('gco:CharacterString', $value, self::NS_GCO);
+    }
+
+    private function addCode($parent, $codelist, $value, $prefix = 'gmd', $namespace = self::NS_GMD)
+    {
+        $code = $parent->addChild($prefix . ':' . $codelist, $value, $namespace);
+        $code->addAttribute('codeList', 'http://www.isotc211.org/2005/resources/Codelist/gmxCodelists.xml#' . $codelist);
+        $code->addAttribute('codeListValue', $value);
+    }
+
+    /**
+     * True when a value or any nested value is filled in
+     */
+    private function hasContent($value)
+    {
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                if ($this->hasContent($item)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return $value !== null && $value !== '';
     }
 
 
