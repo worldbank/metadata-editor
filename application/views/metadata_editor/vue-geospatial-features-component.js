@@ -49,21 +49,19 @@ Vue.component('geospatial-features', {
         },
         
         
-        editFeature: function(index) {
-            const feature = this.geospatialFeatures[index];
+        editFeature: function(feature) {
             if (feature && feature.id) {
                 this.$router.push('/geospatial-features/edit/' + feature.id);
             }
         },
         
         
-        deleteFeature: function(index) {
-            if (!confirm(this.$t("confirm_delete") + ' ' + this.geospatialFeatures[index].name)) {
+        deleteFeature: function(feature) {
+            if (!confirm(this.$t("confirm_delete") + ' ' + feature.name)) {
                 return;
             }
             
             vm = this;
-            let feature = this.geospatialFeatures[index];
             let url = CI.base_url + '/api/geospatial-features/' + feature.id;
             
             axios.delete(url)
@@ -77,9 +75,7 @@ Vue.component('geospatial-features', {
             });
         },
         
-        refreshFeatureMetadata: function(index) {
-            const feature = this.geospatialFeatures[index];
-            
+        refreshFeatureMetadata: function(feature) {
             if (!feature || !feature.id) {
                 return;
             }
@@ -143,7 +139,10 @@ Vue.component('geospatial-features', {
                 if (response.data.status === 'success') {
                     // Refresh completed successfully
                     vm.refresh_dialog.is_refreshing = false;
-                    vm.refresh_dialog.status_message = vm.$t('Metadata refreshed successfully!')
+                    vm.refresh_dialog.status_message = vm.$t('Metadata refreshed successfully!');
+                    if (response.data.not_in_file && response.data.not_in_file.length > 0) {
+                        vm.refresh_dialog.status_message += ' ' + vm.$t('fields_not_in_file') + ': ' + response.data.not_in_file.join(', ');
+                    }
                     
                     // Reload features list
                     vm.loadGeospatialFeatures();
@@ -175,6 +174,35 @@ Vue.component('geospatial-features', {
             this.refresh_dialog.feature_id = null;
         },
         
+        // features: the features to export, or nothing for all
+        exportFeatures: function(features) {
+            const not_exported = (features || this.geospatialFeatures).filter(feature => !feature.file_name).map(feature => feature.name);
+            if (not_exported.length > 0) {
+                alert(this.$t('features_without_file_not_exported') + ': ' + not_exported.join(', '));
+            }
+            let url = CI.base_url + '/api/geospatial_features/export_metadata/' + this.ProjectID;
+            if (features) {
+                url += '?feature_ids=' + features.map(feature => feature.id).join(',');
+            }
+            window.open(url, '_blank');
+        },
+
+        sortBy: function(column) {
+            this.sort_order = this.sort_by === column && this.sort_order === 'ASC' ? 'DESC' : 'ASC';
+            this.sort_by = column;
+        },
+
+        sortValue: function(feature, column) {
+            let value = feature[column];
+            if (column === 'file_size' && !feature.source_file_exists) {
+                value = null; // not shown
+            }
+            if (value === null || value === undefined || value === '') {
+                return null;
+            }
+            return column === 'id' || column === 'file_size' ? Number(value) : String(value);
+        },
+
         batchDelete: function() {
             if (this.selected_features.length === 0) {
                 alert(this.$t("select_features_to_delete"));
@@ -358,6 +386,40 @@ Vue.component('geospatial-features', {
         isGeospatialProject() {
             return this.ProjectType === 'geospatial';
         },
+        columns() {
+            return [
+                { key: 'id', title: this.$t('feature') + '#', width: '100px' },
+                { key: 'name', title: this.$t('feature_name') },
+                { key: 'file_type', title: this.$t('file_type') },
+                { key: 'file_size', title: this.$t('file_size') },
+                { key: 'upload_status', title: this.$t('status') },
+                { key: 'changed', title: this.$t('modified') }
+            ];
+        },
+        sortedFeatures() {
+            const direction = this.sort_order === 'DESC' ? -1 : 1;
+            return this.geospatialFeatures.slice().sort((a, b) => {
+                const x = this.sortValue(a, this.sort_by);
+                const y = this.sortValue(b, this.sort_by);
+                let result = 0;
+                if (x === null || y === null) {
+                    // Empty values are last in both directions
+                    result = (x === null) - (y === null);
+                } else if (typeof x === 'number') {
+                    result = (x - y) * direction;
+                } else {
+                    result = x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }) * direction;
+                }
+                return result || Number(a.id) - Number(b.id);
+            });
+        },
+        selectedFeatures() {
+            return this.geospatialFeatures.filter(feature => this.selected_features.includes(feature.id));
+        },
+        hasExportableFeatures() {
+            const features = this.selectedFeatures.length > 0 ? this.selectedFeatures : this.geospatialFeatures;
+            return features.some(feature => feature.file_name);
+        },
         isProjectEditable() {
             return this.$store.getters.getUserHasEditAccess;
         }
@@ -390,6 +452,13 @@ Vue.component('geospatial-features', {
                                 {{$t("delete")}} {{selected_features.length}} {{$t("selected")}}
                             </button>
                             <v-btn class="page-btn"
+                                   @click="exportFeatures(selectedFeatures.length > 0 ? selectedFeatures : null)"
+                                   :disabled="!hasExportableFeatures"
+                                   :title="$t('export_features_hint')"
+                                   outlined small>
+                                <v-icon small left>mdi-download</v-icon>{{selectedFeatures.length > 0 ? $t("export_selected_features") : $t("export_all_features")}}
+                            </v-btn>
+                            <v-btn class="page-btn"
                                    :to="'geospatial-features/import'" 
                                    :disabled="!isProjectEditable"
                                    outlined small>
@@ -407,17 +476,21 @@ Vue.component('geospatial-features', {
                                                    v-model="select_all_features" 
                                                    @change="toggleFeaturesSelection" />
                                         </th>
-                                        <th style="width:80px;">{{$t("feature")}}#</th>
-                                        <th>{{$t("feature_name")}}</th>
-                                        <th>{{$t("file_type")}}</th>
-                                        <th>{{$t("file_size")}}</th>
-                                        <th>{{$t("status")}}</th>
-                                        <th>{{$t("modified")}}</th>
+                                        <th v-for="column in columns" :key="column.key" 
+                                            :style="{ width: column.width, cursor: 'pointer', whiteSpace: 'nowrap' }"
+                                            :aria-sort="sort_by === column.key ? (sort_order === 'ASC' ? 'ascending' : 'descending') : 'none'"
+                                            :title="$t('sort_by') + ' ' + column.title"
+                                            tabindex="0"
+                                            @click="sortBy(column.key)" 
+                                            @keydown.enter="sortBy(column.key)">
+                                            {{column.title}}
+                                            <v-icon x-small :style="{ opacity: sort_by === column.key ? 1 : 0.3 }">{{sort_by !== column.key ? 'mdi-unfold-more-horizontal' : (sort_order === 'ASC' ? 'mdi-arrow-up' : 'mdi-arrow-down')}}</v-icon>
+                                        </th>
                                         <th style="width: 50px;">{{$t("actions")}}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr v-for="(feature, index) in geospatialFeatures" :key="feature.id">
+                                    <tr v-for="feature in sortedFeatures" :key="feature.id">
                                         <td>
                                             <input type="checkbox" 
                                                    v-model="selected_features" 
@@ -429,7 +502,7 @@ Vue.component('geospatial-features', {
                                         </td>
                                         <td>
                                             <div class="page-table-link" role="link" tabindex="0"
-                                                 @click="editFeature(index)" @keydown.enter="editFeature(index)">
+                                                 @click="editFeature(feature)" @keydown.enter="editFeature(feature)">
                                                 {{feature.name}}
                                             </div>
                                             <!-- File name under feature name -->
@@ -449,8 +522,12 @@ Vue.component('geospatial-features', {
                                             </v-chip>
                                         </td>
                                         <td>
-                                            <span v-if="feature.file_size">
+                                            <span v-if="feature.source_file_exists && feature.file_size">
                                                 {{formatFileSize(feature.file_size)}}
+                                            </span>
+                                            <span v-else-if="feature.file_name" class="text-muted"
+                                                  :title="feature.file_size ? $t('source_file_not_stored') + ': ' + formatFileSize(feature.file_size) : $t('refresh_needs_file')">
+                                                –
                                             </span>
                                         </td>
                                         <td>
@@ -474,7 +551,7 @@ Vue.component('geospatial-features', {
                                                     </template>
                                                     
                                                     <v-list dense>
-                                                        <v-list-item @click="editFeature(index)">
+                                                        <v-list-item @click="editFeature(feature)">
                                                             <v-list-item-icon>
                                                                 <v-icon>mdi-file-edit</v-icon>
                                                             </v-list-item-icon>
@@ -501,18 +578,31 @@ Vue.component('geospatial-features', {
                                                         <v-divider></v-divider>
                                                         
                                                         <v-list-item v-if="feature.file_name" 
-                                                                   @click="refreshFeatureMetadata(index)"
-                                                                   :disabled="!isProjectEditable"
+                                                                   @click="refreshFeatureMetadata(feature)"
+                                                                   :disabled="!isProjectEditable || !feature.source_file_exists"
                                                                    :title="$t('refresh_metadata_from_file')">
                                                             <v-list-item-icon>
-                                                                <v-icon color="blue">mdi-refresh</v-icon>
+                                                                <v-icon :color="feature.source_file_exists ? 'blue' : 'grey'">mdi-refresh</v-icon>
                                                             </v-list-item-icon>
-                                                            <v-list-item-title class="blue--text">{{$t("refresh")}}</v-list-item-title>
+                                                            <v-list-item-content>
+                                                                <v-list-item-title :class="{ 'blue--text': feature.source_file_exists }">{{$t("refresh")}}</v-list-item-title>
+                                                                <v-list-item-subtitle v-if="!feature.source_file_exists">{{$t("refresh_needs_file")}}</v-list-item-subtitle>
+                                                            </v-list-item-content>
+                                                        </v-list-item>
+
+                                                        <v-list-item @click="exportFeatures([feature])" :disabled="!feature.file_name">
+                                                            <v-list-item-icon>
+                                                                <v-icon>mdi-download</v-icon>
+                                                            </v-list-item-icon>
+                                                            <v-list-item-content>
+                                                                <v-list-item-title>{{$t("export_feature")}}</v-list-item-title>
+                                                                <v-list-item-subtitle v-if="!feature.file_name">{{$t("no_file")}}</v-list-item-subtitle>
+                                                            </v-list-item-content>
                                                         </v-list-item>
                                                         
                                                         <v-divider></v-divider>
                                                         
-                                                        <v-list-item @click="deleteFeature(index)" class="red--text">
+                                                        <v-list-item @click="deleteFeature(feature)" class="red--text">
                                                             <v-list-item-icon>
                                                                 <v-icon color="red">mdi-delete-outline</v-icon>
                                                             </v-list-item-icon>

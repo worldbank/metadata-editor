@@ -773,7 +773,7 @@ Vue.component('geospatial-feature-edit', {
                                                             <v-col cols="12" md="6">
                                                                 <div class="mb-4">
                                                                     <div class="text-subtitle-2 mb-1 grey--text text--darken-1">
-                                                                        {{$t('file_size')}}
+                                                                        {{$t('original_file_size')}}
                                                                     </div>
                                                                     <div class="text-body-1">{{formatFileSize(form_data.file_size) || 'N/A'}}</div>
                                                                 </div>

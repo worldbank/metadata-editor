@@ -23,6 +23,7 @@ Vue.component('geospatial-feature-import', {
             pollJobStatusInProgress: false,
             timeoutIds: [],
             is_cancelled: false,
+            uploaded_paths: [], // source files on the server, see deleteUploadedFiles
             featureCreationProgress: { current: 0, total: 0 }
         }
     },
@@ -44,6 +45,15 @@ Vue.component('geospatial-feature-import', {
         
         // Cancel any ongoing operations
         this.is_cancelled = true;
+        this.deleteUploadedFiles();
+    },
+    watch: {
+        // Finished, failed or cancelled
+        is_processing: function(is_processing) {
+            if (!is_processing) {
+                this.deleteUploadedFiles();
+            }
+        }
     },
     methods: {
         addFile: function(event) {
@@ -198,7 +208,9 @@ Vue.component('geospatial-feature-import', {
             const uploadPromises = this.files.map((fileData, index) => {
                 return this.uploadFile(fileData.file)
                     .then(uploadResult => {
+                        this.uploaded_paths.push(...(uploadResult.files || []).map(file => file.path));
                         if (this.is_cancelled) {
+                            this.deleteUploadedFiles();
                             throw new Error('Upload cancelled by user');
                         }
                         
@@ -788,6 +800,63 @@ Vue.component('geospatial-feature-import', {
             console.log('Layer selection cancelled');
         },
         
+        // Uploaded files are only needed while they are processed
+        deleteUploadedFiles: function() {
+            const files = [...new Set(this.uploaded_paths.map(path => path.split('/').pop()))];
+            this.uploaded_paths = [];
+            if (files.length === 0) return;
+
+            axios.post(CI.base_url + '/api/geospatial_features/cleanup_files/' + this.project_id, { files: files })
+            .catch(error => {
+                console.error('Failed to delete uploaded files:', error);
+            });
+        },
+
+        // Import metadata extracted outside the editor
+        importMetadataFile: function(event) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+
+            this.is_processing = true;
+            this.dialog_process = true;
+            this.is_cancelled = false;
+            this.upload_report = [];
+            this.skipped_files = [];
+            this.errors = '';
+            this.has_errors = false;
+            this.has_partial_success = false;
+            this.featureCreationProgress = { current: 0, total: 0 };
+            this.update_status = this.$t('importing_metadata_file');
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            axios.post(CI.base_url + '/api/geospatial_features/import_metadata_file/' + this.project_id, formData)
+            .then(response => {
+                const result = response.data;
+                this.upload_report = result.layers.map(layer => ({
+                    file_name: result.file_name,
+                    layer_name: layer.layer_name,
+                    status: layer.status === 'failed' ? 'failed' : 'success',
+                    feature_id: layer.feature_id,
+                    error: layer.message
+                }));
+                this.has_errors = result.failed > 0;
+                this.has_partial_success = result.failed > 0 && result.created + result.updated > 0;
+                this.update_status = this.has_errors ? this.$t('layers_not_imported') + ': ' + result.failed : 'completed';
+                this.$store.dispatch('loadGeospatialFeatures', { dataset_id: this.project_id });
+            })
+            .catch(error => {
+                this.has_errors = true;
+                this.update_status = '';
+                this.errors = error.response?.data?.message || error.message;
+            })
+            .finally(() => {
+                this.is_processing = false;
+            });
+        },
+
         createFeaturesFromAllLayers: async function(layers) {
             if (!layers || layers.length === 0) {
                 this.update_status = 'No layers to import';
@@ -1144,7 +1213,7 @@ Vue.component('geospatial-feature-import', {
                         return;
                     }
                     
-                    const url = CI.base_url + '/api/geospatial_features/metadata_import/' + this.project_id + '?job_id=' + jobId;
+                    const url = CI.base_url + '/api/geospatial_features/metadata_import/' + this.project_id + '?keep_file=1&job_id=' + jobId;
                     console.log(`Import polling URL: ${url}`);
                     
                     axios.get(url)
@@ -1307,6 +1376,18 @@ Vue.component('geospatial-feature-import', {
                                 </v-simple-table>
                             </v-card>
                             
+                            <v-card class="elevation-2 border p-3 mt-3 mb-3">
+                                <strong>{{$t("import_metadata_file")}}</strong>
+                                <i18n path="import_metadata_file_hint" tag="p" class="text-muted small mb-2">
+                                    <template v-slot:tool><a href="https://github.com/worldbank/geometadatatools" target="_blank" rel="noopener">geometadatatools</a></template>
+                                </i18n>
+                                <input type="file" ref="metadataFile" accept=".json" style="display:none" @change="importMetadataFile($event)">
+                                <v-btn small outlined color="primary" :disabled="is_processing" @click="$refs.metadataFile.click()">
+                                    <v-icon left>mdi-code-json</v-icon>
+                                    {{$t("choose_metadata_file")}}
+                                </v-btn>
+                            </v-card>
+
                             <div class="d-flex justify-space-between">
                                 <v-btn @click="$router.push('/geospatial-features')" outlined>
                                     {{$t("cancel")}}
