@@ -11,9 +11,9 @@ Vue.component('nested-array', {
     },
     computed: {
         local_data(){
-            let value= this.value ? this.value : [{}];
+            let value= numberedObjectToList(this.value);
 
-            if (value.length<1){
+            if (!Array.isArray(value) || value.length<1){
                 value= [{}];
             }
             return value;

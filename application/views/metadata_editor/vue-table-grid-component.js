@@ -1,4 +1,20 @@
 //vue table-grid component
+
+// Lists saved as objects with numbered keys ({"0": {...}, "1": {...}}) are read as lists, in key order.
+// Other values are returned unchanged.
+function numberedObjectToList(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return value;
+    }
+    var keys = Object.keys(value);
+    if (keys.length === 0 || !keys.every(function (k) { return /^\d+$/.test(k); })) {
+        return value;
+    }
+    return keys
+        .sort(function (a, b) { return Number(a) - Number(b); })
+        .map(function (k) { return value[k]; });
+}
+
 Vue.component('table-grid-component', {
     props:['value','columns', 'field','enums'],
     data: function () {    
@@ -29,23 +45,12 @@ Vue.component('table-grid-component', {
     },
     computed: {
         local(){
-            let value= this.value ? this.value : [{}];
+            let value= numberedObjectToList(this.value);
 
-            if (value.length<1){
+            if (!Array.isArray(value) || value.length<1){
                 value= [{}];
             }
 
-            //if dictionary object, convert to array
-            if (typeof value=='object'){
-                //do nothing
-                return value;                
-            }
-
-
-            if (!Array.isArray(value)){
-                value=[{}];
-            }
-        
             return value;
         },
         //get columns that require unique values
@@ -167,7 +172,8 @@ Vue.component('table-grid-component', {
             return true;
         },
         onEnumSelection: function (selection) {
-            var rows = Array.isArray(this.value) ? JSON.parse(JSON.stringify(this.value)) : [];
+            var list = numberedObjectToList(this.value);
+            var rows = Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : [];
             var self = this;
             rows = rows.filter(function (r) {
                 return !self.isRowEmpty(r);
@@ -210,10 +216,23 @@ Vue.component('table-grid-component', {
             this.$emit('input', JSON.parse(JSON.stringify(this.local)));
         },
         remove: function (index){
-            if (!confirm("Are you sure you want to delete this row?")){
+            var vm = this;
+            if (this.isRowEmpty(this.local[index])) {
+                this.removeRow(index);
                 return;
             }
-            
+            PageConfirm.ask({
+                title: vm.$t('delete_row'),
+                message: vm.$t('confirm_delete_row', { number: index + 1 }),
+                confirmLabel: vm.$t('delete'),
+                danger: true
+            }).then(function (ok) {
+                if (ok) {
+                    vm.removeRow(index);
+                }
+            });
+        },
+        removeRow: function (index){
             this.local.splice(index,1);
             this.$emit('input', JSON.parse(JSON.stringify(this.local)));
         },
