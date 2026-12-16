@@ -8,33 +8,23 @@ Vue.component('vue-project-share', {
             selected_users: [],
             search: null,
             shared_users: [],//users with access to the project
+            search_results: Array.isArray(this.users) ? this.users : [],
+            project_owner: null,
             user_roles: [
-                {
-                    'value':'view',
-                    'text':'View'
-                },
-                {
-                    'value':'edit',
-                    'text':'Edit'
-                },
-                {
-                    'value':'admin',
-                    'text':'Admin'
-                }
+                { 'value':'view', 'text': this.$t('role_viewer') },
+                { 'value':'edit', 'text': this.$t('role_editor') },
+                { 'value':'admin', 'text': this.$t('role_admin') }
             ],
         }
     },
     mounted:function(){
         this.loadProjectUsers();
+        this.loadProjectOwner();
     },
     watch:{
         search (val) {
             if (!val) return
-            if (this.is_loading) return
-            this.is_loading = true
-  
-          let vm=this;
-          this.searchUsers(val);
+            this.searchUsers(val);
         }          
     },
     methods: {     
@@ -66,6 +56,19 @@ Vue.component('vue-project-share', {
                 console.log(error);
             })
             .finally(() => (this.is_loading = false));
+        },
+        loadProjectOwner: function(){
+            if (!this.project_id){
+                return;
+            }
+            let vm = this;
+            axios.get(CI.site_url + '/api/share/project_owner/' + this.project_id)
+            .then(response => {
+                vm.project_owner = response.data.result || null;
+            })
+            .catch(function (error) {
+                console.log(error);
+            });
         },
         addAccess: async function() {
             let vm = this;
@@ -103,7 +106,6 @@ Vue.component('vue-project-share', {
                 form_data
             )
             .then(response => {
-                console.log(response);
                 vm.loadProjectUsers();
             })
             .catch(function (error) {
@@ -113,39 +115,47 @@ Vue.component('vue-project-share', {
             });
             
         },
-        removeAccess: function(index) {
-            
-            if (!confirm(this.$t('confirm_remove_user_access'))){
+        confirmAction: function(message) {
+            if (typeof PageConfirm !== 'undefined') {
+                return PageConfirm.ask({ title: this.$t('remove'), message: message, confirmLabel: this.$t('remove'), danger: true });
+            }
+            return this.$confirm(message);
+        },
+        removeAccess: async function(index) {
+            let user = this.shared_users[index];
+            if (!user) {
+                return;
+            }
+            const confirmed = await this.confirmAction(this.$t('confirm_remove_user_access'));
+            if (!confirmed) {
                 return;
             }
 
-            let form_data ={
-                'project_id':this.project_id,
-                'user_id':this.shared_users[index]['user_id']
-            }
-
-            let user_id = this.shared_users[index]['user_id'];
-
-            let vm=this;
-            let url = CI.site_url + '/api/share/delete/' + this.project_id + '/' + user_id;
+            let vm = this;
+            let url = CI.site_url + '/api/share/delete/' + this.project_id + '/' + user.user_id;
 
             axios.post(url)
             .then(response => {
-                console.log(response);
-                vm.shared_users.splice(index, 1);
+                let i = vm.shared_users.indexOf(user);
+                if (i > -1) {
+                    vm.shared_users.splice(i, 1);
+                }
             })
             .catch(function (error) {
                 console.log(error);
-                alert("Error removing user access");
+                vm.$alert(vm.$extractErrorMessage(error) || vm.$t('failed'), { color: 'error'});
             });
+        },
+        initials: function(user) {
+            return String(user.username || user.email || '?').trim().substring(0, 2).toUpperCase();
         },
         
         searchUsers: _.debounce(function(val) {
             let vm=this;
-            axios.get(CI.site_url + '/api/users/search?keywords='+val)
+            vm.is_loading = true;
+            axios.get(CI.site_url + '/api/users/search?keywords='+encodeURIComponent(val))
             .then(response => {
-                vm.users = response.data.users;
-                console.log("users",vm.users);
+                vm.search_results = response.data.users || [];
             })
             .catch(function (error) {
                 console.log(error);
@@ -156,6 +166,16 @@ Vue.component('vue-project-share', {
         },300)
     },
     computed:{
+        // the owner already has full access and the server skips them, so they can't be picked
+        userItems: function(){
+            let excluded = this.shared_users.map(function(u){ return String(u.user_id); });
+            if (this.project_owner && this.project_owner.id){
+                excluded.push(String(this.project_owner.id));
+            }
+            return this.search_results.filter(function(u){
+                return excluded.indexOf(String(u.id)) === -1;
+            });
+        },
         dialog: {
             get: function () {
                 return this.value;
@@ -167,157 +187,113 @@ Vue.component('vue-project-share', {
     },
     template: `
         <div class="vue-project-share">
+            <v-dialog v-model="dialog" max-width="640" scrollable content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{$t('share_project')}}</div>
+                        <v-btn icon small @click="selected=[];dialog = false" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <div class="share-add-row">
+                            <v-autocomplete
+                                v-model="selected_users"
+                                class="share-user-search"
+                                :loading="is_loading"
+                                :search-input.sync="search"
+                                @change="search=''"
+                                :items="userItems"
+                                outlined
+                                dense
+                                hide-details
+                                small-chips
+                                :placeholder="$t('search_user')"
+                                item-text="username"
+                                item-value="id"
+                                multiple
+                                cache-items
+                                return-object
+                                prepend-inner-icon="mdi-account-search-outline"
+                                persistent-placeholder
+                                :no-data-text="$t('type_user_name_or_email')"
+                            >
+                                <template v-slot:selection="data">
+                                    <v-chip
+                                        v-bind="data.attrs"
+                                        :input-value="data.selected"
+                                        small
+                                        close
+                                        @click="data.select"
+                                        @click:close="removeSelectionItem(data.item)"
+                                    >{{ data.item.username }}</v-chip>
+                                </template>
+                                <template v-slot:item="data">
+                                    <template v-if="typeof data.item !== 'object'">
+                                        <v-list-item-content v-text="data.item"></v-list-item-content>
+                                    </template>
+                                    <template v-else>
+                                        <v-list-item-content>
+                                            <v-list-item-title>{{data.item.username}}</v-list-item-title>
+                                            <v-list-item-subtitle>{{data.item.email}}</v-list-item-subtitle>
+                                        </v-list-item-content>
+                                    </template>
+                                </template>
+                            </v-autocomplete>
+                            <v-select
+                                :items="user_roles"
+                                v-model="user_access"
+                                class="share-role-select"
+                                outlined
+                                dense
+                                hide-details
+                                item-text="text"
+                                item-value="value"
+                            ></v-select>
+                            <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="selected_users.length==0" @click="addAccess">
+                                {{$t('share')}}
+                            </v-btn>
+                        </div>
 
-        <template>        
-            <div class="text-center">
-                <v-dialog
-                v-model="dialog"
-                width="800px"
-                scrollable                
-                >
-
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                    {{$t('share_project')}}
-                    </v-card-title>
-                    <v-card-text>
-                        <v-row>
-                            <v-col cols="6">
-                                
-                                <!--select-->
-                    <v-autocomplete
-                        v-model="selected_users"
-                        :loading="is_loading"
-                        :search-input.sync="search"
-                        @change="search=''"
-                        :items="users"
-                        solo
-                        chips
-                        color="blue-grey lighten-2"
-                        :label="$t('search_user')"
-                        item-text="username"
-                        item-value="id"
-                        multiple
-                        cache-items
-                        return-object
-                        :no-data-text="$t('type_user_name_or_email')"
-                    >
-                        <template v-slot:selection="data">
-                            <v-chip
-                                v-bind="data.attrs"
-                                :input-value="data.selected"
-                                close
-                                @click="data.select"
-                                @click:close="removeSelectionItem(data.item)"
-                            >                                
-                                {{ data.item.username }}
-                            </v-chip>
-                        </template>
-
-                        <template v-slot:item="data">
-                            <template v-if="typeof data.item !== 'object'">
-                                <v-list-item-content v-text="data.item"></v-list-item-content>
-                            </template>
-                            <template v-else>
-                                <v-list-item-content>
-                                <v-list-item-title v-html="data.item.username"></v-list-item-title>
-                                <v-list-item-subtitle v-html="data.item.email"></v-list-item-subtitle>
-                                </v-list-item-content>
-                            </template>
-                        </template>
-                  </v-autocomplete>
-                    <!--end-select-->
-
-                            </v-col>
-                            <v-col cols="4">
-                                <v-select
-                                    :items="user_roles"
-                                    v-model="user_access"
-                                    solo
-                                    item-text="text"
-                                    item-value="value"
-                                    label=""
-                                ></v-select>
-                            </v-col>
-                            <v-col cols="2">
-                                <v-btn
-                                    block
-                                    class="ma-2 mr-3"
-                                    outlined
-                                    color="primary"
-                                    large
-                                    @click="addAccess"
-                                >Share
-                                </v-btn>
-                            </v-col>
-
-                        </v-row>
-                        
-
-
-                    <div class="table-responsive mt-3" style="max-height:200px;overflow:auto;" v-if="shared_users!=''">
-                    
-                        <v-simple-table style="font-size:small;">
-                            <thead>
-                            <tr>
-                                <th>{{$t('username')}}</th>
-                                <th>{{$t('role')}}</th>
-                                <th></th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            <tr v-for="(user,index) in shared_users" :key="index">
-                                <td>
-                                    <div class="capitalize">{{user.username}}</div>
-                                    <div class="text-muted text-secondary">{{user.email}}</div>
-                                </td>
-                                <td>
-                                    <select 
-                                        class="form-control form-control-sm" 
-                                        v-model="user.permissions" 
+                        <div class="page-dialog-section">
+                            <div class="page-dialog-label">{{$t('people_with_access')}}</div>
+                            <div class="share-people">
+                                <div v-if="project_owner" class="share-person">
+                                    <span class="share-avatar">{{initials(project_owner)}}</span>
+                                    <div class="share-person-main">
+                                        <div class="share-person-name">{{project_owner.username}}</div>
+                                        <div class="share-person-email">{{project_owner.email}}</div>
+                                    </div>
+                                    <span class="share-owner">{{$t('owner')}}</span>
+                                </div>
+                                <div v-for="(user,index) in shared_users" :key="user.user_id" class="share-person">
+                                    <span class="share-avatar">{{initials(user)}}</span>
+                                    <div class="share-person-main">
+                                        <div class="share-person-name">{{user.username}}</div>
+                                        <div class="share-person-email">{{user.email}}</div>
+                                    </div>
+                                    <v-select
+                                        v-model="user.permissions"
+                                        :items="user_roles"
+                                        class="share-person-role"
+                                        item-text="text"
+                                        item-value="value"
+                                        outlined
+                                        dense
+                                        hide-details
                                         @change="updateAccess(index)"
-                                    >
-                                        <option value="view">{{$t('view')}}</option>
-                                        <option value="edit">{{$t('edit')}}</option>
-                                        <option value="admin">{{$t('admin')}}</option>
-                                    </select>
-                                </td>
-                                <td>
-                                    <v-btn icon small color="red" @click="removeAccess(index)"><v-icon>mdi-delete-outline</v-icon></v-btn>
-                                </td>
-                            </tr>
-                            </tbody>
-                        </v-simple-table>
+                                    ></v-select>
+                                    <v-btn icon x-small class="share-remove" @click="removeAccess(index)" :title="$t('remove')" :aria-label="$t('remove')">
+                                        <v-icon small>mdi-trash-can-outline</v-icon>
+                                    </v-btn>
+                                </div>
+                                <div v-if="shared_users.length==0" class="share-empty">{{$t('no_collaborators')}}</div>
+                            </div>
+                        </div>
                     </div>
-                    <div v-else>
-                        <div class="text-center m-3" >None</div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small @click="selected=[];dialog = false">{{ $t('done') }}</v-btn>
                     </div>
-
-
-
-                    </v-card-text>
-
-                    <v-divider></v-divider>
-
-                    <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn
-                        class="ma-2"
-                        outlined
-                        color="indigo"
-                        small
-                        @click="selected=[];dialog = false"
-                    >
-                        {{ $t('close') }}
-                    </v-btn>
-                    </v-card-actions>
-                    
                 </v-card>
-                </v-dialog>
-            </div>
-        </template>
-        
-    </div>
+            </v-dialog>
+        </div>
     `
 });
-

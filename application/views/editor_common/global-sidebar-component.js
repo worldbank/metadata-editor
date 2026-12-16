@@ -126,6 +126,9 @@ Vue.component('global-sidebar', {
         onResize: function () {
             this.smallScreen = GlobalSidebar.isSmallScreen();
         },
+        toggleCollapsed: function () {
+            GlobalSidebar.toggle();
+        },
         onKeydown: function (event) {
             if (event.key === 'Escape' && this.state.open) {
                 this.state.open = false;
@@ -160,6 +163,26 @@ Vue.component('global-sidebar', {
                             </a>
                         </template>
                         <span>{{item.title}}</span>
+                    </v-tooltip>
+                </div>
+                <div v-if="!smallScreen" class="gs-footer">
+                    <v-tooltip right :disabled="!showTooltips" open-delay="150">
+                        <template v-slot:activator="{ on, attrs }">
+                            <button
+                                v-bind="attrs"
+                                v-on="on"
+                                type="button"
+                                class="gs-item gs-collapse"
+                                :aria-label="state.collapsed ? label('expand_menu', 'Expand menu') : label('collapse_menu', 'Collapse menu')"
+                                :aria-expanded="state.collapsed ? 'false' : 'true'"
+                                aria-controls="global-sidebar"
+                                @click="toggleCollapsed"
+                            >
+                                <v-icon>{{ state.collapsed ? 'mdi-chevron-double-right' : 'mdi-chevron-double-left' }}</v-icon>
+                                <span class="gs-label">{{ label('collapse_menu', 'Collapse menu') }}</span>
+                            </button>
+                        </template>
+                        <span>{{ label('expand_menu', 'Expand menu') }}</span>
                     </v-tooltip>
                 </div>
             </nav>

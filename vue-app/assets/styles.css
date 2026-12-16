@@ -4245,6 +4245,51 @@ tr .action-buttons-hover {
     color: #8a91a6;
 }
 
+.ov-fact dd.ov-idno {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.ov-edit {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -2px;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    cursor: pointer;
+}
+
+#app .ov-edit .v-icon {
+    font-size: 15px;
+    color: #8a91a6;
+}
+
+.ov-edit:hover {
+    background: #eef0f5;
+}
+
+#app .ov-edit:hover .v-icon {
+    color: #1b2440;
+}
+
+#app .ov-idno-input input {
+    font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 13px;
+}
+
+.ov-idno-message {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #6b7188;
+}
+
+.ov-idno-message.is-error {
+    color: #c62828;
+}
+
 /* template card */
 .ov-card-body {
     padding: 8px 20px 12px;
@@ -4288,6 +4333,111 @@ tr .action-buttons-hover {
 
 .ov-name {
     text-transform: capitalize;
+}
+
+/* collaborators, collections and tags cards */
+.ov-empty {
+    padding: 8px 0;
+    font-size: 13px;
+    color: #8a91a6;
+}
+
+.ov-sub {
+    font-size: 12px;
+    color: #8a91a6;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ov-avatar {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #dfe5f8;
+    color: #2f45a0;
+    font-size: 9px;
+    font-weight: 700;
+}
+
+.ov-person-tag {
+    gap: 6px;
+    padding: 0 4px 0 3px;
+    cursor: default;
+}
+
+.ov-role {
+    flex: none;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #eceef4;
+    color: #5b6278;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 16px;
+}
+
+.ov-role.is-admin {
+    background: #eef1fb;
+    color: #2f45a0;
+}
+
+.ov-role.is-edit {
+    background: #e4f4ec;
+    color: #1d6b47;
+}
+
+.ov-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 0;
+}
+
+.ov-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid #e3e6ef;
+    border-radius: 6px;
+    background: #f7f8fb;
+    font-size: 12.5px;
+    color: #1b2440;
+}
+
+#app .ov-tag .ov-tag-icon {
+    color: #8a91a6;
+}
+
+.ov-tag-remove {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    margin-right: -4px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    line-height: 0;
+    cursor: pointer;
+}
+
+#app .ov-tag-remove .v-icon {
+    color: #8a91a6;
+}
+
+.ov-tag-remove:hover {
+    background: #fdecea;
+}
+
+#app .ov-tag-remove:hover .v-icon {
+    color: #b3261e;
 }
 
 /* change template dialog */
@@ -4698,8 +4848,10 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
     bottom: 0;
     left: 0;
     z-index: 90;
+    display: flex;
+    flex-direction: column;
     width: var(--global-sidebar-w);
-    padding: 4px 0 16px;
+    padding: 4px 0 0;
     overflow-x: hidden;
     overflow-y: auto;
     border-right: 1px solid #e3e6ee;
@@ -4708,6 +4860,7 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
 }
 
 .gs-group {
+    flex: none;
     padding: 12px 10px 4px;
 }
 
@@ -4765,6 +4918,25 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
 .gs-label {
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* collapse button: pinned to the bottom of the menu */
+.gs-footer {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding: 8px 10px 10px;
+    border-top: 1px solid #eef0f5;
+    background: #fff;
+}
+
+#app .global-sidebar .gs-collapse {
+    width: 100%;
+    border: 0;
+    background: none;
+    font-size: 13px;
+    color: #6b7188;
+    cursor: pointer;
 }
 
 .global-sidebar-scrim {
@@ -5706,4 +5878,171 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
 
 .page-dialog .vv-pair {
     margin-right: 8px;
+}
+
+/* share project dialog */
+.page-dialog .share-add-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.page-dialog .share-user-search {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.page-dialog .share-role-select {
+    flex: 0 0 130px;
+}
+
+#app .page-dialog .share-add-row .v-btn.page-btn {
+    height: 40px;
+}
+
+#app .page-dialog .share-add-row .v-select__selections,
+#app .page-dialog .share-add-row input {
+    font-size: 13.5px;
+}
+
+#app .page-dialog .share-user-search.v-autocomplete:not(.v-input--is-dirty) input {
+    max-height: none;
+    padding: 4px 0;
+}
+
+.page-dialog .share-add-row + .page-dialog-section {
+    margin-top: 18px;
+}
+
+.page-dialog .share-people {
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+}
+
+.page-dialog .share-person {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+}
+
+.page-dialog .share-person + .share-person {
+    border-top: 1px solid #eef0f5;
+}
+
+.page-dialog .share-avatar {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #eef1fb;
+    color: #2f45a0;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.page-dialog .share-person-main {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.page-dialog .share-person-name {
+    font-size: 13.5px;
+    color: #1b2440;
+    text-transform: capitalize;
+}
+
+.page-dialog .share-person-email {
+    font-size: 12px;
+    color: #8a91a6;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.page-dialog .share-owner {
+    padding: 0 8px;
+    font-size: 12.5px;
+    color: #5b6278;
+}
+
+.page-dialog .share-person-role {
+    flex: 0 0 120px;
+}
+
+#app .page-dialog .share-person-role .v-input__slot {
+    min-height: 30px !important;
+}
+
+#app .page-dialog .share-person-role .v-select__selections {
+    min-height: 30px;
+    padding: 0 !important;
+    font-size: 13px;
+}
+
+#app .page-dialog .share-person-role .v-input__append-inner {
+    margin-top: 3px !important;
+}
+
+#app .page-dialog .share-remove .v-icon {
+    color: #8a91a6;
+}
+
+#app .page-dialog .share-remove:hover .v-icon {
+    color: #b3261e;
+}
+
+.page-dialog .share-empty,
+.page-dialog .collection-share-empty {
+    padding: 14px 12px;
+    font-size: 13px;
+    color: #8a91a6;
+}
+
+/* add to collection dialog */
+.page-dialog .collection-share-filter {
+    margin-bottom: 8px;
+}
+
+.page-dialog .collection-share-tree {
+    max-height: 320px;
+    overflow: auto;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+    padding: 4px 0;
+}
+
+.page-dialog .collection-share-tree .v-treeview-node__root {
+    min-height: 32px;
+}
+
+#app .page-dialog .collection-share-tree .v-treeview-node__level {
+    width: 20px;
+    border: 0;
+}
+
+.page-dialog .collection-share-tree .v-treeview-node__children .v-treeview-node__children .v-treeview-node__content {
+    margin-left: 6px;
+}
+
+.page-dialog .collection-share-tree .v-treeview-node__label {
+    font-size: 13.5px;
+    color: #1b2440;
+}
+
+#app .page-dialog .collection-share-tree .v-treeview-node__prepend .v-icon {
+    color: #8a91a6;
+}
+
+.page-dialog .collection-share-added {
+    font-size: 11.5px;
+    color: #8a91a6;
+}
+
+.page-dialog .collection-share-empty {
+    border: 1px dashed #d5dae6;
+    border-radius: 8px;
+    text-align: center;
 }

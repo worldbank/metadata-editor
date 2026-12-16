@@ -1047,6 +1047,22 @@ $lang['add_group'] = 'Add group';
 $lang['add_variables'] = 'Add variables';
 $lang['save_variable_groups'] = 'Save variable groups';
 $lang['variables_not_found_count'] = '{count} variable in this group is not in the data files | {count} variables in this group are not in the data files';
+$lang['role_viewer'] = 'Viewer';
+$lang['role_editor'] = 'Editor';
+$lang['role_admin'] = 'Admin';
+$lang['no_collaborators'] = 'Not shared with anyone yet.';
+$lang['no_collections'] = 'Not in any collection.';
+$lang['no_tags'] = 'No tags yet.';
+$lang['add_tags'] = 'Add tags';
+$lang['remove_from_collection_confirm'] = 'Remove this project from the collection "{title}"?';
+$lang['people_with_access'] = 'People with access';
+$lang['done'] = 'Done';
+$lang['add_to_collection_help'] = 'Select the collections to add the project to.';
+$lang['add_to_collection_help_many'] = 'Select the collections to add {count} projects to.';
+$lang['filter_collections'] = 'Filter collections';
+$lang['no_collections_available'] = 'No collections available.';
+$lang['already_added'] = 'Already added';
+$lang['add_count'] = 'Add ({count})';
 $lang['select_group_hint'] = 'Select a group, or add one.';
 $lang['variables_selected_count'] = '{count} selected | {count} selected';
 $lang['vocabulary'] = 'Vocabulary';
@@ -1078,6 +1094,14 @@ $lang['nav_settings'] = 'Settings';
 $lang['main_menu'] = 'Main menu';
 $lang['show_menu'] = 'Show menu';
 $lang['hide_menu'] = 'Hide menu';
+$lang['edit_project_idno'] = 'Edit project IDNO';
+$lang['idno_required'] = 'IDNO is required.';
+$lang['idno_too_long'] = 'IDNO must be {max} characters or fewer.';
+$lang['idno_invalid_chars'] = 'Use letters, numbers, dots, hyphens and underscores only. No spaces.';
+$lang['idno_numeric_only'] = 'IDNO can\'t be numbers only.';
+$lang['idno_format_hint'] = 'Must be unique across all projects.';
+$lang['idno_already_used'] = 'This IDNO is already used by another project.';
+$lang['idno_updated'] = 'Project IDNO updated.';
 
 /* End of file general_lang.php */
 /* Location: ./application/language/english/general_lang.php */

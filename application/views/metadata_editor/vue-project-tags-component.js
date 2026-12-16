@@ -129,62 +129,58 @@ Vue.component('vue-project-tags', {
     },
     template: `
     <div class="vue-project-tags-component">
-        <div class="component-container">
-            <v-card>
-                <v-card-title class="d-flex justify-space-between align-center">
-                    <h6>{{ $t('Tags') }}</h6>
-                    <span class="d-flex align-center">
-                        <v-progress-circular v-if="loading" indeterminate size="20" width="2" class="mr-1"></v-progress-circular>
-                        <v-btn v-if="effectiveCanEdit && effectiveProjectId" icon @click="openAddTagsDialog">
-                            <v-icon>mdi-tag-plus</v-icon>
-                        </v-btn>
+        <v-card class="page-card">
+            <div class="page-card-head">
+                <h6 class="page-card-title">
+                    {{ $t('Tags') }}
+                    <span v-if="project_tags.length" class="page-group-count">{{ project_tags.length }}</span>
+                    <v-progress-circular v-if="loading" indeterminate size="14" width="2" color="primary"></v-progress-circular>
+                </h6>
+                <div class="page-card-actions">
+                    <v-btn v-if="effectiveCanEdit && effectiveProjectId" class="page-btn" outlined small @click="openAddTagsDialog">
+                        <v-icon small>mdi-tag-plus-outline</v-icon>{{ $t('add_tags') }}
+                    </v-btn>
+                </div>
+            </div>
+            <div class="ov-card-body">
+                <div v-if="!effectiveProjectId" class="ov-empty">{{ $t('Select a project') }}</div>
+                <div v-else-if="project_tags.length === 0 && !loading" class="ov-empty">{{ $t('no_tags') }}</div>
+                <div v-else class="ov-tags">
+                    <span v-for="t in project_tags" :key="'tag-' + t.id" class="ov-tag">
+                        {{ t.tag }}
+                        <button v-if="effectiveCanEdit" type="button" class="ov-tag-remove" @click="removeTag(t)" :title="$t('remove')" :aria-label="$t('remove')">
+                            <v-icon x-small>mdi-close</v-icon>
+                        </button>
                     </span>
-                </v-card-title>
-                <v-card-text>
-                    <template v-if="!effectiveProjectId">
-                        <div class="text-muted">{{ $t('Select a project') }}</div>
-                    </template>
-                    <template v-else>
-                        <div v-if="project_tags.length === 0 && !loading" class="text-muted text-secondary mb-2">
-                            {{ $t('None') }}
-                        </div>
-                        <div class="mb-2">
-                            <template v-for="t in project_tags">
-                                <v-chip :key="'tag-' + t.id" small class="mr-1 mb-1" :close="effectiveCanEdit" @click:close="removeTag(t)">
-                                    {{ t.tag }}
-                                </v-chip>
-                            </template>
-                        </div>
-                    </template>
-                </v-card-text>
-            </v-card>
+                </div>
+            </div>
+        </v-card>
 
-            <v-dialog v-model="dialog_add_tags" max-width="500" persistent>
-                <v-card>
-                    <v-card-title class="grey lighten-2">
-                        {{ $t('Add tag') }}
-                    </v-card-title>
-                    <v-card-text class="pt-3">
-                        <v-textarea
-                            v-model="dialog_tag_input"
-                            :placeholder="$t('add_tags_placeholder')"
-                            rows="4"
-                            outlined
-                            dense
-                            hide-details
-                            auto-grow
-                        ></v-textarea>                        
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text @click="dialog_add_tags = false">{{ $t('cancel') }}</v-btn>
-                        <v-btn color="primary" :disabled="!dialog_tag_input || !dialog_tag_input.trim() || dialog_loading" :loading="dialog_loading" @click="addTagsFromDialog">
-                            {{ $t('Add') }}
-                        </v-btn>
-                    </v-card-actions>
-                </v-card>
-            </v-dialog>
-        </div>
+        <v-dialog v-model="dialog_add_tags" max-width="500" persistent content-class="page-dialog">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div class="page-dialog-title">{{ $t('add_tags') }}</div>
+                    <v-btn icon small @click="dialog_add_tags = false" :disabled="dialog_loading" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                </div>
+                <div class="page-dialog-body">
+                    <v-textarea
+                        v-model="dialog_tag_input"
+                        :placeholder="$t('add_tags_placeholder')"
+                        rows="4"
+                        outlined
+                        dense
+                        hide-details
+                        auto-grow
+                    ></v-textarea>
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn class="page-btn" outlined small @click="dialog_add_tags = false" :disabled="dialog_loading">{{ $t('cancel') }}</v-btn>
+                    <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="!dialog_tag_input || !dialog_tag_input.trim() || dialog_loading" :loading="dialog_loading" @click="addTagsFromDialog">
+                        {{ $t('add') }}
+                    </v-btn>
+                </div>
+            </v-card>
+        </v-dialog>
     </div>
     `
 });

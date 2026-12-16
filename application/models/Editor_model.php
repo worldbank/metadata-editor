@@ -838,8 +838,13 @@ class Editor_model extends CI_Model {
 		}
 
 		//idno
-		if (isset($options['idno']) && $this->idno_exists($options['idno'], $sid)){
-			throw new Exception("IDNO_EXISTS: ". $options['idno']);
+		if (array_key_exists('idno', $options)){
+			$options['idno'] = trim((string) $options['idno']);
+			$this->validate_idno_format($options['idno']);
+
+			if ($this->idno_exists($options['idno'], $sid)){
+				throw new Exception("IDNO_EXISTS: ". $options['idno']);
+			}
 		}
 
 		$this->db->where('id',$sid);

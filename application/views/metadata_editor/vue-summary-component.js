@@ -4,6 +4,10 @@ Vue.component('summary-component', {
         return {
           project_edit_stats:{},
           project_disk_usage:{},
+          idno_dialog:false,
+          idno_value:'',
+          idno_error:'',
+          idno_saving:false,
         }
       },
     created: function(){
@@ -33,6 +37,28 @@ Vue.component('summary-component', {
         },
         summaryTemplatesComponentKey(){
             return String(this.ProjectID) + '-' + String(this.projectTemplateUID || '');
+        },
+        canEditIdno(){
+            return this.$store.getters.getUserHasEditAccess && !this.$store.getters.getProjectIsLocked;
+        },
+        idnoFormatError(){
+            var value = this.idno_value.trim();
+            if (!value) return this.$t('idno_required');
+            if (value.length > 200) return this.$t('idno_too_long', {max: 200});
+            if (!/^[A-Za-z0-9._-]+$/.test(value)) return this.$t('idno_invalid_chars');
+            if (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(value)) return this.$t('idno_numeric_only');
+            return '';
+        },
+        idnoUnchanged(){
+            return this.idno_value.trim() === String(this.ProjectIDNo || '');
+        },
+        idnoMessage(){
+            return this.idno_error || (this.idnoUnchanged ? '' : this.idnoFormatError);
+        }
+    },
+    watch:{
+        idno_value(){
+            this.idno_error = '';
         }
     },
     methods:{
@@ -67,6 +93,32 @@ Vue.component('summary-component', {
                 console.log("disk_usage_stats_failed",error);
             });
         },
+        openIdnoDialog(){
+            this.idno_value = String(this.ProjectIDNo || '');
+            this.idno_error = '';
+            this.idno_dialog = true;
+        },
+        async saveIdno(){
+            if (this.idnoFormatError || this.idnoUnchanged || this.idno_saving) return;
+            var idno = this.idno_value.trim();
+            this.idno_saving = true;
+            try {
+                await axios.post(CI.base_url + '/api/editor/options/' + this.ProjectID, {idno: idno});
+                this.$store.state.idno = idno;
+                this.idno_dialog = false;
+                this.$alert(this.$t('idno_updated'), {color: 'success'});
+            } catch (error) {
+                var message = error.response && error.response.data && error.response.data.message
+                    ? String(error.response.data.message) : '';
+                if (message.indexOf('IDNO_EXISTS') === 0) {
+                    this.idno_error = this.$t('idno_already_used');
+                } else {
+                    this.idno_error = this.$extractErrorMessage ? this.$extractErrorMessage(error) : (message || String(error));
+                }
+            } finally {
+                this.idno_saving = false;
+            }
+        },
     },
     template: `
             <div class="summary-component container-fluid pt-5 mt-5">
@@ -79,7 +131,12 @@ Vue.component('summary-component', {
                         <dl class="ov-facts">
                             <div class="ov-fact">
                                 <dt>{{$t("Project IDNO")}}</dt>
-                                <dd class="ov-mono">{{ProjectIDNo || '—'}}</dd>
+                                <dd class="ov-idno">
+                                    <span class="ov-mono">{{ProjectIDNo || '—'}}</span>
+                                    <button v-if="canEditIdno" type="button" class="ov-edit" @click="openIdnoDialog" :title="$t('edit_project_idno')" :aria-label="$t('edit_project_idno')">
+                                        <v-icon small>mdi-pencil-outline</v-icon>
+                                    </button>
+                                </dd>
                             </div>
                             <div class="ov-fact">
                                 <dt>{{$t("Template")}}</dt>
@@ -145,6 +202,36 @@ Vue.component('summary-component', {
                         </v-card>
                     </div>
                 </div>
+
+                <v-dialog v-model="idno_dialog" max-width="520" persistent content-class="page-dialog">
+                    <v-card class="page-card">
+                        <div class="page-dialog-head">
+                            <div class="page-dialog-title">{{$t('edit_project_idno')}}</div>
+                            <v-btn icon small @click="idno_dialog = false" :disabled="idno_saving" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                        </div>
+                        <div class="page-dialog-body">
+                            <div class="page-dialog-label">{{$t('Project IDNO')}}</div>
+                            <v-text-field
+                                v-model="idno_value"
+                                class="ov-idno-input"
+                                outlined
+                                dense
+                                autofocus
+                                dir="auto"
+                                maxlength="200"
+                                hide-details
+                                :error="!!idnoMessage"
+                                @keydown.enter.prevent="saveIdno"
+                            ></v-text-field>
+                            <div class="ov-idno-message" :class="{'is-error': !!idnoMessage}">{{idnoMessage || $t('idno_format_hint')}}</div>                        </div>
+                        <div class="page-dialog-actions">
+                            <v-btn class="page-btn" outlined small @click="idno_dialog = false" :disabled="idno_saving">{{$t('cancel')}}</v-btn>
+                            <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="!!idnoFormatError || idnoUnchanged" :loading="idno_saving" @click="saveIdno">
+                                {{$t('save')}}
+                            </v-btn>
+                        </div>
+                    </v-card>
+                </v-dialog>
 
             </div>
             `
