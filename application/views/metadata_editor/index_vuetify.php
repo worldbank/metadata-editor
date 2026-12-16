@@ -1506,9 +1506,10 @@
           return;
         }
         const style=window.getComputedStyle(pane);
-        const contentHeight=pane.clientHeight - parseFloat(style.paddingTop || 0) - parseFloat(style.paddingBottom || 0);
+        const paneBottom=pane.getBoundingClientRect().top + pane.clientHeight - parseFloat(style.paddingBottom || 0);
         document.querySelectorAll(".variable-list-component").forEach(function(el){
-          el.style.height=(contentHeight-45)+"px";
+          const top=el.getBoundingClientRect().top + pane.scrollTop;
+          el.style.height=Math.max(300, paneBottom - top)+"px";
         });
       }
 

@@ -672,11 +672,6 @@ html {
      font-size: 14px;
  }
 
- #variables-table tbody tr:nth-of-type(odd){
-    background: #f8f9fa !important;
- }
-
-
  .var-vid-td {
      width: 50px;
      font-size: small;
@@ -749,6 +744,697 @@ html {
      padding: 10px;
      background:white;
  }
+
+/* same side spacing and card frame as the other pages (container-fluid + page-card) */
+#app .variable-list-component {
+    margin-left: 15px;
+    margin-right: 15px;
+    padding: 0;
+    border: 1px solid #e3e6ef;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+/* variables page: panel headers */
+/* variables page: resize bars between the panels, with a grip in the middle */
+.variable-list-component .splitpanes--vertical > .splitpanes__splitter {
+    width: 8px !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-left: 1px solid #e2e6f0 !important;
+    border-right: 1px solid #e2e6f0 !important;
+    background: #f2f2f2 !important;
+    cursor: col-resize;
+}
+
+.variable-list-component .splitpanes--horizontal > .splitpanes__splitter {
+    height: 8px !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-top: 1px solid #e2e6f0 !important;
+    border-bottom: 1px solid #e2e6f0 !important;
+    background: #f2f2f2 !important;
+    cursor: row-resize;
+}
+
+.variable-list-component .splitpanes__splitter:before,
+.variable-list-component .splitpanes__splitter:after {
+    background-color: #a9b2c8 !important;
+}
+
+.variable-list-component .splitpanes--vertical > .splitpanes__splitter:before {
+    margin-left: -2px !important;
+    height: 24px !important;
+}
+
+.variable-list-component .splitpanes--vertical > .splitpanes__splitter:after {
+    margin-left: 1px !important;
+    height: 24px !important;
+}
+
+.variable-list-component .splitpanes--horizontal > .splitpanes__splitter:before {
+    margin-top: -2px !important;
+    width: 24px !important;
+}
+
+.variable-list-component .splitpanes--horizontal > .splitpanes__splitter:after {
+    margin-top: 1px !important;
+    width: 24px !important;
+}
+
+.variable-list-component .splitpanes__splitter:hover,
+.variable-list-component .splitpanes--dragging > .splitpanes__splitter {
+    background: #eef1fb !important;
+}
+
+.variable-list-component .splitpanes__splitter:hover:before,
+.variable-list-component .splitpanes__splitter:hover:after,
+.variable-list-component .splitpanes--dragging > .splitpanes__splitter:before,
+.variable-list-component .splitpanes--dragging > .splitpanes__splitter:after {
+    background-color: #526bc7 !important;
+}
+
+/* variables page: editor tabs (statistics, weights, ...) */
+#app .variable-list-component .v-tabs-bar {
+    height: 34px;
+    border-bottom: 1px solid #e2e6f0;
+}
+
+#app .variable-list-component .v-tab {
+    min-width: 0;
+    padding: 0 12px;
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    color: #5b6278 !important;
+}
+
+#app .variable-list-component .v-tab--active {
+    color: #2f45a0 !important;
+    font-weight: 600;
+}
+
+#app .variable-list-component .v-tab .v-icon {
+    font-size: 16px;
+}
+
+.variable-list-component .section-title .var-icon.var-icon-danger:hover {
+    background-color: #fdecea;
+    color: #b3261e;
+}
+
+.variable-list-component .variable-panel-empty {
+    margin: 16px;
+    padding: 16px;
+    text-align: center;
+    font-size: 12.5px;
+    color: #8a91a8;
+}
+
+/* categories panel: the shared table grid, in the list table style */
+.variable-list-component .variable-categories-grid {
+    margin: 8px;
+}
+
+.variable-list-component .variable-categories-grid table {
+    margin-bottom: 0;
+    border: 1px solid #e2e6f0 !important;
+    border-radius: 8px;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+    font-size: 12px;
+}
+
+.variable-list-component .variable-categories-grid thead th {
+    background: #f7f8fa !important;
+    border: 0 !important;
+    border-bottom: 1px solid #e2e6f0 !important;
+    font-size: 11px;
+    font-weight: 600;
+    color: #5b6278;
+}
+
+.variable-list-component .variable-categories-grid tbody tr:nth-of-type(odd) {
+    background: transparent;
+}
+
+.variable-list-component .variable-categories-grid tbody td {
+    border-top: 0;
+    border-bottom: 1px solid #e2e6f0;
+    vertical-align: middle;
+}
+
+.variable-list-component .variable-categories-grid tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.variable-list-component .variable-categories-grid tbody td,
+.variable-list-component .variable-categories-grid tbody .form-control,
+.variable-list-component .variable-categories-grid tbody input,
+.variable-list-component .variable-categories-grid tbody textarea {
+    font-size: 12px !important;
+}
+
+.variable-list-component .variable-categories-grid tbody input.form-control {
+    height: 26px;
+    padding: 2px 6px;
+}
+
+/* variable information panel: form fields */
+.variable-list-component .variable-info-edit-component .form-field {
+    margin-bottom: 12px;
+}
+
+.variable-list-component .variable-info-edit-component label {
+    margin-bottom: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #5b6278;
+}
+
+.variable-list-component .variable-info-edit-component .form-control {
+    height: 28px !important;
+    padding: 0 8px !important;
+    border: 1px solid #cfd5e6;
+    border-radius: 6px;
+    font-size: 12.5px !important;
+    color: #1b2033;
+    box-shadow: none;
+}
+
+.variable-list-component .variable-info-edit-component .form-control:focus {
+    border-color: #526bc7;
+    box-shadow: 0 0 0 3px #eef1fb;
+}
+
+.variable-list-component .variable-info-edit-component .switch-field {
+    margin-bottom: 6px;
+}
+
+.variable-list-component .variable-info-edit-component .switch-field label,
+.variable-list-component .variable-info-edit-component .v-input--switch .v-label {
+    font-size: 12.5px !important;
+    font-weight: 500;
+    color: #1b2033;
+}
+
+/* statistics tab */
+.variable-list-component .variable-stats-tab {
+    overflow: auto;
+    padding: 12px;
+    font-size: 12.5px;
+    color: #1b2033;
+}
+
+.variable-list-component .variable-stats-group {
+    margin: 12px 0 6px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #8a91a8;
+}
+
+.variable-list-component .variable-stats-group:first-child {
+    margin-top: 0;
+}
+
+.variable-list-component .variable-stats-options .v-input--checkbox {
+    margin: 0 0 2px;
+}
+
+.variable-list-component .variable-stats-options .v-label {
+    font-size: 12.5px !important;
+    color: #1b2033;
+}
+
+.variable-list-component .variable-stats-title {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1b2033;
+}
+
+.variable-list-component .variable-freq-table {
+    margin-bottom: 16px;
+    border: 1px solid #e2e6f0;
+    border-radius: 8px;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+    font-size: 12px;
+}
+
+.variable-list-component .variable-freq-table th {
+    background: #f7f8fa;
+    border: 0;
+    border-bottom: 1px solid #e2e6f0;
+    font-size: 11px;
+    font-weight: 600;
+    color: #5b6278;
+}
+
+.variable-list-component .variable-freq-table td {
+    border-top: 0;
+    border-bottom: 1px solid #e2e6f0;
+    vertical-align: middle;
+}
+
+.variable-list-component .variable-freq-table tr:last-child td {
+    border-bottom: 0;
+}
+
+.variable-list-component .variable-freq-table .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.variable-list-component .variable-freq-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.variable-list-component .variable-freq-track {
+    flex: 1 1 auto;
+    height: 6px;
+    border-radius: 3px;
+    background: #e9ecf6;
+    overflow: hidden;
+}
+
+.variable-list-component .variable-freq-fill {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: #526bc7;
+}
+
+.variable-list-component .variable-freq-pct {
+    min-width: 40px;
+    text-align: right;
+    font-size: 11.5px;
+    color: #5b6278;
+    font-variant-numeric: tabular-nums;
+}
+
+.variable-list-component .variable-sumstat-table {
+    min-width: 260px;
+    font-size: 12.5px;
+}
+
+.variable-list-component .variable-sumstat-table td {
+    padding: 4px 0;
+    border-bottom: 1px solid #eef0f5;
+}
+
+.variable-list-component .variable-sumstat-table td.variable-sumstat-label {
+    width: 170px;
+    padding-right: 16px;
+    color: #5b6278;
+}
+
+.variable-list-component .variable-sumstat-table td:last-child {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* weights tab */
+.variable-list-component .variable-weight-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid #e2e6f0;
+    border-radius: 8px;
+}
+
+.variable-list-component .variable-weight-info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.variable-list-component .variable-weight-name {
+    margin-right: 8px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1b2033;
+}
+
+.variable-list-component .variable-weight-label {
+    font-size: 12.5px;
+    color: #5b6278;
+}
+
+#app .variable-list-component .variable-weight-actions .v-btn {
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: 12.5px;
+}
+
+/* documentation tab: field chooser */
+.variable-list-component .variable-edit-documentation-component .v-navigation-drawer {
+    background: #f7f8fa;
+    border-right: 1px solid #e2e6f0;
+}
+
+.variable-list-component .variable-edit-documentation-component .v-navigation-drawer__border {
+    display: none;
+}
+
+.variable-list-component .variable-doc-fields-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 6px 0 12px;
+    border-bottom: 1px solid #e2e6f0;
+}
+
+.v-navigation-drawer--mini-variant .variable-doc-fields-head {
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+}
+
+.variable-list-component .variable-doc-fields-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1b2033;
+}
+
+.variable-list-component .variable-doc-fields {
+    padding: 4px 0 8px;
+}
+
+.variable-list-component .variable-doc-fields-group {
+    padding: 10px 12px 2px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #8a91a8;
+}
+
+.variable-list-component .variable-doc-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 3px 12px;
+    font-size: 12.5px;
+    font-weight: normal;
+    line-height: 1.4;
+    color: #1b2033;
+    cursor: pointer;
+}
+
+.variable-list-component .variable-doc-field:hover {
+    background: #eef1fb;
+}
+
+.variable-list-component .variable-doc-field input[type="checkbox"] {
+    flex: none;
+    margin: 0;
+    accent-color: #526bc7;
+}
+
+/* field issues are kept per project field, not per variable */
+.variable-list-component .field-issues {
+    display: none !important;
+}
+
+.variable-list-component .variable-doc-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 4px;
+}
+
+/* json tab */
+.variable-list-component .variable-json {
+    margin: 12px;
+    padding: 12px;
+    border: 1px solid #e2e6f0;
+    border-radius: 8px;
+    background: #f7f8fa;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px;
+    color: #1b2033;
+}
+
+/* the resize bars separate the panels, so the panels have no borders of their own */
+.variable-list-component .border {
+    border: 0 !important;
+}
+
+.variable-list-component .bg-variable {
+    background: #fff;
+    border-bottom: 1px solid #e2e6f0;
+    color: #1b2033;
+    font-size: 13px;
+    min-height: 38px;
+}
+
+.variable-list-component .bg-variable strong {
+    font-weight: 600;
+}
+
+/* headings sit centred in the header strip, clear of the panel top */
+.variable-list-component .bg-variable {
+    display: flex;
+    align-items: center;
+    padding: 4px 8px 4px 12px !important;
+}
+
+.variable-list-component .bg-variable > .row {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+}
+
+.variable-list-component .bg-variable > .row > .col {
+    padding: 0;
+}
+
+.variable-list-component .variables-count,
+.variable-list-component .bg-variable .badge-light {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    background: #e9ecf6;
+    color: #5b6278;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+/* variables page: toolbar icons */
+.variable-list-component .section-title .var-icon {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 6px;
+    font-size: 20px;
+    color: #5b6278;
+}
+
+.variable-list-component .section-title .var-icon:hover {
+    background-color: #eef1fb;
+    color: #2f45a0;
+}
+
+.variable-list-component .bg-variable .float-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+#app .variable-list-component .v-btn.variables-menu-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    color: #5b6278;
+}
+
+#app .variable-list-component .v-btn.variables-menu-btn .v-icon {
+    font-size: 18px;
+}
+
+#app .variable-list-component .v-btn.variables-menu-btn:hover {
+    color: #2f45a0;
+}
+
+#app .variable-list-component .v-btn.variables-menu-btn::before {
+    border-radius: 6px;
+}
+
+/* variables page: search */
+#app .variables-search,
+#app .variables-search .v-input__control,
+#app .variables-search .v-input__slot {
+    min-height: 26px !important;
+    height: 26px;
+}
+
+#app .variables-search .v-input__slot {
+    padding: 0 6px !important;
+    border-radius: 6px;
+    background: #fff;
+}
+
+/* the label gap is hidden globally, so the border must not leave room for it */
+#app .variables-search fieldset {
+    top: 0;
+    border: 1px solid #cfd5e6;
+    border-radius: 6px;
+}
+
+#app .variables-search.v-input--is-focused fieldset {
+    border-color: #526bc7;
+    box-shadow: 0 0 0 3px #eef1fb;
+}
+
+#app .variables-search .v-input__prepend-inner,
+#app .variables-search .v-input__append-inner {
+    margin-top: 0 !important;
+    align-self: center;
+}
+
+#app .variables-search .v-input__prepend-inner {
+    padding-right: 4px;
+}
+
+#app .variables-search .v-input__icon,
+#app .variables-search .v-input__icon .v-icon {
+    height: 16px;
+    min-width: 16px;
+    width: 16px;
+    font-size: 16px;
+    color: #8a91a8;
+}
+
+#app .variables-search input {
+    padding: 0;
+    max-height: 24px;
+    font-size: 12px;
+}
+
+/* variables page: list table */
+.variable-list-component .table-variables {
+    margin-bottom: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12px;
+    color: #1b2033;
+}
+
+.variable-list-component .table-variables thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 7px 10px;
+    background: #f7f8fa;
+    border: 0;
+    border-bottom: 1px solid #e2e6f0;
+    font-size: 11px;
+    font-weight: 600;
+    color: #5b6278;
+    white-space: nowrap;
+}
+
+.variable-list-component .table-variables td {
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    border-bottom: 1px solid #e2e6f0;
+    vertical-align: middle;
+    background: #fff;
+}
+
+.variable-list-component .table-variables tr:hover td {
+    background: #f7f8fa;
+}
+
+.variable-list-component .var-vid-td {
+    color: #8a91a8;
+    font-size: 11px;
+    cursor: grab;
+}
+
+.variable-list-component .table-variables .vdar-icon {
+    font-size: 15px;
+    color: #8a91a8;
+}
+
+.variable-list-component .table-variables .vdar-icon.text-danger {
+    color: #b3261e !important;
+}
+
+/* name and label are edited in place: borderless until hovered or focused */
+.variable-list-component .var-labl-edit {
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+.variable-list-component .var-labl-edit:hover {
+    border-color: #cfd5e6;
+    background: #fff;
+}
+
+.variable-list-component .var-labl-edit:focus {
+    border-color: #526bc7;
+    background: #fff;
+    box-shadow: 0 0 0 3px #eef1fb;
+}
+
+.variable-list-component .var-name-edit .var-labl-edit {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.variable-list-component .table-variables tr.variable-name-duplicate td,
+.variable-list-component .table-variables tr.variable-name-empty td {
+    background: #fff3dc;
+}
+
+/* selected rows are tinted; the row being edited is also outlined */
+.variable-list-component .table-variables tr.activeRow td {
+    background: #e4e9fa;
+    color: #1b2033;
+}
+
+.variable-list-component .table-variables tr.activeRow.currentRow td {
+    box-shadow: inset 0 1px 0 #526bc7, inset 0 -1px 0 #526bc7;
+}
+
+.variable-list-component .table-variables tr.activeRow.currentRow td:first-child {
+    box-shadow: inset 3px 0 0 #526bc7, inset 0 1px 0 #526bc7, inset 0 -1px 0 #526bc7;
+}
+
+.variable-list-component .table-variables tr.activeRow .var-vid-td {
+    color: #2f45a0;
+    font-weight: 600;
+}
+
+.variable-list-component .table-variables tr.activeRow .var-labl-edit {
+    color: #1b2033;
+}
+
+.variable-list-component .table-variables tr.activeRow .mdi,
+.variable-list-component .table-variables tr.activeRow .vdar-icon {
+    color: #2f45a0;
+}
 
  .variable-frequencies .progress-text {
      font-size: 10px;
@@ -1982,6 +2668,74 @@ tr .action-buttons-hover {
     color: #a9b2c8;
 }
 
+/* first column: drag grip, shown on row hover; table menu sits in the last header cell */
+.table-grid-component .grid-handle-col {
+    width: 28px;
+    padding: 0 !important;
+    text-align: center;
+    vertical-align: middle !important;
+}
+
+.table-grid-component .grid-handle-col .move-row,
+#app .table-grid-component .grid-handle-col .grid-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+}
+
+.table-grid-component .grid-handle-col + th,
+.table-grid-component .grid-handle-col + td {
+    padding-left: 4px !important;
+}
+
+.table-grid-component .move-row {
+    cursor: grab;
+    opacity: 0;
+    transition: opacity .15s ease;
+}
+
+.table-grid-component tbody tr:hover .move-row,
+.table-grid-component .move-row:focus-within {
+    opacity: 1;
+}
+
+.table-grid-component .move-row:hover {
+    color: #526bc7 !important;
+}
+
+/* last column: row delete (and the enum picker in the header) at the right edge */
+.table-grid-component .grid-actions-col {
+    width: 1%;
+    padding: 0 6px 0 4px !important;
+    white-space: nowrap;
+    text-align: right;
+}
+
+.table-grid-component .grid-actions-col > div {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    margin: 0 !important;
+}
+
+#app .table-grid-component .grid-actions-col .v-delete-icon,
+#app .table-grid-component .grid-actions-col .v-btn.v-btn--icon {
+    width: 24px;
+    height: 24px;
+}
+
+#app .table-grid-component .grid-menu-btn {
+    color: #5c6378;
+}
+
+#app .table-grid-component .grid-menu-btn:hover {
+    color: #3c52a8;
+}
+
 #app .section-form .table-grid-component .v-delete-icon {
     color: #a9b2c8 !important;
     font-size: 18px;
@@ -1993,7 +2747,7 @@ tr .action-buttons-hover {
 
 /* "Add row": small left-aligned button under the table */
 .section-form .table-grid-component > .d-flex.justify-content-center {
-    justify-content: flex-start !important;
+    justify-content: center !important;
     padding: 8px 10px;
     border-top: 1px solid #eef0f5;
 }
@@ -4055,5 +4809,218 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
 
     body.has-global-sidebar .vue-global-site-header {
         position: static;
+    }
+}
+
+/* ------------------------------------------------------------------
+   Form dialogs: header with close, body, notes, footer actions
+   (v-dialog content-class="page-dialog", v-card class="page-card")
+   ------------------------------------------------------------------ */
+.page-dialog .page-dialog-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 12px 12px 20px;
+    border-bottom: 1px solid #eef0f5;
+}
+
+.page-dialog .page-dialog-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #1b2440;
+}
+
+.page-dialog .page-dialog-title .page-dialog-count {
+    margin-left: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #8a91a6;
+}
+
+.page-dialog .page-dialog-body {
+    padding: 16px 20px;
+    font-size: 13.5px;
+    color: #1b2440;
+    overflow: auto;
+}
+
+.page-dialog .page-dialog-help {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: #5c6378;
+}
+
+.page-dialog .page-dialog-label {
+    display: block;
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5c6378;
+}
+
+.page-dialog .page-dialog-section + .page-dialog-section {
+    margin-top: 16px;
+}
+
+.page-dialog .page-dialog-note {
+    margin-top: 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    background: #f7f8fb;
+    color: #3d4560;
+}
+
+.page-dialog .page-dialog-note.is-info {
+    background: #eef1fb;
+    color: #2f45a0;
+}
+
+.page-dialog .page-dialog-note.is-success {
+    background: #e4f4ec;
+    color: #1d6b47;
+}
+
+.page-dialog .page-dialog-note.is-warning {
+    background: #fff3dc;
+    color: #8a5300;
+}
+
+.page-dialog .page-dialog-note.is-error {
+    background: #fdecea;
+    color: #b3261e;
+}
+
+.page-dialog .page-dialog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 20px 16px;
+    border-top: 1px solid #eef0f5;
+}
+
+.page-dialog .page-dialog-actions .page-dialog-actions-start {
+    margin-right: auto;
+}
+
+.page-dialog .v-input--checkbox,
+.page-dialog .v-input--radio-group {
+    margin-top: 0;
+    padding-top: 0;
+}
+
+.page-dialog .v-input--selection-controls .v-label {
+    font-size: 13px;
+    color: #1b2440;
+}
+
+.page-dialog .page-dialog-checks .v-input--checkbox {
+    margin-bottom: 2px;
+}
+
+/* tables inside dialogs: list-table style */
+.page-dialog .page-dialog-table {
+    width: 100%;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+    font-size: 13px;
+}
+
+.page-dialog .page-dialog-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 7px 10px;
+    background: #f7f8fb;
+    border-bottom: 1px solid #e3e6ef;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5c6378;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.page-dialog .page-dialog-table td {
+    padding: 4px 10px;
+    height: 34px;
+    border-bottom: 1px solid #eef0f5;
+    color: #1b2440;
+    vertical-align: middle;
+}
+
+.page-dialog .page-dialog-table tr:last-child td {
+    border-bottom: 0;
+}
+
+.page-dialog .page-dialog-table tbody tr:hover td {
+    background: #f7f8fb;
+}
+
+.page-dialog .page-dialog-table .v-input--checkbox {
+    margin: 0;
+    padding: 0;
+}
+
+.page-dialog .page-dialog-body > .page-dialog-note:first-child {
+    margin-top: 0;
+}
+
+/* spread metadata: options on the left, matches on the right */
+.page-dialog .spread-metadata-body {
+    display: flex;
+    gap: 24px;
+    min-height: 0;
+}
+
+.page-dialog .spread-metadata-options {
+    flex: 0 0 240px;
+}
+
+.page-dialog .spread-metadata-matches {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+.page-dialog .spread-metadata-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.page-dialog .spread-metadata-table-wrap {
+    min-height: 0;
+    overflow: auto;
+}
+
+.page-dialog .spread-metadata-name {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+#app .page-dialog .spread-metadata-hint,
+.page-dialog .spread-metadata-hint {
+    margin-left: 4px;
+    color: #8a91a6;
+}
+
+@media (max-width: 760px) {
+    .page-dialog .spread-metadata-body {
+        flex-direction: column;
+    }
+    .page-dialog .spread-metadata-options {
+        flex-basis: auto;
     }
 }

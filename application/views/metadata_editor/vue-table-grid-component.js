@@ -423,18 +423,19 @@ Vue.component('table-grid-component', {
             <table class="table table-striped table-sm border-bottom">
                 <thead class="thead-light">
                 <tr>
-                    <th>
-                    <!--options -->
-                    <v-menu bottom left v-if="!isFieldReadOnly">
+                    <th class="grid-handle-col">
+                    <v-menu bottom right v-if="!isFieldReadOnly">
                         <template v-slot:activator="{ on, attrs }">
                         <v-btn
                             light
                             icon
                             x-small
+                            class="grid-menu-btn"
                             v-bind="attrs"
                             v-on="on"
+                            :aria-label="$t('more_options')"
                         >
-                            <v-icon>mdi-dots-vertical</v-icon>
+                            <v-icon small>mdi-dots-vertical</v-icon>
                         </v-btn>
                         </template>
 
@@ -477,17 +478,17 @@ Vue.component('table-grid-component', {
                         </v-list>
                         </v-card>
                     </v-menu>
-                    <!-- end points -->
                     </th>
                     <th v-for="(column,idx_col) in columns" scope="col">
-                        <span @click="sortColumn(column.key)" role="button" title="Click to sort">
+                        <span @click="sortColumn(column.key)" role="button" :title="$t('click_to_sort')">
                             {{column.title}}
                             <i v-if="sort_field==column.key && !sort_asc" class="fas fa-caret-down"></i>
                             <i v-if="sort_field==column.key && sort_asc==true" class="fas fa-caret-up"></i>
                         </span>
                     </th>
-                    <th scope="col">
-                    <span class="float-right" v-show="showEnumPicker">
+                    <th scope="col" class="grid-actions-col">
+                    <div class="grid-actions-head">
+                    <span v-show="showEnumPicker">
                     <v-btn
                             light
                             icon
@@ -498,6 +499,7 @@ Vue.component('table-grid-component', {
                             <v-icon>mdi-form-dropdown</v-icon>
                         </v-btn>
                         </span>
+                    </div>
                     </th>
                 </tr>
                 </thead>
@@ -505,7 +507,7 @@ Vue.component('table-grid-component', {
                 <!--start-v-for-->
                 <tbody is="draggable" :list="local" tag="tbody" handle=".handle">
                 <tr  v-for="(item,index) in local">
-                    <td><span class="move-row handle" ><i class="fas fa-grip-vertical"></i></span></td>
+                    <td class="grid-handle-col"><span class="move-row handle" ><i class="fas fa-grip-vertical"></i></span></td>
                     <td v-for="(column,idx_col) in localColumns" scope="row">
                         <div v-if="fieldDisplayType(column)=='textarea'" >
                             <textarea class="form-control form-control-sm"
@@ -549,7 +551,7 @@ Vue.component('table-grid-component', {
                         </div>
                         
                     </td>
-                    <td scope="row">        
+                    <td scope="row" class="grid-actions-col">
                         <div class="mr-1">
                             <v-icon  v-if="!isFieldReadOnly" class="v-delete-icon" v-on:click="remove(index)">mdi-trash-can-outline</v-icon>
                         </div>

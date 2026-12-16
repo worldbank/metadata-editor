@@ -34,13 +34,25 @@ Vue.component('variable-categories', {
         }*/
     },
     methods:{
-        clearCategories: function(){
-            if (confirm(this.$t("confirm_clear_categories"))){
+        clearCategories: async function(){
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('clear_all'),
+                message: this.$t("confirm_clear_categories"),
+                confirmLabel: this.$t('clear_all'),
+                danger: true
+            });
+            if (confirmed){
                 this.variable.var_catgry_labels=[];
             }
         },
-        deleteAllCategories: function() {
-            if (!confirm(this.deleteConfirmMessage)) {
+        deleteAllCategories: async function() {
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('delete'),
+                message: this.deleteConfirmMessage,
+                confirmLabel: this.$t('delete'),
+                danger: true
+            });
+            if (!confirmed) {
                 return;
             }
             
@@ -59,8 +71,13 @@ Vue.component('variable-categories', {
             // Show success message
             EventBus.$emit('onSuccess', this.deleteSuccessMessage);
         },
-        refreshCategories: function(){
-            if (!confirm(this.$t("confirm_reload_categories"))){
+        refreshCategories: async function(){
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('create_categories'),
+                message: this.$t("confirm_reload_categories"),
+                confirmLabel: this.$t('create_categories')
+            });
+            if (!confirmed){
                 return;
             }
 
@@ -173,7 +190,7 @@ Vue.component('variable-categories', {
 
                         <div class="float-right">                           
                             <span :title="$t('create_categories')" @click="refreshCategories"><v-icon aria-hidden="false" class="var-icon">mdi-update</v-icon></span>
-                            <span :title="$t('clear_all')" @click="clearCategories"><v-icon aria-hidden="false" class="var-icon">mdi-table-remove</v-icon></span>                                                                                
+                            <span :title="$t('clear_all')" @click="clearCategories"><v-icon aria-hidden="false" class="var-icon var-icon-danger">mdi-table-remove</v-icon></span>                                                                                
                         </div>
                         </div>
                     </div>
@@ -204,11 +221,11 @@ Vue.component('variable-categories', {
                             v-else
                             v-model="variable.var_catgry_labels" 
                             :columns="catgry_columns" 
-                            class="border elevation-1 m-2 pb-2"
+                            class="variable-categories-grid"
                             >
                         </table-grid-component>
                     </div>
-                    <v-alert outlined v-else class="m-3 border text-center p-3 text-secondary">{{$t("only_for_discrete_variables")}}</v-alert>
+                    <div v-else class="variable-panel-empty">{{$t("only_for_discrete_variables")}}</div>
                 </div>
             </div>
             

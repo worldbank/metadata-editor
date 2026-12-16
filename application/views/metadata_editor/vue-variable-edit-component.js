@@ -319,7 +319,7 @@ Vue.component('variable-edit', {
                 if (this.variable.var_format && this.variable.var_format.type){
                     if (this.variable.var_format.type=='character'){
                         Vue.delete(this.variable, 'var_wgt_id');
-                        alert(this.$t('character_variable_cannot_be_weighted', {variable_name: this.variable.name}));
+                        EventBus.$emit('onFail', this.$t('character_variable_cannot_be_weighted', {variable_name: this.variable.name}));
                         return;
                     }
                 }
@@ -497,14 +497,15 @@ Vue.component('variable-edit', {
                 <v-tab-item key="statistics" value="statistics">
                 
                     <!-- statistics tab -->
-                    <div style="overflow:auto;padding:10px;font-size:smaller;">
+                    <div class="variable-stats-tab">
 
                     <div class="row no-gutters" v-if="Variable.sum_stats_options">
-                        <div class="col-md-3 v-checkbox-rm-styles v-checkbox-summary-stats">
+                        <div class="col-md-3 v-checkbox-rm-styles v-checkbox-summary-stats variable-stats-options">
+                            <div class="variable-stats-group">{{$t('stats_include')}}</div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('wgt', value)" v-model="Variable.sum_stats_options.wgt" :indeterminate="Variable.sum_stats_options.wgt==null" :label="$t('weighted_statistics')"></v-checkbox></div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('freq', value)" v-model="Variable.sum_stats_options.freq" :indeterminate="Variable.sum_stats_options.freq==null" :label="$t('frequencies')"></v-checkbox></div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('missing', value)" v-model="Variable.sum_stats_options.missing" :indeterminate="Variable.sum_stats_options.missing==null" :label="$t('list_missings')"></v-checkbox></div>
-                            <div class="mt-3 mb-2 border-bottom w-50 ">{{$t('summary_stats')}}:</div>
+                            <div class="variable-stats-group">{{$t('summary_stats')}}</div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('vald', value)" v-model="Variable.sum_stats_options.vald" :indeterminate="Variable.sum_stats_options.vald==null"  :label="$t('valid')"></v-checkbox></div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('invd', value)" v-model="Variable.sum_stats_options.invd" :indeterminate="Variable.sum_stats_options.invd==null"  :label="$t('invalid')"></v-checkbox></div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('min', value)" v-model="Variable.sum_stats_options.min" :indeterminate="Variable.sum_stats_options.min==null"  :label="$t('min')"></v-checkbox></div>
@@ -517,7 +518,7 @@ Vue.component('variable-edit', {
                         <div class="col-md-9">
 
                             <div v-if="variable.var_catgry && variable.var_catgry.length>0 && Variable.sum_stats_options && Variable.sum_stats_options.freq==true">
-                            <h5>{{$t('frequencies')}}</h5>
+                            <div class="variable-stats-title">{{$t('frequencies')}}</div>
                             
                             <!-- Show message if exceeds max categories (hide table) -->
                             <div v-if="exceedsMaxCategories" class="alert alert-warning mt-3 mb-3">
@@ -532,7 +533,7 @@ Vue.component('variable-edit', {
                             </div>
                             
                             <!-- Show table only if 500 or fewer categories -->
-                            <table v-else class="table table-sm variable-frequencies">
+                            <table v-else class="table table-sm variable-frequencies variable-freq-table">
                                 <tr>
                                     <th>{{$t('value')}}</th>
                                     <th>{{$t('label')}}</th>
@@ -541,34 +542,34 @@ Vue.component('variable-edit', {
                                     <th>&nbsp;</th>
                                 </tr>
                                 <tr v-for="catgry in variableCategoriesAndFrequencies">
-                                    <td>{{catgry.value}}</td>
+                                    <td class="num">{{catgry.value}}</td>
                                     <td>{{catgry.labl}}</td>
                                     
                                     <!--non-wgt values -->
-                                    <td>
+                                    <td class="num">
                                     <template v-for="stat in catgry.stats">
                                         <template v-if="stat.wgtd!='wgtd'">{{stat.value}}</template>
                                     </template>
                                     </td>
 
                                     <!--wgt values -->
-                                    <td v-if="isWeighted">
+                                    <td class="num" v-if="isWeighted">
                                     <template v-for="stat in catgry.stats">
                                         <template v-if="stat.wgtd=='wgtd'">{{stat.value}}</template>
                                     </template>                                
                                     </td>
-                                    <td style="min-width:80px;">
+                                    <td style="min-width:120px;">
                                         <div v-if="catgry.is_missing==1 || VariableIsMissing(catgry.value)">{{$t('missing')}}</div>
                                         <div v-else>
                                         
-                                        <div class="progress" v-if="isWeighted==false">
-                                            <div class="progress-bar progress-bar bg-warning" role="progressbar" :style="'width: ' + VariablePercent(variable, catgry) + '%'" :aria-valuenow="VariablePercent(variable, catgry)"  aria-valuemin="0" aria-valuemax="100"></div>
-                                            <span class="progress-text">{{VariablePercent(variable, catgry)}}%</span>
+                                        <div class="variable-freq-bar" v-if="isWeighted==false">
+                                            <span class="variable-freq-track" role="progressbar" :aria-valuenow="VariablePercent(variable, catgry)" aria-valuemin="0" aria-valuemax="100"><span class="variable-freq-fill" :style="'width: ' + VariablePercent(variable, catgry) + '%'"></span></span>
+                                            <span class="variable-freq-pct">{{VariablePercent(variable, catgry)}}%</span>
                                         </div>
 
-                                        <div class="progress" v-if="isWeighted==true && Variable.sum_stats_options && Variable.sum_stats_options.wgt">
-                                            <div class="progress-bar progress-bar bg-warning" role="progressbar" :style="'width: ' + VariablePercentWeighted(variable, catgry) + '%'" :aria-valuenow="VariablePercentWeighted(variable, catgry)"  aria-valuemin="0" aria-valuemax="100"></div>
-                                            <span class="progress-text">{{VariablePercentWeighted(variable, catgry)}}%</span>
+                                        <div class="variable-freq-bar" v-if="isWeighted==true && Variable.sum_stats_options && Variable.sum_stats_options.wgt">
+                                            <span class="variable-freq-track" role="progressbar" :aria-valuenow="VariablePercentWeighted(variable, catgry)" aria-valuemin="0" aria-valuemax="100"><span class="variable-freq-fill" :style="'width: ' + VariablePercentWeighted(variable, catgry) + '%'"></span></span>
+                                            <span class="variable-freq-pct">{{VariablePercentWeighted(variable, catgry)}}%</span>
                                         </div>
                                         
                                         </div>
@@ -585,19 +586,17 @@ Vue.component('variable-edit', {
                             </div>
 
                             <div v-if="variable.var_sumstat" class="pb-4">
-                            <h5 class="border-bottom">{{$t('summary_stats')}}</h5>                            
-                            <table>
+                            <div class="variable-stats-title">{{$t('summary_stats')}}</div>
+                            <table class="variable-sumstat-table">
                                 <template v-for="sumstat in variable.var_sumstat">                            
                                 
                                     <tr v-if="variableSumStatEnabled(sumstat.type) && !sumstat.wgtd">
-                                        <td style="width:150px;">
-                                            <strong> {{sumStatCodeToLabel(sumstat.type)}}</strong>
+                                        <td class="variable-sumstat-label">{{sumStatCodeToLabel(sumstat.type)}}
                                         </td>
                                         <td>{{RoundNumbers(sumstat.value,2)}}</td>
                                     </tr>
                                     <tr v-else-if="variableSumStatEnabled(sumstat.type + '_wgt') && (sumstat.wgtd && sumstat.wgtd=='wgtd') ">
-                                        <td style="width:150px;">
-                                            <strong> {{sumStatCodeToLabel(sumstat.type)}} (weighted)</strong>
+                                        <td class="variable-sumstat-label">{{sumStatCodeToLabel(sumstat.type)}} {{$t('weighted_suffix')}}
                                         </td>
                                         <td>{{RoundNumbers(sumstat.value,2)}}</td>
                                     </tr>
@@ -633,7 +632,7 @@ Vue.component('variable-edit', {
                     </div>
                 </v-tab-item>
                 <v-tab-item key="json" value="json">
-                    <pre>{{variable}}</pre>
+                    <pre class="variable-json">{{variable}}</pre>
                 </v-tab-item>
                 <v-tab-item key="documentation" value="documentation">
                     

@@ -87,7 +87,7 @@ Vue.component('variable-info', {
         }
     },
     template: `
-        <div class="variable-categories-edit-component" style="height:100vh" v-if="variable">
+        <div class="variable-info-edit-component" v-if="variable">
             <!--var-format-->
             <div style="font-size:small;" class="mb-2" >
                 <div class="section-title p-1 bg-variable"><strong>{{$t("variable_information")}}</strong></div>
