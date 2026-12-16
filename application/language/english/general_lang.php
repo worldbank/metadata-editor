@@ -1009,6 +1009,25 @@ $lang['date_pattern_partial'] = 'YYYY, YYYY-MM or YYYY-MM-DD';
 $lang['date_use_format'] = 'Use the format {format}';
 $lang['delete_row'] = 'Delete row';
 $lang['confirm_delete_row'] = 'Delete row {number} and its values?';
+$lang['datafiles_count'] = '{count} data file | {count} data files';
+$lang['variables_count'] = '{count} variable | {count} variables';
+$lang['n_files_selected'] = '{count} selected';
+$lang['no_data_files'] = 'No data files yet';
+$lang['no_data_files_hint'] = 'Import data files (Stata, SPSS, SAS or CSV) to document their variables.';
+$lang['drag_to_reorder'] = 'Drag to reorder';
+$lang['clear_sort_to_reorder'] = 'Clear the sort to reorder files';
+$lang['confirm_clear_data_file'] = 'The data of {file} (the uploaded file and its CSV copy) will be removed from the project. Variables and their documentation are kept.';
+$lang['delete_data_file'] = 'Delete data file';
+$lang['confirm_delete_data_file'] = '{file}, its variables and its data will be deleted. This cannot be undone.';
+$lang['delete_data_files'] = 'Delete data files';
+$lang['confirm_delete_data_files'] = '{count} data files, their variables and their data will be deleted. This cannot be undone.';
+$lang['export_menu_data'] = 'Data…';
+$lang['export_menu_metadata'] = 'Metadata (JSON)';
+$lang['export_menu_dictionary'] = 'Data dictionary (CSV)';
+$lang['export_menu_documentation'] = 'Variable documentation (CSV)';
+$lang['import_menu_metadata'] = 'Metadata (JSON)…';
+$lang['import_menu_documentation'] = 'Variable documentation (CSV)…';
+$lang['confirm_refresh_summary_statistics'] = 'Summary statistics for {file} will be recalculated from the data. Existing statistics are replaced.';
 
 /* main menu */
 $lang['nav_workspace'] = 'Workspace';

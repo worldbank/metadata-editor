@@ -2701,6 +2701,81 @@ tr .action-buttons-hover {
     color: #5c6378;
 }
 
+/* data files list */
+.datafiles-selected {
+    font-size: 13px;
+    color: #5c6378;
+}
+
+.datafiles-table .datafiles-col-check,
+.datafiles-table .datafiles-col-drag,
+.datafiles-table .datafiles-col-actions {
+    width: 36px;
+}
+
+.datafiles-table .datafiles-col-id {
+    width: 72px;
+}
+
+.datafiles-table .datafiles-sortable {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+#app .datafiles-table .datafiles-sortable .v-icon {
+    color: #c3c9d8;
+}
+
+#app .datafiles-table .datafiles-sortable .v-icon.is-sorted {
+    color: #3c52a8;
+}
+
+#app .datafiles-table .datafiles-drag {
+    cursor: grab;
+    color: #a9b2c8;
+}
+
+.datafiles-table .datafiles-id {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    color: #5c6378;
+}
+
+.datafiles-table .datafiles-muted {
+    color: #5c6378;
+    white-space: nowrap;
+}
+
+#app .datafiles-warning {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #a15c00;
+}
+
+#app .datafiles-warning .v-icon {
+    color: #a15c00;
+}
+
+#app .datafiles-warning:hover {
+    text-decoration: underline;
+}
+
+#app .datafiles-menu .v-list-item__icon {
+    margin-right: 12px;
+}
+
+#app .datafiles-menu .datafiles-menu-chevron {
+    margin-left: 12px;
+    color: #8a91a6;
+}
+
+#app .datafiles-menu .datafiles-menu-danger,
+#app .datafiles-menu .datafiles-menu-danger .v-icon {
+    color: #c62828 !important;
+}
+
 /* external resource edit / create */
 #app .edit-resource-container .resource-head {
     margin: 16px 0 12px;
