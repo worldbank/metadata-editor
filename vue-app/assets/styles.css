@@ -2762,6 +2762,83 @@ tr .action-buttons-hover {
     text-decoration: underline;
 }
 
+/* data explorer page */
+.data-explorer-scroll {
+    max-height: calc(100vh - 320px);
+    overflow: auto;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+}
+
+.data-explorer-scroll .data-explorer-table {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    white-space: nowrap;
+}
+
+.data-explorer-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.data-explorer-table tbody td {
+    font-size: 12.5px;
+}
+
+.data-explorer-table .data-explorer-rownum {
+    color: #8a91a6;
+}
+
+.data-explorer-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.data-explorer-range {
+    font-size: 13px;
+    color: #5c6378;
+}
+
+#app .data-explorer-footer .v-pagination {
+    width: auto;
+}
+
+#app .data-explorer-footer .v-pagination__item,
+#app .data-explorer-footer .v-pagination__navigation {
+    height: 28px;
+    min-width: 28px;
+    margin: 0 2px;
+    padding: 0 6px;
+    border: 1px solid #e3e6ef;
+    border-radius: 6px;
+    box-shadow: none;
+    font-size: 13px;
+    color: #1b2440;
+}
+
+#app .data-explorer-footer .v-pagination__navigation .v-icon {
+    font-size: 18px;
+}
+
+#app .data-explorer-footer .v-pagination__item--active {
+    border-color: #3c52a8;
+    background-color: #3c52a8 !important;
+    color: #fff;
+}
+
+#app .data-explorer-footer .v-pagination__more {
+    height: 28px;
+    width: 20px;
+    margin: 0 2px;
+    font-size: 13px;
+}
+
 /* data file edit page */
 .datafile-edit-body {
     flex: 1;

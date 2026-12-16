@@ -1023,6 +1023,7 @@ $lang['delete_data_files'] = 'Delete data files';
 $lang['confirm_delete_data_files'] = '{count} data files, their variables and their data will be deleted. This cannot be undone.';
 $lang['data_file'] = 'Data file';
 $lang['cases_count'] = '{count} case | {count} cases';
+$lang['rows_count'] = '{count} row | {count} rows';
 $lang['datafile_producer'] = 'Producer';
 $lang['datafile_data_checks'] = 'Data checks';
 $lang['datafile_missing_data'] = 'Missing data';
