@@ -275,6 +275,7 @@
         <?php
             echo $this->load->view("vue/vue-global-eventbus.js",null,true);
             echo $this->load->view("vue/vue-alert-dialog-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-page-confirm-component.js",null,true);
             echo $this->load->view("editor_common/global-site-header-component.js", null, true);
             echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
             echo $this->load->view("metadata_editor/vue-project-export-json-component.js",null,true);
@@ -305,6 +306,7 @@
             echo $this->load->view("metadata_editor/vue-resumable-chunk-uploader.js",null,true);
             echo $this->load->view("metadata_editor/vue-nada-publish-uploader.js",null,true);
             echo $this->load->view("metadata_editor/vue-resumable-file-upload-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-resource-attachment-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-external-resources-create-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-datafiles-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-datafile-edit-component.js",null,true);
@@ -493,7 +495,26 @@
         const ResourcesGenerateMicrodataComp = VueExternalResourcesGenerateMicrodata;
         const GeoFeatures ={props: ['index'],template: '<div><geospatial-features/></div>'}
         const GeoFeaturesImport ={props: ['index'],template: '<div><geospatial-feature-import/></div>'}
-        const GeoFeature ={props: ['id'],template: '<div><geospatial-feature-edit :feature_id="id"/></div>'}
+        const GeoFeature ={
+            props: ['id'],
+            template: '<div><geospatial-feature-edit ref="featureEdit" :feature_id="id"/></div>',
+            beforeRouteLeave: function (to, from, next) {
+                this.confirmLeave(next);
+            },
+            beforeRouteUpdate: function (to, from, next) {
+                this.confirmLeave(next);
+            },
+            methods: {
+                confirmLeave: function (next) {
+                    var child = this.$refs.featureEdit;
+                    if (!child || typeof child.showUnsavedMessage !== 'function') {
+                        next();
+                        return;
+                    }
+                    child.showUnsavedMessage().then(next);
+                }
+            }
+        }
         const GeoFeatureCharacteristics ={props: ['feature_id'],template: '<div><geospatial-feature-characteristics :feature_id="feature_id"/></div>'}
         const GeoFeatureData ={props: ['feature_id'],template: '<div><geospatial-feature-data :feature_id="feature_id"/></div>'}
         const GeoFeatureDescription ={template: '<div><geospatial-feature-description/></div>'}

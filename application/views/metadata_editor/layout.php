@@ -6,6 +6,7 @@
     <!--end-header-->
 
     <alert-dialog></alert-dialog>
+    <page-confirm-dialog></page-confirm-dialog>
 
     <!-- project header: full width above the tree and the form -->
     <?php echo $this->load->view('metadata_editor/header', array(), true); ?>

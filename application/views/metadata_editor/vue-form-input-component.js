@@ -1,6 +1,10 @@
 //form input component
 Vue.component("form-input", {
   props: ["value", "field", "title"],
+  // a create page provides false, so empty required fields are not flagged before the user edits or saves
+  inject: {
+    validateImmediately: { default: true },
+  },
   data: function () {
     return {};
   },
@@ -231,7 +235,7 @@ Vue.component("form-input", {
                         <validation-provider 
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >            
@@ -264,7 +268,7 @@ Vue.component("form-input", {
                         <validation-provider
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >            
@@ -298,7 +302,7 @@ Vue.component("form-input", {
                         <validation-provider 
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >   
@@ -341,7 +345,7 @@ Vue.component("form-input", {
                         <validation-provider 
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"
                             :name="field.title"
                             >
@@ -390,7 +394,7 @@ Vue.component("form-input", {
                         <validation-provider 
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >
@@ -438,7 +442,7 @@ Vue.component("form-input", {
                         <validation-provider 
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >

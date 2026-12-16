@@ -19,16 +19,10 @@ const VueDatafileEdit= Vue.component('datafile-edit', {
         this.loadFile();
     },
     beforeRouteLeave(to, from, next) {
-        if (!this.showUnsavedMessage()){
-            return false;
-        }
-        next();
+        this.showUnsavedMessage().then(next);
     },
     beforeRouteUpdate(to, from, next) {
-        if (!this.showUnsavedMessage()){
-            return false;
-        }
-        next();
+        this.showUnsavedMessage().then(next);
     },
     watch: {
         form_local: {
@@ -41,13 +35,12 @@ const VueDatafileEdit= Vue.component('datafile-edit', {
         },
     },
     methods:{
+        // resolves true when the user may leave the page
         showUnsavedMessage: function(){
             if (this.is_dirty){
-                if (!confirm("You have unsaved changes. Are you sure you want to leave this page?")){
-                    return false;
-                }
+                return PageConfirm.leaveUnsaved(this);
             }
-            return true;
+            return Promise.resolve(true);
         },
         saveForm: function (){    
             this.saveFile();
@@ -67,13 +60,14 @@ const VueDatafileEdit= Vue.component('datafile-edit', {
             return this.$t('failed') || 'Save failed';
         },
         cancelForm: function (){
-            if (this.is_dirty){
-                if (!confirm("You have unsaved changes. Are you sure you want to leave this page?")){
-                    return false;
+            const vm = this;
+            vm.showUnsavedMessage().then(function(ok){
+                if (!ok){
+                    return;
                 }
-            }
-            this.is_dirty=false;
-            router.push('/datafiles/');
+                vm.is_dirty=false;
+                router.push('/datafiles/');
+            });
         },
         loadFile: function(){
             //load file data
@@ -275,7 +269,7 @@ const VueDatafileEdit= Vue.component('datafile-edit', {
                         <div style="font-weight:normal">{{$t("Data file")}}: {{form_local.file_name}}</div>
 
                         <div>
-                            <v-btn color="primary" small :loading="is_saving" :disabled="is_saving" @click="saveForm">{{$t("Save")}} <span v-if="is_dirty">*</span></v-btn>
+                            <v-btn color="primary" small :loading="is_saving" :disabled="is_saving" @click="saveForm">{{$t("save_datafile")}} <span v-if="is_dirty">*</span></v-btn>
                             <v-btn  @click="cancelForm" small :disabled="is_saving">{{$t("cancel")}}</v-btn>
                         </div>
                     </v-card-title>

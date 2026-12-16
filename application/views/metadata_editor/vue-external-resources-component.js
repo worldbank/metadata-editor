@@ -41,22 +41,29 @@ const VueExternalResources = Vue.component('external-resources', {
             router.push('/external-resources/import');
         },
         deleteResource: function(id) {
-            if (!confirm(this.$t("confirm_delete"))) {
-                return;
-            }
-
             const vm = this;
-            const url = CI.base_url + '/api/resources/delete/' + this.ProjectID + '/' + id;
+            const resource = (vm.ExternalResources || []).find(function(r) { return String(r.id) === String(id); });
 
-            axios.post(url)
-                .then(function(response) {
-                    vm.$store.dispatch('loadExternalResources', {dataset_id: vm.ProjectID});
-                    vm.loadProjectFiles(); // Reload files after deletion
-                })
-                .catch(function(response) {
-                    vm.errors = response;
-                    alert(vm.$t("failed_operation") + ": " + vm.errorMessageToText(response));
-                });
+            PageConfirm.ask({
+                title: vm.$t('delete_resource'),
+                message: vm.$t('confirm_delete_resource', { title: (resource && resource.title) || vm.$t('untitled') }),
+                confirmLabel: vm.$t('delete'),
+                danger: true
+            }).then(function(ok) {
+                if (!ok) {
+                    return;
+                }
+                const url = CI.base_url + '/api/resources/delete/' + vm.ProjectID + '/' + id;
+                axios.post(url)
+                    .then(function(response) {
+                        vm.$store.dispatch('loadExternalResources', {dataset_id: vm.ProjectID});
+                        vm.loadProjectFiles(); // Reload files after deletion
+                    })
+                    .catch(function(response) {
+                        vm.errors = response;
+                        alert(vm.$t("failed_operation") + ": " + vm.errorMessageToText(response));
+                    });
+            });
         },
         errorMessageToText: function(error) {
             let error_text = '';
@@ -129,13 +136,19 @@ const VueExternalResources = Vue.component('external-resources', {
                 return;
             }
 
-            const resourceCount = this.selectedResources.length;
-            const confirmMessage = this.$t("confirm_bulk_delete", { count: resourceCount });
-            
-            if (!confirm(confirmMessage)) {
-                return;
-            }
-
+            const vm = this;
+            PageConfirm.ask({
+                title: vm.$t('delete_resources'),
+                message: vm.$t('confirm_bulk_delete', { count: vm.selectedResources.length }),
+                confirmLabel: vm.$t('delete'),
+                danger: true
+            }).then(function(ok) {
+                if (ok) {
+                    vm.deleteSelectedResources();
+                }
+            });
+        },
+        deleteSelectedResources: function() {
             this.isDeleting = true;
             const vm = this;
             const idsToDelete = this.selectedResources.slice();

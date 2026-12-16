@@ -556,6 +556,14 @@ Vue.component('geospatial-feature-edit', {
             }
         },
         
+        // resolves true when the user may leave the page; called by the route wrapper (GeoFeature)
+        showUnsavedMessage: function() {
+            if (this.hasUnsavedChanges) {
+                return PageConfirm.leaveUnsaved(this);
+            }
+            return Promise.resolve(true);
+        },
+
         storeOriginalData: function() {
             // Store a deep copy of the current form data as original data
             this.original_data = {
@@ -603,7 +611,7 @@ Vue.component('geospatial-feature-edit', {
                                     </v-btn>
                                     <v-btn class="page-btn page-btn-primary" depressed small color="primary" @click="saveFeature" :loading="loading" :disabled="!form_data.id || !hasUnsavedChanges">
                                         <v-icon small left>mdi-content-save</v-icon>
-                                        {{$t("Save")}}
+                                        {{$t("save_feature")}}
                                     </v-btn>
                                 </div>
                             </div>
