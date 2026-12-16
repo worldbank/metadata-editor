@@ -526,7 +526,7 @@ Vue.component('geospatial-features', {
                                                 {{formatFileSize(feature.file_size)}}
                                             </span>
                                             <span v-else-if="feature.file_name" class="text-muted"
-                                                  :title="feature.file_size ? $t('source_file_not_stored') + ': ' + formatFileSize(feature.file_size) : $t('refresh_needs_file')">
+                                                  :title="feature.file_size ? $t('feature_source_not_on_server') + ': ' + formatFileSize(feature.file_size) : $t('refresh_needs_file')">
                                                 –
                                             </span>
                                         </td>
