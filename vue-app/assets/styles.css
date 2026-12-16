@@ -5024,3 +5024,406 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
         flex-basis: auto;
     }
 }
+
+/* ------------------------------------------------------------------
+   Variable groups page: group tree on the left, group form on the right
+   ------------------------------------------------------------------ */
+.variable-groups-component .vg-unsaved {
+    color: #8a5300;
+    font-weight: 500;
+}
+
+/* the card fills the page height (sized by resize_variable_list); tree and form scroll inside */
+.variable-groups-component .vg-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 420px;
+    overflow: hidden;
+}
+
+.variable-groups-component .vg-layout {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: stretch;
+    min-height: 0;
+}
+
+.variable-groups-component .vg-tree-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 300px;
+    max-width: 300px;
+    min-height: 0;
+    border-right: 1px solid #eef0f5;
+    background: #fbfcfe;
+}
+
+.variable-groups-component .vg-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 40px;
+    padding: 4px 8px 4px 16px;
+    border-bottom: 1px solid #eef0f5;
+}
+
+.variable-groups-component .vg-panel-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #8a91a6;
+}
+
+.variable-groups-component .vg-panel-actions {
+    display: flex;
+    gap: 2px;
+}
+
+#app .variable-groups-component .vg-panel-actions .v-btn,
+#app .variable-groups-component .vg-row-actions .v-btn {
+    color: #5c6378;
+    border-radius: 6px;
+}
+
+#app .variable-groups-component .vg-panel-actions .v-btn:hover {
+    color: #3c52a8;
+}
+
+#app .variable-groups-component .vg-btn-danger:hover {
+    color: #c62828 !important;
+}
+
+.variable-groups-component .vg-tree {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 6px 0;
+    overflow: auto;
+}
+
+/* tree outline: each child list hangs under its parent's toggle, with an elbow into every item */
+.variable-groups-component .vg-tree .v-treeview-node__root {
+    min-height: 32px;
+    padding: 0 8px 0 6px;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__level {
+    display: none;
+}
+
+/* a leaf keeps one spacer where its toggle would be */
+.variable-groups-component .vg-tree .v-treeview-node__level:has(+ .v-treeview-node__content) {
+    display: block;
+    flex: none;
+    width: 20px;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__toggle {
+    flex: none;
+    width: 20px;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__content {
+    margin-left: 2px;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__children {
+    margin-left: 16px;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__children > .v-treeview-node {
+    position: relative;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__children > .v-treeview-node::before,
+.variable-groups-component .vg-tree .v-treeview-node__children > .v-treeview-node::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__children > .v-treeview-node::before {
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid #d5dae6;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__children > .v-treeview-node:last-child::before {
+    bottom: auto;
+    height: 16px;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__children > .v-treeview-node::after {
+    top: 16px;
+    width: 8px;
+    border-top: 1px solid #d5dae6;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__children > .v-treeview-node--leaf::after {
+    width: 24px;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__label {
+    font-size: 13px;
+    color: #1b2440;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node__prepend .v-icon {
+    color: #8a91a6;
+}
+
+/* the active row is highlighted across the full panel width, lines stay visible through it */
+.variable-groups-component .vg-tree .v-treeview-node__root.v-treeview-node--active::before {
+    left: -400px;
+    background-color: rgba(82, 107, 199, 0.11);
+    opacity: 1 !important;
+}
+
+.variable-groups-component .vg-tree .v-treeview-node--active .v-treeview-node__label,
+.variable-groups-component .vg-tree .v-treeview-node--active .v-treeview-node__prepend .v-icon {
+    color: #3c52a8 !important;
+    font-weight: 600;
+}
+
+.variable-groups-component .tree-item-label {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.variable-groups-component .vg-detail {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 20px;
+    overflow: auto;
+}
+
+.variable-groups-component .vg-section {
+    margin-top: 20px;
+}
+
+.variable-groups-component .vg-section-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.variable-groups-component .vg-section-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.variable-groups-component .vg-count {
+    padding: 1px 7px;
+    border-radius: 10px;
+    background: #e9ecf3;
+    color: #5c6378;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.variable-groups-component .vg-variables-table .vg-file {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #5b6278;
+    font-size: 12.5px;
+}
+
+.variable-groups-component .vg-missing-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 6px 8px 6px 12px;
+    border-radius: 8px;
+    background: #fff3dc;
+    color: #8a5300;
+    font-size: 13px;
+}
+
+.variable-groups-component .vg-missing-note .v-icon {
+    color: inherit;
+}
+
+.variable-groups-component .vg-missing-note .v-btn {
+    margin-left: auto;
+}
+
+.variable-groups-component .vg-variables-table .vg-name {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.variable-groups-component .vg-row-actions {
+    width: 1%;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.variable-groups-component .vg-empty-note {
+    padding: 14px;
+    border: 1px dashed #cfd5e3;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 13px;
+    color: #8a91a6;
+}
+
+@media (max-width: 900px) {
+    .variable-groups-component .vg-layout {
+        flex-direction: column;
+    }
+    .variable-groups-component .vg-tree-panel {
+        flex-basis: auto;
+        max-width: none;
+        border-right: 0;
+        border-bottom: 1px solid #eef0f5;
+    }
+}
+
+/* variable selection dialog */
+.variable-selection-dialog .vsel-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.variable-selection-dialog .vsel-search {
+    flex: 1 1 auto;
+}
+
+.variable-selection-dialog .vsel-file {
+    flex: 0 0 220px;
+}
+
+#app .variable-selection-dialog .v-text-field--outlined.v-input--dense > .v-input__control > .v-input__slot {
+    min-height: 32px !important;
+}
+
+#app .variable-selection-dialog .vsel-file .v-select__selections {
+    min-height: 32px;
+    padding: 0 !important;
+}
+
+#app .variable-selection-dialog .vsel-file .v-select__selections input {
+    padding: 0;
+}
+
+#app .variable-selection-dialog .vsel-file .v-input__append-inner {
+    margin-top: 4px;
+}
+
+#app .variable-selection-dialog .vsel-toolbar .v-btn.page-btn {
+    height: 32px;
+}
+
+#app .variable-selection-dialog .v-text-field--outlined fieldset {
+    top: 0;
+    border-color: #cfd5e3;
+}
+
+#app .variable-selection-dialog .v-input__prepend-inner,
+#app .variable-selection-dialog .v-input__append-inner {
+    margin-top: 0 !important;
+    align-self: center;
+}
+
+.variable-selection-dialog .vsel-hint {
+    margin: 8px 0;
+    font-size: 12px;
+}
+
+.variable-selection-dialog .vsel-list {
+    height: 380px;
+    overflow-y: auto;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+}
+
+.variable-selection-dialog .vsel-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    font-size: 13px;
+    color: #8a91a6;
+}
+
+.variable-selection-dialog .vsel-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 30px;
+    padding: 0 12px;
+    border-bottom: 1px solid #eef0f5;
+    cursor: pointer;
+    user-select: none;
+}
+
+.variable-selection-dialog .vsel-row:last-child {
+    border-bottom: 0;
+}
+
+.variable-selection-dialog .vsel-row:hover {
+    background: #f7f8fb;
+}
+
+.variable-selection-dialog .vsel-row.is-selected {
+    background: #eef1fb;
+}
+
+.variable-selection-dialog .vsel-row.is-included {
+    cursor: default;
+    opacity: .55;
+}
+
+.variable-selection-dialog .vsel-row input[type="checkbox"] {
+    flex: none;
+    margin: 0;
+    accent-color: #526bc7;
+}
+
+.variable-selection-dialog .vsel-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: normal;
+    cursor: inherit;
+}
+
+.variable-selection-dialog .vsel-name {
+    margin-right: 8px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.variable-selection-dialog .vsel-label {
+    font-size: 13px;
+    color: #5c6378;
+}
+
+.variable-selection-dialog .vsel-fid {
+    flex: none;
+    font-size: 12px;
+    color: #8a91a6;
+}
+
+.variable-selection-dialog .vsel-count {
+    font-size: 13px;
+    color: #5c6378;
+}

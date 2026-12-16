@@ -1507,7 +1507,7 @@
         }
         const style=window.getComputedStyle(pane);
         const paneBottom=pane.getBoundingClientRect().top + pane.clientHeight - parseFloat(style.paddingBottom || 0);
-        document.querySelectorAll(".variable-list-component").forEach(function(el){
+        document.querySelectorAll(".variable-list-component, .page-fill-height").forEach(function(el){
           const top=el.getBoundingClientRect().top + pane.scrollTop;
           el.style.height=Math.max(300, paneBottom - top)+"px";
         });
