@@ -1005,6 +1005,8 @@ $lang['remove_entry'] = 'Remove entry';
 $lang['clear_entry'] = 'Clear entry';
 $lang['confirm_remove_entry'] = 'Remove entry {number} from {title}? Its fields will be deleted.';
 $lang['confirm_clear_entry'] = 'Clear all fields in {title}?';
+$lang['date_pattern_partial'] = 'YYYY, YYYY-MM or YYYY-MM-DD';
+$lang['date_use_format'] = 'Use the format {format}';
 
 /* main menu */
 $lang['nav_workspace'] = 'Workspace';

@@ -1,12 +1,17 @@
 //date field control — ISO formats from template display_options.format
 Vue.component('editor-date-field', {
-    props: ['value','field'],
+    props: {
+      value: {},
+      field: {},
+      hideFormatError: { type: Boolean, default: false }
+    },
     data: function () {
       return {
         menu1: false,
         draft: '',
         pickerDate: '',
-        pickerTime: '00:00'
+        pickerTime: '00:00',
+        editing: false
       }
     },
     watch: {
@@ -42,19 +47,22 @@ Vue.component('editor-date-field', {
       pickerType() {
         return this.dateFormat === 'year-month' ? 'month' : 'date';
       },
-      formatHint() {
+      formatPattern() {
         switch (this.dateFormat) {
           case 'date':
-            return 'Date format: YYYY-MM-DD';
+            return 'YYYY-MM-DD';
           case 'year-month':
-            return 'Date format: YYYY-MM';
+            return 'YYYY-MM';
           case 'year':
-            return 'Date format: YYYY';
+            return 'YYYY';
           case 'datetime':
-            return 'Date format: YYYY-MM-DDTHH:mm:ssZ';
+            return 'YYYY-MM-DDTHH:mm:ssZ';
           default:
-            return 'Date format: YYYY, YYYY-MM, or YYYY-MM-DD';
+            return this.$t('date_pattern_partial');
         }
+      },
+      isInvalid() {
+        return !this.editing && !!this.draft && !this.isValidForFormat(this.draft);
       },
       yearOptions() {
         var current = new Date().getFullYear();
@@ -136,6 +144,7 @@ Vue.component('editor-date-field', {
         this.$emit('input', next === '' ? null : next);
       },
       commitDraft() {
+        this.editing = false;
         var next = (this.draft || '').trim();
         this.commitValue(next);
       },
@@ -199,13 +208,14 @@ Vue.component('editor-date-field', {
               outlined
               prepend-inner-icon="mdi-calendar"
               @click:prepend-inner="openPicker"
+              @focus="editing = true"
+              @input="editing = true"
               @blur="commitDraft"
               @click:clear="clearValue"
               @keydown.enter.prevent="commitDraft"
-              :hint="formatHint"
-              persistent-hint
+              :placeholder="formatPattern"
               :disabled="isFieldReadOnly"
-              :error="!!draft && !isValidForFormat(draft)"
+              :error="isInvalid"
             ></v-text-field>
           </template>
           <v-card v-if="dateFormat=='year'">
@@ -235,6 +245,7 @@ Vue.component('editor-date-field', {
             ></v-time-picker>
           </div>
         </v-menu>
+        <div v-if="isInvalid && !hideFormatError" class="field-error">{{ $t('date_use_format', { format: formatPattern }) }}</div>
     </div>
     `
   });

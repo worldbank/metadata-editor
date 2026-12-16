@@ -446,7 +446,7 @@ Vue.component("form-input", {
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >
-                            <editor-date-field v-model="local" :field="field"></editor-date-field>
+                            <editor-date-field v-model="local" :field="field" :hide-format-error="!!errors[0]"></editor-date-field>
                             <span v-if="errors[0]" class="field-error">{{errors[0]}}</span>
                         </validation-provider>
                     </div>
