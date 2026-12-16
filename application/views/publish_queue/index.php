@@ -7,7 +7,7 @@
   <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/bootstrap.min.css" rel="stylesheet">
   <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
-  <link href="<?php echo base_url();?>vue-app/assets/styles.css" rel="stylesheet">
+  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
   <style>
     [v-cloak] { display: none; }
@@ -48,6 +48,7 @@
 
       <div class="wrapper">
         <vue-global-site-header></vue-global-site-header>
+        <global-sidebar active="publish_queue"></global-sidebar>
 
         <div class="content-wrapperx" v-cloak>
           <section class="content">
@@ -76,6 +77,7 @@
     echo $this->load->view("vue/vue-alert-dialog-component.js", null, true);
     echo $this->load->view("vue/vue-confirm-dialog-component.js", null, true);
     echo $this->load->view("editor_common/global-site-header-component.js", null, true);
+    echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
     echo $this->load->view("editor_common/vue-history-event-detail-dialog.js", null, true);
     echo $this->load->view("publish_queue/vue-publish-queue-component.js", null, true);
     ?>

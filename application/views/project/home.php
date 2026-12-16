@@ -13,7 +13,7 @@
   <script src="<?php echo base_url();?>vue-app/assets/moment-with-locales.min.js"></script>
   <script src="<?php echo base_url();?>vue-app/assets/vue-i18n.min.js"></script>
 
-  <link href="<?php echo base_url();?>vue-app/assets/styles.css" rel="stylesheet">
+  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
 
 
@@ -65,6 +65,7 @@
     <div class="wrapper">
 
       <vue-global-site-header></vue-global-site-header>
+      <global-sidebar active="projects"></global-sidebar>
 
 
       <div class="content-wrapperx" v-cloak>
@@ -212,10 +213,6 @@
 
               <div class="projects col-md-9 col-sm-8">
                 <div class="mt-5 mb-5">                  
-
-                      <div class="mb-5">
-                        <main-navigation-tabs active-tab="projects"></main-navigation-tabs>
-                      </div>
 
                   <div class="d-flex">
                     <div class="flex-grow-1 flex-shrink-0 mr-auto">
@@ -740,7 +737,7 @@
     echo $this->load->view("project/vue-collection-share-component.js", null, true);
     echo $this->load->view("project/vue-project-access-component.js", null, true);
     echo $this->load->view("project/vue-transfer-ownership-component.js", null, true);
-    echo $this->load->view("editor_common/main-navigation-tabs-component.js", null, true);
+    echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
     echo $this->load->view("metadata_editor/vue-login-component.js", null, true);
     echo $this->load->view("editor_common/global-site-header-component.js", null, true);
     echo $this->load->view("project/vue-create-revision-component.js", null, true);

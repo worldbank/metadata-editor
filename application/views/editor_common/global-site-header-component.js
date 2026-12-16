@@ -8,7 +8,9 @@ Vue.component('vue-global-site-header', {
             unreadCount: 0,
             recentNotifications: [],
             notificationsLoading: false,
-            notificationPollTimer: null
+            notificationPollTimer: null,
+            // only on pages with the main menu (global-sidebar-component.js)
+            sidebar: typeof GlobalSidebar !== 'undefined' ? GlobalSidebar : null
         }  
     },
     mounted() {
@@ -148,6 +150,12 @@ Vue.component('vue-global-site-header', {
         }
     },
     computed:{
+        sidebarToggleLabel(){
+            const hidden = this.sidebar.isSmallScreen() ? !this.sidebar.open : this.sidebar.collapsed;
+            const key = hidden ? 'show_menu' : 'hide_menu';
+            const text = this.$t(key);
+            return text && text !== key ? text : (hidden ? 'Show menu' : 'Hide menu');
+        },
 
         BaseUrl(){
             //remove index.php
@@ -183,11 +191,22 @@ Vue.component('vue-global-site-header', {
     template: `
         <div class="vue-global-site-header">
             <v-app-bar color="primary-dark" dark height="52">
-                <v-toolbar-title>
-                <a :href="BaseUrl" style="color: white;text-decoration: none;">
-                <img :src="BaseUrl + '/vue-app/assets/images/logo-white.svg'" style="height: 20px;margin-right: 1px;">
-                Metadata Editor
-                </a>
+                <v-btn
+                    v-if="sidebar"
+                    icon
+                    class="global-sidebar-toggle"
+                    :title="sidebarToggleLabel"
+                    :aria-label="sidebarToggleLabel"
+                    aria-controls="global-sidebar"
+                    @click="sidebar.toggle()"
+                >
+                    <v-icon>mdi-menu</v-icon>
+                </v-btn>
+                <v-toolbar-title class="site-brand">
+                    <a :href="BaseUrl">
+                        <img :src="BaseUrl + '/vue-app/assets/images/logo-white.svg'" alt="">
+                        <span>Metadata Editor</span>
+                    </a>
                 </v-toolbar-title>
                 <v-spacer></v-spacer>
                 
@@ -275,7 +294,8 @@ Vue.component('vue-global-site-header', {
                     </v-list>
                 </v-menu>
 
-                <v-menu offset-y style="z-index: 2000;" >
+                <!-- pages with the main menu have these links there -->
+                <v-menu v-if="!sidebar" offset-y style="z-index: 2000;" >
                     <template v-slot:activator="{ on, attrs }">
                         <v-btn
                         text

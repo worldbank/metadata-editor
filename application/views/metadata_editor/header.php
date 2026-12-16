@@ -1,11 +1,5 @@
 <nav class="project-header" v-cloak>
 
-    <div class="ph-crumbs">
-        <a :href="base_url + '/editor'">{{tLabel('projects', 'Projects')}}</a>
-        <v-icon small>mdi-chevron-right</v-icon>
-        <span class="ph-crumb-current" :title="Title">{{Title}}</span>
-    </div>
-
     <div class="ph-row">
         <span class="ph-type-icon">
             <img v-if="schema_icon" :src="schema_icon" alt="" width="22" height="22">
@@ -21,10 +15,6 @@
                     <button type="button" class="ph-copy" :title="tLabel('copy', 'Copy')" :aria-label="tLabel('copy', 'Copy') + ' IDNO'" @click="copyIdno">
                         <v-icon small>mdi-content-copy</v-icon>
                     </button>
-                </template>
-                <template v-if="ProjectTemplateLabel">
-                    <span class="ph-sep">&middot;</span>
-                    <a class="ph-template" @click.prevent="onRouterLinkClick('/')" href="#">{{ProjectTemplateLabel}}</a>
                 </template>
             </div>
         </div>

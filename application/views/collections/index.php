@@ -7,7 +7,7 @@
     <link href="<?php echo base_url();?>vue-app/assets/mdi.min.css" rel="stylesheet">
     <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
     <link href="<?php echo base_url();?>vue-app/assets/bootstrap.min.css" rel="stylesheet" >
-    <link href="<?php echo base_url();?>vue-app/assets/styles.css" rel="stylesheet">
+    <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
 
     <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
     <script src="<?php echo base_url(); ?>vue-app/assets/lodash.min.js"></script>
@@ -195,6 +195,7 @@
             <v-app>
             <?php //echo $this->load->view('editor_common/global-header', null, true); ?>
             <vue-global-site-header></vue-global-site-header>
+            <global-sidebar active="collections"></global-sidebar>
             <v-login v-model="login_dialog"></v-login>
             <router-view :key="$route.fullPath"></router-view>
             </v-app>
@@ -222,7 +223,7 @@
             echo $this->load->view("collections/vue-copy-collection-component.js", null, true);
             echo $this->load->view("collections/vue-move-collection-component.js", null, true);
             echo $this->load->view("editor_common/global-site-header-component.js", null, true);
-            echo $this->load->view("editor_common/main-navigation-tabs-component.js", null, true);
+            echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
         ?>
 
 

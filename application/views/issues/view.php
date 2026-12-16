@@ -9,7 +9,7 @@
   <link href="<?php echo base_url();?>vue-app/assets/bootstrap.min.css" rel="stylesheet">
   <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
   <script src="<?php echo base_url();?>vue-app/assets/bootstrap.bundle.min.js"></script>
-  <link href="<?php echo base_url();?>vue-app/assets/styles.css" rel="stylesheet">
+  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
   <style>
     [v-cloak] { display: none; }
@@ -30,13 +30,13 @@
       $has_schema_permission = false;
       $can_edit_issues = false;
   }
-  $user_info = array(
+  $user_info = array_merge(array(
     'username' => $user,
     'is_logged_in' => !empty($user),
     'is_admin' => $this->ion_auth->is_admin(),
     'can_access_admin_dashboard' => $this->ion_auth->can_access_admin_dashboard(),
     'has_schema_permission' => $has_schema_permission,
-  );
+  ), registry_acl_user_info_flags());
 ?>
 
   <script>
@@ -54,6 +54,7 @@
 
       <div class="wrapper">
         <vue-global-site-header></vue-global-site-header>
+        <global-sidebar active="issues"></global-sidebar>
         <div class="content-wrapperx" v-cloak>
           <section class="content">
             <div class="container">
@@ -85,7 +86,7 @@
     echo $this->load->view("vue/vue-alert-dialog-component.js", null, true);
     echo $this->load->view("vue/vue-confirm-dialog-component.js", null, true);
     echo $this->load->view("editor_common/global-site-header-component.js", null, true);
-    echo $this->load->view("editor_common/main-navigation-tabs-component.js", null, true);
+    echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
     echo $this->load->view("issues/vue-issue-detail-view-component.js", null, true);
     ?>
   </script>

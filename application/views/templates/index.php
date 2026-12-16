@@ -8,7 +8,7 @@
   <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
   <link href="<?php echo base_url()?>themes/nada52/fontawesome/css/all.css" rel="stylesheet">
   <link rel="stylesheet" href="<?php echo base_url(); ?>themes/nada52/css/bootstrap.min.css">
-  <link href="<?php echo base_url();?>vue-app/assets/styles.css" rel="stylesheet">
+  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
 
   <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
   <script src="<?php echo base_url();?>vue-app/assets/bootstrap.bundle.min.js"></script>
@@ -181,6 +181,7 @@
 
       <?php //echo $this->load->view('editor_common/global-header', null, true); ?>
       <vue-global-site-header></vue-global-site-header>
+      <global-sidebar active="templates"></global-sidebar>
       <v-login v-model="login_dialog"></v-login>
 
       <div class="content-wrapper">
@@ -236,8 +237,6 @@
               <div class="projects col" style="overflow:auto;" >
 
                 <div class="mt-5 mb-5">
-
-                    <main-navigation-tabs active-tab="templates" v-model="nav_tabs_model"></main-navigation-tabs>
 
                   <div class="d-flex">
                     <div class="flex-grow-1 flex-shrink-0 mr-auto">
@@ -612,7 +611,7 @@
     <?php include_once("vue-template-acl-component.js"); ?>
     <?php include_once("vue-template-uuid-component.js"); ?>
     <?php echo $this->load->view("editor_common/global-site-header-component.js", null, true);?>
-    <?php echo $this->load->view("editor_common/main-navigation-tabs-component.js", null, true);?>
+    <?php echo $this->load->view("editor_common/global-sidebar-component.js", null, true);?>
   
 
     const translation_messages = {
@@ -698,7 +697,6 @@
         menu_active_template_core: false,
         menu_active_template_data_type:'',
         nav_tabs_active:2,
-        nav_tabs_model:2,
         sidebar_data_types: [],
         sidebar_selected: '',
         schemas: [],

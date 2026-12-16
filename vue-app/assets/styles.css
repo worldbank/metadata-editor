@@ -817,56 +817,25 @@ html {
     display: none;
  }
 
-/* project header (above the form): breadcrumb, title, type, IDNO, template, actions */
+/* project header (above the form): title, type, IDNO, actions */
 #app {
-    --project-header-h: 84px;
+    --project-header-h: 64px;
  }
 
 .project-header {
     flex: none;
     height: var(--project-header-h);
-    padding: 8px 20px 0;
+    padding: 0 20px;
     background: #fff;
     border-bottom: 1px solid #e3e6ef;
     overflow: hidden;
- }
-
-.project-header .ph-crumbs {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: 18px;
-    font-size: 12.5px;
-    color: #8a91a6;
-    white-space: nowrap;
-    min-width: 0;
- }
-
-.project-header .ph-crumbs a {
-    color: #5c6378;
-    text-decoration: none;
- }
-
-.project-header .ph-crumbs a:hover {
-    color: #526bc7;
-    text-decoration: underline;
- }
-
-.project-header .ph-crumbs .v-icon {
-    font-size: 14px;
-    color: #8a91a6;
- }
-
-.project-header .ph-crumb-current {
-    overflow: hidden;
-    text-overflow: ellipsis;
  }
 
 .project-header .ph-row {
     display: flex;
     align-items: center;
     gap: 12px;
-    height: 54px;
+    height: 100%;
     min-width: 0;
  }
 
@@ -958,18 +927,6 @@ html {
 
 .project-header .ph-copy:hover .v-icon {
     color: #1b2440;
- }
-
-.project-header .ph-template {
-    color: #5c6378;
-    text-decoration: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
- }
-
-.project-header .ph-template:hover {
-    color: #526bc7;
-    text-decoration: underline;
  }
 
 .project-header .ph-save-state {
@@ -1747,6 +1704,24 @@ tr .action-buttons-hover {
   .font-weight-normal .v-label{
     font-weight: normal !important;
   }
+
+.vue-global-site-header .site-brand {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.vue-global-site-header .site-brand a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #fff;
+  text-decoration: none;
+}
+
+.vue-global-site-header .site-brand img {
+  height: 18px;
+}
 
 .vue-global-site-header .header-notification-badge .v-badge__badge {
   min-width: 8px;
@@ -3640,4 +3615,176 @@ tr .action-buttons-hover {
 .val-error {
     background: #fdf3f3;
     color: #c62828;
+}
+
+/* global sidebar: main menu on the left (editor_common/global-sidebar-component.js) */
+body.has-global-sidebar {
+    --global-header-h: 52px;
+    --global-sidebar-w: 232px;
+}
+
+body.has-global-sidebar.global-sidebar-collapsed {
+    --global-sidebar-w: 60px;
+}
+
+body.has-global-sidebar .vue-global-site-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+}
+
+/* .wrapper: list pages, .global-sidebar-app: project editor */
+body.has-global-sidebar .wrapper,
+body.has-global-sidebar .global-sidebar-app > .v-application--wrap {
+    padding-top: var(--global-header-h);
+    padding-left: var(--global-sidebar-w);
+    transition: padding-left 0.15s ease;
+}
+
+/* pages with the app inside the wrapper */
+body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
+    min-height: calc(100vh - var(--global-header-h));
+}
+
+.global-sidebar {
+    position: fixed;
+    top: var(--global-header-h);
+    bottom: 0;
+    left: 0;
+    z-index: 90;
+    width: var(--global-sidebar-w);
+    padding: 4px 0 16px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-right: 1px solid #e3e6ee;
+    background: #fff;
+    transition: width 0.15s ease;
+}
+
+.gs-group {
+    padding: 12px 10px 4px;
+}
+
+.gs-group-title {
+    padding: 0 10px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.5;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: #6b7188;
+}
+
+.global-sidebar .v-tooltip {
+    display: block;
+}
+
+#app .global-sidebar .gs-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
+    overflow: hidden;
+    font-size: 14px;
+    white-space: nowrap;
+    text-decoration: none;
+    color: #4a5068;
+}
+
+#app .global-sidebar .gs-item .v-icon {
+    flex-shrink: 0;
+    font-size: 20px;
+    color: inherit;
+}
+
+#app .global-sidebar .gs-item:hover {
+    background: #f3f5fb;
+    color: #1f2437;
+}
+
+#app .global-sidebar .gs-item:focus-visible {
+    outline: 2px solid #526bc7;
+    outline-offset: -2px;
+}
+
+#app .global-sidebar .gs-item.is-active {
+    background: #eef1fb;
+    color: #3a50a6;
+    font-weight: 600;
+}
+
+.gs-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.global-sidebar-scrim {
+    display: none;
+}
+
+/* icons only */
+@media (min-width: 960px) {
+    .global-sidebar-collapsed .gs-group-title {
+        height: 1px;
+        margin: 0 10px 8px;
+        padding: 0;
+        background: #e3e6ee;
+    }
+
+    .global-sidebar-collapsed .gs-group:first-child .gs-group-title {
+        display: none;
+    }
+
+    .global-sidebar-collapsed .gs-group-title span,
+    .global-sidebar-collapsed .gs-label {
+        display: none;
+    }
+}
+
+/* small screens: slides over the page */
+@media (max-width: 959px) {
+    body.has-global-sidebar .wrapper,
+    body.has-global-sidebar .global-sidebar-app > .v-application--wrap {
+        padding-left: 0;
+    }
+
+    .global-sidebar {
+        width: 264px;
+        visibility: hidden;
+        transform: translateX(-100%);
+        transition: transform 0.15s ease, visibility 0.15s;
+    }
+
+    .global-sidebar.is-open {
+        visibility: visible;
+        transform: none;
+    }
+
+    .global-sidebar-scrim {
+        display: block;
+        position: fixed;
+        inset: var(--global-header-h) 0 0;
+        z-index: 89;
+        background: rgba(15, 20, 45, 0.4);
+    }
+}
+
+@media print {
+    .global-sidebar {
+        display: none;
+    }
+
+    body.has-global-sidebar .wrapper,
+    body.has-global-sidebar .global-sidebar-app > .v-application--wrap {
+        padding: 0;
+    }
+
+    body.has-global-sidebar .vue-global-site-header {
+        position: static;
+    }
 }

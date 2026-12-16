@@ -63,7 +63,7 @@
   </style>
 </head>
 
-<body class="hold-transition sidebar-mini layout-fixed">
+<body class="hold-transition sidebar-mini layout-fixed" data-global-sidebar="editor">
 
 
   <?php
@@ -77,7 +77,7 @@
         'can_access_site_admin'=> $this->ion_auth->can_access_site_admin(),
         'can_access_admin_dashboard'=> $this->ion_auth->can_access_admin_dashboard(),
         'metadata_assessment_enabled'=> metadata_assessment_enabled(),
-      ), site_features_user_info());
+      ), registry_acl_user_info_flags());
       
     ?>
 
@@ -326,13 +326,6 @@
             return '';
           }
           return this.tLabel(type, type.charAt(0).toUpperCase() + type.slice(1));
-        },
-        ProjectTemplateLabel(){
-          const tpl = this.$store.state.formTemplate || {};
-          if (!tpl.name) {
-            return '';
-          }
-          return tpl.version ? tpl.name + ' ' + tpl.version : tpl.name;
         },
         Title(){          
           const paths = this.schema_core_fields.title || [];

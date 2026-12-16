@@ -1,7 +1,8 @@
-<v-app style="position:relative;height: 100vh">
+<v-app class="global-sidebar-app" style="position:relative;height: 100vh">
 
     <!--header-->
     <vue-global-site-header></vue-global-site-header>
+    <global-sidebar active="projects"></global-sidebar>
     <!--end-header-->
 
     <alert-dialog></alert-dialog>

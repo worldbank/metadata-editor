@@ -1277,21 +1277,8 @@
     router,
     data() {
       return {
-        baseApiRoot,
-        navTabsModel: 3  // 0=projects, 1=collections, 2=templates, 3=schemas
+        baseApiRoot
       };
-    },
-    watch: {
-      '$route'(to, from) {
-        // Ensure schemas tab stays active when on schemas routes
-        if (to && to.name && to.name.startsWith('schema')) {
-          this.navTabsModel = 3;
-        }
-      }
-    },
-    created() {
-      // Set active tab to schemas (index 3) when component is created
-      this.navTabsModel = 3;
     },
     methods: {
       pageLink(page) {

@@ -5,7 +5,7 @@
     <link href="https://fonts.googleapis.com/css?family=Roboto:100,300,400,500,700,900" rel="stylesheet">
     <link href="<?php echo base_url();?>vue-app/assets/mdi.min.css" rel="stylesheet">
     <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
-    <link href="<?php echo base_url();?>vue-app/assets/styles.css" rel="stylesheet">
+    <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
 
     <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
     <script src="<?php echo base_url(); ?>vue-app/assets/lodash.min.js"></script>
@@ -164,12 +164,10 @@
             <v-app>
             <?php //echo $this->load->view('editor_common/global-header', null, true); ?>
             <vue-global-site-header></vue-global-site-header>
+            <global-sidebar active="codelists"></global-sidebar>
             <v-login v-model="login_dialog"></v-login>
             
             <v-container fluid class="pa-4">
-                <div class="mb-4">
-                    <main-navigation-tabs active-tab="codelists" v-model="navTabsModel"></main-navigation-tabs>
-                </div>
                 <router-view></router-view>
                 <v-toast></v-toast>
             </v-container>
@@ -196,7 +194,7 @@
             echo $this->load->view("metadata_editor/vue-codelist-edit-component.js", null, true);
             echo $this->load->view("metadata_editor/vue-codelist-view-component.js", null, true);
             echo $this->load->view("editor_common/global-site-header-component.js", null, true);
-            echo $this->load->view("editor_common/main-navigation-tabs-component.js", null, true);
+            echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
         ?>
 
         // Define route components
@@ -278,8 +276,7 @@
             router: router,
             vuetify: vuetify,
             data: {
-                login_dialog: false,
-                navTabsModel: 5
+                login_dialog: false
             },
             methods: {
                 // Event handlers for codelist actions

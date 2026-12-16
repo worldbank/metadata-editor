@@ -9,7 +9,6 @@ Vue.component('vue-collections-component', {
             dialog_edit: false,
             dialog_copy_collection: false,
             dialog_move_collection: false,
-            active_tab:1,
             site_base_url: CI.site_url,
             action_menu: false,        
             action_menu_x: 0,
@@ -321,8 +320,6 @@ Vue.component('vue-collections-component', {
                     <div class="row">
 
                         <div class="projects col " >
-
-                            <main-navigation-tabs active-tab="collections" v-model="active_tab"></main-navigation-tabs>
 
                             <div class="d-flex">                            
                                 <div class="flex-grow-1 flex-shrink-0 mr-auto">

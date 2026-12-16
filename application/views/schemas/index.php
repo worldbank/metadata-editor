@@ -10,7 +10,7 @@
 
   <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
   <script src="<?php echo base_url();?>vue-app/assets/bootstrap.bundle.min.js"></script>
-  <link href="<?php echo base_url();?>vue-app/assets/styles.css" rel="stylesheet">
+  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
 
   <style>
@@ -336,18 +336,11 @@
 
       <div class="wrapper">
         <vue-global-site-header></vue-global-site-header>
+        <global-sidebar active="schemas"></global-sidebar>
 
         <div class="content-wrapperx" v-cloak>
           <section class="content">
             <div class="container-fluid">
-
-              <div class="row">
-                <div class="col-12">
-                  <div class="mt-5 mb-4">
-                    <main-navigation-tabs active-tab="schemas" v-model="navTabsModel"></main-navigation-tabs>
-                  </div>
-                </div>
-              </div>
 
               <router-view></router-view>
 
@@ -789,7 +782,7 @@
       echo $this->load->view("vue/vue-alert-dialog-component.js", null, true);
       echo $this->load->view("vue/vue-confirm-dialog-component.js", null, true);
       echo $this->load->view("editor_common/global-site-header-component.js", null, true);
-      echo $this->load->view("editor_common/main-navigation-tabs-component.js", null, true);
+      echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
       echo $this->load->view("schemas/vue-schemas-app.js", array('translations'=>$translations), true);
     ?>
   </script>

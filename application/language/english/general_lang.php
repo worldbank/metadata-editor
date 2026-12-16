@@ -983,5 +983,14 @@ $lang['show_recommended_fields'] = 'Show recommended fields';
 $lang['show_empty_fields'] = 'Show empty fields';
 $lang['search_fields'] = 'Search fields...';
 
+/* main menu */
+$lang['nav_workspace'] = 'Workspace';
+$lang['nav_library'] = 'Library';
+$lang['nav_activity'] = 'Activity';
+$lang['nav_settings'] = 'Settings';
+$lang['main_menu'] = 'Main menu';
+$lang['show_menu'] = 'Show menu';
+$lang['hide_menu'] = 'Hide menu';
+
 /* End of file general_lang.php */
 /* Location: ./application/language/english/general_lang.php */

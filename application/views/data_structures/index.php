@@ -4,7 +4,7 @@
     <link href="https://fonts.googleapis.com/css?family=Roboto:100,300,400,500,700,900" rel="stylesheet">
     <link href="<?php echo base_url();?>vue-app/assets/mdi.min.css" rel="stylesheet">
     <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
-    <link href="<?php echo base_url();?>vue-app/assets/styles.css" rel="stylesheet">
+    <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
     <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
     <script src="<?php echo base_url(); ?>vue-app/assets/lodash.min.js"></script>
     <script src="<?php echo base_url();?>vue-app/assets/bootstrap.bundle.min.js"></script>
@@ -704,11 +704,9 @@
         <div class="wrapper">
             <v-app>
             <vue-global-site-header></vue-global-site-header>
+            <global-sidebar active="data_structures"></global-sidebar>
             <v-login v-model="login_dialog"></v-login>
             <v-container fluid class="pa-4">
-                <div class="mb-4">
-                    <main-navigation-tabs active-tab="data_structures" v-model="navTabsModel"></main-navigation-tabs>
-                </div>
                 <router-view></router-view>
                 <v-toast></v-toast>
             </v-container>
@@ -736,7 +734,7 @@
             echo $this->load->view('metadata_editor/vue-global-codelist-codes-grid-component.js', null, true);
             echo $this->load->view('metadata_editor/vue-data-structure-csv-bootstrap-component.js', null, true);
             echo $this->load->view('editor_common/global-site-header-component.js', null, true);
-            echo $this->load->view('editor_common/main-navigation-tabs-component.js', null, true);
+            echo $this->load->view('editor_common/global-sidebar-component.js', null, true);
         ?>
         const DataStructuresList = { template: '<div><data-structures></data-structures></div>' };
         const DataStructureView = { template: '<div><data-structure-view :id="$route.params.id"></data-structure-view></div>', props: true };
@@ -770,7 +768,7 @@
             i18n: i18n,
             router: router,
             vuetify: vuetify,
-            data: { login_dialog: false, navTabsModel: 6 }
+            data: { login_dialog: false }
         });
     </script>
     <?php $this->load->view('common/analytics'); ?>
