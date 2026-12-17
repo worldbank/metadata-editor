@@ -615,6 +615,7 @@
     echo $this->load->view("metadata_editor/vue-page-confirm-component.js", null, true);
     echo $this->load->view("metadata_editor/vue-toast-component.js", null, true);
     echo $this->load->view("project/user-initials.js", null, true);
+    echo $this->load->view("project/short-date.js", null, true);
     echo $this->load->view("project/vue-project-share-component.js", null, true);
     echo $this->load->view("project/vue-collection-remove-component.js", null, true);
     echo $this->load->view("project/vue-project-tags-manage-dialog-component.js", null, true);
@@ -695,25 +696,8 @@
           momentDateLong(date) {
             return moment(date).format("YYYY-MM-DD HH:mm:ss");
           },
-          // "12 min ago", "2 h ago", "Yesterday", "Nov 21" or "Nov 21, 2025"
           momentShortDate(date) {
-            const value = moment(date);
-            const now = moment();
-            const minutes = now.diff(value, 'minutes');
-
-            if (minutes < 1) {
-              return this.$t('time_just_now');
-            }
-            if (minutes < 60) {
-              return this.$t('time_minutes_ago', {count: minutes});
-            }
-            if (value.isSame(now, 'day')) {
-              return this.$t('time_hours_ago', {count: now.diff(value, 'hours')});
-            }
-            if (value.isSame(now.clone().subtract(1, 'day'), 'day')) {
-              return this.$t('time_yesterday');
-            }
-            return value.format(value.isSame(now, 'year') ? 'MMM D' : 'MMM D, YYYY');
+            return shortDate(moment(date), this.$t.bind(this));
           },
           momentDateTime(date) {
             return moment(date).format("MMM D, YYYY, h:mm A");

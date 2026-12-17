@@ -22,6 +22,7 @@ Vue.component('vue-collection-access-manager', {
             menu_x: 0,
             menu_y: 0,
             menu_active_id: 0,
+            list_query: collections_list_query, // tab, search, page... of the list, to go back to
             isProjectAccess: true // Track if we're editing project access or collection ACL
         }
     },
@@ -318,7 +319,7 @@ Vue.component('vue-collection-access-manager', {
         <div class="vue-edit-collection container">
         
         <div class="mt-5 mb-5">
-        <router-link to="/" >{{$t('Return to collections')}}</router-link>
+        <router-link :to="{path: '/', query: list_query}">{{$t('Return to collections')}}</router-link>
         </div>
         
         <h3>{{$t('Collection')}}: {{collection.title}}</h3>

@@ -1243,7 +1243,7 @@ class Collections extends MY_REST_Controller
 					'user_id' => $this->user_id,
 					'is_admin' => true,
 					'admin_type' => 'global',
-					'collections' => array()
+					'collections' => $this->user_collection_permissions()
 				);
 				
 				$this->set_response($output, REST_Controller::HTTP_OK);
@@ -1277,7 +1277,7 @@ class Collections extends MY_REST_Controller
                         'is_admin' => true,
                         'admin_type' => 'collection',
                         'global_permission' => 'admin',
-                        'collections' => array()
+                        'collections' => $this->user_collection_permissions()
                     );
                     
                     $this->set_response($output, REST_Controller::HTTP_OK);
@@ -1292,7 +1292,7 @@ class Collections extends MY_REST_Controller
                         'is_admin' => false,
                         'admin_type' => 'collection',
                         'global_permission' => 'edit',
-                        'collections' => array()
+                        'collections' => $this->user_collection_permissions()
                     );
                     
                     $this->set_response($output, REST_Controller::HTTP_OK);
@@ -1302,8 +1302,7 @@ class Collections extends MY_REST_Controller
                 log_message('error', 'Error checking global collection roles: ' . $e->getMessage());
             }
 
-			// Get all collections with user's permission levels
-			$result = $this->Collection_model->get_collections_with_user_permissions($this->user_id);
+			$result = $this->user_collection_permissions();
 			
 			// Check if user has any collection admin permissions
 			$has_collection_admin = false;
@@ -1314,21 +1313,12 @@ class Collections extends MY_REST_Controller
 				}
 			}
 
-			// Simplify collection data to only include permissions
-			$simplified_collections = array();
-			foreach ($result as $collection) {
-				$simplified_collections[] = array(
-					'id' => $collection['id'],
-					'permissions' => $collection['permissions']
-				);
-			}
-
 			$output = array(
 				'status' => 'success',
 				'user_id' => $this->user_id,
 				'is_admin' => $has_collection_admin,
 				'admin_type' => $has_collection_admin ? 'collection' : 'none',
-				'collections' => $simplified_collections
+				'collections' => $result
 			);
 
 			$this->set_response($output, REST_Controller::HTTP_OK);
@@ -1342,6 +1332,22 @@ class Collections extends MY_REST_Controller
 		}
 	}
 
-	
-	
+
+	/**
+	 * 
+	 * Collections the user was given access to or created, with the permission on each
+	 * 
+	 */
+	private function user_collection_permissions()
+	{
+		$output=array();
+		foreach($this->Collection_model->get_collections_with_user_permissions($this->user_id) as $collection){
+			$output[]=array(
+				'id' => $collection['id'],
+				'permissions' => $collection['permissions']
+			);
+		}
+		return $output;
+	}
+
 }

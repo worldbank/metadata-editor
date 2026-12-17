@@ -1,146 +1,42 @@
+// Adds the projects of a collection, and the access to them, to another collection
 Vue.component('vue-copy-collection', {
-    props: ['value'],
+    mixins: [collectionDialogMixin],
+    props: {
+        node: {type: Object, required: true},
+        nodes: {type: Array, required: true}
+    },
     data() {
         return {
-            is_loading: false,
-            is_updating: false,
-            collections: [],
-            source_collection_id: null,
-            target_collection_id: null,                   
+            target: null
+        };
+    },
+    methods: {
+        copy: function() {
+            const target = this.nodes.find(node => node.id === this.target);
+            this.send('/copy', {source_id: this.node.id, target_id: this.target}, {
+                message: this.$t('collection_copied', {title: target.title})
+            });
         }
     },
-    created:function(){        
-        this.loadCollections();
-    },   
-    methods: {        
-        loadCollections: function() {
-            let vm=this;
-            let url = CI.site_url + '/api/collections/tree_flatten';
-            axios.get(url)
-            .then(response => {
-                vm.collections = response.data.collections;
-            })
-            .catch(function (error) {
-                alert(vm.$t("error") + ": " + error.response.data.message);
-                console.log(error);
-            });
-        },
-        copyCollection: function() {
-            let vm=this;
-            let url = CI.site_url + '/api/collections/copy';
-            
-            let form_data = {
-                'source_id':vm.source_collection_id,                
-                'target_id':vm.target_collection_id
-            };            
-
-            axios.post(url, form_data)
-            .then(response => {
-                console.log("copy-collection",response);
-                vm.loadCollections();
-                alert(vm.$t("collection_copied_successfully"));
-                vm.dialog=false;
-                vm.$emit('collection-copied');
-            })
-            .catch(function (error) {
-                alert(vm.$t("error") + ": " + error.response.data.message);
-                console.log(error);
-            });
-        },
-    },
-    computed:{
-        dialog: {
-            get: function () {
-                return this.value;
-            },
-            set: function (newValue) {
-                this.$emit('input', newValue);               
-            }
-       },
-       isCopyDisabled: function() {
-              return this.source_collection_id==null || this.target_collection_id==null;
-         }
-    },
     template: `
-        <div class="vue-copy-collection container">
-        
-        <template v-if="value">
-            
-            <div class="text-center">
-
-                <v-dialog
-                    v-model="dialog"
-                    width="600px"
-                    scrollable
-                    persistent
-                >                
-
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                    {{$t('copy_collection')}}                    
-                    </v-card-title>
-                    
-
-                    <v-card-text> 
-                        <div class="text-muted text-small">{{$t('copy_projects_and_users')}}</div>                        
-
-                        <div class="form-group mt-3">
-                            <label>{{$t('source')}}</label>
-                            <v-select
-                                :items="collections"
-                                item-text="title"
-                                item-value="id"
-                                v-model="source_collection_id"
-                                label=""
-                                outlined
-                                dense
-                            ></v-select>
-                        </div>
-
-                        <div class="form-group">
-                            <label>{{$t('target')}}</label>                            
-                            <v-select
-                                :items="collections"
-                                item-text="title"
-                                item-value="id"
-                                v-model="target_collection_id"
-                                label=""
-                                outlined
-                                dense
-                            ></v-select>
-                        </div>
-                        
-                    </v-card-text>
-
-                    <v-divider></v-divider>
-
-                    <v-card-actions>
-                    
-                        <v-spacer></v-spacer>
-                        <v-btn 
-                            class="ma-2 mr-1"                                                    
-                            color="primary"
-                            small
-                            @click="copyCollection"
-                            :disabled="isCopyDisabled"
-                        >{{$t('copy')}}</v-btn>
-                        <v-btn
-                            class="ma-2"
-                            outlined
-                            color="indigo"
-                            small
-                            @click="dialog = false"
-                        >
-                            {{$t('close')}}
-                        </v-btn>
-                    </v-card-actions>
-                    
-                </v-card>
-                </v-dialog>
-            </div>
-        </template>
-        
-        </div>
-        `
+        <v-dialog :value="true" max-width="560" scrollable :persistent="saving" content-class="page-dialog" @input="close">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div class="page-dialog-title">{{ $t('collection_copy_projects') }}</div>
+                    <v-btn icon small :disabled="saving" @click="close" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                </div>
+                <div class="page-dialog-body">
+                    <div class="collection-dialog-subject" dir="auto">{{ pathOf(node) }}</div>
+                    <p class="page-dialog-help">{{ $t('collection_copy_help') }}</p>
+                    <div class="page-dialog-label">{{ $t('collection_copy_to') }}</div>
+                    <vue-collection-picker v-model="target" :nodes="nodes" :exclude="[node.id]"></vue-collection-picker>
+                    <div v-if="error" class="page-dialog-note is-error" role="alert">{{ error }}</div>
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn class="page-btn" outlined small :disabled="saving" @click="close">{{ $t('cancel') }}</v-btn>
+                    <v-btn class="page-btn page-btn-primary" color="primary" depressed small :loading="saving" :disabled="target === null" @click="copy">{{ $t('copy') }}</v-btn>
+                </div>
+            </v-card>
+        </v-dialog>
+    `
 });
-

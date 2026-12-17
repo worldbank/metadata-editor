@@ -7067,3 +7067,214 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
         max-width: 180px;
     }
 }
+
+/* ------------------------------------------------------------------
+   Collections list page (collections/index.php); the rest of its
+   styles are those of the projects list page
+   ------------------------------------------------------------------ */
+.projects-segment.collections-layout {
+    margin-bottom: 0;
+}
+
+.projects-segment.collections-layout button {
+    padding: 0 14px;
+}
+
+.projects-segment button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.collections-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding-left: calc(var(--depth, 0) * 24px);
+}
+
+.collections-toggle {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+}
+
+button.collections-toggle {
+    cursor: pointer;
+}
+
+button.collections-toggle:hover {
+    background: #e6eaf5;
+}
+
+#app .collections-icon {
+    flex: none;
+    margin: 1px 4px 0 0;
+    color: #8a91a6;
+}
+
+.collections-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+}
+
+.collections-title-row mark {
+    padding: 0;
+    border-radius: 2px;
+    background: #ffe9a8;
+    color: inherit;
+}
+
+.collections-path {
+    font-size: 12px;
+    color: #5c6378;
+    overflow-wrap: anywhere;
+}
+
+.collections-description {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    max-width: 760px;
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: #5c6378;
+}
+
+.collections-table .collections-col-id {
+    width: 72px;
+    font-variant-numeric: tabular-nums;
+    color: #5c6378;
+}
+
+.collections-table .collections-col-role {
+    width: 100px;
+    white-space: nowrap;
+}
+
+.collections-table .collections-col-number {
+    width: 90px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.collections-table .projects-col-changed {
+    padding-left: 28px;
+}
+
+@media (max-width: 899px) {
+    .collections-table .collections-col-id,
+    .collections-table .projects-col-changed {
+        display: none;
+    }
+}
+
+@media (max-width: 599px) {
+    .vue-collection-component .projects-head {
+        flex-wrap: wrap;
+    }
+
+    .vue-collection-component .projects-title {
+        flex-basis: 100%;
+    }
+
+    .collections-item {
+        padding-left: calc(var(--depth, 0) * 12px);
+    }
+
+    .collections-table .collections-col-role,
+    .collections-table .collections-col-number:nth-child(4) {
+        display: none;
+    }
+
+    .collections-table .collections-col-number {
+        width: 64px;
+    }
+}
+
+/* dialogs of the collections page */
+.collection-dialog-subject {
+    margin-bottom: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.collection-picker .projects-search {
+    margin-bottom: 8px;
+    border-color: #cfd5e3;
+}
+
+.collection-picker-list {
+    position: relative;
+    height: 260px;
+    padding: 4px;
+    overflow: auto;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+}
+
+.collection-picker-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: calc(var(--depth, 0) * 20px);
+}
+
+.collection-picker-option {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    font-size: 13.5px;
+    text-align: start;
+    overflow-wrap: anywhere;
+    color: #1b2440;
+    cursor: pointer;
+}
+
+.collection-picker-option:hover:not(:disabled) {
+    background: #f3f5fb;
+}
+
+.collection-picker-option.is-on,
+.collection-picker-option.is-on:hover:not(:disabled) {
+    background: #dde4f8;
+    font-weight: 500;
+    color: #2f45a0;
+}
+
+.collection-picker-option:disabled {
+    color: #8a91a6;
+    cursor: not-allowed;
+}
+
+.collection-picker button:focus-visible {
+    outline: 2px solid #526bc7;
+    outline-offset: -2px;
+}
+
+#app .collection-picker-option .v-icon {
+    flex: none;
+    color: #8a91a6;
+}
+
+.collection-picker-note {
+    padding: 8px;
+    font-size: 12.5px;
+    color: #5c6378;
+}

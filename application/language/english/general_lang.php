@@ -1132,5 +1132,53 @@ $lang['version_major'] = 'Major';
 $lang['version_minor'] = 'Minor';
 $lang['version_patch'] = 'Patch';
 
+/* collections page */
+$lang['all_collections'] = 'All collections';
+$lang['created_by_me'] = 'Created by me';
+$lang['create_collection'] = 'Create collection';
+$lang['sort_by'] = 'Sort by';
+$lang['collapse_all'] = 'Collapse all';
+$lang['layout'] = 'Layout';
+$lang['layout_tree'] = 'Tree';
+$lang['layout_list'] = 'List';
+$lang['collections_tree_unavailable'] = 'Search results and filtered tabs are shown as a list';
+$lang['sort_most_projects'] = 'Most projects';
+$lang['sort_recently_changed'] = 'Recently changed';
+$lang['your_role'] = 'Your role';
+$lang['collection_users_help'] = 'People given access to the projects of this collection';
+$lang['collection_no_role'] = 'You have no role here. The collection is listed because it contains one that you can access.';
+$lang['sub_collections_count'] = '{count} sub-collections';
+$lang['sub_collections_count_one'] = '1 sub-collection';
+$lang['view_projects'] = 'View projects';
+$lang['loading_collections'] = 'Loading collections';
+$lang['no_collections_match'] = 'No collections match "{text}"';
+$lang['collections_tree_count'] = '{top} top-level collections, {total} in total';
+$lang['collections_showing_range'] = 'Showing {from} - {to} of {total} collections';
+$lang['collection_saved'] = 'Collection saved';
+$lang['collection_deleted'] = 'Collection deleted';
+$lang['delete_collection'] = 'Delete collection';
+$lang['collections_refresh_help'] = 'Rebuild the tree if collections are missing or in the wrong place';
+$lang['create'] = 'Create';
+$lang['move'] = 'Move';
+$lang['create_sub_collection'] = 'Create sub-collection';
+$lang['collection_created'] = '"{title}" created';
+$lang['collection_inside'] = 'Inside';
+$lang['collections_top_level'] = 'Top level';
+$lang['collections_picker_more'] = 'Only the first {count} are shown. Filter by name to find others.';
+$lang['collection_move_menu'] = 'Move…';
+$lang['collection_move_into'] = 'Move into';
+$lang['collection_move_help'] = 'Its sub-collections and projects move with it. People with access to the new parent get access here, and access that came from the old parent ends.';
+$lang['collection_moved'] = '"{title}" moved';
+$lang['collection_copy_menu'] = 'Copy projects…';
+$lang['collection_copy_projects'] = 'Copy projects to another collection';
+$lang['collection_copy_to'] = 'Copy to';
+$lang['collection_copy_help'] = 'Adds the projects of this collection, and the people with access to them, to the one you select. The projects are in both collections afterwards, not duplicated. Sub-collections are not included.';
+$lang['collection_copied'] = 'Projects copied to "{title}"';
+$lang['collection_delete_inside'] = 'The {count} collections under it are deleted too.';
+$lang['collection_delete_inside_one'] = 'The collection under it is deleted too.';
+$lang['collection_delete_help'] = 'Projects are not deleted, only taken out. People who have access to them through this collection lose that access.';
+$lang['collection_delete_type_name'] = 'Type "{title}" to confirm';
+$lang['collections_tree_refreshed'] = 'Collections tree refreshed';
+
 /* End of file general_lang.php */
 /* Location: ./application/language/english/general_lang.php */
