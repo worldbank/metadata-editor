@@ -4398,6 +4398,14 @@ tr .action-buttons-hover {
     padding: 6px 0;
 }
 
+/* a project can be in many collections: about six rows, then a scrollbar */
+.ov-tags.ov-collections {
+    max-height: 196px;
+    overflow-y: auto;
+    padding-right: 6px;
+    overscroll-behavior: contain;
+}
+
 .ov-tag {
     display: inline-flex;
     align-items: center;

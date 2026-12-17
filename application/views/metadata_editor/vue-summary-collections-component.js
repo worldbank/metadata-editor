@@ -135,7 +135,7 @@ Vue.component('vue-summary-collections', {
             </div>
             <div class="ov-card-body">
                 <div v-if="project_collections.length==0" class="ov-empty">{{$t("no_collections")}}</div>
-                <div v-else class="ov-tags">
+                <div v-else class="ov-tags ov-collections">
                     <span v-for="collection in project_collections" :key="collection.id" class="ov-tag">
                         <v-icon x-small class="ov-tag-icon">mdi-folder-outline</v-icon>
                         {{collection.title}}
