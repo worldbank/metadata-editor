@@ -227,31 +227,17 @@ class Project_search
 						$this->ci->db->where('editor_projects.created_by',(int)$project_owners[0]);
 						break;
 					case 'shared':
-
-						//direct shared
-						$direct_shared='editor_projects.id in (select sid from editor_project_owners where user_id='.(int)$project_owners[0].')';
-						$this->ci->db->or_where($direct_shared);
-
-						//collections
-						$query_shared_only='(editor_projects.created_by!='.(int)$project_owners[0]
-							.' OR editor_projects.id in ('.$collection_query.') )';
-						$this->ci->db->where($query_shared_only);
+						//shared directly or via collections, without the user's own projects
+						$query_shared_only='((editor_projects.created_by IS NULL OR editor_projects.created_by!='.(int)$project_owners[0].')'
+							.' AND (editor_projects.id in ('.$subquery.') OR editor_projects.id in ('.$collection_query.')))';
+						$this->ci->db->where($query_shared_only,null,false);
 						break;
 
 					case 'self,shared':
-					case 'shared,self':						
-						$this->ci->db->where('editor_projects.created_by',(int)$project_owners[0]);
-
-						//direct shared
-						$direct_shared='editor_projects.id in (select sid from editor_project_owners where user_id='.(int)$project_owners[0].')';
-						$this->ci->db->or_where($direct_shared);
-
-						//collections
-						$query_shared_only='(editor_projects.created_by!='.(int)$project_owners[0]
-							.' OR editor_projects.id in ('.$collection_query.') )';
-						$this->ci->db->where($query_shared_only);
-
-				}		
+					case 'shared,self':
+						$this->ci->db->where($query,null,false);
+						break;
+				}
 				$applied_filters['user_id']=$project_owners;
 				$applied_filters['ownerships']=$search_options['ownership'];
 			}

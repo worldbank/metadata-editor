@@ -34,10 +34,118 @@ class Editor_owners_model extends ci_model {
 		$this->db->select('editor_project_owners.id,editor_project_owners.user_id,users.username,users.email,editor_project_owners.permissions');
         $this->db->join('users','users.id=editor_project_owners.user_id');
 		$this->db->where('sid',$sid);
-		return $this->db->get('editor_project_owners')->result_array();
+		$users=$this->db->get('editor_project_owners')->result_array();
+		return $this->add_display_names($users);
 	}
 
-    
+    /**
+     * First and last names of many users, in one query.
+     *
+     * @param array $user_ids
+     * @return array [ user_id => name ], without the users that have no name in their profile
+     */
+    function get_display_names($user_ids)
+    {
+        $user_ids=array_unique(array_filter(array_map('intval',(array)$user_ids)));
+        if (empty($user_ids)){
+            return array();
+        }
+
+        $this->db->select('user_id,first_name,last_name');
+        $this->db->where_in('user_id',$user_ids);
+        $rows=$this->db->get('meta')->result_array();
+
+        $output=array();
+        foreach($rows as $row){
+            $name=trim($this->format_name_part($row['first_name']).' '.$this->format_name_part($row['last_name']));
+            if ($name!==''){
+                $output[(int)$row['user_id']]=$name;
+            }
+        }
+        return $output;
+    }
+
+    /**
+     * Add `display_name` to rows that have a `user_id`: first and last name, or the username.
+     */
+    function add_display_names($rows)
+    {
+        $names=$this->get_display_names(array_column($rows,'user_id'));
+        foreach($rows as $idx=>$row){
+            $user_id=(int)$row['user_id'];
+            $rows[$idx]['display_name']=$this->display_name($names,$user_id,$row['username']);
+        }
+        return $rows;
+    }
+
+    /**
+     * Name from get_display_names(), or the username.
+     * Usernames are stored in lower case and are often a full name: "john doe" is shown as "John Doe".
+     */
+    function display_name($names,$user_id,$username)
+    {
+        if (isset($names[(int)$user_id])){
+            return $names[(int)$user_id];
+        }
+        return strpos((string)$username,' ')!==false ? $this->format_name_part($username) : $username;
+    }
+
+    //"john" to "John". Names typed with any capital letter are kept as they are, e.g. McDonald
+    private function format_name_part($name)
+    {
+        $name=trim((string)$name);
+        return $name===mb_strtolower($name,'UTF-8') ? mb_convert_case($name,MB_CASE_TITLE,'UTF-8') : $name;
+    }
+
+
+    /**
+     * Collaborators of many projects in one query, for the projects list.
+     *
+     * Returns only the first $max names per project (admins first, then editors)
+     * and the total, so that the response stays small.
+     *
+     * @param array $sids Project IDs
+     * @param int $max Names to return per project
+     * @return array [ sid => ['total' => int, 'users' => [['user_id', 'username', 'permissions'], ...]] ]
+     */
+    function get_collaborators_by_projects($sids, $max=3)
+    {
+        $sids=array_filter(array_map('intval',(array)$sids));
+        if (empty($sids)){
+            return array();
+        }
+
+        $this->db->select('editor_project_owners.sid,editor_project_owners.user_id,users.username,editor_project_owners.permissions');
+        $this->db->join('users','users.id=editor_project_owners.user_id');
+        $this->db->where_in('editor_project_owners.sid',$sids);
+        $rows=$this->db->get('editor_project_owners')->result_array();
+
+        $rank=array('admin'=>0,'edit'=>1,'view'=>2);
+        usort($rows, function($a,$b) use ($rank){
+            $rank_a=isset($rank[$a['permissions']]) ? $rank[$a['permissions']] : 3;
+            $rank_b=isset($rank[$b['permissions']]) ? $rank[$b['permissions']] : 3;
+            return $rank_a!=$rank_b ? $rank_a-$rank_b : strcasecmp($a['username'],$b['username']);
+        });
+
+        $output=array();
+        foreach($rows as $row){
+            $sid=(int)$row['sid'];
+            if (!isset($output[$sid])){
+                $output[$sid]=array('total'=>0,'users'=>array());
+            }
+            $output[$sid]['total']++;
+            if (count($output[$sid]['users'])<$max){
+                $output[$sid]['users'][]=array(
+                    'user_id'=>$row['user_id'],
+                    'username'=>$row['username'],
+                    'permissions'=>$row['permissions']
+                );
+            }
+        }
+        return $output;
+    }
+
+
     function list_users()
     {
         $this->db->select('users.id,username,email,meta.first_name,meta.last_name');
@@ -62,7 +170,11 @@ class Editor_owners_model extends ci_model {
 		$owner= $this->db->get('editor_projects')->row_array();
 
         if ($owner){
-            return $this->user_by_id($owner['created_by']);
+            $user=$this->user_by_id($owner['created_by']);
+            if ($user){
+                $user=current($this->add_display_names(array($user)));
+            }
+            return $user;
         }
 
         return $owner;

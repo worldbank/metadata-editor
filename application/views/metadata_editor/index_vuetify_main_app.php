@@ -396,7 +396,9 @@
             echo $this->load->view("metadata_editor/vue-project-translations-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-project-translation-edit-component.js",null,true);
 
+            echo $this->load->view("project/user-initials.js", null, true);
             echo $this->load->view("project/vue-project-share-component.js", null, true);
+            echo $this->load->view("project/collection-tree-search.js", null, true);
             echo $this->load->view("project/vue-collection-share-component.js", null, true);
             echo $this->load->view("metadata_editor/vue-summary-collections-component.js", null, true);
             echo $this->load->view("metadata_editor/vue-project-tags-component.js", null, true);

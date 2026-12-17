@@ -1103,5 +1103,27 @@ $lang['idno_format_hint'] = 'Must be unique across all projects.';
 $lang['idno_already_used'] = 'This IDNO is already used by another project.';
 $lang['idno_updated'] = 'Project IDNO updated.';
 
+$lang['all_projects'] = 'All projects';
+$lang['shared_with_me'] = 'Shared with me';
+$lang['time_just_now'] = 'Just now';
+$lang['time_minutes_ago'] = '{count} min ago';
+$lang['time_hours_ago'] = '{count} h ago';
+$lang['time_yesterday'] = 'Yesterday';
+$lang['by_user'] = 'by {name}';
+$lang['shared_with'] = 'Shared with';
+$lang['shared_with_people'] = 'Shared with {names}';
+$lang['collections_include'] = 'In selected';
+$lang['collections_exclude'] = 'Not in selected';
+$lang['collections_excluded'] = 'Not in collection';
+
+$lang['delete_project'] = 'Delete project';
+$lang['confirm_delete_project'] = 'Are you sure you want to delete "{title}"?';
+$lang['delete_version'] = 'Delete version';
+$lang['remove_from_collection'] = 'Remove from collection';
+$lang['confirm_remove_project_from_collection'] = 'Are you sure you want to remove this project from the collection?';
+$lang['version_major'] = 'Major';
+$lang['version_minor'] = 'Minor';
+$lang['version_patch'] = 'Patch';
+
 /* End of file general_lang.php */
 /* Location: ./application/language/english/general_lang.php */

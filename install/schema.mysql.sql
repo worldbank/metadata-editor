@@ -12,7 +12,8 @@ CREATE TABLE `meta` (
   `company` varchar(100) DEFAULT NULL,
   `phone` varchar(20) DEFAULT NULL,
   `country` varchar(100) DEFAULT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_meta_user` (`user_id`)
 ) DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -700,7 +701,8 @@ create table editor_project_owners (
   sid int not null,
   user_id int not null,
   created int,
-  primary key (id)
+  primary key (id),
+  key idx_epo_sid_user (sid, user_id)
 ) DEFAULT CHARSET=utf8mb4;
 
 

@@ -54,6 +54,45 @@ class Editor extends MY_REST_Controller
 
 	
 	/**
+	 *
+	 * Add collaborators and first / last names to a page of projects (two queries in total)
+	 *
+	 */
+	private function add_people($projects)
+	{
+		$this->load->model("Editor_owners_model");
+		$collaborators=$this->Editor_owners_model->get_collaborators_by_projects(array_column($projects,'id'));
+
+		$user_ids=array_merge(array_column($projects,'created_by'),array_column($projects,'changed_by'));
+		foreach($projects as $project){
+			$user_ids=array_merge($user_ids,array_column($project['versions'],'version_created_by'));
+		}
+		foreach($collaborators as $people){
+			$user_ids=array_merge($user_ids,array_column($people['users'],'user_id'));
+		}
+		$names=$this->Editor_owners_model->get_display_names($user_ids);
+
+		foreach($projects as $key=>$project){
+			$projects[$key]['owner_name']=$this->Editor_owners_model->display_name($names,$project['created_by'],$project['username_cr']);
+			$projects[$key]['changed_by_name']=$this->Editor_owners_model->display_name($names,$project['changed_by'],$project['username']);
+
+			foreach($project['versions'] as $idx=>$version){
+				$projects[$key]['versions'][$idx]['version_created_by_name']=$this->Editor_owners_model->display_name($names,$version['version_created_by'],$version['version_created_by_name']);
+			}
+
+			$people=$collaborators[$project['id']] ?? null;
+			if ($people){
+				foreach($people['users'] as $idx=>$user){
+					$people['users'][$idx]['display_name']=$this->Editor_owners_model->display_name($names,$user['user_id'],$user['username']);
+				}
+			}
+			$projects[$key]['collaborators']=$people;
+		}
+		return $projects;
+	}
+
+
+	/**
 	 * 
 	 * 
 	 * Return all datasets
@@ -97,6 +136,11 @@ class Editor extends MY_REST_Controller
 				foreach($result['result'] as $key=>$row){
 					$result['result'][$key]['collections']=isset($collections[$row['id']]) ? $collections[$row['id']] : array();
 					$result['result'][$key]['tags']=isset($tags[$row['id']]) ? $tags[$row['id']] : array();
+				}
+
+				//add collaborators and people's names, for the projects page only: API clients can request thousands of rows
+				if (count($project_id_list)<=100){
+					$result['result']=$this->add_people($result['result']);
 				}
 			}
 

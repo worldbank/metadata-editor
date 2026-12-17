@@ -4,11 +4,22 @@ Vue.component('vue-collection-share', {
         return {
             selected: [],
             filter: '',
+            search: '',     // filter, applied after a short pause in typing
+            open: []        // ids of the open branches
+        }
+    },
+    watch: {
+        filter: function() {
+            this.applyFilter();
         }
     },
     mounted: async function(){        
     },
-    methods: {        
+    methods: {
+        applyFilter: _.debounce(function() {
+            this.search = (this.filter || '').trim();
+            this.open = collectionBranchesWithMatches(this.collections, this.search);
+        }, 250),
         shareWithCollection: function() {
             this.$emit('share-with-collection', 
                 {
@@ -70,7 +81,7 @@ Vue.component('vue-collection-share', {
     },
     template: `
         <div class="vue-collection-share">
-            <v-dialog v-if="projects" v-model="dialog" scrollable max-width="520" content-class="page-dialog">
+            <v-dialog v-if="projects" v-model="dialog" scrollable max-width="560" content-class="page-dialog">
                 <v-card class="page-card">
                     <div class="page-dialog-head">
                         <div class="page-dialog-title">
@@ -84,7 +95,7 @@ Vue.component('vue-collection-share', {
                         <template v-if="collections && collections.length">
                             <v-text-field
                                 v-model="filter"
-                                class="collection-share-filter"
+                                class="collection-share-filter page-field"
                                 :placeholder="$t('filter_collections')"
                                 prepend-inner-icon="mdi-magnify"
                                 outlined
@@ -99,12 +110,12 @@ Vue.component('vue-collection-share', {
                                     item-key="id"
                                     item-text="title"
                                     v-model="selected"
-                                    :search="filter"
+                                    :search="search"
+                                    :open.sync="open"
                                     selectable
                                     selection-type="independent"
                                     selected-color="primary"
                                     dense
-                                    open-all
                                 >
                                     <template v-slot:prepend="{ open, item }">
                                         <v-icon small>{{ open && item.items && item.items.length ? 'mdi-folder-open-outline' : 'mdi-folder-outline' }}</v-icon>

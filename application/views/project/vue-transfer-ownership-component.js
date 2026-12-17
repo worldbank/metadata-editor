@@ -14,11 +14,7 @@ Vue.component('vue-transfer-ownership', {
     watch:{
         search (val) {
             if (!val) return
-            if (this.is_loading) return
-            this.is_loading = true
-  
-          let vm=this;
-          this.searchUsers(val);
+            this.searchUsers(val);
         }          
     },
     methods: {        
@@ -63,10 +59,10 @@ Vue.component('vue-transfer-ownership', {
         },    
         searchUsers: _.debounce(function(val) {
             let vm=this;
-            axios.get(CI.site_url + '/api/users/search?keywords='+val)
+            vm.is_loading = true;
+            axios.get(CI.site_url + '/api/users/search?keywords='+encodeURIComponent(val))
             .then(response => {
-                vm.users = response.data.users;
-                console.log("users",vm.users);
+                vm.users = response.data.users || [];
             })
             .catch(function (error) {
                 console.log(error);
@@ -86,98 +82,51 @@ Vue.component('vue-transfer-ownership', {
     },
     template: `
         <div class="vue-project-transfer-ownership">
-        <template>
-            <div class="text-center">
-                <v-dialog
-                v-model="dialog"                
-                scrollable
-                max-width="500px"
-                >
-                
-                <v-card>
-                    <v-card-title class="text-h5 lighten-2">
-                        {{ $t('transfer_ownership') }}
-                    </v-card-title>
-                    <v-card-subtitle>
-                        {{ $t('select_user_to_transfer_ownership') }}
-                        <div v-if="projects && projects.length > 1" class="mt-1 font-weight-medium">
-                            {{ $t('transfer_ownership_selected_count').replace('{count}', projects.length) }}
-                        </div>
-                    </v-card-subtitle>
-                    
-                    <v-card-text>
-
-                    <v-autocomplete
-                        v-model="selected_user"
-                        :loading="is_loading"
-                        :search-input.sync="search"
-                        :items="users"
-                        solo
-                        chips
-                        color="blue-grey lighten-2"
-                        :label="$t('search_user')"
-                        item-text="username"
-                        item-value="id"                        
-                        cache-items
-                        return-object
-                        :no-data-text="$t('type_user_name_or_email')"
-                    >
-                        <template v-slot:selection="data">
-                            <v-chip
-                                v-bind="data.attrs"
-                                :input-value="data.selected"
-                                close
-                                @click="data.select"                                
-                                @click:close="selected_user=''"
-                            >                                
-                                {{ data.item.username }}
-                            </v-chip>
-                        </template>
-
-                        <template v-slot:item="data">
-                            <template v-if="typeof data.item !== 'object'">
-                                <v-list-item-content v-text="data.item"></v-list-item-content>
-                            </template>
-                            <template v-else>
+            <v-dialog v-model="dialog" max-width="560" scrollable content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{ $t('transfer_ownership') }}</div>
+                        <v-btn icon small @click="dialog=false" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <p v-if="projects && projects.length > 1" class="page-dialog-help">{{ $t('transfer_ownership_selected_count').replace('{count}', projects.length) }}</p>
+                        <label class="page-dialog-label">{{ $t('select_user_to_transfer_ownership') }}</label>
+                        <v-autocomplete
+                            v-model="selected_user"
+                            class="page-field"
+                            :menu-props="{ offsetY: true, contentClass: 'page-field-menu' }"
+                            :loading="is_loading"
+                            :search-input.sync="search"
+                            :items="users"
+                            outlined
+                            dense
+                            hide-details
+                            clearable
+                            :placeholder="$t('search_user')"
+                            persistent-placeholder
+                            prepend-inner-icon="mdi-account-search-outline"
+                            item-text="username"
+                            item-value="id"
+                            cache-items
+                            return-object
+                            :no-data-text="$t('type_user_name_or_email')"
+                        >
+                            <template v-slot:item="data">
                                 <v-list-item-content>
-                                <v-list-item-title v-html="data.item.username"></v-list-item-title>
-                                <v-list-item-subtitle v-html="data.item.email"></v-list-item-subtitle>
+                                    <v-list-item-title>{{ data.item.username }}</v-list-item-title>
+                                    <v-list-item-subtitle>{{ data.item.email }}</v-list-item-subtitle>
                                 </v-list-item-content>
                             </template>
-                        </template>
-                  </v-autocomplete>
-                        
-                    </v-card-text>
-
-                    <v-divider></v-divider>
-
-                    <v-card-actions>
-                    
-                        <v-btn
-                            :disabled="!selected_user || !selected_user.id || is_transferring"
-                            :loading="is_transferring"
-                            class="mr-3"                            
-                            color="primary"
-                            small                         
-                            @click="transferOwnership"
-                        >{{ $t('transfer_ownership') }}
+                        </v-autocomplete>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small :disabled="is_transferring" @click="dialog=false">{{ $t('cancel') }}</v-btn>
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small :loading="is_transferring" :disabled="!selected_user || !selected_user.id || is_transferring" @click="transferOwnership">
+                            {{ $t('transfer_ownership') }}
                         </v-btn>
-                        <v-btn                            
-                            class=""
-                            color="grey"
-                            small
-                            @click="dialog=false"
-                        >{{ $t('close') }}
-                        </v-btn>
-                    
-                    </v-card-actions>
-                    
+                    </div>
                 </v-card>
-                </v-dialog>
-            </div>
-        </template>
-        
-    </div>
+            </v-dialog>
+        </div>
     `
 });
-

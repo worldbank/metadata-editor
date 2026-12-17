@@ -3,34 +3,27 @@ Vue.component('vue-duplicate-project-dialog', {
     data() {
         return {
             is_processing: false,
+            error: '',
         };
     },
     methods: {
         duplicateProject: function() {
             const vm = this;
             vm.is_processing = true;
-            const url = CI.site_url + '/api/editor/duplicate/' + vm.project_id;
+            vm.error = '';
 
-            axios.post(url, {})
+            axios.post(CI.site_url + '/api/editor/duplicate/' + vm.project_id, {})
                 .then(function() {
-                    vm.is_processing = false;
                     vm.dialog = false;
-                    alert(vm.$t('project_duplicated_successfully'));
+                    EventBus.$emit('onSuccess', vm.$t('project_duplicated_successfully'));
                     vm.$emit('project-duplicated', 1);
                 })
                 .catch(function(error) {
-                    alert(vm.errorResponseMessage(error));
+                    vm.error = vm.$extractErrorMessage(error);
+                })
+                .finally(function() {
                     vm.is_processing = false;
                 });
-        },
-        errorResponseMessage: function(error) {
-            if (error.response && error.response.data) {
-                if (error.response.data.message) {
-                    return error.response.data.message;
-                }
-                return JSON.stringify(error.response.data);
-            }
-            return JSON.stringify(error);
         },
     },
     computed: {
@@ -48,26 +41,21 @@ Vue.component('vue-duplicate-project-dialog', {
     },
     template: `
         <div class="vue-duplicate-project-dialog">
-            <v-dialog v-model="dialog" width="480" scrollable>
-                <v-card>
-                    <v-card-title class="text-h6 grey lighten-2">
-                        {{$t('duplicate_project')}}
-                    </v-card-title>
-                    <v-card-text class="pt-4">
-                        <div v-if="projectTitle" class="mb-3"><strong>{{projectTitle}}</strong></div>
-                        <div class="text-muted text-small">{{$t('duplicate_project_help')}}</div>
-                    </v-card-text>
-                    <v-divider></v-divider>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn color="secondary" text @click="dialog = false" :disabled="is_processing">
-                            {{$t('close')}}
-                        </v-btn>
-                        <v-btn color="primary" text @click="duplicateProject" :disabled="is_processing">
-                            <span v-if="!is_processing">{{$t('duplicate_project')}}</span>
-                            <span v-else>{{$t('processing_please_wait')}}</span>
-                        </v-btn>
-                    </v-card-actions>
+            <v-dialog v-model="dialog" max-width="560" scrollable :persistent="is_processing" content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{ $t('duplicate_project') }}</div>
+                        <v-btn icon small @click="dialog = false" :aria-label="$t('close')" :disabled="is_processing"><v-icon small>mdi-close</v-icon></v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <div v-if="projectTitle" class="page-dialog-subject" dir="auto">{{ projectTitle }}</div>
+                        <p class="page-dialog-help mb-0">{{ $t('duplicate_project_help') }}</p>
+                        <div v-if="error" class="page-dialog-note is-error">{{ error }}</div>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small :disabled="is_processing" @click="dialog = false">{{ $t('cancel') }}</v-btn>
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small :loading="is_processing" :disabled="is_processing" @click="duplicateProject">{{ $t('duplicate_project') }}</v-btn>
+                    </div>
                 </v-card>
             </v-dialog>
         </div>

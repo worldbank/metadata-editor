@@ -86,6 +86,7 @@ Vue.component('vue-project-share', {
                 vm.selected_users = [];
                 vm.user_access = 'view';
                 vm.loadProjectUsers();
+                vm.$emit('access-changed');
             })
             .catch(function (error) {
                 console.log(error);
@@ -107,6 +108,7 @@ Vue.component('vue-project-share', {
             )
             .then(response => {
                 vm.loadProjectUsers();
+                vm.$emit('access-changed');
             })
             .catch(function (error) {
                 console.log(error);
@@ -140,6 +142,7 @@ Vue.component('vue-project-share', {
                 if (i > -1) {
                     vm.shared_users.splice(i, 1);
                 }
+                vm.$emit('access-changed');
             })
             .catch(function (error) {
                 console.log(error);
@@ -147,7 +150,7 @@ Vue.component('vue-project-share', {
             });
         },
         initials: function(user) {
-            return String(user.username || user.email || '?').trim().substring(0, 2).toUpperCase();
+            return userInitials(user);
         },
         
         searchUsers: _.debounce(function(val) {
@@ -187,7 +190,7 @@ Vue.component('vue-project-share', {
     },
     template: `
         <div class="vue-project-share">
-            <v-dialog v-model="dialog" max-width="640" scrollable content-class="page-dialog">
+            <v-dialog v-model="dialog" max-width="560" scrollable content-class="page-dialog">
                 <v-card class="page-card">
                     <div class="page-dialog-head">
                         <div class="page-dialog-title">{{$t('share_project')}}</div>
@@ -197,7 +200,8 @@ Vue.component('vue-project-share', {
                         <div class="share-add-row">
                             <v-autocomplete
                                 v-model="selected_users"
-                                class="share-user-search"
+                                class="share-user-search page-field"
+                                :menu-props="{ offsetY: true, contentClass: 'page-field-menu' }"
                                 :loading="is_loading"
                                 :search-input.sync="search"
                                 @change="search=''"
@@ -241,7 +245,8 @@ Vue.component('vue-project-share', {
                             <v-select
                                 :items="user_roles"
                                 v-model="user_access"
-                                class="share-role-select"
+                                class="share-role-select page-field"
+                                :menu-props="{ offsetY: true, contentClass: 'page-field-menu' }"
                                 outlined
                                 dense
                                 hide-details
@@ -259,7 +264,7 @@ Vue.component('vue-project-share', {
                                 <div v-if="project_owner" class="share-person">
                                     <span class="share-avatar">{{initials(project_owner)}}</span>
                                     <div class="share-person-main">
-                                        <div class="share-person-name">{{project_owner.username}}</div>
+                                        <div class="share-person-name">{{project_owner.display_name}}</div>
                                         <div class="share-person-email">{{project_owner.email}}</div>
                                     </div>
                                     <span class="share-owner">{{$t('owner')}}</span>
@@ -267,13 +272,14 @@ Vue.component('vue-project-share', {
                                 <div v-for="(user,index) in shared_users" :key="user.user_id" class="share-person">
                                     <span class="share-avatar">{{initials(user)}}</span>
                                     <div class="share-person-main">
-                                        <div class="share-person-name">{{user.username}}</div>
+                                        <div class="share-person-name">{{user.display_name}}</div>
                                         <div class="share-person-email">{{user.email}}</div>
                                     </div>
                                     <v-select
                                         v-model="user.permissions"
                                         :items="user_roles"
-                                        class="share-person-role"
+                                        class="share-person-role page-field"
+                                        :menu-props="{ offsetY: true, contentClass: 'page-field-menu' }"
                                         item-text="text"
                                         item-value="value"
                                         outlined

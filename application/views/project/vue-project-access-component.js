@@ -1,111 +1,69 @@
 Vue.component('vue-project-access-dialog', {
     props: ['value', 'project_access'],
-    data() {
-        return {            
-            selected: [],
-            user_access: 'view',
-            user_selected:''
+    methods: {
+        initials: userInitials,
+        roleLabel: function(permission) {
+            const labels = { view: 'role_viewer', edit: 'role_editor', admin: 'role_admin' };
+            return labels[permission] ? this.$t(labels[permission]) : permission;
         }
     },
-    created:function(){
-    },
-    methods: {        
-    },
-    computed:{
+    computed: {
+        collaborators: function() {
+            return this.project_access.collaborators || [];
+        },
+        collections: function() {
+            return this.project_access.collections || [];
+        },
         dialog: {
             get: function () {
                 return this.value;
             },
             set: function (newValue) {
-                this.$emit('input', newValue);               
+                this.$emit('input', newValue);
             }
-       },
+        }
     },
     template: `
-        <div class="vue-project-share">
-
-        <template>        
-            <div class="text-center">
-                <v-dialog
-                v-model="dialog"
-                width="600px"
-                scrollable
-                >
-
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        {{ $t('project_permissions') }}
-                    </v-card-title>
-                    <v-card-text>
-                        <div v-if="project_access">
-
-                            <strong>{{ $t('project_owner') }}</strong>: {{project_access.owner.username}}
-                            
-                            <table class="table table-sm table-striped mt-3">
-                                <tr>                                    
-                                    <td>
-                                        <div>
-                                        <strong>{{ $t('collaborators') }} <span v-if="project_access.collaborators && project_access.collaborators.length > 0">({{project_access.collaborators.length}})</span> </strong>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <div v-if="project_access.collaborators && project_access.collaborators.length==0">
-                                            <em>None</em>
-                                        </div>
-                                    </td>
-                                    <td></td>                                    
-                                </tr>
-                                <tr  v-for="(user, index) in project_access.collaborators" :key="index">
-                                    <td><span :title="user.email">{{user.username}}</span></td>
-                                    <td>{{user.permissions}}</td>
-                                    <td></td>
-                                </tr>                                
-                                <tr  class="pt-2">                                    
-                                    <td>
-                                        <div>
-                                            <strong>{{$t('access_by_collections')}} <span v-if="project_access.collections && project_access.collections.length > 0">({{project_access.collections.length}})</span></strong>
-                                        </div>
-                                    </td>                                        
-                                    <td>
-                                        <div v-if="project_access.collections && project_access.collections.length==0">
-                                            <em>None</em>
-                                        </div>
-                                    </td>
-                                    <td></td>
-                                    
-                                </tr>
-                                <tr v-for="(user_) in project_access.collections" >
-                                    <td><span :title="user_.email">{{user_.username}}</span></td>
-                                    <td>{{user_.permissions}}</td>
-                                    <td>{{user_.title}}</td>
-                                </tr>
-                            </table>
+        <v-dialog v-model="dialog" max-width="560" scrollable content-class="page-dialog">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div class="page-dialog-title">{{ $t('project_permissions') }}</div>
+                    <v-btn icon small @click="dialog = false" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                </div>
+                <div class="page-dialog-body" v-if="project_access">
+                    <div class="page-dialog-section">
+                        <div class="page-dialog-label">{{ $t('project_owner') }}</div>
+                        <div class="access-person" v-if="project_access.owner" :title="project_access.owner.email">
+                            <span class="ov-avatar">{{ initials(project_access.owner) }}</span>
+                            <span class="access-name">{{ project_access.owner.display_name }}</span>
                         </div>
+                        <div v-else class="ov-empty">{{ $t('none') }}</div>
+                    </div>
 
+                    <div class="page-dialog-section">
+                        <div class="page-dialog-label">{{ $t('collaborators') }} <span v-if="collaborators.length">({{ collaborators.length }})</span></div>
+                        <div v-if="!collaborators.length" class="ov-empty">{{ $t('no_collaborators') }}</div>
+                        <div v-for="user in collaborators" :key="user.id" class="access-person" :title="user.email">
+                            <span class="ov-avatar">{{ initials(user) }}</span>
+                            <span class="access-name">{{ user.display_name }}</span>
+                            <span class="ov-role" :class="'is-' + user.permissions">{{ roleLabel(user.permissions) }}</span>
+                        </div>
+                    </div>
 
-                    </v-card-text>
-
-                    <v-divider></v-divider>
-
-                    <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn
-                        class="ma-2"
-                        outlined
-                        color="indigo"
-                        small
-                        @click="selected=[];dialog = false"
-                    >
-                        {{ $t('close') }}
-                    </v-btn>
-                    </v-card-actions>
-                    
-                </v-card>
-                </v-dialog>
-            </div>
-        </template>
-        
-    </div>
+                    <div class="page-dialog-section">
+                        <div class="page-dialog-label">{{ $t('access_by_collections') }} <span v-if="collections.length">({{ collections.length }})</span></div>
+                        <div v-if="!collections.length" class="ov-empty">{{ $t('none') }}</div>
+                        <div v-for="(user, index) in collections" :key="index" class="access-person" :title="user.email">
+                            <span class="ov-avatar">{{ initials(user) }}</span>
+                            <span class="access-name">{{ user.display_name }} <span class="access-collection">{{ user.title }}</span></span>
+                            <span class="ov-role" :class="'is-' + user.permissions">{{ roleLabel(user.permissions) }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn class="page-btn" outlined small @click="dialog = false">{{ $t('close') }}</v-btn>
+                </div>
+            </v-card>
+        </v-dialog>
     `
 });
-

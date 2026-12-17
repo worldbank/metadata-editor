@@ -774,7 +774,8 @@ class Editor_acl
 			INNER JOIN users ON users.id = a.user_id
 			WHERE p.sid = ' . $this->ci->db->escape($sid);
 
-		return $this->ci->db->query($sql)->result_array();
+		$this->ci->load->model("Editor_owners_model");
+		return $this->ci->Editor_owners_model->add_display_names($this->ci->db->query($sql)->result_array());
     }
 
 

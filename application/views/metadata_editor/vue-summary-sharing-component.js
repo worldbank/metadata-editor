@@ -31,7 +31,7 @@ Vue.component('vue-summary-sharing-stats', {
             return this.project_users.slice().sort(function(a, b){
                 var ra = rank[a.permissions] !== undefined ? rank[a.permissions] : 3;
                 var rb = rank[b.permissions] !== undefined ? rank[b.permissions] : 3;
-                return ra - rb || String(a.username).localeCompare(String(b.username));
+                return ra - rb || String(a.display_name).localeCompare(String(b.display_name));
             });
         },
     },
@@ -49,8 +49,7 @@ Vue.component('vue-summary-sharing-stats', {
             });            
         },
         initials: function(user){
-            var name = String(user.username || user.email || '?').trim();
-            return name.substring(0, 2).toUpperCase();
+            return userInitials(user);
         },
         roleLabel: function(permission){
             var labels = { view: 'role_viewer', edit: 'role_editor', admin: 'role_admin' };
@@ -76,7 +75,7 @@ Vue.component('vue-summary-sharing-stats', {
                 <div v-else class="ov-tags">
                     <span v-for="user in sortedUsers" :key="user.user_id" class="ov-tag ov-person-tag" :title="user.email + ' · ' + roleLabel(user.permissions)">
                         <span class="ov-avatar">{{initials(user)}}</span>
-                        <span class="ov-name">{{user.username}}</span>
+                        <span>{{user.display_name}}</span>
                         <span v-if="user.permissions=='admin' || user.permissions=='edit'" class="ov-role" :class="'is-' + user.permissions">{{roleLabel(user.permissions)}}</span>
                     </span>
                 </div>

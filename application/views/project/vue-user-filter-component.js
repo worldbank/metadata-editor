@@ -11,17 +11,16 @@ Vue.component('vue-user-filter', {
     watch: {
         search(val) {
             if (!val) return
-            if (this.is_loading) return
-            this.is_loading = true
             this.searchUsers(val);
         }
     },
     methods: {
         searchUsers: _.debounce(function(val) {
             let vm = this;
-            axios.get(CI.site_url + '/api/users/search?keywords=' + val)
+            vm.is_loading = true;
+            axios.get(CI.site_url + '/api/users/search?keywords=' + encodeURIComponent(val))
             .then(response => {
-                vm.users = response.data.users;
+                vm.users = response.data.users || [];
             })
             .catch(function (error) {
                 console.log(error);
@@ -57,22 +56,28 @@ Vue.component('vue-user-filter', {
         }
     },
     template: `
-        <v-dialog v-model="dialog" max-width="600px" scrollable>
-            <v-card>
-                <v-card-title class="text-h6 grey lighten-2">
-                    {{$t('filter_by_user')}}
-                </v-card-title>
-                <v-card-text class="mt-3">
+        <v-dialog v-model="dialog" max-width="560" scrollable content-class="page-dialog">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div class="page-dialog-title">{{ $t('filter_by_user') }}</div>
+                    <v-btn icon small @click="cancel" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                </div>
+                <div class="page-dialog-body">
                     <v-autocomplete
                         v-model="selected_users"
+                        class="page-field"
+                        :menu-props="{ offsetY: true, closeOnContentClick: true, contentClass: 'page-field-menu' }"
                         :loading="is_loading"
                         :search-input.sync="search"
                         @change="search=''"
                         :items="users"
-                        solo
-                        chips
-                        color="primary"
-                        :label="$t('search_user')"
+                        outlined
+                        dense
+                        hide-details
+                        small-chips
+                        :placeholder="$t('search_user')"
+                        persistent-placeholder
+                        prepend-inner-icon="mdi-magnify"
                         item-text="username"
                         item-value="id"
                         multiple
@@ -83,30 +88,25 @@ Vue.component('vue-user-filter', {
                             <v-chip
                                 v-bind="data.attrs"
                                 :input-value="data.selected"
+                                small
                                 close
                                 @click="data.select"
                                 @click:close="removeSelectionItem(data.item)"
-                                small
-                            >
-                                {{ data.item.username }}
-                            </v-chip>
+                            >{{ data.item.username }}</v-chip>
                         </template>
                         <template v-slot:item="data">
                             <v-list-item-content>
                                 <v-list-item-title>{{ data.item.username }}</v-list-item-title>
-                                <v-list-item-subtitle>{{ data.item.email }}</v-list-item-subtitle>
+                                    <v-list-item-subtitle>{{ data.item.email }}</v-list-item-subtitle>
                             </v-list-item-content>
                         </template>
                     </v-autocomplete>
-                </v-card-text>
-                <v-divider></v-divider>
-                <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn text @click="cancel">{{$t('cancel')}}</v-btn>
-                    <v-btn color="primary" @click="applyFilter">{{$t('apply')}}</v-btn>
-                </v-card-actions>
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn class="page-btn" outlined small @click="cancel">{{ $t('cancel') }}</v-btn>
+                    <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="applyFilter">{{ $t('apply') }}</v-btn>
+                </div>
             </v-card>
         </v-dialog>
     `
 });
-
