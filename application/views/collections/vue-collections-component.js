@@ -473,7 +473,8 @@ Vue.component('vue-collections-component', {
                                             <div class="projects-item-text">
                                                 <div v-if="!isTree && node.path.length" class="collections-path" dir="auto">{{ node.path.join(' / ') }}</div>
                                                 <div class="collections-title-row">
-                                                    <a class="projects-item-title" dir="auto" :href="projectsUrl(node)" :title="$t('view_projects')"><template v-for="part in titleParts(node.title)"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></a>
+                                                    <button v-if="canEdit(node)" type="button" class="projects-item-title collections-title-button" dir="auto" :title="$t('Edit collection')" @click="openDialog('edit', node)"><template v-for="part in titleParts(node.title)"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></button>
+                                                    <span v-else class="projects-item-title" dir="auto"><template v-for="part in titleParts(node.title)"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
                                                     <button v-if="isTree && node.children.length" type="button" class="projects-chip" tabindex="-1" @click="toggle(node)">{{ subCollectionsLabel(node.children.length) }}</button>
                                                     <span v-else-if="node.children.length" class="projects-count">{{ subCollectionsLabel(node.children.length) }}</span>
                                                 </div>

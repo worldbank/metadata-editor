@@ -7108,6 +7108,20 @@ button.collections-toggle {
     cursor: pointer;
 }
 
+/* collection name: opens the edit dialog */
+#app .collections-title-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: start;
+    cursor: pointer;
+}
+
+#app span.projects-item-title:hover {
+    color: #1b2440;
+    text-decoration: none;
+}
+
 button.collections-toggle:hover {
     background: #e6eaf5;
 }
