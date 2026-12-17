@@ -80,5 +80,50 @@ $lang['project_editor_modules_help']="Control which optional areas appear when e
 $lang['editor_module_feature_catalogue']="Feature catalogue";
 $lang['editor_module_geospatial_gallery']="Image gallery";
 
+/* templates list */
+$lang['templates_all']="All templates";
+$lang['templates_mine']="Created by me";
+$lang['search_templates_placeholder']="Search name or UID";
+$lang['template_kind']="Kind";
+$lang['template_kind_custom']="Custom";
+$lang['template_kind_core']="Core";
+$lang['template_kind_generated']="Generated";
+$lang['template_kind_custom_help']="Created in this application. Can be edited.";
+$lang['template_kind_core_help']="Comes with the application and cannot be edited. Duplicate it to make your own version.";
+$lang['template_kind_generated_help']="Generated from a custom schema and cannot be edited. Duplicate it to make your own version.";
+$lang['no_templates_match']="No templates match the search or filters";
+$lang['no_templates_created_by_you']="You have not created any templates";
+$lang['templates_count_one']="1 template";
+$lang['templates_count']="{count} templates";
+$lang['new_projects_use']="New projects use";
+$lang['no_default_template']="No default template";
+$lang['template_default_help']="New {type} projects get this template";
+$lang['template_private_help']="Only the owner and the people it is shared with can use it";
+$lang['export_json']="Export JSON";
+$lang['view']="View";
+$lang['expand_all']="Expand all";
+$lang['retry']="Retry";
+$lang['make_default_for']="Make default for {type}";
+$lang['template_as_table']="View as table";
+$lang['default_template_title']="Default template: {type}";
+$lang['default_template_help']="New {type} projects get this template. Existing projects keep their template.";
+$lang['set_as_default']="Set as default";
+$lang['template_default_set']="New {type} projects now use \"{name}\"";
+$lang['delete_template_title']="Delete template?";
+$lang['delete_template_message']="\"{name}\" moves to Deleted, where it can be restored. Templates used by projects cannot be deleted.";
+$lang['template_deleted']="\"{name}\" deleted";
+$lang['template_restored']="\"{name}\" restored";
+$lang['template_purged']="\"{name}\" permanently deleted";
+$lang['purge_template_message']="Permanently delete \"{name}\"? This cannot be undone.";
+$lang['template_used_by']="Used by";
+$lang['template_not_used']="Not used";
+$lang['template_projects_one']="1 project";
+$lang['template_projects']="{count} projects";
+$lang['template_used_by_help']="Projects that use this template";
+$lang['template_used_by_versions_help']="Also used by {count} saved project versions";
+$lang['template_cannot_delete']="Template in use";
+$lang['template_in_use']="\"{name}\" is used by {projects}, so it cannot be deleted. Change the template of those projects first.";
+$lang['template_in_use_versions']="\"{name}\" is used by {projects} and {count} saved project versions, so it cannot be deleted.";
+
 /* End of file template_manager_lang.php */
 /* Location: ./application/language/english/template_manager_lang.php */

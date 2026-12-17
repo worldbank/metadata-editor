@@ -150,6 +150,42 @@ class Editor_template_model extends ci_model {
 		return $rows;
 	}
 
+	/**
+	 * Add display names (first and last name, or the username) for user id columns, in one query.
+	 * $columns: user id column => name column to add, e.g. ['owner_id' => 'owner_name']
+	 */
+	private function add_user_names($rows, $columns)
+	{
+		if (empty($rows)){
+			return $rows;
+		}
+
+		$user_ids=array();
+		foreach(array_keys($columns) as $column){
+			$user_ids=array_merge($user_ids, array_column($rows, $column));
+		}
+
+		$this->ci->load->model('Editor_owners_model');
+		$names=$this->ci->Editor_owners_model->get_display_names($user_ids);
+
+		$usernames=array(
+			'owner_id'=>'owner_username',
+			'changed_by'=>'changed_by_username',
+			'deleted_by'=>'deleted_by_username'
+		);
+
+		foreach($rows as $idx=>$row){
+			foreach($columns as $column=>$name_column){
+				$username=isset($usernames[$column], $row[$usernames[$column]]) ? $row[$usernames[$column]] : null;
+				$rows[$idx][$name_column]=empty($row[$column])
+					? null
+					: $this->ci->Editor_owners_model->display_name($names, $row[$column], $username);
+			}
+		}
+
+		return $rows;
+	}
+
 	private function init_core_template_base_path()
 	{
 		$editor_config = $this->ci->config->item('editor');
@@ -457,6 +493,7 @@ class Editor_template_model extends ci_model {
 
 		$result= $this->db->get('editor_templates')->result_array();
 		$result=$this->decorate_template_rows($result);
+		$result=$this->add_user_names($result, array('owner_id'=>'owner_name', 'changed_by'=>'changed_by_name'));
 		$default_templates=$this->get_all_default_templates();
 
 		$defaults=array();
@@ -476,8 +513,16 @@ class Editor_template_model extends ci_model {
 		}
 
 		$core_templates=$this->core_templates;
+		$usage=$this->get_project_counts();
+
+		foreach($result as $idx=>$row)
+		{
+			$result[$idx]=$this->add_usage($row, $usage);
+		}
+
 		foreach($core_templates as $idx=>$row)
 		{
+			$core_templates[$idx]=$this->add_usage($row, $usage);
 			if (isset($defaults[$row['data_type']]) && $defaults[$row['data_type']] == $row['uid']){				
 				$core_templates[$idx]["default"]=true;
 			}else
@@ -516,6 +561,11 @@ class Editor_template_model extends ci_model {
 
 		$result=$this->db->get('editor_templates')->result_array();
 		$result=$this->decorate_template_rows($result);
+		$result=$this->add_user_names($result, array('owner_id'=>'owner_name', 'deleted_by'=>'deleted_by_name'));
+		$usage=$this->get_project_counts();
+		foreach($result as $idx=>$row){
+			$result[$idx]=$this->add_usage($row, $usage);
+		}
 
 		return array(
 			'core' => array(),
@@ -1263,6 +1313,36 @@ class Editor_template_model extends ci_model {
 
 
 	
+	/**
+	 * Number of projects and of saved project versions using each template, in one query.
+	 * Returns template_uid => ['projects' => n, 'versions' => n]
+	 */
+	function get_project_counts()
+	{
+		$this->db->select('template_uid, (version_number IS NULL) as is_project, count(*) as total', false);
+		$this->db->where('template_uid IS NOT NULL', null, false);
+		$this->db->group_by(array('template_uid', 'is_project'));
+		$rows=$this->db->get('editor_projects')->result_array();
+
+		$output=array();
+		foreach($rows as $row){
+			$uid=$row['template_uid'];
+			if (!isset($output[$uid])){
+				$output[$uid]=array('projects'=>0, 'versions'=>0);
+			}
+			$output[$uid][(int)$row['is_project'] ? 'projects' : 'versions']=(int)$row['total'];
+		}
+		return $output;
+	}
+
+	private function add_usage($row, $usage)
+	{
+		$counts=isset($usage[$row['uid']]) ? $usage[$row['uid']] : array('projects'=>0, 'versions'=>0);
+		$row['project_count']=$counts['projects'];
+		$row['version_count']=$counts['versions'];
+		return $row;
+	}
+
 	/**
 	 * 
 	 * 
