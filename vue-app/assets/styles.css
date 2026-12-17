@@ -8000,3 +8000,333 @@ button.collections-toggle:hover {
     background: #eef8f1;
     color: #1e5a34;
 }
+
+/* ---------- schemas list ---------- */
+.schemas-group {
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+.schemas-table .projects-item {
+    min-width: 260px;
+    align-items: center;
+}
+
+.schemas-table .projects-thumb {
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #3c52a8;
+}
+
+.schemas-row {
+    cursor: pointer;
+}
+
+.schemas-table .schemas-col-agency {
+    width: 160px;
+    color: #5c6378;
+}
+
+.schemas-table .schemas-col-used {
+    width: 130px;
+    white-space: nowrap;
+}
+
+.schemas-used {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 6px;
+    background: #e3f4ea;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #1e6b3c;
+}
+
+#app .schemas-used .v-icon {
+    color: inherit;
+}
+
+.templates-badge.is-draft {
+    background: #fff4e0;
+    color: #8a5a00;
+}
+
+/* schema add/edit and mappings */
+.schemas-form-page {
+    max-width: 1100px;
+}
+
+.schemas-section {
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+.schemas-section-body {
+    padding: 14px 20px 16px;
+}
+
+.schemas-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 20px;
+}
+
+.schemas-field-wide {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+    .schemas-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.schemas-label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #1b2440;
+}
+
+.schemas-required {
+    color: #c62828;
+}
+
+.schemas-message {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #6b7188;
+}
+
+.schemas-message.is-error {
+    color: #c62828;
+}
+
+#app .schemas-mono input,
+#app .schemas-mono .v-select__selections,
+.schemas-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+}
+
+.schemas-code {
+    margin: 0 4px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.06);
+    color: inherit;
+}
+
+.schemas-empty {
+    font-size: 13px;
+    color: #8a91a6;
+}
+
+.schemas-file {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 4px 6px 4px 12px;
+    border: 1px solid #e3e6ee;
+    border-radius: 9px;
+    font-size: 13px;
+}
+
+.schemas-file + .schemas-file {
+    margin-top: 6px;
+}
+
+.schemas-file.is-staged {
+    border-color: #b9c4ec;
+    background: #f5f7fd;
+}
+
+.schemas-file.is-replaced .schemas-file-name {
+    color: #8a91a6;
+    text-decoration: line-through;
+}
+
+#app .schemas-file > .v-icon {
+    color: #8a91a6;
+}
+
+.schemas-file-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.schemas-file-tag {
+    flex: none;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 6px;
+    background: #eef0f5;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 20px;
+    color: #4a5068;
+}
+
+.schemas-file-tag.is-new {
+    background: #e6ebfa;
+    color: #2f45a0;
+}
+
+.schemas-file-size {
+    flex: none;
+    width: 64px;
+    text-align: right;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: #8a91a6;
+}
+
+#app .schemas-file-delete:hover .v-icon {
+    color: #c62828;
+}
+
+.schemas-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.schemas-note.is-warning {
+    background: #fff3dc;
+    color: #8a5300;
+}
+
+.schemas-note.is-error {
+    background: #fdecea;
+    color: #a32019;
+}
+
+#app .schemas-note > .v-icon {
+    margin-top: 2px;
+    color: inherit;
+}
+
+.schemas-note-title {
+    font-weight: 600;
+}
+
+.schemas-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-bottom: 24px;
+}
+
+.schemas-actions-hint {
+    margin-right: auto;
+    font-size: 12.5px;
+    color: #8a91a6;
+}
+
+.schemas-map-table td {
+    vertical-align: top;
+}
+
+.schemas-map-table .schemas-map-col-core {
+    width: 240px;
+}
+
+.schemas-map-label {
+    padding-top: 9px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.schemas-map-key {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    color: #8a91a6;
+}
+
+.schemas-map-table .schemas-map-paths {
+    padding-top: 9px;
+    padding-bottom: 9px;
+}
+
+.schemas-map-path {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+}
+
+.schemas-map-path .schemas-code {
+    margin: 0;
+    word-break: break-all;
+}
+
+.schemas-map-rule {
+    margin-top: 2px;
+    font-size: 12px;
+    color: #8a91a6;
+}
+
+.schemas-map-note {
+    padding-top: 10px;
+    border-top: 1px solid #eef0f5;
+    font-size: 12.5px;
+    color: #6b7188;
+}
+
+.schemas-form-page .v-autocomplete:not(.v-input--is-dirty) input {
+    max-height: none;
+    padding: 4px 0;
+}
+
+#app .schemas-form-page .v-text-field--outlined.v-input--dense > .v-input__control > .v-input__slot {
+    min-height: 34px;
+}
+
+#app .schemas-form-page .v-text-field--outlined.v-input--dense input,
+#app .schemas-form-page .v-text-field--outlined.v-input--dense textarea {
+    font-size: 14px;
+}
+
+#app .schemas-form-page .v-text-field--outlined.v-input--dense textarea {
+    margin-top: 6px;
+    line-height: 1.5;
+}
+
+#app .schemas-form-page .v-text-field--outlined.v-input--dense .v-input__append-inner {
+    margin-top: 5px;
+}
+
+#app .schemas-form-page .schemas-mono input {
+    font-size: 12.5px;
+}
+
+#app .schemas-form-page .v-select--chips.v-input--dense .v-chip {
+    height: 22px;
+    margin-top: 3px;
+    margin-bottom: 3px;
+}
+
+.schemas-form-page .schemas-map-label {
+    padding-top: 6px;
+}

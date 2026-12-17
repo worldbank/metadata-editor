@@ -61,6 +61,7 @@ class Schemas extends MY_REST_Controller
             }
 
             $schemas = $this->schema_registry->list_schemas($options);
+            $schemas = $this->add_project_counts($schemas);
 
             $response = array(
                 'status' => 'success',
@@ -503,6 +504,7 @@ class Schemas extends MY_REST_Controller
                 'idno' => $this->Editor_model->get_effective_core_field_paths($schema['uid'], 'idno'),
                 'title' => $this->Editor_model->get_effective_core_field_paths($schema['uid'], 'title'),
             );
+            $schema['core_field_mappings'] = $this->Editor_model->get_core_field_mappings($schema['uid']);
 
             $response = array(
                 'status' => 'success',
@@ -595,6 +597,10 @@ class Schemas extends MY_REST_Controller
             }
 
             $metadata_options = $this->parse_metadata_options($metadata_options_raw);
+
+            if (!empty($schema['is_core'])) {
+                $metadata_options = $this->merge_core_schema_attributes($schema, $metadata_options);
+            }
 
             $update_data = array(
                 'title' => $title,
@@ -1129,6 +1135,53 @@ class Schemas extends MY_REST_Controller
         return trim($filename, '_');
     }
 
+    /**
+     * Core schemas: only core_fields.attributes can change, and built-in
+     * attribute keys cannot be mapped. Everything else keeps the stored value.
+     */
+    private function merge_core_schema_attributes($schema, $metadata_options)
+    {
+        $submitted = isset($metadata_options['core_fields']['attributes']) ? $metadata_options['core_fields']['attributes'] : array();
+
+        if (!is_array($submitted) || (!empty($submitted) && isset($submitted[0]))) {
+            throw new Exception("core_fields.attributes must be an object.");
+        }
+
+        $this->load->model('Editor_model');
+        $mappings = $this->Editor_model->get_core_field_mappings($schema['uid']);
+        $builtin_keys = array();
+        foreach ($mappings['attributes'] as $attribute) {
+            if ($attribute['source'] === 'builtin') {
+                $builtin_keys[] = $attribute['key'];
+            }
+        }
+
+        $attributes = array();
+        foreach ($submitted as $key => $path) {
+            $key = trim((string)$key);
+            if ($key === '' || !is_string($path) || trim($path) === '') {
+                throw new Exception("Each attribute needs a key and a field.");
+            }
+            if (in_array($key, $builtin_keys, true)) {
+                throw new Exception("Attribute '" . $key . "' is built in and cannot be mapped.");
+            }
+            $attributes[$key] = trim($path);
+        }
+
+        $options = (isset($schema['metadata_options']) && is_array($schema['metadata_options'])) ? $schema['metadata_options'] : array();
+        if (!isset($options['core_fields']) || !is_array($options['core_fields'])) {
+            $options['core_fields'] = array();
+        }
+
+        if (empty($attributes)) {
+            unset($options['core_fields']['attributes']);
+        } else {
+            $options['core_fields']['attributes'] = $attributes;
+        }
+
+        return $options;
+    }
+
     private function parse_metadata_options($raw_value)
     {
         if ($raw_value === null || $raw_value === '' || $raw_value === false) {
@@ -1209,6 +1262,32 @@ class Schemas extends MY_REST_Controller
             }
             $this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
         }
+    }
+
+    /**
+     * Number of projects per schema (projects store the schema UID, older ones the alias)
+     */
+    private function add_project_counts($schemas)
+    {
+        $counts = array();
+        $rows = $this->db->select('type, COUNT(*) AS total', false)
+            ->group_by('type')
+            ->get('editor_projects')
+            ->result_array();
+
+        foreach ($rows as $row) {
+            $counts[(string) $row['type']] = (int) $row['total'];
+        }
+
+        foreach ($schemas as $index => $schema) {
+            $total = isset($counts[$schema['uid']]) ? $counts[$schema['uid']] : 0;
+            if (!empty($schema['alias']) && $schema['alias'] !== $schema['uid'] && isset($counts[$schema['alias']])) {
+                $total += $counts[$schema['alias']];
+            }
+            $schemas[$index]['project_count'] = $total;
+        }
+
+        return $schemas;
     }
 
     private function schema_in_use_by_projects($schema_uid)

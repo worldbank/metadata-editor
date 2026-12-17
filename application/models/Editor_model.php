@@ -1123,7 +1123,83 @@ class Editor_model extends CI_Model {
 			$paths[] = $default_path;
 		}
 
-		return array_values(array_unique(array_filter($paths, 'is_string')));
+		// Same field in JSON pointer and dot notation counts once
+		$unique = array();
+		foreach ($paths as $path) {
+			if (!is_string($path) || $path === '') {
+				continue;
+			}
+			$key = str_replace('/', '.', trim($path, '/'));
+			if (!isset($unique[$key])) {
+				$unique[$key] = $path;
+			}
+		}
+
+		return array_values($unique);
+	}
+
+	/**
+	 * Paths the save path reads for each project column, in the order tried.
+	 * Each path is tagged 'schema' (registry mapping) or 'builtin' (editor code).
+	 * Mapped country/years replace the built-in rule, mapped idno/title keep the
+	 * built-in path as a fallback, mapped attributes add to the built-in ones.
+	 */
+	public function get_core_field_mappings($type)
+	{
+		$type = $this->resolve_canonical_type($type) ?: $type;
+		$builtin_sources = $this->metadata_helper->get_builtin_field_sources($type);
+
+		$fields = array();
+
+		foreach (array('idno', 'title') as $field) {
+			$mapped = $this->get_schema_core_field_paths($type, $field);
+			$mapped = ($mapped === false) ? array() : (array)$mapped;
+
+			$fields[$field] = array();
+			foreach ($this->get_effective_core_field_paths($type, $field) as $path) {
+				$fields[$field][] = array(
+					'path' => $path,
+					'source' => in_array($path, $mapped, true) ? 'schema' : 'builtin'
+				);
+			}
+		}
+
+		foreach (array('country', 'year_start', 'year_end') as $field) {
+			$mapped = $this->get_schema_core_field_paths($type, $field);
+			$source = ($mapped !== false && !empty($mapped)) ? 'schema' : 'builtin';
+			$paths = ($source === 'schema')
+				? (array)$mapped
+				: (isset($builtin_sources[$field]) ? $builtin_sources[$field] : array());
+
+			$fields[$field] = array();
+			foreach (array_filter($paths, 'is_string') as $path) {
+				$fields[$field][] = array('path' => $path, 'source' => $source);
+			}
+		}
+
+		$builtin_attributes = isset($builtin_sources['attributes']) ? $builtin_sources['attributes'] : array();
+		$mapped_attributes = $this->get_schema_core_field_paths($type, 'attributes');
+		$mapped_attributes = is_array($mapped_attributes) ? $mapped_attributes : array();
+
+		$attributes = array();
+		foreach ($builtin_attributes as $key => $paths) {
+			$attributes[] = array('key' => $key, 'paths' => $paths, 'source' => 'builtin');
+		}
+		foreach ($mapped_attributes as $key => $path) {
+			if (isset($builtin_attributes[$key])) {
+				continue;
+			}
+			$attributes[] = array(
+				'key' => (string)$key,
+				'paths' => array_values(array_filter((array)$path, 'is_string')),
+				'source' => 'schema'
+			);
+		}
+
+		return array(
+			'fields' => $fields,
+			'attributes' => $attributes
+		);
 	}
 
 	/**
@@ -1186,6 +1262,16 @@ class Editor_model extends CI_Model {
 				'title'=>$image_title_field
 			),
 		);
+
+		// Schema UIDs for the types still keyed by their legacy names above
+		$legacy_types = array(
+			'microdata' => 'survey',
+			'indicator' => 'timeseries',
+			'indicator-db' => 'timeseries-db'
+		);
+		if (isset($legacy_types[$type])) {
+			$type = $legacy_types[$type];
+		}
 
 		if(!array_key_exists($type,$core_fields)){
 			return false;
@@ -1396,6 +1482,11 @@ class Editor_model extends CI_Model {
 			return false;
 		}
 		
+		// Mapped attributes add to the built-in ones; built-in keys always win
+		$builtin = $this->metadata_helper->extract_attributes($type, $data);
+		$builtin = is_array($builtin) ? $builtin : array();
+		$schema_field_paths = array_diff_key($schema_field_paths, $builtin);
+
 		$attributes = array();
 		
 		// Process each attribute mapping
@@ -1414,6 +1505,8 @@ class Editor_model extends CI_Model {
 				}
 			}
 		}
+
+		$attributes = array_merge($attributes, $builtin);
 		
 		if (!empty($attributes)) {
 			return json_encode($attributes);

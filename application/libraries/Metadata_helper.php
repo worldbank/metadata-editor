@@ -101,6 +101,32 @@ class Metadata_helper
 	}
 
 	/**
+	 * Fields read by the built-in extractors above, for display only.
+	 * Keep in sync with extract_country_names_str, extract_years and extract_attributes.
+	 *
+	 * Returns array('country'=>paths, 'year_start'=>paths, 'year_end'=>paths, 'attributes'=>array(key=>paths))
+	 */
+	function get_builtin_field_sources($type)
+	{
+		$sources=array();
+
+		if ($type=='survey' || $type=='microdata'){
+			$sources['country']=array('study_desc.study_info.nation[*].name');
+			$sources['year_start']=array('study_desc.study_info.coll_dates[*].start', 'study_desc.study_info.coll_dates[*].end');
+			$sources['year_end']=$sources['year_start'];
+		}
+		else if ($type=='timeseries' || $type=='indicator'){
+			$sources['year_start']=array('series_description.time_periods[*].start', 'series_description.time_periods[*].end');
+			$sources['year_end']=$sources['year_start'];
+			$sources['attributes']=array(
+				'database_id'=>array('series_description.database_id', 'series_description.databases[*].id')
+			);
+		}
+
+		return $sources;
+	}
+
+	/**
      * 
      * get data collection years from a ddi data collection element
      * 
