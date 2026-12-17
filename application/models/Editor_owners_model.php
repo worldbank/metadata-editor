@@ -287,11 +287,12 @@ class Editor_owners_model extends ci_model {
     }
 
     //add `display_name` to user rows that have `first_name` and `last_name`
-    private function add_names_to_users($users)
+    function add_names_to_users($users)
     {
         foreach($users as $idx=>$user){
             $name=trim($this->format_name_part($user['first_name']).' '.$this->format_name_part($user['last_name']));
-            $users[$idx]['display_name']=$name!=='' ? $name : $this->display_name(array(),$user['id'],$user['username']);
+            $user_id=isset($user['id']) ? $user['id'] : (isset($user['user_id']) ? $user['user_id'] : 0);
+            $users[$idx]['display_name']=$name!=='' ? $name : $this->display_name(array(),$user_id,$user['username']);
         }
         return $users;
     }

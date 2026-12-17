@@ -149,8 +149,11 @@ Vue.component('vue-template-import', {
             });
         },
         handleImportTemplateSuccess: function(response) {
-            const template = (response && response.data && response.data.template) || {};
-            EventBus.$emit('onSuccess', this.$t('imported_successfully'));
+            const data = (response && response.data) || {};
+            const template = data.template || {};
+            EventBus.$emit('onSuccess', data.uid_reassigned && data.original_uid && template.uid
+                ? this.$t('import_template_success_new_uid', {original_uid: data.original_uid, new_uid: template.uid})
+                : this.$t('imported_successfully'));
             this.closeImportTemplateDialog();
             this.$emit('imported', template);
         },
@@ -171,102 +174,55 @@ Vue.component('vue-template-import', {
         },
     },
     template: `
-        <v-dialog
-          :value="value"
-          width="520"
-          :key="dialog_key"
-          :persistent="import_template_loading"
-          @input="closeImportTemplateDialog"
-        >
-          <v-card class="import-template-dialog">
-            <v-card-title class="text-h6 grey lighten-3 py-3">
-              {{$t('import_template')}}
-            </v-card-title>
-
-            <v-card-text class="pb-2">
-              <div class="mb-3">
-                <div class="import-template-field-label">{{$t('select_file')}} (JSON)</div>
-                <v-file-input
-                  accept=".json,application/json"
-                  label=""
-                  truncate-length="50"
-                  dense
-                  outlined
-                  hide-details
-                  v-model="import_template_file"
-                  prepend-icon=""
-                  prepend-inner-icon="mdi-file-upload"
-                  :disabled="import_template_loading"
-                ></v-file-input>
-              </div>
-
-              <v-alert
-                v-if="import_parse_error"
-                type="error"
-                dense
-                outlined
-                text
-                color="error"
-                icon="mdi-alert-circle-outline"
-                class="mb-3 import-template-error-alert"
-              >
-                {{import_parse_error}}
-              </v-alert>
-
-              <div
-                v-if="importJSON && !import_parse_error"
-                class="import-template-summary mb-3"
-              >
-                <div v-if="importJSON.name"><strong>{{$t('name')}}:</strong> {{importJSON.name}}</div>
-                <div v-if="importJSON.data_type"><strong>{{$t('data_type')}}:</strong> {{importJSON.data_type}}</div>
-                <div v-if="importJSON.uid"><strong>{{$t('template_uid')}}:</strong> {{importJSON.uid}}</div>
-              </div>
-
-              <div
-                v-if="importJSON && importJSON.uid && import_uid_in_use && !import_parse_error"
-                class="import-template-uid-options mb-2"
-              >
-                <div class="import-template-uid-warning">
-                  <v-icon small>mdi-alert-circle-outline</v-icon>
-                  <span class="import-template-uid-warning-text">{{$t('import_template_uid_in_use_warning')}}</span>
+        <v-dialog :value="value" :key="dialog_key" max-width="540" :persistent="import_template_loading" content-class="page-dialog" @input="closeImportTemplateDialog">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div class="page-dialog-title">{{ $t('import_template') }}</div>
+                    <v-btn icon small :disabled="import_template_loading" @click="closeImportTemplateDialog" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
                 </div>
+                <div class="page-dialog-body">
+                    <p class="page-dialog-help mt-0">{{ $t('import_template_help') }}</p>
+                    <label class="page-dialog-label" for="template-import-file">{{ $t('template_json_file') }}</label>
+                    <v-file-input
+                        id="template-import-file"
+                        v-model="import_template_file"
+                        class="page-field"
+                        accept=".json,application/json"
+                        truncate-length="50"
+                        outlined
+                        dense
+                        hide-details
+                        prepend-icon=""
+                        prepend-inner-icon="mdi-code-json"
+                        :placeholder="$t('select_file')"
+                        :disabled="import_template_loading"
+                    ></v-file-input>
 
-                <v-checkbox
-                  v-model="import_assign_new_uid"
-                  :disabled="import_template_loading"
-                  hide-details
-                  color="primary"
-                  class="import-template-uid-checkbox ml-1"
-                  :label="$t('import_template_assign_new_uid_checkbox')"
-                ></v-checkbox>
-              </div>
+                    <div v-if="import_parse_error" class="page-dialog-note is-error" role="alert">{{ import_parse_error }}</div>
 
-              <v-alert
-                v-if="import_api_error"
-                type="error"
-                dense
-                outlined
-                text
-                color="error"
-                icon="mdi-alert-circle-outline"
-                class="mt-2 import-template-error-alert"
-              >
-                {{import_api_error}}
-              </v-alert>
-            </v-card-text>
+                    <dl v-if="importJSON && !import_parse_error" class="template-import-summary">
+                        <template v-if="importJSON.name"><dt>{{ $t('name') }}</dt><dd dir="auto">{{ importJSON.name }}</dd></template>
+                        <template v-if="importJSON.data_type"><dt>{{ $t('project_type') }}</dt><dd>{{ $te(importJSON.data_type) ? $t(importJSON.data_type) : importJSON.data_type }}</dd></template>
+                        <template v-if="importJSON.lang"><dt>{{ $t('language') }}</dt><dd>{{ String(importJSON.lang).toUpperCase() }}</dd></template>
+                        <template v-if="importJSON.uid"><dt>{{ $t('template_uid') }}</dt><dd class="template-dialog-uid">{{ importJSON.uid }}</dd></template>
+                    </dl>
 
-            <v-divider></v-divider>
+                    <div v-if="importJSON && importJSON.uid && import_uid_in_use && !import_parse_error" class="page-dialog-note is-warning">
+                        <div>{{ $t('import_template_uid_in_use_warning') }}</div>
+                        <label class="template-import-option">
+                            <input type="checkbox" v-model="import_assign_new_uid" :disabled="import_template_loading">
+                            {{ $t('import_template_assign_new_uid_checkbox') }}
+                        </label>
+                    </div>
 
-            <v-card-actions class="px-4 py-3">
-              <v-spacer></v-spacer>
-              <v-btn color="grey darken-1" text @click="closeImportTemplateDialog" :disabled="import_template_loading">
-                {{$t('cancel')}}
-              </v-btn>
-              <v-btn color="primary" depressed @click="importTemplate" :loading="import_template_loading" :disabled="!importJSON || import_template_loading || !!import_parse_error">
-                {{$t('import')}}
-              </v-btn>
-            </v-card-actions>
-          </v-card>
+                    <div v-if="import_api_error" class="page-dialog-note is-error" role="alert">{{ import_api_error }}</div>
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn class="page-btn" outlined small :disabled="import_template_loading" @click="closeImportTemplateDialog">{{ $t('cancel') }}</v-btn>
+                    <v-btn class="page-btn" color="primary" depressed small :loading="import_template_loading"
+                        :disabled="!importJSON || !!import_parse_error || (import_uid_in_use && !import_assign_new_uid)" @click="importTemplate">{{ $t('import') }}</v-btn>
+                </div>
+            </v-card>
         </v-dialog>
     `
 });

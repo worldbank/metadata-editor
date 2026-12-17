@@ -32,72 +32,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
 </head>
 
-<style>
-.import-template-dialog .import-template-field-label {
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: rgba(0, 0, 0, 0.87);
-  margin-bottom: 4px;
-}
-
-.import-template-dialog .v-card__text {
-  padding-top: 16px !important;
-}
-
-.import-template-dialog .import-template-summary {
-  background-color: #f5f7fa;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 4px;
-  padding: 12px 14px;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: rgba(0, 0, 0, 0.87);
-}
-
-.import-template-dialog .import-template-summary strong {
-  font-weight: 600;
-  color: rgba(0, 0, 0, 0.6);
-}
-
-.import-template-dialog .import-template-uid-options {
-  margin-top: 8px;
-  padding: 0;
-}
-
-.import-template-dialog .import-template-uid-warning {
-  display: flex;
-  align-items: flex-start;
-  margin-bottom: 8px;
-}
-
-.import-template-dialog .import-template-uid-warning .v-icon {
-  color: #ef6c00 !important;
-  flex-shrink: 0;
-  margin-right: 8px;
-  margin-top: 2px;
-}
-
-.import-template-dialog .import-template-uid-warning-text {
-  color: #e65100;
-  font-size: 0.875rem;
-  line-height: 1.45;
-  font-weight: 500;
-}
-
-.import-template-dialog .import-template-uid-checkbox {
-  margin-top: 0;
-  padding-top: 0;
-}
-
-.import-template-dialog .import-template-uid-checkbox .v-label {
-  font-size: 0.875rem;
-  color: rgba(0, 0, 0, 0.87) !important;
-}
-
-.import-template-dialog .import-template-error-alert .v-alert__content {
-  font-size: 0.875rem;
-}
-</style>
 
 <body class="layout-top-nav">
     <?php
@@ -166,13 +100,13 @@
       echo $this->load->view("metadata_editor/vue-toast-component.js", null, true);
       echo $this->load->view("metadata_editor/vue-page-confirm-component.js", null, true);
       echo $this->load->view("project/short-date.js", null, true);
+      echo $this->load->view("project/user-initials.js", null, true);
       echo $this->load->view("editor_common/global-site-header-component.js", null, true);
       echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
     ?>
     <?php include_once("vue-template-revision-history.js"); ?>
+    <?php include_once("vue-template-people-component.js"); ?>
     <?php include_once("vue-template-share-component.js"); ?>
-    <?php include_once("vue-template-share-common-component.js"); ?>
-    <?php include_once("vue-template-acl-common-component.js"); ?>
     <?php include_once("vue-template-acl-component.js"); ?>
     <?php include_once("vue-template-uuid-component.js"); ?>
     <?php include_once("vue-template-import-component.js"); ?>

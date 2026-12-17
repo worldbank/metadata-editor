@@ -171,7 +171,8 @@ class Editor_template_model extends ci_model {
 		$usernames=array(
 			'owner_id'=>'owner_username',
 			'changed_by'=>'changed_by_username',
-			'deleted_by'=>'deleted_by_username'
+			'deleted_by'=>'deleted_by_username',
+			'user_id'=>'username'
 		);
 
 		foreach($rows as $idx=>$row){
@@ -1296,7 +1297,8 @@ class Editor_template_model extends ci_model {
 			throw new Exception("Template not found: " .$uid);
 		}
 
-		return $this->Template_acl_model->list_users($template_id);
+		$this->ci->load->model('Editor_owners_model');
+		return $this->ci->Editor_owners_model->add_names_to_users($this->Template_acl_model->list_users($template_id));
 	}
 
 
@@ -1423,6 +1425,8 @@ class Editor_template_model extends ci_model {
 			$result[$idx]['metadata']=json_decode($row['metadata'],true);
 		}
 
+		$result=$this->add_user_names($result, array('user_id'=>'user_name'));
+
 		$output['found']=count($result);
 		$output['history']=$result;
 		return $output;
@@ -1470,12 +1474,30 @@ class Editor_template_model extends ci_model {
 			throw new Exception("New UID already exists: " .$new_uid);
 		}
 
-		$options=array(
-			'uid'=>$new_uid
-		);
+		//the uid column is unique, deleted templates included
+		if ($this->check_uid_exists($new_uid)){
+			throw new Exception("New UID is used by a deleted template: " .$new_uid. ". Delete that template permanently first, or choose another UID.");
+		}
+
+		//projects (and their saved versions) and the project type defaults refer to the template by its UID
+		$this->db->trans_start();
 
 		$this->db->where('uid',$old_uid);
-		return $this->db->update('editor_templates',$options);
+		$this->db->update('editor_templates',array('uid'=>$new_uid));
+
+		$this->db->where('template_uid',$old_uid);
+		$this->db->update('editor_projects',array('template_uid'=>$new_uid));
+
+		$this->db->where('template_uid',$old_uid);
+		$this->db->update('editor_templates_default',array('template_uid'=>$new_uid));
+
+		$this->db->trans_complete();
+
+		if ($this->db->trans_status()===false){
+			throw new Exception("Failed to change the template UID");
+		}
+
+		return true;
 	}
 
 

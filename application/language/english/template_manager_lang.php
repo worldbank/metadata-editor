@@ -125,5 +125,46 @@ $lang['template_cannot_delete']="Template in use";
 $lang['template_in_use']="\"{name}\" is used by {projects}, so it cannot be deleted. Change the template of those projects first.";
 $lang['template_in_use_versions']="\"{name}\" is used by {projects} and {count} saved project versions, so it cannot be deleted.";
 
+/* template dialogs */
+$lang['search_user']="Search user";
+$lang['template_share_help']="Viewers can use this template, editors can also change it, and admins can also share it.";
+$lang['template_access_tab']="Template access";
+$lang['template_admin_meta_tab']="Administrative metadata access";
+$lang['template_admin_meta_help']="People who can view or fill in administrative metadata with this template in projects.";
+$lang['template_admin_meta_nobody']="Nobody has been given access yet";
+$lang['template_role_share_view']="Viewer";
+$lang['template_role_share_edit']="Editor";
+$lang['template_role_share_admin']="Admin";
+$lang['template_role_admin_meta_view']="Can view";
+$lang['template_role_admin_meta_edit']="Can edit";
+$lang['template_role_admin_meta_admin']="Admin";
+$lang['template_person_added']="Access given";
+$lang['template_people_added']="Access given to {count} people";
+$lang['template_role_changed']="Role of {name} changed";
+$lang['template_remove_access_message']="Remove the access of {name} to this template?";
+$lang['template_access_removed']="Access of {name} removed";
+$lang['template_current_uid']="Current UID";
+$lang['template_uid_format']="3 to 32 letters, digits or dashes";
+$lang['template_uid_in_use_one']="1 project uses this template. It will use the new UID.";
+$lang['template_uid_in_use']="{count} projects use this template. They will use the new UID.";
+$lang['template_revision_history']="Revision history";
+$lang['template_uid_changed']="UID changed to {uid}";
+$lang['change_uid']="Change UID";
+$lang['template_revisions_one']="1 revision";
+$lang['template_revisions']="{count} revisions";
+$lang['template_no_revisions']="No revisions yet. Each save of the template adds one.";
+$lang['template_revision_saved']="Saved";
+$lang['template_revision_no_diff']="The changes of this save could not be compared. The saved record is shown as it is.";
+$lang['template_show_changes']="Show changes";
+$lang['template_hide_changes']="Hide changes";
+$lang['template_changes_changed']="{count} changed";
+$lang['template_changes_added']="{count} added";
+$lang['template_changes_removed']="{count} removed";
+$lang['template_change_replace']="Changed";
+$lang['template_change_add']="Added";
+$lang['template_change_remove']="Removed";
+$lang['import_template_help']="Import a template exported from this or another Metadata Editor.";
+$lang['template_json_file']="Template file (JSON)";
+
 /* End of file template_manager_lang.php */
 /* Location: ./application/language/english/template_manager_lang.php */

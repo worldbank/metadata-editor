@@ -864,10 +864,10 @@ Vue.component('vue-templates-component', {
         <vue-template-import v-model="dialog_import" @imported="onImported"></vue-template-import>
 
         <template v-if="menuEditable">
-            <vue-template-share :key="'s' + menu_item.uid" v-model="dialog_share" :template_id="menu_item.uid"></vue-template-share>
-            <vue-template-acl :key="'a' + menu_item.uid" v-model="dialog_acl" :template_id="menu_item.uid"></vue-template-acl>
-            <vue-template-revision-history :key="'r' + menu_item.uid" v-model="dialog_revisions" :template_id="menu_item.uid"></vue-template-revision-history>
-            <vue-template-uuid :key="'u' + menu_item.uid" v-model="dialog_uuid" :template_id="menu_item.uid" @update-uuid="load"></vue-template-uuid>
+            <vue-template-share :key="'s' + menu_item.uid" v-model="dialog_share" :template="menu_item"></vue-template-share>
+            <vue-template-acl :key="'a' + menu_item.uid" v-model="dialog_acl" :template="menu_item"></vue-template-acl>
+            <vue-template-revision-history :key="'r' + menu_item.uid" v-model="dialog_revisions" :template="menu_item"></vue-template-revision-history>
+            <vue-template-uuid :key="'u' + menu_item.uid" v-model="dialog_uuid" :template="menu_item" @update-uuid="load"></vue-template-uuid>
         </template>
     </div>
     `
