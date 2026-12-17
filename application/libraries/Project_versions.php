@@ -1080,7 +1080,7 @@ class Project_versions
 		$main_project_id = $this->get_main_project_id($sid);
 
 		$this->ci->db->select('editor_projects.id, type, idno, version_number, pid,title, created, changed, created_by, changed_by, thumbnail, is_locked, version_notes, version_created, users.username as version_created_by_name, version_created_by');
-		$this->ci->db->join("users", "users.id=editor_projects.version_created_by");
+		$this->ci->db->join("users", "users.id=editor_projects.version_created_by", "left"); //keep versions whose author was deleted
 		$this->ci->db->where('pid',$main_project_id);
 		$this->ci->db->order_by('version_created','desc');
 		$result= $this->ci->db->get("editor_projects");
@@ -1113,7 +1113,7 @@ class Project_versions
 
 		$this->ci->db->select('editor_projects.id, type, idno, version_number, pid, title, created, changed, created_by, changed_by, thumbnail, is_locked, version_notes, version_created, users.username as version_created_by_name, version_created_by');
 		$this->ci->db->from('editor_projects');
-		$this->ci->db->join('users', 'users.id=editor_projects.version_created_by');
+		$this->ci->db->join('users', 'users.id=editor_projects.version_created_by', 'left'); //keep versions whose author was deleted
 		$this->ci->db->where_in('pid', $main_project_ids);
 		$this->ci->db->order_by('pid', 'asc');
 		$this->ci->db->order_by('version_created', 'desc');
@@ -1157,7 +1157,7 @@ class Project_versions
 		$main_project_id = $this->get_main_project_id($project_id);
 
 		$this->ci->db->select('editor_projects.id, type, idno, version_number, pid, title, created, changed, created_by, changed_by, thumbnail, is_locked, version_notes, version_created, users.username as version_created_by_name, version_created_by');
-		$this->ci->db->join("users", "users.id=editor_projects.version_created_by");
+		$this->ci->db->join("users", "users.id=editor_projects.version_created_by", "left"); //keep versions whose author was deleted
 		$this->ci->db->where('pid', $main_project_id);
 		$this->ci->db->where('version_number', $version_number);
 		$result = $this->ci->db->get("editor_projects")->row_array();
@@ -1196,7 +1196,7 @@ class Project_versions
 
 		// Get version numbers for analysis
 		$version_numbers = array_column($versions, 'version_number');
-		$users = array_column($versions, 'version_created_by_name');
+		$users = array_filter(array_column($versions, 'version_created_by_name'));
 		
 		// Count user activity
 		$user_counts = array_count_values($users);

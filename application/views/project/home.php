@@ -229,8 +229,37 @@
                   <table class="table page-table projects-table">
                     <thead>
                       <tr>
-                        <th class="projects-col-check"><input type="checkbox" v-model="select_all_projects" @change="toggleProjectSelection" :aria-label="$t('select_all')" /></th>
-                        <th>{{$t('title')}}</th>
+                        <th class="projects-col-check"><input type="checkbox" :checked="pageSelection === 'all'" :indeterminate.prop="pageSelection === 'some'" @change="toggleProjectSelection($event.target.checked)" :aria-label="$t('select_all')" /></th>
+                        <th class="projects-col-title">
+                          <span class="sr-only">{{$t('title')}}</span>
+                          <div class="projects-batch">
+                            <v-menu offset-y nudge-bottom="4" :disabled="!selected_projects.length">
+                              <template v-slot:activator="{ on, attrs }">
+                                <button type="button" class="projects-batch-button" :disabled="!selected_projects.length" v-bind="attrs" v-on="on">
+                                  {{$t('batch_actions')}}<v-icon small>mdi-chevron-down</v-icon>
+                                </button>
+                              </template>
+                              <v-list dense class="datafiles-menu">
+                                <v-list-item @click="addProjectsToCollection">
+                                  <v-list-item-icon><v-icon small>mdi-folder-plus-outline</v-icon></v-list-item-icon>
+                                  <v-list-item-title>{{$t('add_to_collection')}}</v-list-item-title>
+                                </v-list-item>
+                                <v-list-item @click="transferSelectedProjects">
+                                  <v-list-item-icon><v-icon small>mdi-account-switch-outline</v-icon></v-list-item-icon>
+                                  <v-list-item-title>{{$t('transfer_ownership')}}</v-list-item-title>
+                                </v-list-item>
+                                <v-list-item v-if="selected_projects.length === 2" @click="compareSelectedProjects">
+                                  <v-list-item-icon><v-icon small>mdi-compare</v-icon></v-list-item-icon>
+                                  <v-list-item-title>{{$t('compare_projects')}}</v-list-item-title>
+                                </v-list-item>
+                              </v-list>
+                            </v-menu>
+                            <template v-if="selected_projects.length">
+                              <span class="projects-batch-count" aria-live="polite">{{ $t('n_files_selected', {count: selected_projects.length}) }}</span>
+                              <button type="button" class="projects-link" @click="clearSelection">{{$t('clear')}}</button>
+                            </template>
+                          </div>
+                        </th>
                         <th class="projects-col-owner">{{$t('owner')}}</th>
                         <th class="projects-col-shared">{{$t('shared_with')}}</th>
                         <th class="projects-col-changed">{{$t('modified')}}</th>
@@ -239,7 +268,7 @@
                     </thead>
                     <tbody>
                       <template v-for="project in Projects">
-                        <tr :key="project.id" :class="{'is-selected': selected_projects.indexOf(project.id) !== -1}">
+                        <tr :key="project.id" :class="{'is-selected': selected_projects.indexOf(project.id) !== -1, 'has-versions-open': project.versions_show && project.versions && project.versions.length>0}">
                           <td><input type="checkbox" v-model="selected_projects" :value="project.id" @click="checkboxOnClick" :aria-label="project.title" /></td>
                           <td>
                             <div class="projects-item">
@@ -259,7 +288,7 @@
                                 <div class="projects-chips" v-if="hasChips(project)">
                                   <button v-if="project.versions && project.versions.length>0" type="button" class="projects-chip is-versions"
                                     :aria-expanded="String(!!project.versions_show)" @click="toggleRevisions(project.id)">
-                                    <v-icon x-small>mdi-content-copy</v-icon>{{$t('versions')}} {{project.versions.length}}
+                                    <v-icon x-small>mdi-content-copy</v-icon>{{ versionsLabel(project.versions) }}
                                     <v-icon x-small>{{ project.versions_show ? 'mdi-chevron-up' : 'mdi-chevron-down' }}</v-icon>
                                   </button>
                                   <template v-if="project.collections && project.collections.length>0">
@@ -292,7 +321,7 @@
                           </td>
                           <td class="projects-col-changed">
                             <div :title="momentDateTime(project.changed)">{{momentShortDate(project.changed)}}</div>
-                            <div v-if="project.changed_by_name" class="projects-changed-by projects-ellipsis" :title="$t('last_modified_by') + ': ' + project.changed_by_name">{{$t('by_user', {name: project.changed_by_name})}}</div>
+                            <div v-if="project.changed_by_name" class="projects-changed-by projects-ellipsis" :title="$t('last_modified_by') + ': ' + project.changed_by_name">{{project.changed_by_name}}</div>
                           </td>
                           <td class="projects-col-actions">
                             <v-btn small icon :title="$t('More options')" :aria-label="$t('More options') + ': ' + project.title" aria-haspopup="menu" @click.stop.prevent="showProjectMenu($event, project.id)">
@@ -300,7 +329,7 @@
                             </v-btn>
                           </td>
                         </tr>
-                        <tr v-if="project.versions && project.versions.length>0 && project.versions_show" :key="project.id + '-versions'" class="projects-versions-row">
+                        <tr v-if="project.versions && project.versions.length>0 && project.versions_show" :key="project.id + '-versions'" class="projects-versions-row" :class="{'is-selected': selected_projects.indexOf(project.id) !== -1}">
                           <td></td>
                           <td colspan="5">
                             <vue-list-revisions :revisions="project.versions" v-on:edit-project="EditProject($event)" v-on:delete-project="DeleteProjectRevision($event)" ></vue-list-revisions>
@@ -317,14 +346,6 @@
                 </div>
               </template>
             </v-card>
-
-            <div v-if="selected_projects.length" class="projects-bulk" role="toolbar" :aria-label="$t('actions')">
-              <span class="projects-bulk-count">{{ $t('n_files_selected', {count: selected_projects.length}) }}</span>
-              <button type="button" @click="addProjectsToCollection"><v-icon small>mdi-folder-plus-outline</v-icon>{{$t('add_to_collection')}}</button>
-              <button type="button" @click="transferSelectedProjects"><v-icon small>mdi-account-switch-outline</v-icon>{{$t('transfer_ownership')}}</button>
-              <button v-if="selected_projects.length === 2" type="button" @click="compareSelectedProjects"><v-icon small>mdi-compare</v-icon>{{$t('compare_projects')}}</button>
-              <button type="button" class="is-icon" :title="$t('clear')" :aria-label="$t('clear')" @click="clearSelection"><v-icon small>mdi-close</v-icon></button>
-            </div>
 
           </div>
         </section>
@@ -721,7 +742,6 @@
         projects: [],
         project_size_info:[],
         selected_projects: [],
-        select_all_projects: false,
         is_loading: false,
         loading_status: null,
         form_errors: [],
@@ -806,6 +826,12 @@
         //this.ReadFilterQS();        
       },
       computed: {
+        // how many projects on this page are ticked: 'all', 'some' or 'none'
+        pageSelection: function() {
+          const projects = this.Projects || [];
+          const count = projects.filter(project => this.selected_projects.indexOf(project.id) !== -1).length;
+          return count === 0 ? 'none' : (count === projects.length ? 'all' : 'some');
+        },
         Title() {
           return 'title';
         },
@@ -944,6 +970,11 @@
         }
       },
       methods: {
+        // "v1.2.0 · 3 versions"; the list comes newest first
+        versionsLabel: function(versions) {
+          const count = versions.length === 1 ? this.$t('versions_count_one') : this.$t('versions_count', { count: versions.length });
+          return 'v' + versions[0].version_number + ' · ' + count;
+        },
         toggleRevisions: function(project_id) {
           let project = this.Projects.find(x => x.id == project_id);
           if (project) {
@@ -1311,6 +1342,12 @@
                 throw new Error(response.data);
               }
 
+              // keep the version lists that are open
+              const open_versions = ((vm.projects && vm.projects.projects) || []).filter(x => x.versions_show).map(x => x.id);
+              response.data.projects.forEach(function(project) {
+                project.versions_show = open_versions.indexOf(project.id) !== -1;
+              });
+
               vm.projects = response.data;
               vm.pagination_page = vm.PaginationCurrentPage;
               
@@ -1388,7 +1425,6 @@
         },
         onOwnershipTransferred: function() {
           this.selected_projects = [];
-          this.select_all_projects = false;
           this.search();
         },
         ExportProjectPackage: function(id) {
@@ -1453,10 +1489,10 @@
             });
           }
         },
-        DeleteProjectRevision: async function(id) {
+        DeleteProjectRevision: async function(revision) {
           let confirmed = await PageConfirm.ask({
             title: this.$t('delete_version'),
-            message: this.$t('confirm_delete'),
+            message: this.$t('confirm_delete_version', { version: 'v' + revision.version_number }),
             confirmLabel: this.$t('delete'),
             danger: true
           });
@@ -1467,7 +1503,7 @@
           vm = this;
           let url = CI.site_url + '/api/versions/delete_by_id';
           let options = {
-            id: id
+            id: revision.id
           };
 
           try {
@@ -1575,7 +1611,6 @@
         },
         clearSelection: function() {
           this.selected_projects = [];
-          this.select_all_projects = false;
         },
         onApplyUserFilter: function(selected_users) {
             if (!this.facets.users_filter) {
@@ -1678,13 +1713,11 @@
 
           throw new Error(response);
         },                
-        toggleProjectSelection: function() {
-          this.selected_projects = [];
-          if (this.select_all_projects == true) {
-            for (i = 0; i < this.Projects.length; i++) {
-              this.selected_projects.push(this.Projects[i].id);
-            }
-          }
+        // the header checkbox: projects ticked on other pages stay ticked
+        toggleProjectSelection: function(checked) {
+          const page_ids = this.Projects.map(project => project.id);
+          const others = this.selected_projects.filter(id => page_ids.indexOf(id) === -1);
+          this.selected_projects = checked ? others.concat(page_ids) : others;
         },
         toggleProjectDetails: function(project_id) {
           let idx = this.collapsible_list.indexOf(project_id);

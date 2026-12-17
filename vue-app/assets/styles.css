@@ -6206,7 +6206,7 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
    Projects list page (project/home.php)
    ------------------------------------------------------------------ */
 .projects-page {
-    padding: 20px 24px 88px; /* bottom: room for the selection bar */
+    padding: 20px 24px 32px;
 }
 
 .projects-head {
@@ -6556,12 +6556,7 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
 }
 
 /* list */
-#app .projects-card.v-card {
-    overflow: hidden;
-}
-
 .projects-table-wrap {
-    overflow-x: auto;
     transition: opacity 0.15s ease;
 }
 
@@ -6666,12 +6661,124 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
     color: #5c6378;
 }
 
-.projects-table tbody tr.is-selected {
-    background: #eef1fb;
+.projects-table tbody tr.is-selected,
+.projects-table tbody tr.is-selected:hover {
+    background: #dde4f8;
 }
 
-.projects-table tbody tr.projects-versions-row:hover {
-    background: none;
+/* a project and its open versions read as one block */
+.projects-table.page-table tbody tr.has-versions-open:not(.is-selected),
+.projects-table.page-table tbody tr.projects-versions-row:not(.is-selected),
+.projects-table.page-table tbody tr.has-versions-open:not(.is-selected) > td,
+.projects-table.page-table tbody tr.projects-versions-row:not(.is-selected) > td {
+    background: #f7f8fb;
+}
+
+.projects-table.page-table tbody tr.has-versions-open > td {
+    border-bottom: 0;
+}
+
+/* versions of a project, under its row */
+.projects-table.page-table tbody tr.projects-versions-row > td {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.versions-list {
+    max-height: 320px;
+    margin: 0 0 8px 56px; /* in line with the project title, past the thumbnail */
+    contain: inline-size; /* scrolls sideways itself, never widens the projects table */
+    overflow: auto;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.versions-list .versions-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+}
+
+.projects-table.page-table .versions-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 7px 12px;
+    border: 0;
+    border-bottom: 1px solid #e3e6ef;
+    background: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5c6378;
+}
+
+.projects-table.page-table .versions-table tbody td {
+    height: auto;
+    padding: 8px 12px;
+    border: 0;
+    border-bottom: 1px solid #eef0f5;
+    vertical-align: top;
+}
+
+.projects-table.page-table .versions-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.versions-table .versions-col-number {
+    width: 100px;
+    white-space: nowrap;
+}
+
+.versions-table .versions-col-number a {
+    font-weight: 600;
+    color: #3c52a8;
+}
+
+.versions-table .versions-col-created {
+    width: 160px;
+    white-space: nowrap;
+}
+
+.versions-table .versions-col-actions {
+    width: 120px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.projects-table.page-table .versions-table tbody td.versions-col-actions {
+    padding-top: 5px;
+}
+
+.versions-table .versions-notes {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.versions-table .versions-notes.is-expanded {
+    display: block;
+}
+
+.versions-table .versions-more {
+    padding: 2px 0 0;
+    font-size: 12.5px;
+}
+
+.versions-table .versions-none {
+    color: #8a91a6;
+}
+
+#app .versions-table .versions-delete .v-icon {
+    color: #8a91a6;
+}
+
+#app .versions-table .versions-delete:hover .v-icon {
+    color: #b3261e;
 }
 
 .projects-item {
@@ -6815,57 +6922,67 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
     font-size: 13px;
 }
 
-/* actions on the selected projects */
-.projects-bulk {
-    position: fixed;
-    bottom: 20px;
-    left: calc(50% + var(--global-sidebar-w, 0px) / 2);
-    z-index: 80;
+/* batch actions, in the table header in place of a "Title" heading */
+.projects-batch {
     display: flex;
     align-items: center;
-    gap: 4px;
-    max-width: calc(100vw - 32px);
-    padding: 6px 6px 6px 16px;
-    overflow-x: auto;
-    transform: translateX(-50%);
-    border-radius: 12px;
-    background: #1b2440;
-    box-shadow: 0 12px 32px rgba(12, 26, 77, 0.3);
-    color: #fff;
+    gap: 8px;
     white-space: nowrap;
 }
 
-.projects-bulk-count {
-    margin-right: 8px;
-    font-size: 13px;
-    font-weight: 600;
-}
-
-.projects-bulk button {
+.projects-batch-button {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 10px;
-    border: 0;
+    gap: 4px;
+    height: 28px;
+    padding: 0 6px 0 10px;
+    border: 1px solid #cfd5e3;
     border-radius: 8px;
-    background: none;
-    font-size: 13px;
-    color: inherit;
+    background: #fff;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #1b2440;
     cursor: pointer;
 }
 
-.projects-bulk button:hover {
-    background: rgba(255, 255, 255, 0.14);
+.projects-batch-button:hover:not(:disabled) {
+    border-color: #a9b2c8;
+    background: #f7f8fb;
 }
 
-.projects-bulk button:focus-visible {
-    outline-color: #fff;
-    outline-offset: -2px;
+.projects-batch-button:disabled {
+    border-color: #e3e6ef;
+    color: #8a91a6;
+    cursor: default;
 }
 
-#app .projects-bulk .v-icon {
+#app .projects-batch-button .v-icon {
     color: inherit;
+}
+
+.projects-batch-count {
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.projects-batch .projects-link {
+    padding: 4px 0;
+    font-size: 12.5px;
+}
+
+/* the header row stays under the site header while the list scrolls */
+#app .projects-card.v-card,
+.projects-table.page-table,
+.projects-table-wrap {
+    overflow: hidden;
+    overflow: clip;
+}
+
+.projects-table.page-table > thead > tr > th {
+    position: sticky;
+    top: 52px;
+    z-index: 3;
+    border-bottom: 1px solid #e3e6ef;
 }
 
 /* create project dialog */
@@ -6908,11 +7025,7 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
 
 @media (max-width: 959px) {
     .projects-page {
-        padding: 16px 12px 88px;
-    }
-
-    .projects-bulk {
-        left: 50%;
+        padding: 16px 12px 32px;
     }
 
     .projects-table .projects-col-owner {
