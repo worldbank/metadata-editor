@@ -653,6 +653,13 @@ class Project_search
 				$this->ci->db->from('users');
 				$this->ci->db->where_in('users.id', $user_ids);
 				$facets['users_filter'] = $this->ci->db->get()->result_array();
+
+				//first and last names, as in the projects list
+				$this->ci->load->model('Editor_owners_model');
+				$names = $this->ci->Editor_owners_model->get_display_names($user_ids);
+				foreach($facets['users_filter'] as $idx => $user){
+					$facets['users_filter'][$idx]['title'] = $this->ci->Editor_owners_model->display_name($names, $user['id'], $user['title']);
+				}
 			}
 		}
 		

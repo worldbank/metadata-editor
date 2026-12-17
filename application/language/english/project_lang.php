@@ -783,7 +783,7 @@ $lang['no_variables'] = "No variables";
 
 // Missing translations for project home page
 $lang['search'] = "Search...";
-$lang['compare_projects'] = "Compare Projects";
+$lang['compare_projects'] = "Compare projects";
 $lang['more'] = "more";
 $lang['versions'] = "Versions";
 $lang['select'] = "Select";

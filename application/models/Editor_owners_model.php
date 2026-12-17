@@ -151,7 +151,7 @@ class Editor_owners_model extends ci_model {
         $this->db->select('users.id,username,email,meta.first_name,meta.last_name');
         $this->db->join('meta','users.id=meta.user_id');
 		$this->db->order_by('username','ASC');
-		return $this->db->get('users')->result_array();
+		return $this->add_names_to_users($this->db->get('users')->result_array());
     }
 
     function user_by_id($user_id)
@@ -280,9 +280,20 @@ class Editor_owners_model extends ci_model {
         $this->db->or_where("email like '".$keywords."%'");
         $this->db->or_where("meta.first_name like '".$keywords."%'");
         $this->db->or_where("meta.last_name like '".$keywords."%'");
+        $this->db->or_where("concat(meta.first_name,' ',meta.last_name) like '".$keywords."%'");
 
 		$this->db->order_by('username','ASC');
-		return $this->db->get('users')->result_array();
+		return $this->add_names_to_users($this->db->get('users')->result_array());
+    }
+
+    //add `display_name` to user rows that have `first_name` and `last_name`
+    private function add_names_to_users($users)
+    {
+        foreach($users as $idx=>$user){
+            $name=trim($this->format_name_part($user['first_name']).' '.$this->format_name_part($user['last_name']));
+            $users[$idx]['display_name']=$name!=='' ? $name : $this->display_name(array(),$user['id'],$user['username']);
+        }
+        return $users;
     }
 
 }

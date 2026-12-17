@@ -15,6 +15,8 @@ Vue.component('vue-user-filter', {
         }
     },
     methods: {
+        userLabel: userLabel,
+        userMatches: userMatches,
         searchUsers: _.debounce(function(val) {
             let vm = this;
             vm.is_loading = true;
@@ -78,7 +80,8 @@ Vue.component('vue-user-filter', {
                         :placeholder="$t('search_user')"
                         persistent-placeholder
                         prepend-inner-icon="mdi-magnify"
-                        item-text="username"
+                        :item-text="userLabel"
+                        :filter="userMatches"
                         item-value="id"
                         multiple
                         return-object
@@ -92,11 +95,11 @@ Vue.component('vue-user-filter', {
                                 close
                                 @click="data.select"
                                 @click:close="removeSelectionItem(data.item)"
-                            >{{ data.item.username }}</v-chip>
+                            >{{ userLabel(data.item) }}</v-chip>
                         </template>
                         <template v-slot:item="data">
                             <v-list-item-content>
-                                <v-list-item-title>{{ data.item.username }}</v-list-item-title>
+                                <v-list-item-title>{{ userLabel(data.item) }}</v-list-item-title>
                                     <v-list-item-subtitle>{{ data.item.email }}</v-list-item-subtitle>
                             </v-list-item-content>
                         </template>

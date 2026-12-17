@@ -4076,6 +4076,12 @@ tr .action-buttons-hover {
     color: #3d4560;
 }
 
+.alert-dialog-message {
+    max-height: 300px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
 .fm-confirm-list {
     margin: 10px 0 0;
     padding: 8px 12px;

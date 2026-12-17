@@ -1,19 +1,18 @@
 // Global alert dialog component
 Vue.component('alert-dialog', {
   template: `
-    <v-dialog v-model="visible" max-width="500" persistent>
-      <v-card>
-        <v-card-title class="headline">
-          <v-icon left :style="{ color: iconColor }">{{ icon }}</v-icon>
-          <span :class="titleClass">{{ title }}</span>
-        </v-card-title>
-        <v-card-text class="pt-4 pb-4" style="overflow-y: auto; max-height: 300px;">
-          <div style="font-size: 16px;" class="px-4">{{ message }}</div>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer></v-spacer>
-          <v-btn :color="buttonColor" text @click="close">OK</v-btn>
-        </v-card-actions>
+    <v-dialog v-model="visible" max-width="440" persistent content-class="fm-confirm">
+      <v-card class="page-card">
+        <div class="fm-confirm-body">
+          <div class="fm-confirm-title">
+            <v-icon :style="{ color: iconColor }">{{ icon }}</v-icon>
+            {{ title }}
+          </div>
+          <div class="fm-confirm-message alert-dialog-message">{{ message }}</div>
+        </div>
+        <div class="fm-confirm-actions">
+          <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="close">OK</v-btn>
+        </div>
       </v-card>
     </v-dialog>
   `,
@@ -51,18 +50,12 @@ Vue.component('alert-dialog', {
     },
     iconColor() {
       const colors = {
-        'error': '#f44336',    // Material red
-        'success': '#4caf50',  // Material green
-        'warning': '#ff9800',  // Material orange
-        'info': '#2196f3',     // Material blue
+        'error': '#c62828',
+        'success': '#1d6b47',
+        'warning': '#b26a00',
+        'info': '#526bc7',
       };
-      return colors[this.color] || '#2196f3';
-    },
-    titleClass() {
-      return this.color === 'error' ? 'error--text' : '';
-    },
-    buttonColor() {
-      return this.color === 'error' ? 'error' : 'primary';
+      return colors[this.color] || '#526bc7';
     }
   },
   methods: {

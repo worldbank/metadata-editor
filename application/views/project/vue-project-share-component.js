@@ -27,7 +27,9 @@ Vue.component('vue-project-share', {
             this.searchUsers(val);
         }          
     },
-    methods: {     
+    methods: {
+        userLabel: userLabel,
+        userMatches: userMatches,     
         getSelectedUsersList: function(){
             let selected_users = [];
             for (let i = 0; i < this.selected_users.length; i++) {
@@ -211,7 +213,8 @@ Vue.component('vue-project-share', {
                                 hide-details
                                 small-chips
                                 :placeholder="$t('search_user')"
-                                item-text="username"
+                                :item-text="userLabel"
+                                :filter="userMatches"
                                 item-value="id"
                                 multiple
                                 cache-items
@@ -228,7 +231,7 @@ Vue.component('vue-project-share', {
                                         close
                                         @click="data.select"
                                         @click:close="removeSelectionItem(data.item)"
-                                    >{{ data.item.username }}</v-chip>
+                                    >{{ userLabel(data.item) }}</v-chip>
                                 </template>
                                 <template v-slot:item="data">
                                     <template v-if="typeof data.item !== 'object'">
@@ -236,7 +239,7 @@ Vue.component('vue-project-share', {
                                     </template>
                                     <template v-else>
                                         <v-list-item-content>
-                                            <v-list-item-title>{{data.item.username}}</v-list-item-title>
+                                            <v-list-item-title>{{userLabel(data.item)}}</v-list-item-title>
                                             <v-list-item-subtitle>{{data.item.email}}</v-list-item-subtitle>
                                         </v-list-item-content>
                                     </template>

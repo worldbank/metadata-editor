@@ -17,7 +17,9 @@ Vue.component('vue-transfer-ownership', {
             this.searchUsers(val);
         }          
     },
-    methods: {        
+    methods: {
+        userLabel: userLabel,
+        userMatches: userMatches,        
         transferOwnership: async function() {
             let vm=this;
             if (!vm.selected_user || !vm.selected_user.id || vm.is_transferring) {
@@ -105,7 +107,8 @@ Vue.component('vue-transfer-ownership', {
                             :placeholder="$t('search_user')"
                             persistent-placeholder
                             prepend-inner-icon="mdi-account-search-outline"
-                            item-text="username"
+                            :item-text="userLabel"
+                            :filter="userMatches"
                             item-value="id"
                             cache-items
                             return-object
@@ -113,7 +116,7 @@ Vue.component('vue-transfer-ownership', {
                         >
                             <template v-slot:item="data">
                                 <v-list-item-content>
-                                    <v-list-item-title>{{ data.item.username }}</v-list-item-title>
+                                    <v-list-item-title>{{ userLabel(data.item) }}</v-list-item-title>
                                     <v-list-item-subtitle>{{ data.item.email }}</v-list-item-subtitle>
                                 </v-list-item-content>
                             </template>

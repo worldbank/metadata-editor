@@ -365,13 +365,13 @@
     <vue-collection-share v-model="dialog_share_collection" v-bind="dialog_share_collection_options" v-on:share-with-collection="OnAddProjectsToCollection">
     </vue-collection-share>
 
-    <vue-collection-remove-dialog v-model="dialog_manage_collections" v-bind="dialog_manage_collections_options" v-on:collection-removed="search">
+    <vue-collection-remove-dialog v-model="dialog_manage_collections" v-bind="dialog_manage_collections_options" v-on:collection-removed="loadProjects">
     </vue-collection-remove-dialog>
 
-    <vue-project-tags-manage-dialog v-model="dialog_manage_tags" v-bind="dialog_manage_tags_options" v-on:tags-updated="search">
+    <vue-project-tags-manage-dialog v-model="dialog_manage_tags" v-bind="dialog_manage_tags_options" v-on:tags-updated="loadProjects">
     </vue-project-tags-manage-dialog>
 
-    <vue-create-revision-dialog v-model="dialog_project_revision" v-bind="dialog_project_revision_options" v-on:revision-created="search" :key="dialog_project_revision_key">
+    <vue-create-revision-dialog v-model="dialog_project_revision" v-bind="dialog_project_revision_options" v-on:revision-created="loadProjects" :key="dialog_project_revision_key">
     </vue-create-revision-dialog>
 
     <vue-duplicate-project-dialog v-model="dialog_duplicate_project" v-bind="dialog_duplicate_project_options" v-on:project-duplicated="search" :key="dialog_duplicate_project_key">
@@ -501,7 +501,7 @@
             <div class="page-dialog-actions">
               <template v-if="import_dialog_step === 'conflict'">
                 <v-btn class="page-btn" small outlined @click="cancelImportConflict" :disabled="import_project_loading">
-                  {{$t("close")}}
+                  {{$t("cancel")}}
                 </v-btn>
                 <v-btn class="page-btn page-btn-primary" small depressed color="primary" @click="importProjectAnyway" :loading="import_project_loading" :disabled="import_project_loading">
                   {{$t("import")}}
@@ -509,7 +509,7 @@
               </template>
               <template v-else>
                 <v-btn class="page-btn" small outlined @click="closeImportDialog" :disabled="import_project_loading">
-                  {{$t("close")}}
+                  {{$t("cancel")}}
                 </v-btn>
                 <v-btn class="page-btn page-btn-primary" small depressed color="primary" @click="importProject" :loading="import_project_loading" :disabled="!this.import_file || this.import_project_loading">
                   {{$t("import")}}
@@ -1342,6 +1342,12 @@
                 throw new Error(response.data);
               }
 
+              // the last project on this page is gone: show the page before it
+              if (!response.data.projects.length && response.data.total > 0 && vm.pagination_page > 1) {
+                vm.pagination_page = Math.min(vm.pagination_page - 1, Math.ceil(response.data.total / response.data.limit));
+                return vm.loadProjects();
+              }
+
               // keep the version lists that are open
               const open_versions = ((vm.projects && vm.projects.projects) || []).filter(x => x.versions_show).map(x => x.id);
               response.data.projects.forEach(function(project) {
@@ -1625,7 +1631,7 @@
                 if (!this.facets.users_filter.find(u => u.id === user.id)) {
                     this.facets.users_filter.push({
                         id: user.id,
-                        title: user.username
+                        title: userLabel(user)
                     });
                 }
                 
