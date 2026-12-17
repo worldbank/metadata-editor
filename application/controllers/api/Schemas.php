@@ -472,6 +472,87 @@ class Schemas extends MY_REST_Controller
         }
     }
 
+    public function download_get($uid = null)
+    {
+        $tmp_file = null;
+
+        try {
+            if (!class_exists('ZipArchive')) {
+                throw new Exception("ZipArchive PHP extension is not available.");
+            }
+
+            $this->load->model('Metadata_schemas_model');
+
+            if (empty($uid)) {
+                throw new Exception("Schema UID is required.");
+            }
+
+            $schema = $this->Metadata_schemas_model->get_by_uid($uid);
+
+            if (!$schema) {
+                throw new Exception("Schema not found: " . $uid);
+            }
+
+            $schema_dir = $this->Metadata_schemas_model->resolve_schema_path($schema);
+            if (!is_dir($schema_dir)) {
+                throw new Exception("Schema directory not found: " . $schema_dir);
+            }
+
+            $manifest = $this->schema_registry->build_schema_file_manifest($schema, $schema_dir, true);
+
+            if (empty($manifest['lookup'])) {
+                throw new Exception("No schema files found.");
+            }
+
+            $tmp_file = tempnam(sys_get_temp_dir(), 'schema_zip_');
+            if ($tmp_file === false) {
+                throw new Exception("Failed to create temporary archive.");
+            }
+
+            $zip = new ZipArchive();
+            if ($zip->open($tmp_file, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+                throw new Exception("Failed to open archive for writing.");
+            }
+
+            foreach ($manifest['lookup'] as $filename => $file_path) {
+                if (is_file($file_path)) {
+                    $zip->addFile($file_path, basename($filename));
+                }
+            }
+
+            if ($zip->close() !== true) {
+                throw new Exception("Failed to build archive.");
+            }
+
+            $contents = file_get_contents($tmp_file);
+            @unlink($tmp_file);
+            $tmp_file = null;
+
+            if ($contents === false) {
+                throw new Exception("Failed to read archive.");
+            }
+
+            $zip_name = preg_replace('/[^A-Za-z0-9._-]/', '_', (string)$schema['uid']) . '-schema.zip';
+
+            $this->output
+                ->set_content_type('application/zip')
+                ->set_status_header(200)
+                ->set_header('Content-Disposition: attachment; filename="' . $zip_name . '"')
+                ->set_header('Content-Length: ' . strlen($contents))
+                ->set_header('X-Content-Type-Options: nosniff')
+                ->set_output($contents);
+        } catch (Exception $e) {
+            if ($tmp_file !== null && is_file($tmp_file)) {
+                @unlink($tmp_file);
+            }
+            $response = array(
+                'status' => 'error',
+                'message' => $e->getMessage()
+            );
+            $this->set_response($response, REST_Controller::HTTP_BAD_REQUEST);
+        }
+    }
+
     public function detail_get($uid = null)
     {
         try {
@@ -505,6 +586,9 @@ class Schemas extends MY_REST_Controller
                 'title' => $this->Editor_model->get_effective_core_field_paths($schema['uid'], 'title'),
             );
             $schema['core_field_mappings'] = $this->Editor_model->get_core_field_mappings($schema['uid']);
+
+            $with_counts = $this->add_project_counts(array($schema));
+            $schema = $with_counts[0];
 
             $response = array(
                 'status' => 'success',

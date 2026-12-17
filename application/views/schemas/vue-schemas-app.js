@@ -45,8 +45,168 @@
     };
   }
 
+  const schemaApiUrl = baseApiRoot + 'api/schemas';
+
+  function apiErrorText(error, fallback) {
+    return (error && error.response && error.response.data && error.response.data.message)
+      ? error.response.data.message
+      : fallback;
+  }
+
+  function formatBytes(bytes) {
+    const size = Number(bytes);
+    if (!size || size < 0) {
+      return '0 B';
+    }
+    const units = ['B', 'KB', 'MB', 'GB'];
+    const index = Math.min(Math.floor(Math.log(size) / Math.log(1024)), units.length - 1);
+    const value = size / Math.pow(1024, index);
+    return `${index === 0 ? value : value.toFixed(1)} ${units[index]}`;
+  }
+
+  const schemaActions = {
+    computed: {
+      isAdmin() {
+        return !!(typeof CI !== 'undefined' && CI.user_info && CI.user_info.is_admin);
+      }
+    },
+    methods: {
+      iconSrc(item) {
+        if (!item) {
+          return null;
+        }
+        if (typeof item.icon_full_url === 'string' && item.icon_full_url.trim() && !item.icon_full_url.trim().endsWith('/')) {
+          return item.icon_full_url.trim();
+        }
+        if (item.icon_url) {
+          if (/^https?:\/\//i.test(item.icon_url) || /^\/\//.test(item.icon_url)) {
+            return item.icon_url;
+          }
+          const baseUrl = (typeof CI !== 'undefined' && CI.base_url) ? CI.base_url : siteUrl;
+          const cleaned = item.icon_url.replace(/^\/+/, '');
+          return cleaned ? baseUrl.replace(/\/?$/, '/') + cleaned : null;
+        }
+        return null;
+      },
+      isCoreSchema(item) {
+        return !!(item && Number(item.is_core) === 1);
+      },
+      isEditable(item) {
+        return this.isAdmin && !!item && !this.isCoreSchema(item);
+      },
+      projectsLabel(count) {
+        return count === 1 ? this.$t('schema_used_by_one') : this.$t('schema_used_by', {count: count.toLocaleString()});
+      },
+      previewUrl(item) {
+        return siteUrl.replace(/\/?$/, '/') + 'schemas/preview/' + encodeURIComponent(item.uid);
+      },
+      previewSchema(item) {
+        if (item && item.uid) {
+          window.open(this.previewUrl(item), '_blank', 'noopener');
+        }
+      },
+      openApi(item, format) {
+        const url = schemaApiUrl + '/openapi/' + encodeURIComponent(item.uid) + (format === 'yaml' ? '?format=yaml' : '');
+        window.open(url, '_blank', 'noopener');
+      },
+      compiledSchema(item) {
+        window.open(schemaApiUrl + '/compiled_schema/' + encodeURIComponent(item.uid), '_blank', 'noopener');
+      },
+      editSchema(item) {
+        if (this.isEditable(item)) {
+          this.$router.push({ name: 'edit-schema', params: { uid: item.uid } });
+        }
+      },
+      editSchemaMappings(item) {
+        if (item) {
+          this.$router.push({ name: 'schema-mappings', params: { uid: item.uid } });
+        }
+      },
+      async deleteSchema(item) {
+        if (!this.isEditable(item)) {
+          return false;
+        }
+        const title = item.title || item.uid;
+        if (item.project_count) {
+          this.$alert(this.$t('schema_delete_in_use', {title: title, projects: this.projectsLabel(item.project_count)}), {title: this.$t('schema_cannot_delete'), color: 'info'});
+          return false;
+        }
+        const ok = await PageConfirm.ask({
+          title: this.$t('delete_schema_title'),
+          message: this.$t('delete_schema_confirm', {title: title}),
+          confirmLabel: this.$t('delete'),
+          danger: true
+        });
+        if (!ok) {
+          return false;
+        }
+        try {
+          await axios.delete(schemaApiUrl + '/' + encodeURIComponent(item.uid));
+          EventBus.$emit('onSuccess', this.$t('schema_deleted'));
+          return true;
+        } catch (error) {
+          const data = error.response && error.response.data;
+          const message = data && data.error_code === 'schema_in_use_by_projects'
+            ? this.$t('schema_delete_in_use_by_projects')
+            : apiErrorText(error, this.$t('schema_delete_failed'));
+          this.$alert(message, {color: 'error'});
+          return false;
+        }
+      },
+      async regenerateTemplate(item) {
+        if (!this.isEditable(item)) {
+          return false;
+        }
+        const ok = await PageConfirm.ask({
+          title: this.$t('regenerate_template'),
+          message: this.$t('regenerate_template_confirm'),
+          confirmLabel: this.$t('regenerate')
+        });
+        if (!ok) {
+          return false;
+        }
+        try {
+          await axios.post(schemaApiUrl + '/regenerate_template/' + encodeURIComponent(item.uid));
+          EventBus.$emit('onSuccess', this.$t('schema_template_regenerated'));
+          return true;
+        } catch (error) {
+          this.$alert(apiErrorText(error, this.$t('regenerate_template_failed')), {color: 'error'});
+          return false;
+        }
+      }
+    }
+  };
+
+  Vue.component('schema-menu-items', {
+    template: '#schema-menu-items-template',
+    mixins: [schemaActions],
+    props: {
+      item: {
+        type: Object,
+        required: true
+      },
+      showDocumentation: {
+        type: Boolean,
+        default: true
+      }
+    },
+    methods: {
+      async onRegenerate() {
+        if (await this.regenerateTemplate(this.item)) {
+          this.$emit('changed');
+        }
+      },
+      async onDelete() {
+        if (await this.deleteSchema(this.item)) {
+          this.$emit('deleted');
+        }
+      }
+    }
+  });
+
   const SchemaList = {
     template: '#schema-list-template',
+    mixins: [schemaActions],
     data() {
       return {
         schemas: [],
@@ -59,12 +219,6 @@
       };
     },
     computed: {
-      baseApiUrl() {
-        return baseApiRoot + 'api/schemas';
-      },
-      isAdmin() {
-        return !!(typeof CI !== 'undefined' && CI.user_info && CI.user_info.is_admin);
-      },
       groups() {
         const byTitle = (a, b) => String(a.title || a.uid).localeCompare(String(b.title || b.uid));
         return [
@@ -87,64 +241,26 @@
       this.loadSchemas();
     },
     methods: {
-      iconSrc(item) {
-        if (!item) {
-          return null;
-        }
-        if (typeof item.icon_full_url === 'string' && item.icon_full_url.trim() && !item.icon_full_url.trim().endsWith('/')) {
-          return item.icon_full_url.trim();
-        }
-        if (item.icon_url) {
-          if (/^https?:\/\//i.test(item.icon_url) || /^\/\//.test(item.icon_url)) {
-            return item.icon_url;
-          }
-          const baseUrl = (typeof CI !== 'undefined' && CI.base_url) ? CI.base_url : siteUrl;
-          const cleaned = item.icon_url.replace(/^\/+/, '');
-          return cleaned ? baseUrl.replace(/\/?$/, '/') + cleaned : null;
-        }
-        return null;
-      },
-      errorText(error, fallback) {
-        return (error && error.response && error.response.data && error.response.data.message)
-          ? error.response.data.message
-          : fallback;
-      },
       loadSchemas() {
         this.loading = true;
         this.load_error = '';
 
-        axios.get(this.baseApiUrl)
+        axios.get(schemaApiUrl)
           .then(response => {
             this.schemas = (response.data && response.data.schemas) ? response.data.schemas : [];
           })
           .catch(error => {
-            this.load_error = this.errorText(error, this.$t('failed_to_load_schemas'));
+            this.load_error = apiErrorText(error, this.$t('failed_to_load_schemas'));
           })
           .finally(() => {
             this.loading = false;
           });
       },
-      isCoreSchema(item) {
-        return !!(item && Number(item.is_core) === 1);
-      },
-      isEditable(item) {
-        return this.isAdmin && !!item && !this.isCoreSchema(item);
-      },
-      projectsLabel(count) {
-        return count === 1 ? this.$t('schema_used_by_one') : this.$t('schema_used_by', {count: count.toLocaleString()});
-      },
-      previewUrl(item) {
-        return siteUrl.replace(/\/?$/, '/') + 'schemas/preview/' + encodeURIComponent(item.uid);
-      },
-      itemUrl(item) {
-        return this.isEditable(item) ? '#/edit/' + encodeURIComponent(item.uid) : this.previewUrl(item);
+      detailUrl(item) {
+        return '#/schema/' + encodeURIComponent(item.uid);
       },
       openItem(item) {
-        if (this.isEditable(item)) {
-          this.editSchema(item);
-        } else {
-          this.previewSchema(item);
-        }
+        this.$router.push({ name: 'schema-detail', params: { uid: item.uid } });
       },
       showMenu(event, item) {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -153,80 +269,191 @@
         this.menu_y = rect.bottom;
         this.menu_item = item;
         this.$nextTick(() => { this.menu = true; });
+      }
+    }
+  };
+
+  const SCHEMA_DETAIL_TABS = ['overview', 'files', 'templates'];
+  const TEMPLATE_KIND_ORDER = { core: 0, custom: 1, generated: 2 };
+
+  const SchemaDetail = {
+    template: '#schema-detail-template',
+    mixins: [schemaActions],
+    props: {
+      schemaUid: {
+        type: String,
+        default: ''
+      }
+    },
+    data() {
+      return {
+        schema: null,
+        loading: true,
+        load_error: '',
+        files: [],
+        files_loading: false,
+        files_error: '',
+        templates: [],
+        templates_loading: false,
+        templates_error: ''
+      };
+    },
+    computed: {
+      tab() {
+        const tab = this.$route.query.tab;
+        return SCHEMA_DETAIL_TABS.indexOf(tab) !== -1 ? tab : 'overview';
       },
-      editSchema(item) {
-        if (!this.isEditable(item)) {
+      tabs() {
+        return [
+          { kind: 'overview', label: this.$t('overview'), count: null },
+          { kind: 'files', label: this.$t('schema_files_label'), count: this.fileCount },
+          { kind: 'templates', label: this.$t('templates'), count: this.templates_error ? null : this.schemaTemplates.length }
+        ];
+      },
+      coreFields() {
+        return CORE_FIELDS;
+      },
+      mappedFields() {
+        const mappings = this.schema && this.schema.core_field_mappings;
+        return (mappings && mappings.fields && typeof mappings.fields === 'object') ? mappings.fields : {};
+      },
+      mappedAttributes() {
+        const mappings = this.schema && this.schema.core_field_mappings;
+        return (mappings && Array.isArray(mappings.attributes)) ? mappings.attributes : [];
+      },
+      fileCount() {
+        if (!this.schema) {
+          return 0;
+        }
+        const related = Array.isArray(this.schema.schema_files) ? this.schema.schema_files.length : 0;
+        return (this.schema.filename ? 1 : 0) + related;
+      },
+      typeKeys() {
+        if (!this.schema) {
+          return [];
+        }
+        return [this.schema.uid, this.schema.alias].filter(Boolean);
+      },
+      schemaTemplates() {
+        return this.templates
+          .filter(item => this.typeKeys.indexOf(item.data_type) !== -1)
+          .sort((a, b) => (b.default ? 1 : 0) - (a.default ? 1 : 0)
+            || TEMPLATE_KIND_ORDER[this.templateKind(a)] - TEMPLATE_KIND_ORDER[this.templateKind(b)]
+            || String(a.name).localeCompare(String(b.name)));
+      },
+      defaultTemplate() {
+        return this.schemaTemplates.find(item => item.default) || null;
+      },
+      mappingsLabel() {
+        if (!this.isAdmin) {
+          return this.$t('view_mappings');
+        }
+        return this.isCoreSchema(this.schema) ? this.$t('core_field_mappings') : this.$t('edit_core_mappings');
+      },
+      downloadAllUrl() {
+        return schemaApiUrl + '/download/' + encodeURIComponent(this.schemaUid);
+      }
+    },
+    watch: {
+      schemaUid(newVal, oldVal) {
+        if (newVal && newVal !== oldVal) {
+          this.load();
+        }
+      }
+    },
+    created() {
+      this.load();
+    },
+    methods: {
+      load() {
+        this.loading = true;
+        this.load_error = '';
+
+        axios.get(schemaApiUrl + '/detail/' + encodeURIComponent(this.schemaUid))
+          .then(response => {
+            if (!response.data || !response.data.schema) {
+              throw new Error(this.$t('schema_not_found'));
+            }
+            this.schema = response.data.schema;
+            this.loadFiles();
+            this.loadTemplates();
+          })
+          .catch(error => {
+            this.schema = null;
+            this.load_error = apiErrorText(error, (error && error.message) || this.$t('failed_to_load_schema'));
+          })
+          .finally(() => {
+            this.loading = false;
+          });
+      },
+      loadFiles() {
+        this.files_loading = true;
+        this.files_error = '';
+
+        axios.get(schemaApiUrl + '/files/' + encodeURIComponent(this.schemaUid))
+          .then(response => {
+            const files = (response.data && Array.isArray(response.data.files)) ? response.data.files : [];
+            this.files = files.slice().sort((a, b) => (b.is_main ? 1 : 0) - (a.is_main ? 1 : 0));
+          })
+          .catch(error => {
+            this.files = [];
+            this.files_error = apiErrorText(error, this.$t('failed_to_load_schema_files'));
+          })
+          .finally(() => {
+            this.files_loading = false;
+          });
+      },
+      loadTemplates() {
+        this.templates_loading = true;
+        this.templates_error = '';
+
+        axios.get(baseApiRoot + 'api/templates')
+          .then(response => {
+            const result = (response.data && response.data.templates) ? response.data.templates : {};
+            this.templates = [].concat(result.core || [], result.custom || []);
+          })
+          .catch(error => {
+            this.templates = [];
+            this.templates_error = apiErrorText(error, this.$t('failed_to_load_templates'));
+          })
+          .finally(() => {
+            this.templates_loading = false;
+          });
+      },
+      openTab(kind) {
+        if (kind === this.tab) {
           return;
         }
-        this.$router.push({ name: 'edit-schema', params: { uid: item.uid } });
+        const query = Object.assign({}, this.$route.query);
+        if (kind === 'overview') {
+          delete query.tab;
+        } else {
+          query.tab = kind;
+        }
+        this.$router.replace({ query: query });
       },
-      editSchemaMappings(item) {
-        if (!item) {
-          return;
-        }
-        this.$router.push({ name: 'schema-mappings', params: { uid: item.uid } });
+      lockedPaths(key) {
+        const paths = this.mappedFields[key];
+        return Array.isArray(paths) ? paths.filter(item => item && item.path) : [];
       },
-      previewSchema(item) {
-        if (item && item.uid) {
-          window.open(this.previewUrl(item), '_blank', 'noopener');
+      templateKind(item) {
+        if (item.template_type === 'core') {
+          return 'core';
         }
+        return (item.is_generated || item.template_type === 'generated') ? 'generated' : 'custom';
       },
-      openApi(item, format) {
-        const url = this.baseApiUrl + '/openapi/' + encodeURIComponent(item.uid) + (format === 'yaml' ? '?format=yaml' : '');
-        window.open(url, '_blank', 'noopener');
+      templateUrl(item) {
+        return siteUrl.replace(/\/?$/, '/') + 'templates/edit/' + encodeURIComponent(item.uid);
       },
-      compiledSchema(item) {
-        window.open(this.baseApiUrl + '/compiled_schema/' + encodeURIComponent(item.uid), '_blank', 'noopener');
+      formatBytes(bytes) {
+        return formatBytes(bytes);
       },
-      async deleteSchema(item) {
-        if (!this.isEditable(item)) {
-          return;
-        }
-        const title = item.title || item.uid;
-        if (item.project_count) {
-          this.$alert(this.$t('schema_delete_in_use', {title: title, projects: this.projectsLabel(item.project_count)}), {title: this.$t('schema_cannot_delete'), color: 'info'});
-          return;
-        }
-        const ok = await PageConfirm.ask({
-          title: this.$t('delete_schema_title'),
-          message: this.$t('delete_schema_confirm', {title: title}),
-          confirmLabel: this.$t('delete'),
-          danger: true
-        });
-        if (!ok) {
-          return;
-        }
-        try {
-          await axios.delete(this.baseApiUrl + '/' + encodeURIComponent(item.uid));
-          EventBus.$emit('onSuccess', this.$t('schema_deleted'));
-          this.loadSchemas();
-        } catch (error) {
-          const data = error.response && error.response.data;
-          const message = data && data.error_code === 'schema_in_use_by_projects'
-            ? this.$t('schema_delete_in_use_by_projects')
-            : this.errorText(error, this.$t('schema_delete_failed'));
-          this.$alert(message, {color: 'error'});
-        }
+      dateLabel(timestamp) {
+        const value = Number(timestamp);
+        return value ? new Date(value * 1000).toLocaleDateString() : '';
       },
-      async regenerateTemplate(item) {
-        if (!this.isEditable(item)) {
-          return;
-        }
-        const ok = await PageConfirm.ask({
-          title: this.$t('regenerate_template'),
-          message: this.$t('regenerate_template_confirm'),
-          confirmLabel: this.$t('regenerate')
-        });
-        if (!ok) {
-          return;
-        }
-        try {
-          await axios.post(this.baseApiUrl + '/regenerate_template/' + encodeURIComponent(item.uid));
-          EventBus.$emit('onSuccess', this.$t('schema_template_regenerated'));
-          this.loadSchemas();
-        } catch (error) {
-          this.$alert(this.errorText(error, this.$t('regenerate_template_failed')), {color: 'error'});
-        }
+      afterDelete() {
+        this.$router.push({ name: 'schemas-list' });
       }
     }
   };
@@ -265,6 +492,14 @@
     computed: {
       baseApiUrl() {
         return baseApiRoot + 'api/schemas';
+      },
+      backRoute() {
+        return (!this.isCreate && this.schemaUid)
+          ? { name: 'schema-detail', params: { uid: this.schemaUid } }
+          : { name: 'schemas-list' };
+      },
+      backLabel() {
+        return this.isCreate ? this.$t('back_to_schemas') : this.$t('back_to_schema');
       },
       isCreate() {
         return this.mode !== 'edit';
@@ -773,7 +1008,7 @@
           }
 
           this.formErrorMessage = '';
-          this.$router.push({ name: 'schemas-list' });
+          this.$router.push(this.backRoute);
           EventBus.$emit('onSuccess', this.$t('schema_updated'));
         } catch (error) {
           this.formErrorMessage = (error.response && error.response.data && error.response.data.message)
@@ -899,7 +1134,7 @@
         return `${index === 0 ? value : value.toFixed(1)} ${units[index]}`;
       },
       cancel() {
-        this.$router.push({ name: 'schemas-list' });
+        this.$router.push(this.backRoute);
       }
     }
   };
@@ -949,6 +1184,9 @@
     computed: {
       baseApiUrl() {
         return baseApiRoot + 'api/schemas';
+      },
+      backRoute() {
+        return { name: 'schema-detail', params: { uid: this.schemaUid } };
       },
       coreFields() {
         return CORE_FIELDS;
@@ -1114,7 +1352,7 @@
         return duplicate ? this.$t('attribute_key_exists') : '';
       },
       cancel() {
-        this.$router.push({ name: 'schemas-list' });
+        this.$router.push(this.backRoute);
       },
       submit() {
         if (this.loading || this.saving) {
@@ -1171,7 +1409,7 @@
         axios.post(this.baseApiUrl + '/update/' + encodeURIComponent(this.schemaUid), formData)
           .then(() => {
             EventBus.$emit('onSuccess', this.$t('schema_mappings_updated'));
-            this.$router.push({ name: 'schemas-list' });
+            this.$router.push(this.backRoute);
           })
           .catch(error => {
             this.formErrorMessage = (error.response && error.response.data && error.response.data.message)
@@ -1189,7 +1427,8 @@
     { path: '/', name: 'schemas-list', component: SchemaList },
     { path: '/create', name: 'create-schema', component: SchemaForm, props: { mode: 'create' } },
     { path: '/edit/:uid', name: 'edit-schema', component: SchemaForm, props: route => ({ mode: 'edit', schemaUid: route.params.uid }) },
-    { path: '/mappings/:uid', name: 'schema-mappings', component: SchemaMappings, props: route => ({ schemaUid: route.params.uid }) }
+    { path: '/mappings/:uid', name: 'schema-mappings', component: SchemaMappings, props: route => ({ schemaUid: route.params.uid }) },
+    { path: '/schema/:uid', name: 'schema-detail', component: SchemaDetail, props: route => ({ schemaUid: route.params.uid }) }
   ];
 
   const router = new VueRouter({

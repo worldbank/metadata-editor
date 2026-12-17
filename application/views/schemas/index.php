@@ -40,7 +40,7 @@
 
   <script type="text/x-template" id="schema-mapping-template">
     <div class="container-fluid projects-page schemas-page schemas-form-page">
-      <router-link class="members-back" :to="{ name: 'schemas-list' }"><v-icon small>mdi-arrow-left</v-icon>{{$t('back_to_schemas')}}</router-link>
+      <router-link class="members-back" :to="backRoute"><v-icon small>mdi-arrow-left</v-icon>{{$t('back_to_schema')}}</router-link>
 
       <div class="projects-head">
         <h1 class="projects-title">
@@ -200,7 +200,7 @@
             <v-btn class="page-btn" outlined small :disabled="saving" @click="cancel">{{$t('cancel')}}</v-btn>
             <v-btn class="page-btn page-btn-primary" color="primary" depressed small :loading="saving" @click="submit">{{$t('save_mappings')}}</v-btn>
           </template>
-          <v-btn v-else class="page-btn" outlined small @click="cancel">{{$t('back_to_schemas')}}</v-btn>
+          <v-btn v-else class="page-btn" outlined small @click="cancel">{{$t('back_to_schema')}}</v-btn>
         </div>
       </template>
     </div>
@@ -219,6 +219,295 @@
       </v-app>
     </div>
   </div>
+
+  <script type="text/x-template" id="schema-detail-template">
+    <div class="container-fluid projects-page schemas-page schemas-detail-page">
+      <router-link class="members-back" :to="{ name: 'schemas-list' }"><v-icon small>mdi-arrow-left</v-icon>{{$t('back_to_schemas')}}</router-link>
+
+      <div v-if="loading" class="page-card page-empty-state">
+        <v-progress-circular indeterminate color="primary"></v-progress-circular>
+      </div>
+
+      <div v-else-if="load_error" class="page-card page-empty-state">
+        <v-icon size="40">mdi-alert-circle-outline</v-icon>
+        <div>{{ load_error }}</div>
+        <v-btn class="page-btn" small outlined @click="load">{{$t('retry')}}</v-btn>
+      </div>
+
+      <template v-else-if="schema">
+        <div class="schemas-detail-head">
+          <div class="projects-thumb schemas-thumb schemas-detail-icon" aria-hidden="true">
+            <img v-if="iconSrc(schema)" :src="iconSrc(schema)" alt="" class="projects-thumb-icon">
+            <span v-else>{{ (schema.title || schema.uid || '?').charAt(0).toUpperCase() }}</span>
+          </div>
+          <div class="schemas-detail-heading">
+            <div class="templates-name-row">
+              <h1 class="projects-title" dir="auto">{{ schema.title || schema.uid }}</h1>
+              <span class="templates-kind" :class="isCoreSchema(schema) ? '' : 'is-custom'">
+                <v-icon v-if="isCoreSchema(schema)" x-small>mdi-lock-outline</v-icon>{{ isCoreSchema(schema) ? $t('kind_core') : $t('kind_custom') }}
+              </span>
+              <span v-if="schema.status === 'draft'" class="templates-badge is-draft" :title="$t('schema_draft_help')">{{$t('draft')}}</span>
+              <span v-else-if="schema.status === 'deprecated'" class="templates-badge is-draft">{{$t('schema_status_deprecated')}}</span>
+            </div>
+            <div class="templates-uid">
+              {{ schema.uid }}<span v-if="schema.alias && schema.alias !== schema.uid" :title="$t('schema_alias_help')"> · {{ schema.alias }}</span><span v-if="schema.agency"> · {{ schema.agency }}</span>
+            </div>
+          </div>
+          <div class="schemas-detail-actions">
+            <v-btn class="page-btn" outlined small @click="previewSchema(schema)"><v-icon small left>mdi-book-open-outline</v-icon>{{$t('schema_documentation')}}</v-btn>
+            <v-menu offset-y left>
+              <template v-slot:activator="{ on, attrs }">
+                <v-btn class="page-btn" outlined small v-bind="attrs" v-on="on" :title="$t('more_options')" :aria-label="$t('more_options')"><v-icon small>mdi-dots-horizontal</v-icon></v-btn>
+              </template>
+              <schema-menu-items :item="schema" :show-documentation="false" @changed="load" @deleted="afterDelete"></schema-menu-items>
+            </v-menu>
+          </div>
+        </div>
+
+        <div class="projects-tabs schemas-detail-tabs" role="group" :aria-label="schema.title || schema.uid">
+          <button v-for="item in tabs" :key="item.kind" type="button" class="projects-tab"
+            :class="{'is-on': tab === item.kind}" :aria-pressed="String(tab === item.kind)" @click="openTab(item.kind)">
+            {{ item.label }}<span v-if="item.count !== null" class="members-count">{{ item.count.toLocaleString() }}</span>
+          </button>
+        </div>
+
+        <div class="schemas-detail-grid">
+          <div class="schemas-detail-main">
+
+            <template v-if="tab === 'overview'">
+              <p v-if="schema.description" class="schemas-detail-text" dir="auto">{{ schema.description }}</p>
+
+              <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                  <div>
+                    <h2 class="page-card-title">{{$t('project_columns')}}</h2>
+                    <div class="page-card-sub">{{$t('project_columns_hint')}}</div>
+                  </div>
+                  <div class="page-card-actions">
+                    <v-btn class="page-btn" outlined small @click="editSchemaMappings(schema)"><v-icon small left>mdi-source-fork</v-icon>{{ mappingsLabel }}</v-btn>
+                  </div>
+                </div>
+                <div class="projects-table-wrap">
+                  <table class="table page-table schemas-map-table">
+                    <thead>
+                      <tr>
+                        <th class="schemas-map-col-core">{{$t('core_field')}}</th>
+                        <th>{{$t('mapped_field')}}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="field in coreFields" :key="field.key">
+                        <td class="schemas-map-col-core">
+                          <div class="schemas-map-label">{{ $t(field.label) }}</div>
+                          <div class="schemas-map-key">{{ field.key }}</div>
+                        </td>
+                        <td class="schemas-map-paths">
+                          <div v-if="!lockedPaths(field.key).length" class="schemas-empty">{{$t('not_mapped')}}</div>
+                          <div v-for="(item, i) in lockedPaths(field.key)" :key="i" class="schemas-map-path">
+                            <code class="schemas-code">{{ item.path }}</code>
+                            <span v-if="item.source === 'builtin'" class="templates-kind" :title="$t('built_in_help')">{{$t('built_in')}}</span>
+                          </div>
+                          <div v-if="field.rule && lockedPaths(field.key).length" class="schemas-map-rule">{{ $t(field.rule) }}</div>
+                        </td>
+                      </tr>
+                      <tr v-for="item in mappedAttributes" :key="'attr-' + item.key">
+                        <td class="schemas-map-col-core">
+                          <div class="schemas-map-label schemas-mono">{{ item.key }}</div>
+                          <div class="schemas-map-key">{{$t('attributes')}}</div>
+                        </td>
+                        <td class="schemas-map-paths">
+                          <div v-for="(path, i) in item.paths" :key="i" class="schemas-map-path">
+                            <code class="schemas-code">{{ path }}</code>
+                            <span v-if="item.source === 'builtin'" class="templates-kind" :title="$t('built_in_help')">{{$t('built_in')}}</span>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </v-card>
+            </template>
+
+            <v-card v-else-if="tab === 'files'" class="page-card schemas-section">
+              <div class="page-card-head">
+                <div>
+                  <h2 class="page-card-title">{{$t('schema_files_label')}}</h2>
+                  <div class="page-card-sub">{{$t('schema_files_hint')}}</div>
+                </div>
+                <div v-if="files.length > 1" class="page-card-actions">
+                  <v-btn class="page-btn" outlined small :href="downloadAllUrl"><v-icon small left>mdi-folder-zip-outline</v-icon>{{$t('download_all')}}</v-btn>
+                </div>
+              </div>
+              <div v-if="files_loading" class="page-empty-state">
+                <v-progress-circular indeterminate color="primary" size="24"></v-progress-circular>
+              </div>
+              <div v-else-if="files_error" class="schemas-section-body schemas-empty">{{ files_error }}</div>
+              <div v-else-if="!files.length" class="schemas-section-body schemas-empty">{{$t('no_main_schema_file')}}</div>
+              <div v-else class="projects-table-wrap">
+                <table class="table page-table schemas-files-table">
+                  <thead>
+                    <tr>
+                      <th>{{$t('file')}}</th>
+                      <th class="schemas-col-size">{{$t('size')}}</th>
+                      <th class="projects-col-actions"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="file in files" :key="file.filename">
+                      <td>
+                        <div class="schemas-map-path">
+                          <v-icon small>mdi-code-json</v-icon>
+                          <span class="schemas-mono schemas-file-title">{{ file.filename }}</span>
+                          <span v-if="file.is_main" class="templates-badge is-default">{{$t('main_file')}}</span>
+                        </div>
+                        <div v-if="!file.is_main" class="schemas-file-role">{{$t('referenced_file')}}</div>
+                      </td>
+                      <td class="schemas-col-size">{{ formatBytes(file.size) }}</td>
+                      <td class="projects-col-actions">
+                        <v-btn v-if="file.download_url" icon small :href="file.download_url" target="_blank" :title="$t('download')" :aria-label="$t('download') + ': ' + file.filename"><v-icon small>mdi-download-outline</v-icon></v-btn>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </v-card>
+
+            <v-card v-else-if="tab === 'templates'" class="page-card schemas-section">
+              <div class="page-card-head">
+                <div>
+                  <h2 class="page-card-title">{{$t('templates')}}</h2>
+                  <div class="page-card-sub">{{$t('schema_templates_hint')}}</div>
+                </div>
+              </div>
+              <div v-if="templates_loading" class="page-empty-state">
+                <v-progress-circular indeterminate color="primary" size="24"></v-progress-circular>
+              </div>
+              <div v-else-if="templates_error" class="schemas-section-body schemas-empty">{{ templates_error }}</div>
+              <div v-else-if="!schemaTemplates.length" class="schemas-section-body schemas-empty">{{$t('no_schema_templates')}}</div>
+              <div v-else class="projects-table-wrap">
+                <table class="table page-table schemas-templates-table">
+                  <thead>
+                    <tr>
+                      <th>{{$t('template')}}</th>
+                      <th class="templates-col-kind">{{$t('schema_kind')}}</th>
+                      <th class="templates-col-lang">{{$t('language')}}</th>
+                      <th class="schemas-col-count">{{$t('schema_projects_count')}}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="item in schemaTemplates" :key="item.uid">
+                      <td>
+                        <div class="templates-name-row">
+                          <a class="projects-item-title" :href="templateUrl(item)" target="_blank" dir="auto">{{ item.name || item.uid }}</a>
+                          <span v-if="item.default" class="templates-badge is-default"><v-icon x-small>mdi-check</v-icon>{{$t('default')}}</span>
+                        </div>
+                        <div v-if="item.description" class="templates-description" dir="auto" :title="item.description">{{ item.description }}</div>
+                      </td>
+                      <td class="templates-col-kind">
+                        <span class="templates-kind" :class="'is-' + templateKind(item)">
+                          <v-icon v-if="templateKind(item) !== 'custom'" x-small>mdi-lock-outline</v-icon>{{ $t('kind_' + templateKind(item)) }}
+                        </span>
+                      </td>
+                      <td class="templates-col-lang"><span class="templates-lang">{{ item.lang }}</span></td>
+                      <td class="schemas-col-count">{{ (item.project_count || 0).toLocaleString() }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </v-card>
+          </div>
+
+          <v-card tag="aside" class="page-card schemas-detail-side">
+            <div class="schemas-side-section">
+              <div class="schemas-side-title">{{$t('schema_used_by_heading')}}</div>
+              <dl class="schemas-facts">
+                <dt>{{$t('schema_projects_count')}}</dt>
+                <dd>{{ (schema.project_count || 0).toLocaleString() }}</dd>
+                <template v-if="!templates_error">
+                  <dt>{{$t('schema_templates_count')}}</dt>
+                  <dd><a href="#" @click.prevent="openTab('templates')">{{ schemaTemplates.length.toLocaleString() }}</a></dd>
+                  <dt>{{$t('default_template')}}</dt>
+                  <dd>
+                    <a v-if="defaultTemplate" :href="templateUrl(defaultTemplate)" target="_blank" dir="auto">{{ defaultTemplate.name }}</a>
+                    <span v-else class="projects-not-shared">–</span>
+                  </dd>
+                </template>
+              </dl>
+            </div>
+            <div class="schemas-side-section">
+              <div class="schemas-side-title">{{$t('schema')}}</div>
+              <dl class="schemas-facts">
+                <dt>{{$t('schema_uid')}}</dt>
+                <dd class="schemas-mono">{{ schema.uid }}</dd>
+                <template v-if="schema.alias && schema.alias !== schema.uid">
+                  <dt>{{$t('alias')}}</dt>
+                  <dd class="schemas-mono">{{ schema.alias }}</dd>
+                </template>
+                <dt>{{$t('agency')}}</dt>
+                <dd>{{ schema.agency || '–' }}</dd>
+                <dt>{{$t('schema_files_label')}}</dt>
+                <dd><a href="#" @click.prevent="openTab('files')">{{ fileCount.toLocaleString() }}</a></dd>
+                <template v-if="schema.updated">
+                  <dt>{{$t('updated')}}</dt>
+                  <dd>{{ dateLabel(schema.updated) }}</dd>
+                </template>
+              </dl>
+            </div>
+          </v-card>
+        </div>
+      </template>
+    </div>
+  </script>
+
+  <script type="text/x-template" id="schema-menu-items-template">
+    <v-list dense class="datafiles-menu">
+      <v-list-item v-if="showDocumentation" @click="previewSchema(item)">
+        <v-list-item-icon><v-icon small>mdi-book-open-outline</v-icon></v-list-item-icon>
+        <v-list-item-title>{{$t('schema_documentation')}}</v-list-item-title>
+      </v-list-item>
+      <v-list-item @click="openApi(item, 'json')">
+        <v-list-item-icon><v-icon small>mdi-code-json</v-icon></v-list-item-icon>
+        <v-list-item-title>{{$t('openapi_json')}}</v-list-item-title>
+      </v-list-item>
+      <v-list-item @click="openApi(item, 'yaml')">
+        <v-list-item-icon><v-icon small>mdi-code-braces</v-icon></v-list-item-icon>
+        <v-list-item-title>{{$t('openapi_yaml')}}</v-list-item-title>
+      </v-list-item>
+      <v-list-item @click="compiledSchema(item)">
+        <v-list-item-icon><v-icon small>mdi-download-outline</v-icon></v-list-item-icon>
+        <v-list-item-title>{{$t('compiled_schema')}}</v-list-item-title>
+      </v-list-item>
+
+      <template v-if="!isEditable(item)">
+        <v-divider class="my-1"></v-divider>
+        <v-list-item @click="editSchemaMappings(item)">
+          <v-list-item-icon><v-icon small>mdi-source-fork</v-icon></v-list-item-icon>
+          <v-list-item-title>{{ isAdmin ? $t('core_field_mappings') : $t('view_mappings') }}</v-list-item-title>
+        </v-list-item>
+      </template>
+
+      <template v-if="isEditable(item)">
+        <v-divider class="my-1"></v-divider>
+        <v-list-item @click="editSchema(item)">
+          <v-list-item-icon><v-icon small>mdi-pencil-outline</v-icon></v-list-item-icon>
+          <v-list-item-title>{{$t('edit')}}</v-list-item-title>
+        </v-list-item>
+        <v-list-item @click="editSchemaMappings(item)">
+          <v-list-item-icon><v-icon small>mdi-source-fork</v-icon></v-list-item-icon>
+          <v-list-item-title>{{$t('edit_core_mappings')}}</v-list-item-title>
+        </v-list-item>
+        <v-list-item @click="onRegenerate">
+          <v-list-item-icon><v-icon small>mdi-refresh</v-icon></v-list-item-icon>
+          <v-list-item-title>{{$t('regenerate_template')}}</v-list-item-title>
+        </v-list-item>
+        <v-divider class="my-1"></v-divider>
+        <v-list-item class="datafiles-menu-danger" @click="onDelete">
+          <v-list-item-icon><v-icon small>mdi-delete-outline</v-icon></v-list-item-icon>
+          <v-list-item-title>{{$t('delete')}}</v-list-item-title>
+        </v-list-item>
+      </template>
+    </v-list>
+  </script>
 
   <script type="text/x-template" id="schema-list-template">
     <div class="container-fluid projects-page schemas-page">
@@ -280,7 +569,7 @@
                       </div>
                       <div class="projects-item-text">
                         <div class="templates-name-row">
-                          <a class="projects-item-title" :href="itemUrl(item)" :target="isEditable(item) ? null : '_blank'" dir="auto" @click.stop.prevent="openItem(item)">{{ item.title || item.uid }}</a>
+                          <a class="projects-item-title" :href="detailUrl(item)" dir="auto" @click.stop.prevent="openItem(item)">{{ item.title || item.uid }}</a>
                           <span v-if="item.status === 'draft'" class="templates-badge is-draft" :title="$t('schema_draft_help')">{{$t('draft')}}</span>
                           <v-icon v-if="item.has_schema_issues" small color="warning" :title="$t('schema_has_issues')">mdi-alert-outline</v-icon>
                         </div>
@@ -312,60 +601,14 @@
       </template>
 
       <v-menu v-model="menu" :position-x="menu_x" :position-y="menu_y" absolute left offset-y>
-        <v-list v-if="menu_item" dense class="datafiles-menu">
-          <v-list-item @click="previewSchema(menu_item)">
-            <v-list-item-icon><v-icon small>mdi-book-open-outline</v-icon></v-list-item-icon>
-            <v-list-item-title>{{$t('schema_documentation')}}</v-list-item-title>
-          </v-list-item>
-          <v-list-item @click="openApi(menu_item, 'json')">
-            <v-list-item-icon><v-icon small>mdi-code-json</v-icon></v-list-item-icon>
-            <v-list-item-title>{{$t('openapi_json')}}</v-list-item-title>
-          </v-list-item>
-          <v-list-item @click="openApi(menu_item, 'yaml')">
-            <v-list-item-icon><v-icon small>mdi-code-braces</v-icon></v-list-item-icon>
-            <v-list-item-title>{{$t('openapi_yaml')}}</v-list-item-title>
-          </v-list-item>
-          <v-list-item @click="compiledSchema(menu_item)">
-            <v-list-item-icon><v-icon small>mdi-download-outline</v-icon></v-list-item-icon>
-            <v-list-item-title>{{$t('compiled_schema')}}</v-list-item-title>
-          </v-list-item>
-
-          <template v-if="!isEditable(menu_item)">
-            <v-divider class="my-1"></v-divider>
-            <v-list-item @click="editSchemaMappings(menu_item)">
-              <v-list-item-icon><v-icon small>mdi-source-fork</v-icon></v-list-item-icon>
-              <v-list-item-title>{{ isAdmin ? $t('core_field_mappings') : $t('view_mappings') }}</v-list-item-title>
-            </v-list-item>
-          </template>
-
-          <template v-if="isEditable(menu_item)">
-            <v-divider class="my-1"></v-divider>
-            <v-list-item @click="editSchema(menu_item)">
-              <v-list-item-icon><v-icon small>mdi-pencil-outline</v-icon></v-list-item-icon>
-              <v-list-item-title>{{$t('edit')}}</v-list-item-title>
-            </v-list-item>
-            <v-list-item @click="editSchemaMappings(menu_item)">
-              <v-list-item-icon><v-icon small>mdi-source-fork</v-icon></v-list-item-icon>
-              <v-list-item-title>{{$t('edit_core_mappings')}}</v-list-item-title>
-            </v-list-item>
-            <v-list-item @click="regenerateTemplate(menu_item)">
-              <v-list-item-icon><v-icon small>mdi-refresh</v-icon></v-list-item-icon>
-              <v-list-item-title>{{$t('regenerate_template')}}</v-list-item-title>
-            </v-list-item>
-            <v-divider class="my-1"></v-divider>
-            <v-list-item class="datafiles-menu-danger" @click="deleteSchema(menu_item)">
-              <v-list-item-icon><v-icon small>mdi-delete-outline</v-icon></v-list-item-icon>
-              <v-list-item-title>{{$t('delete')}}</v-list-item-title>
-            </v-list-item>
-          </template>
-        </v-list>
+        <schema-menu-items v-if="menu_item" :item="menu_item" @changed="loadSchemas" @deleted="loadSchemas"></schema-menu-items>
       </v-menu>
     </div>
   </script>
 
   <script type="text/x-template" id="schema-create-template">
     <div class="container-fluid projects-page schemas-page schemas-form-page">
-      <router-link class="members-back" :to="{ name: 'schemas-list' }"><v-icon small>mdi-arrow-left</v-icon>{{$t('back_to_schemas')}}</router-link>
+      <router-link class="members-back" :to="backRoute"><v-icon small>mdi-arrow-left</v-icon>{{ backLabel }}</router-link>
 
       <div class="projects-head">
         <h1 class="projects-title">
