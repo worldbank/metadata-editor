@@ -1,5 +1,5 @@
 <!-- Show available section containers when root node is selected -->
-<div v-if="ActiveNode && ActiveNode.type === 'template_root'" class="m-3">
+<div v-if="ActiveNode && ActiveNode.type === 'template_root'" class="tm-root">
     <!-- Template Description Preview Panel -->
     <div class="mb-4 p-3 elevation-2 border" style="background-color: #fff;">
         <h5 class="mb-3 d-flex align-items-center">
@@ -9,69 +9,69 @@
         <v-row dense class="pl-3">
             <v-col cols="12" md="6" v-if="user_template_info && user_template_info.uid">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('ID') || 'UID'}}:</strong>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('ID') || 'UID'}}</strong>
                     <div class="mt-1" style="font-family: monospace; font-size: 0.875rem;">{{user_template_info.uid}}</div>
                 </div>
             </v-col>
             <v-col cols="12" md="6" v-if="user_template_info && user_template_info.name">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('name') || 'Name'}}:</strong>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('name') || 'Name'}}</strong>
                     <div class="mt-1">{{user_template_info.name}}</div>
                 </div>
             </v-col>
             <v-col cols="12" md="6" v-if="user_template_info && user_template_info.created">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('created') || 'Date Created'}}:</strong>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('created') || 'Date Created'}}</strong>
                     <div class="mt-1">{{formatDate(user_template_info.created)}}</div>
                 </div>
             </v-col>
             <v-col cols="12" md="6" v-if="user_template_info && user_template_info.changed">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('changed') || 'Date Changed'}}:</strong>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('changed') || 'Date Changed'}}</strong>
                     <div class="mt-1">{{formatDate(user_template_info.changed)}}</div>
                 </div>
             </v-col>
             
             <v-col cols="12" md="6" v-if="user_template_info && user_template_info.data_type">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('type') || 'Type'}}:</strong>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('type') || 'Type'}}</strong>
                     <div class="mt-1">{{user_template_info.data_type}}</div>
                 </div>
             </v-col>
             <v-col cols="12" md="6" v-if="user_template_info && user_template_info.version">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('version') || 'Version'}}:</strong>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('version') || 'Version'}}</strong>
                     <div class="mt-1">{{user_template_info.version}}</div>
                 </div>
             </v-col>
             <v-col cols="12" md="6" v-if="user_template_info && user_template_info.lang">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('language') || 'Language'}}:</strong>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('language') || 'Language'}}</strong>
                     <div class="mt-1">{{user_template_info.lang}}</div>
                 </div>
             </v-col>
             <v-col cols="12" md="6" v-if="user_template_info && user_template_info.organization">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('organisation') || 'Organization'}}:</strong>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('organisation') || 'Organization'}}</strong>
                     <div class="mt-1">{{user_template_info.organization}}</div>
                 </div>
             </v-col>
             <v-col cols="12" md="6" v-if="user_template_info && user_template_info.author">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('author') || 'Author'}}:</strong>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('author') || 'Author'}}</strong>
                     <div class="mt-1">{{user_template_info.author}}</div>
                 </div>
             </v-col>
             <v-col cols="12" v-if="user_template_info && user_template_info.description">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('description') || 'Description'}}:</strong>
-                    <div class="mt-1" style="max-height: 200px; overflow-y: auto;background:#dee2e6;padding:10px;white-space: pre-wrap;">{{user_template_info.description}}</div>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('description') || 'Description'}}</strong>
+                    <div class="mt-1" style="max-height: 200px; overflow-y: auto;background:#f6f7fb;border:1px solid #e2e6f0;border-radius:8px;padding:10px 12px;white-space: pre-wrap;">{{user_template_info.description}}</div>
                 </div>
             </v-col>
             <!--
             <v-col cols="12" v-if="user_template_info && user_template_info.instructions">
                 <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('instructions') || 'Instructions'}}:</strong>
+                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('instructions') || 'Instructions'}}</strong>
                     <div class="mt-1" style="white-space: pre-wrap;">{{user_template_info.instructions}}</div>
                 </div>
             </v-col>
@@ -82,7 +82,7 @@
     <div v-if="applicableEditorProjectModules.length > 0" class="mb-3 p-2 elevation-2 border" style="background-color: #fff;">
         <label class="mb-2 d-block">
             <v-icon color="primary">mdi-view-dashboard-outline</v-icon>
-            <strong>{{$t('project_editor_modules')}}:</strong>
+            <strong>{{$t('project_editor_modules')}}</strong>
         </label>
         <div class="text-secondary font-small mb-2">{{$t('project_editor_modules_help')}}</div>
         <div class="border bg-light p-3">
@@ -109,7 +109,7 @@
         <label for="name" class="mb-2 d-block">
             
             <v-icon color="warning">mdi-alert-circle</v-icon>
-            <strong>{{$t("missing_section_containers")}}:</strong>
+            <strong>{{$t("missing_section_containers")}}</strong>
         </label>
         <div class="text-secondary font-small mb-2">{{$t("add_missing_section_containers_help")}}</div>
         <div class="border bg-light p-3">        
@@ -144,7 +144,7 @@
     <div v-if="FieldsDirectlyUnderSectionContainer && FieldsDirectlyUnderSectionContainer.length > 0" class="mb-3 p-2 elevation-2 border" style="background-color: #fff;">
         <label class="mb-2 d-block">
             <v-icon color="warning">mdi-alert-circle</v-icon>
-            <strong>{{$t("fields_directly_under_section_container")}}:</strong>
+            <strong>{{$t("fields_directly_under_section_container")}}</strong>
         </label>
         <div class="text-secondary font-small mb-2">{{$t("fields_directly_under_section_container_help")}}</div>
         <div class="border bg-light p-3">
@@ -173,7 +173,7 @@
     <div v-if="TemplateValidationIssues && TemplateValidationIssues.length > 0" class="mb-3 p-2 elevation-2 border" style="background-color: #fff;">
         <label class="mb-2 d-block">
             <v-icon color="warning">mdi-alert-circle</v-icon>
-            <strong>{{$t("invalid_template_keys")}}:</strong>
+            <strong>{{$t("invalid_template_keys")}}</strong>
         </label>
         <div class="text-secondary font-small mb-2">{{$t("invalid_template_keys_help")}}</div>
         <div class="border bg-light p-3">
@@ -200,11 +200,17 @@
 </div>
 
 <!-- Show description editing when description node is selected -->
-<div v-if="ActiveNode && ActiveNode.type === 'template_description'" class="pl-4 pt-2">
-    <h5>{{$t('description')}}</h5>
+<div v-if="ActiveNode && ActiveNode.type === 'template_description'">
+    <div class="tm-p-head">
+        <span class="tm-p-icon"><v-icon>mdi-ballot-outline</v-icon></span>
+        <div style="min-width:0">
+            <h2>{{$t('description')}}</h2>
+            <div class="tm-p-type">{{ user_template_info.name }}</div>
+        </div>
+    </div>
 
     <div class="mb-3">
-      <label class="mb-1 d-block">{{$t('type')}}:</label>
+      <label class="mb-1 d-block">{{$t('type')}}</label>
       <v-text-field
         v-model="user_template_info.data_type"
         disabled
@@ -215,7 +221,7 @@
     </div>
 
     <div class="mb-3">
-      <label class="mb-1 d-block">{{$t('language')}}:</label>
+      <label class="mb-1 d-block">{{$t('language')}}</label>
       <v-text-field
         v-model="user_template_info.lang"
         placeholder="EN"
@@ -228,7 +234,7 @@
     </div>
 
     <div class="mb-3">
-      <label class="mb-1 d-block">{{$t('name')}}:</label>
+      <label class="mb-1 d-block">{{$t('name')}}</label>
       <v-text-field
         v-model="user_template_info.name"
         maxlength="150"
@@ -240,7 +246,7 @@
     </div>
 
     <div class="mb-3">
-      <label class="mb-1 d-block">{{$t('version')}}:</label>
+      <label class="mb-1 d-block">{{$t('version')}}</label>
       <v-text-field
         v-model="user_template_info.version"
         maxlength="50"
@@ -252,7 +258,7 @@
     </div>
 
     <div class="mb-3">
-      <label class="mb-1 d-block">{{$t('organisation')}}:</label>
+      <label class="mb-1 d-block">{{$t('organisation')}}</label>
       <v-text-field
         v-model="user_template_info.organization"
         maxlength="150"
@@ -264,7 +270,7 @@
     </div>
 
     <div class="mb-3">
-      <label class="mb-1 d-block">{{$t('author')}}:</label>
+      <label class="mb-1 d-block">{{$t('author')}}</label>
       <v-text-field
         v-model="user_template_info.author"
         maxlength="150"
@@ -276,7 +282,7 @@
     </div>
 
     <div class="mb-3">
-      <label class="mb-1 d-block">{{$t('description')}}:</label>
+      <label class="mb-1 d-block">{{$t('description')}}</label>
       <v-textarea
         v-model="user_template_info.description"
         maxlength="1000"
@@ -288,7 +294,7 @@
     </div>
 
     <div class="mb-3">
-      <label class="mb-1 d-block">{{$t('instructions')}}: </label>
+      <label class="mb-1 d-block">{{$t('instructions')}}</label>
       <span style="font-size:12px;color:gray">Markdown<a href="https://www.markdownguide.org/cheat-sheet/" target="_blannk"><v-icon style="font-size:14px;">mdi-open-in-new</v-icon> </a></span>
       <v-textarea
         v-model="user_template_info.instructions"
@@ -298,6 +304,15 @@
         class="mt-2"
         :disabled="!isEditable"
       ></v-textarea>
+    </div>
+</div>
+
+<!--heading: what is selected-->
+<div v-if="ActiveNode && (ActiveNode.key || ActiveNode.prop_key) && ActiveNode.type !== 'template_root' && ActiveNode.type !== 'template_description'" class="tm-p-head">
+    <span class="tm-p-icon"><v-icon>{{ nodeTypeIcon(ActiveNode) }}</v-icon></span>
+    <div style="min-width:0">
+        <h2>{{ ActiveNode.title || ActiveNode.key || ActiveNode.prop_key }}</h2>
+        <div class="tm-p-type">{{ ActiveNode.type }}</div>
     </div>
 </div>
 
@@ -319,7 +334,7 @@
 
 <!--section container fields - only show for non-prop nodes -->
 <div v-if="ActiveNode && !ActiveNodeIsProp" class="mb-3">
-    <label class="mb-1 d-block">{{$t('label')}}:</label>
+    <label class="mb-1 d-block">{{$t('label')}}</label>
     <v-text-field
         v-model="ActiveNode.title"
         @input="markDirty"
@@ -330,10 +345,10 @@
         :disabled="!isEditable"
     ></v-text-field>
 </div>
-<div v-if="ActiveNode && !ActiveNodeIsProp && ActiveNode.key && coreTemplateParts[ActiveNode.key]" class="text-secondary font-small mb-3" style="font-size:small">Original label: {{coreTemplateParts[ActiveNode.key].title}} <span class="pl-3">Name: {{ActiveNode.key}}</span> <span class="pl-3">Type: {{ActiveNode.type}}</span>  </div>
+<div v-if="ActiveNode && !ActiveNodeIsProp && ActiveNode.key && coreTemplateParts[ActiveNode.key]" class="tm-hint mt-n2 mb-3"><span>Original label: {{coreTemplateParts[ActiveNode.key].title}}</span><span>Name: {{ActiveNode.key}}</span><span>Type: {{ActiveNode.type}}</span></div>
 
 <div v-if="ActiveNode && !ActiveNodeIsProp && (ActiveNode.type=='section' || ActiveNode.type=='section_container' || ActiveNode.type=='nested_array')" class="mb-3">
-    <label class="mb-1 d-block">{{$t('type')}}:</label>
+    <label class="mb-1 d-block">{{$t('type')}}</label>
     <v-text-field
         v-model="ActiveNode.type"
         disabled
@@ -343,7 +358,7 @@
     ></v-text-field>
 </div>
 <div v-else-if="ActiveNode && !ActiveNodeIsProp" class="mb-3">
-    <label class="mb-1 d-block">{{$t('type')}}:</label>
+    <label class="mb-1 d-block">{{$t('type')}}</label>
     <v-select
         v-model="ActiveNode.type"
         @change="markDirty"
@@ -402,7 +417,7 @@
 </v-row>
 
 <div v-if="ActiveNode && (ActiveNode.key || ActiveNode.prop_key) && !ActiveNodeIsProp" class="mb-3">
-    <label class="mb-1 d-block">{{$t('description')}}:</label>
+    <label class="mb-1 d-block">{{$t('description')}}</label>
     <v-textarea
         v-model="ActiveNode.help_text"
         @input="markDirty"
@@ -412,7 +427,7 @@
         :disabled="!isEditable"
     ></v-textarea>
 </div>
-<div v-if="ActiveNode && (ActiveNode.key || ActiveNode.prop_key) && !ActiveNodeIsProp && ActiveNode.key" class="text-secondary p-1 mb-3" style="font-size:small;">
+<div v-if="ActiveNode && (ActiveNode.key || ActiveNode.prop_key) && !ActiveNodeIsProp && ActiveNode.key" class="tm-hint mt-n2 mb-4">
     <div>{{$t("original_description")}}:</div>
     <div v-if="coreTemplatePartsHelpText(coreTemplateParts[ActiveNode.key])">            
         <div style="white-space: pre-wrap;">{{coreTemplatePartsHelpText(coreTemplateParts[ActiveNode.key])}}</div>
@@ -446,7 +461,7 @@
         <v-tab-item class="p-3 tab-display" v-if="ActiveNode.key && isControlField(ActiveNode.type) == true">
             <!--display-->
             <div v-if="ActiveNode.type!='simple_array'" class="mb-3">
-                <label class="mb-1 d-block">{{$t('data_type')}}:</label>
+                <label class="mb-1 d-block">{{$t('data_type')}}</label>
                 <v-select
                     v-model="ActiveNode.type"
                     @change="markDirty"
@@ -459,7 +474,7 @@
             </div>
 
             <div class="mb-3">
-                <label class="mb-1 d-block">{{$t('display')}}:</label>
+                <label class="mb-1 d-block">{{$t('display')}}</label>
                 <v-select
                     v-model="ActiveNode.display_type"
                     @change="markDirty"
@@ -472,7 +487,7 @@
             </div>
 
             <div v-if="ActiveNode.display_type=='textarea'" class="mb-3">
-                <label class="mb-1 d-block">{{$t("field_content_format")}}:</label>
+                <label class="mb-1 d-block">{{$t("field_content_format")}}</label>
                 <div class="text-secondary font-small mb-2">{{$t("field_content_format_help")}}</div>
                 <v-select
                     v-model="ActiveNode.content_format"
@@ -488,7 +503,7 @@
             </div>
 
             <div v-if="ActiveNode.display_type=='date'" class="mb-3">
-                <label class="mb-1 d-block">{{$t("field_date_format")}}:</label>
+                <label class="mb-1 d-block">{{$t("field_date_format")}}</label>
                 <div class="text-secondary font-small mb-2">{{$t("field_date_format_help")}}</div>
                 <v-select
                     :value="getNodeDateFormat(ActiveNode)"
@@ -510,7 +525,7 @@
             <!-- controlled vocab -->
             <template >
             <div class="mb-3" >
-                <label for="controlled_vocab">{{$t("controlled_vocabulary")}}:</label>
+                <label for="controlled_vocab">{{$t("controlled_vocabulary")}}</label>
                 <div class="template-controlled-vocabulary-panel">
 
 
@@ -533,7 +548,7 @@
             <!-- default -->
             <template >
                 <div class="mb-3" >
-                    <label for="controlled_vocab">{{$t("default")}}:</label>
+                    <label for="controlled_vocab">{{$t("default")}}</label>
                     <div class="bg-white" style="max-height:300px;overflow:auto;" v-if="ActiveNode && ActiveNode.type=='array'">
                         
                         <table-grid-component
@@ -584,7 +599,7 @@
         </v-tab-item>
         <v-tab-item class="p-3 tab-rules" v-if="ActiveNode && isControlField(ActiveNode.type)">
             <div class="mb-3" >
-                <label for="controlled_vocab">{{$t("validation_rules")}}:</label>
+                <label for="controlled_vocab">{{$t("validation_rules")}}</label>
                 <div class="bg-white border">
                     <validation-rules-component @update:value="RulesUpdate"  v-model="ActiveNode.rules"  class="m-2 pb-2" />
                 </div>
@@ -593,7 +608,7 @@
 
         <v-tab-item class="p-3 tab-json">
             <div class="mb-3" >
-                <label for="controlled_vocab">{{$t("json")}}:</label>
+                <label for="controlled_vocab">{{$t("json")}}</label>
                 <div class="bg-white border" :style="ActiveNode && ActiveNode.type === 'nested_array' ? 'max-height: 300px; overflow-y: auto;' : ''">
                     <pre>{{ActiveNode}}</pre>
                 </div>
@@ -604,13 +619,7 @@
 </template>
 
 
-<div class="mb-3 p-2 elevation-2" v-if="ActiveNode && (ActiveNode.type=='section' || ActiveNode.type=='array' || ActiveNode.type=='nested_array')">
-    <label for="name">{{$t("available_items")}}:</label>
-    <div class="border bg-light">        
-    <nada-treeview-field v-model="CoreTreeItems"></nada-treeview-field>
-    <?php /* <pre>{{CoreTreeItems}}</pre> */ ?>
-    </div>
-</div>
+<!-- available items: right sidebar (index.php) -->
 
 <?php /*  [<pre>{{ActiveNode}}</pre>] */ ?>
 

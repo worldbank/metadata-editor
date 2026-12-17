@@ -95,6 +95,15 @@ class Templates extends MY_Controller {
 			$template_icon_url = $this->schema_registry->get_schema_icon_full_url($user_template['data_type']);
 		}
 
+		$can_duplicate_template = $this->ion_auth->is_admin();
+		if (!$can_duplicate_template) {
+			try {
+				$can_duplicate_template = (bool)$this->editor_acl->has_access('template_manager', 'duplicate');
+			} catch (Exception $e) {
+				$can_duplicate_template = false;
+			}
+		}
+
 		$this->load->library('Editor_project_modules');
 		$data_type = isset($user_template['data_type']) ? $user_template['data_type'] : null;
 		$editor_project_modules = Editor_project_modules::modules_for_data_type($data_type);
@@ -106,6 +115,7 @@ class Templates extends MY_Controller {
 			'translations'=>$this->lang->language,
 			'template_icon_url'=>$template_icon_url,
 			'user_has_edit_access'=>$user_has_edit_access,
+			'can_duplicate_template'=>$can_duplicate_template,
 			'editor_project_modules'=>$editor_project_modules,
 		);
 

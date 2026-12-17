@@ -166,5 +166,27 @@ $lang['template_change_remove']="Removed";
 $lang['import_template_help']="Import a template exported from this or another Metadata Editor.";
 $lang['template_json_file']="Template file (JSON)";
 
+/* template editor */
+$lang['back_to_templates']="Back to templates";
+$lang['search_fields']="Search fields";
+$lang['template_core_read_only']="This template comes with the application and cannot be edited. Duplicate it to make your own version.";
+$lang['template_generated_read_only']="This template is generated from a custom schema and cannot be edited. Duplicate it to make your own version.";
+$lang['template_no_edit_access']="You can view this template but not change it.";
+$lang['resize_tree']="Drag to resize the tree";
+$lang['available_items_select_section']="Select a section in the tree to see the fields you can add to it.";
+$lang['duplicate_to_edit']="Duplicate to edit";
+$lang['template_tree_actions']="Template tree actions";
+$lang['tree_add_field']="Add the selected available field";
+$lang['tree_remove_field']="Remove field";
+$lang['tree_add_section']="Add section";
+$lang['tree_remove_section']="Remove section";
+$lang['move_up']="Move up";
+$lang['move_down']="Move down";
+$lang['tree_cut_field']="Cut field, to paste it in another section";
+$lang['tree_paste_field']="Paste field";
+$lang['add_custom_field']="Add custom field";
+$lang['add_custom_table_field']="Add custom table field";
+$lang['add_custom_nested_field']="Add custom nested field";
+
 /* End of file template_manager_lang.php */
 /* Location: ./application/language/english/template_manager_lang.php */

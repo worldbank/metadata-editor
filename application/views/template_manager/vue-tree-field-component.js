@@ -737,21 +737,24 @@ Vue.component('nada-treeview-field', {
     template: `
             <div class="nada-treeview-component">
 
-            <v-container fluid class="p-1 pt-2">
+            <v-container fluid class="pa-0">
             
             <v-switch
               v-model="switchShowAll"
               :label="$t('show_all_elements')"
+              dense
+              hide-details
+              class="mt-0 px-3 pt-3 pb-2"
             ></v-switch>
             
 
-            <v-row>
-              <v-col cols="12" md="6" style="height: 100vh; overflow: auto;">
+            <v-row no-gutters>
+              <v-col cols="12" class="px-1">
 
-                <div class="p-3 border m-3 text-center" v-if="filteredItems.length==0">{{$t("no_items_available")}}</div>
+                <div class="tm-side-empty" v-if="filteredItems.length==0">{{$t("no_items_available")}}</div>
 
                 <v-treeview                   
-                    color="warning"
+                    color="primary"
                     open-all
                     :open.sync="initiallyOpen" 
                     :items="filteredItems" 
@@ -815,8 +818,8 @@ Vue.component('nada-treeview-field', {
 
                 </v-treeview>
               </v-col>
-              <v-col cols="12" md="6" style="height: 100vh; overflow: auto;">
-                <div v-if="activeNode.key" class="p-3">
+              <v-col cols="12">
+                <div v-if="activeNode.key" class="tm-field-detail">
                 
                   <div><strong>{{$t("description")}}</strong></div>
                   <v-simple-table dense>
@@ -864,9 +867,7 @@ Vue.component('nada-treeview-field', {
                     </div>
                 
                 </div>
-                <div v-else class="p-3 border m-3 text-center">
-                  <template v-if="switchShowAll==true">{{$t("click_to_edit")}}</template>
-                </div>
+                <div v-else-if="switchShowAll==true" class="tm-side-empty">{{$t("click_to_edit")}}</div>
               </v-col>
             </v-row>
             </v-container>

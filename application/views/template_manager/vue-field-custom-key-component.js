@@ -174,7 +174,7 @@ Vue.component('vue-custom-key-field', {
             <div class="vue-key-field">
 
               <div class="d-flex align-items-center mb-1">
-                <label for="key" class="mb-0 mr-2">{{$t("key")}}:</label>
+                <label for="key" class="mb-0 mr-2">{{$t("key")}}</label>
                 <v-icon
                     v-if="!is_editing"
                     small
