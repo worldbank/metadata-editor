@@ -673,6 +673,7 @@ class Collections extends MY_REST_Controller
 		$previous=notification_first_permission(
 			$this->Collection_acl_model->get_user_permissions($options['collection_id'], $options['user_id'])
 		);
+		$this->check_own_admin_access($previous, $options);
 		$result=$this->Collection_acl_model->add_user($options['collection_id'], $options['user_id'], $options['permissions']);
 		$this->load->library('Notification_service');
 		$this->notification_service->notify_permission_change(
@@ -744,6 +745,7 @@ class Collections extends MY_REST_Controller
 		$previous=notification_first_permission(
 			$this->Collection_acl_model->get_user_permissions($options['collection_id'], $options['user_id'])
 		);
+		$this->check_own_admin_access($previous, $options);
 		$result=$this->Collection_acl_model->update_user($options['collection_id'], $options['user_id'], $options['permissions']);
 		if ($previous !== null) {
 			$this->load->library('Notification_service');
@@ -1329,6 +1331,75 @@ class Collections extends MY_REST_Controller
 				'message' => $e->getMessage()
 			);
 			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+
+	/**
+	 * 
+	 * Everyone with access to a collection or its projects, including access from the
+	 * collections it is in. For the access page, so only for those who can manage access.
+	 * 
+	 */
+	function members_get($collection_id=null)
+	{
+		try{
+			$collection=$collection_id ? $this->Collection_model->select_single($collection_id) : null;
+
+			if (!$collection){
+				throw new Exception("Collection not found");
+			}
+
+			if (!$this->editor_acl->user_can_manage_collection_acl($collection_id, $this->api_user)) {
+				throw new Exception("You don't have permission to manage ACL for this collection");
+			}
+
+			$members=$this->Collection_acl_model->list_members($collection_id);
+
+			//parent collections where the user can change the access that comes from them
+			$manageable=array();
+			foreach($members as $member){
+				foreach(array('inherited_collection','inherited_projects') as $key){
+					$parent_id=$member[$key] ? $member[$key]['collection_id'] : null;
+					if ($parent_id && !isset($manageable[$parent_id])){
+						$manageable[$parent_id]=$this->editor_acl->user_can_manage_collection_acl($parent_id, $this->api_user);
+					}
+				}
+			}
+
+			$response=array(
+				'status'=>'success',
+				'collection'=>array(
+					'id'=>(int)$collection['id'],
+					'title'=>$collection['title']
+				),
+				'user_id'=>(int)$this->user_id,
+				'is_site_admin'=>(bool)$this->editor_acl->user_is_admin($this->api_user),
+				'manageable_parents'=>array_keys(array_filter($manageable)),
+				'members'=>$members
+			);
+
+			$this->set_response($response, REST_Controller::HTTP_OK);
+		}
+		catch(Exception $e){
+			$this->set_response(array(
+				'status'=>'failed',
+				'message'=>$e->getMessage()
+			), REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+
+	/**
+	 * 
+	 * Like removing: only site admins can lower their own admin role on a collection
+	 * 
+	 */
+	private function check_own_admin_access($previous, $options)
+	{
+		if ($previous==='admin' && $options['permissions']!=='admin'
+			&& $options['user_id']==$this->user_id && !$this->editor_acl->user_is_admin($this->api_user)){
+			throw new Exception("You cannot lower your own admin access");
 		}
 	}
 

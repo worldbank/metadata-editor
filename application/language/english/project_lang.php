@@ -585,7 +585,7 @@ $lang['collection_copied_successfully']="Collection copied successfully";
 $lang['collection_moved_successfully']="Collection moved successfully";
 
 // Additional missing translations
-$lang['manage_collection_access_control_description']="Control who can access this collection. Users need an Edit or Admin role to add or remove projects.";
+$lang['manage_collection_access_control_description']="Control who can access this collection. Users need to be a Collection editor or Collection owner to add or remove projects.";
 $lang['manage_project_access_description']="Control which users can access projects within this collection";
 $lang['select_source_and_target_collections_to_move_collection']="Select the source and target collections to move the collection";
 

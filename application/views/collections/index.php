@@ -54,6 +54,7 @@
             <global-sidebar active="collections"></global-sidebar>
             <v-login v-model="login_dialog"></v-login>
             <alert-dialog></alert-dialog>
+            <page-confirm-dialog></page-confirm-dialog>
             <v-toast></v-toast>
             <router-view :key="$route.path"></router-view>
             </v-app>
@@ -83,6 +84,10 @@
             echo $this->load->view("collections/vue-collection-picker-component.js", null, true);
             echo $this->load->view("collections/vue-edit-collection-component.js", null, true);
             echo $this->load->view("collections/vue-delete-collection-component.js", null, true);
+            echo $this->load->view("project/user-initials.js", null, true);
+            echo $this->load->view("metadata_editor/vue-page-confirm-component.js", null, true);
+            echo $this->load->view("collections/collection-roles.js", null, true);
+            echo $this->load->view("collections/vue-add-members-component.js", null, true);
             echo $this->load->view("collections/vue-manage-users-component.js", null, true);
             echo $this->load->view("collections/vue-copy-collection-component.js", null, true);
             echo $this->load->view("collections/vue-move-collection-component.js", null, true);

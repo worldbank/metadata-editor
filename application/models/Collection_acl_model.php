@@ -57,6 +57,99 @@ class Collection_acl_model extends ci_model {
     }
 
 
+    /**
+     * 
+     * Everyone with access to a collection or to its projects, including the access that
+     * comes from the collections it is in, and the owner
+     * 
+     * For each user:
+     *  - collection, projects: role given on this collection, or null
+     *  - inherited_collection, inherited_projects: strongest role from a parent
+     *    collection as array(role, collection_id, title), or null
+     * 
+     */
+    function list_members($collection_id)
+    {
+        $collection_id=(int)$collection_id;
+        $this->load->helper('collection_acl');
+        $this->load->model('Editor_owners_model');
+
+        $collection=$this->db->select('created_by')->where('id',$collection_id)->get('editor_collections')->row_array();
+        $owner_id=$collection ? (int)$collection['created_by'] : 0;
+        $members=array();
+
+        if ($owner_id){
+            $owner=$this->db->select('id as user_id,username,email')->where('id',$owner_id)->get('users')->row_array();
+            if ($owner){
+                $members[$owner_id]=$this->new_member($owner,true);
+            }
+        }
+
+        $tables=array(
+            'collection'=>'editor_collection_acl',
+            'projects'=>'editor_collection_project_acl'
+        );
+
+        foreach($tables as $kind=>$table){
+            //nearest collection first, so that it is the one shown when parents give the same role
+            $rows=$this->db->query('select a.user_id,a.permissions,a.collection_id,c.title,u.username,u.email
+                from editor_collections_tree t
+                inner join '.$table.' a on a.collection_id=t.parent_id
+                inner join editor_collections c on c.id=a.collection_id
+                inner join users u on u.id=a.user_id
+                where t.child_id='.$collection_id.'
+                order by t.depth')->result_array();
+
+            foreach($rows as $row){
+                $user_id=(int)$row['user_id'];
+                if (!isset($members[$user_id])){
+                    $members[$user_id]=$this->new_member($row,false);
+                }
+
+                $rank=collection_acl_permission_rank($row['permissions']);
+                if ((int)$row['collection_id']===$collection_id){
+                    if ($rank>collection_acl_permission_rank($members[$user_id][$kind])){
+                        $members[$user_id][$kind]=$row['permissions'];
+                    }
+                    continue;
+                }
+
+                $inherited=$members[$user_id]['inherited_'.$kind];
+                if ($rank>collection_acl_permission_rank($inherited ? $inherited['role'] : null)){
+                    $members[$user_id]['inherited_'.$kind]=array(
+                        'role'=>$row['permissions'],
+                        'collection_id'=>(int)$row['collection_id'],
+                        'title'=>$row['title']
+                    );
+                }
+            }
+        }
+
+        $members=$this->Editor_owners_model->add_display_names(array_values($members));
+
+        usort($members,function($a,$b){
+            return $b['is_owner']<=>$a['is_owner'] ?: strcasecmp($a['display_name'],$b['display_name']);
+        });
+
+        return $members;
+    }
+
+
+    private function new_member($user,$is_owner)
+    {
+        return array(
+            'user_id'=>(int)$user['user_id'],
+            'username'=>$user['username'],
+            'email'=>$user['email'],
+            'is_owner'=>$is_owner,
+            'collection'=>null,
+            'projects'=>null,
+            'inherited_collection'=>null,
+            'inherited_projects'=>null
+        );
+    }
+
+
     function add_user($collection_id,$user_id,$permissions)
     {
         $data=array(
