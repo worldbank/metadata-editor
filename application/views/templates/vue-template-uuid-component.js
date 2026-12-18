@@ -61,7 +61,7 @@ Vue.component('vue-template-uuid', {
             try {
                 await axios.post(CI.site_url + '/api/templates/uid/', {old_uid: this.template.uid, new_uid: this.trimmed});
                 EventBus.$emit('onSuccess', this.$t('template_uid_changed', {uid: this.trimmed}));
-                this.$emit('update-uuid', true);
+                this.$emit('update-uuid', this.trimmed);
                 this.saving = false;
                 this.dialog = false;
             } catch (error) {

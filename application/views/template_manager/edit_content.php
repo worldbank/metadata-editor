@@ -1,111 +1,85 @@
-<!-- Show available section containers when root node is selected -->
-<div v-if="ActiveNode && ActiveNode.type === 'template_root'" class="tm-root">
-    <!-- Template Description Preview Panel -->
-    <div class="mb-4 p-3 elevation-2 border" style="background-color: #fff;">
-        <h5 class="mb-3 d-flex align-items-center">
-            <v-icon class="mr-2" color="primary">mdi-information-outline</v-icon>
-            {{$t("description") || "Template Description"}}
-        </h5>
-        <v-row dense class="pl-3">
-            <v-col cols="12" md="6" v-if="user_template_info && user_template_info.uid">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('ID') || 'UID'}}</strong>
-                    <div class="mt-1" style="font-family: monospace; font-size: 0.875rem;">{{user_template_info.uid}}</div>
-                </div>
-            </v-col>
-            <v-col cols="12" md="6" v-if="user_template_info && user_template_info.name">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('name') || 'Name'}}</strong>
-                    <div class="mt-1">{{user_template_info.name}}</div>
-                </div>
-            </v-col>
-            <v-col cols="12" md="6" v-if="user_template_info && user_template_info.created">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('created') || 'Date Created'}}</strong>
-                    <div class="mt-1">{{formatDate(user_template_info.created)}}</div>
-                </div>
-            </v-col>
-            <v-col cols="12" md="6" v-if="user_template_info && user_template_info.changed">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('changed') || 'Date Changed'}}</strong>
-                    <div class="mt-1">{{formatDate(user_template_info.changed)}}</div>
-                </div>
-            </v-col>
-            
-            <v-col cols="12" md="6" v-if="user_template_info && user_template_info.data_type">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('type') || 'Type'}}</strong>
-                    <div class="mt-1">{{user_template_info.data_type}}</div>
-                </div>
-            </v-col>
-            <v-col cols="12" md="6" v-if="user_template_info && user_template_info.version">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('version') || 'Version'}}</strong>
-                    <div class="mt-1">{{user_template_info.version}}</div>
-                </div>
-            </v-col>
-            <v-col cols="12" md="6" v-if="user_template_info && user_template_info.lang">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('language') || 'Language'}}</strong>
-                    <div class="mt-1">{{user_template_info.lang}}</div>
-                </div>
-            </v-col>
-            <v-col cols="12" md="6" v-if="user_template_info && user_template_info.organization">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('organisation') || 'Organization'}}</strong>
-                    <div class="mt-1">{{user_template_info.organization}}</div>
-                </div>
-            </v-col>
-            <v-col cols="12" md="6" v-if="user_template_info && user_template_info.author">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('author') || 'Author'}}</strong>
-                    <div class="mt-1">{{user_template_info.author}}</div>
-                </div>
-            </v-col>
-            <v-col cols="12" v-if="user_template_info && user_template_info.description">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('description') || 'Description'}}</strong>
-                    <div class="mt-1" style="max-height: 200px; overflow-y: auto;background:#f6f7fb;border:1px solid #e2e6f0;border-radius:8px;padding:10px 12px;white-space: pre-wrap;">{{user_template_info.description}}</div>
-                </div>
-            </v-col>
-            <!--
-            <v-col cols="12" v-if="user_template_info && user_template_info.instructions">
-                <div class="mb-2">
-                    <strong class="text-secondary" style="font-size: 0.875rem;">{{$t('instructions') || 'Instructions'}}</strong>
-                    <div class="mt-1" style="white-space: pre-wrap;">{{user_template_info.instructions}}</div>
-                </div>
-            </v-col>
-            -->
-        </v-row>
-    </div>
+<!-- overview: shown when the root of the tree is selected -->
+<div v-if="ActiveNode && ActiveNode.type === 'template_root'" class="tm-overview">
 
-    <div v-if="applicableEditorProjectModules.length > 0" class="mb-3 p-2 elevation-2 border" style="background-color: #fff;">
-        <label class="mb-2 d-block">
-            <v-icon color="primary">mdi-view-dashboard-outline</v-icon>
-            <strong>{{$t('project_editor_modules')}}</strong>
-        </label>
-        <div class="text-secondary font-small mb-2">{{$t('project_editor_modules_help')}}</div>
-        <div class="border bg-light p-3">
-            <div
-                v-for="module in applicableEditorProjectModules"
-                :key="module.id"
-                class="border-bottom pb-1 mb-1"
-                style="padding: 2px 0;"
-            >
-                <v-switch
-                    :input-value="isEditorProjectModuleVisible(module)"
-                    @change="setEditorProjectModuleVisible(module, $event)"
-                    :label="editorProjectModuleLabel(module)"
-                    hide-details
-                    :disabled="!isEditable"
-                    class="mt-0 mb-0"
-                    dense
-                ></v-switch>
+    <!-- facts -->
+    <v-card class="page-card">
+        <dl class="ov-facts tm-ov-facts">
+            <div class="ov-fact">
+                <dt>{{ $t('template_uid') }}</dt>
+                <dd class="ov-idno">
+                    <span class="ov-mono">{{ user_template_info.uid }}</span>
+                    <button type="button" class="ov-edit" @click="copyTemplateUid" :title="$t('copy')" :aria-label="$t('copy') + ' UID'"><v-icon small>mdi-content-copy</v-icon></button>
+                    <button v-if="isEditable" type="button" class="ov-edit" @click="changeTemplateUid" :title="$t('change_template_uid')" :aria-label="$t('change_template_uid')"><v-icon small>mdi-pencil-outline</v-icon></button>
+                </dd>
             </div>
-        </div>
-    </div>
+            <div class="ov-fact">
+                <dt>{{ $t('type') }}</dt>
+                <dd>{{ templateTypeName }}</dd>
+            </div>
+            <div class="ov-fact">
+                <dt>{{ $t('template_kind') }}</dt>
+                <dd>{{ $t('template_kind_' + templateKind) }}</dd>
+            </div>
+            <div class="ov-fact">
+                <dt>{{ $t('language') }}</dt>
+                <dd>{{ (user_template_info.lang || '—').toUpperCase() }}</dd>
+            </div>
+            <div class="ov-fact">
+                <dt>{{ $t('version') }}</dt>
+                <dd>{{ user_template_info.version || '—' }}</dd>
+            </div>
+            <div class="ov-fact" v-if="user_template_info.owner_name">
+                <dt>{{ $t('owner') }}</dt>
+                <dd>{{ user_template_info.owner_name }}</dd>
+            </div>
+            <div class="ov-fact" v-if="user_template_info.organization">
+                <dt>{{ $t('organisation') }}</dt>
+                <dd>{{ user_template_info.organization }}</dd>
+            </div>
+            <div class="ov-fact" v-if="user_template_info.created">
+                <dt>{{ $t('created') }}</dt>
+                <dd>{{ formatDate(user_template_info.created) }}</dd>
+            </div>
+            <div class="ov-fact" v-if="user_template_info.changed">
+                <dt>{{ $t('template_changed_on') }}</dt>
+                <dd>
+                    {{ formatDate(user_template_info.changed) }}
+                    <span v-if="user_template_info.changed_by_name" class="ov-muted">{{ $t('by') }} {{ user_template_info.changed_by_name }}</span>
+                </dd>
+            </div>
+        </dl>
+    </v-card>
 
-    <div v-if="MissingSectionContainers && MissingSectionContainers.length > 0" class="mb-3 p-2 elevation-2 border" style="background-color: #fff;">
+    <div class="tm-ov-columns">
+        <div class="tm-ov-col">
+
+            <!-- structure -->
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <h6 class="page-card-title">{{ $t('template_structure') }}</h6>
+                </div>
+                <div class="tm-ov-stats">
+                    <div class="tm-ov-stat"><b>{{ templateStats.containers }}</b><span>{{ $t('template_stat_groups') }}</span></div>
+                    <div class="tm-ov-stat"><b>{{ templateStats.sections }}</b><span>{{ $t('template_stat_sections') }}</span></div>
+                    <div class="tm-ov-stat"><b>{{ templateStats.fields }}</b><span>{{ $t('template_stat_fields') }}</span></div>
+                    <div class="tm-ov-stat"><b>{{ templateStats.custom }}</b><span>{{ $t('template_stat_custom') }}</span></div>
+                </div>
+            </v-card>
+
+            <!-- checks -->
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <h6 class="page-card-title">
+                        {{ $t('template_checks') }}
+                        <span v-if="templateIssueCount" class="page-group-count">{{ templateIssueCount }}</span>
+                    </h6>
+                </div>
+                <div class="ov-card-body">
+                    <div v-if="!templateIssueCount" class="tm-ov-ok">
+                        <v-icon small color="success">mdi-check-circle-outline</v-icon>{{ $t('template_no_issues') }}
+                    </div>
+
+                    <div v-if="MissingSectionContainers && MissingSectionContainers.length > 0" class="tm-ov-check">
         <label for="name" class="mb-2 d-block">
             
             <v-icon color="warning">mdi-alert-circle</v-icon>
@@ -139,9 +113,9 @@
                 </div>
             </div>
         </div>
-    </div>
+                    </div>
 
-    <div v-if="FieldsDirectlyUnderSectionContainer && FieldsDirectlyUnderSectionContainer.length > 0" class="mb-3 p-2 elevation-2 border" style="background-color: #fff;">
+                    <div v-if="FieldsDirectlyUnderSectionContainer && FieldsDirectlyUnderSectionContainer.length > 0" class="tm-ov-check">
         <label class="mb-2 d-block">
             <v-icon color="warning">mdi-alert-circle</v-icon>
             <strong>{{$t("fields_directly_under_section_container")}}</strong>
@@ -168,9 +142,9 @@
                 </div>
             </div>
         </div>
-    </div>
+                    </div>
 
-    <div v-if="TemplateValidationIssues && TemplateValidationIssues.length > 0" class="mb-3 p-2 elevation-2 border" style="background-color: #fff;">
+                    <div v-if="TemplateValidationIssues && TemplateValidationIssues.length > 0" class="tm-ov-check">
         <label class="mb-2 d-block">
             <v-icon color="warning">mdi-alert-circle</v-icon>
             <strong>{{$t("invalid_template_keys")}}</strong>
@@ -195,6 +169,135 @@
                     <v-icon color="#007bff" title="Open field">mdi-chevron-right</v-icon>
                 </div>
             </div>
+        </div>
+                    </div>
+                </div>
+            </v-card>
+
+            <!-- project editor modules -->
+            <v-card v-if="applicableEditorProjectModules.length > 0" class="page-card">
+                <div class="page-card-head">
+                    <h6 class="page-card-title">{{ $t('project_editor_modules') }}</h6>
+                </div>
+                <div class="ov-card-body tm-ov-modules">
+        <label class="mb-2 d-block">
+            <v-icon color="primary">mdi-view-dashboard-outline</v-icon>
+            <strong>{{$t('project_editor_modules')}}</strong>
+        </label>
+        <div class="text-secondary font-small mb-2">{{$t('project_editor_modules_help')}}</div>
+        <div class="border bg-light p-3">
+            <div
+                v-for="module in applicableEditorProjectModules"
+                :key="module.id"
+                class="border-bottom pb-1 mb-1"
+                style="padding: 2px 0;"
+            >
+                <v-switch
+                    :input-value="isEditorProjectModuleVisible(module)"
+                    @change="setEditorProjectModuleVisible(module, $event)"
+                    :label="editorProjectModuleLabel(module)"
+                    hide-details
+                    :disabled="!isEditable"
+                    class="mt-0 mb-0"
+                    dense
+                ></v-switch>
+            </div>
+        </div>
+                </div>
+            </v-card>
+        </div>
+
+        <div class="tm-ov-col">
+
+            <!-- usage -->
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <h6 class="page-card-title">{{ $t('template_used_by') }}</h6>
+                </div>
+                <div class="ov-card-body">
+                    <div class="ov-row">
+                        <div class="ov-row-main">
+                            <div class="ov-value">{{ templateUsageLabel }}</div>
+                            <div v-if="user_template_info.version_count" class="ov-sub">{{ $t('template_versions_count', {count: user_template_info.version_count.toLocaleString()}) }}</div>
+                        </div>
+                    </div>
+                    <div class="ov-row">
+                        <div class="ov-row-main">
+                            <div class="ov-value" v-if="user_template_info.default">
+                                <v-icon small color="success">mdi-check-circle-outline</v-icon> {{ $t('template_is_default_for', {type: templateTypeName}) }}
+                            </div>
+                            <div class="ov-value ov-muted" v-else>{{ $t('template_not_default_for', {type: templateTypeName}) }}</div>
+                        </div>
+                        <v-btn v-if="canSetDefaultTemplate && !user_template_info.default" class="page-btn" outlined small @click="makeDefaultTemplate()">{{ $t('set_as_default') }}</v-btn>
+                    </div>
+                </div>
+            </v-card>
+
+            <!-- people -->
+            <v-card v-if="isEditable" class="page-card">
+                <div class="page-card-head">
+                    <h6 class="page-card-title">
+                        {{ $t('template_people') }}
+                        <span v-if="overview_people.length" class="page-group-count">{{ overview_people.length + 1 }}</span>
+                    </h6>
+                    <div class="page-card-actions">
+                        <v-btn class="page-btn" outlined small @click="dialog_share = true">
+                            <v-icon small left>mdi-account-plus-outline</v-icon>{{ $t('share') }}
+                        </v-btn>
+                    </div>
+                </div>
+                <div class="ov-card-body">
+                    <div class="ov-tags">
+                        <span v-if="user_template_info.owner_name" class="ov-tag ov-person-tag">
+                            <span class="ov-avatar">{{ personInitials(user_template_info.owner_name) }}</span>
+                            <span>{{ user_template_info.owner_name }}</span>
+                            <span class="ov-role is-admin">{{ $t('owner') }}</span>
+                        </span>
+                        <span v-for="person in overview_people" :key="person.user_id" class="ov-tag ov-person-tag" :title="person.email">
+                            <span class="ov-avatar">{{ personInitials(person.display_name || person.username) }}</span>
+                            <span>{{ person.display_name || person.username }}</span>
+                            <span v-if="person.permissions === 'admin' || person.permissions === 'edit'" class="ov-role" :class="'is-' + person.permissions">{{ roleLabel(person.permissions) }}</span>
+                        </span>
+                    </div>
+                    <div v-if="!overview_people.length" class="ov-empty">{{ $t('template_not_shared') }}</div>
+                </div>
+            </v-card>
+
+            <!-- recent changes -->
+            <v-card v-if="isEditable" class="page-card">
+                <div class="page-card-head">
+                    <h6 class="page-card-title">{{ $t('template_recent_changes') }}</h6>
+                    <div class="page-card-actions" v-if="overview_revisions_total">
+                        <v-btn class="page-btn" outlined small @click="dialog_revisions = true">{{ $t('template_all_revisions') }}</v-btn>
+                    </div>
+                </div>
+                <div class="ov-card-body">
+                    <div v-if="!overview_revisions.length" class="ov-empty">{{ $t('template_no_revisions') }}</div>
+                    <div v-for="entry in overview_revisions" :key="entry.id" class="ov-row">
+                        <span class="ov-avatar">{{ personInitials(entry.user_name || entry.username || '?') }}</span>
+                        <div class="ov-row-main">
+                            <div class="ov-value">{{ entry.user_name || entry.username || $t('unknown') }}</div>
+                            <div class="ov-sub" :title="revisionDateTitle(entry.created)">{{ revisionDateLabel(entry.created) }}</div>
+                        </div>
+                    </div>
+                </div>
+            </v-card>
+
+            <!-- description -->
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <h6 class="page-card-title">{{ $t('description') }}</h6>
+                    <div class="page-card-actions">
+                        <v-btn class="page-btn" outlined small @click="selectTemplateDescription()">
+                            <v-icon small left>{{ isEditable ? 'mdi-pencil-outline' : 'mdi-eye-outline' }}</v-icon>{{ isEditable ? $t('edit') : $t('view') }}
+                        </v-btn>
+                    </div>
+                </div>
+                <div class="ov-card-body">
+                    <div v-if="user_template_info.description" class="tm-ov-text" dir="auto">{{ user_template_info.description }}</div>
+                    <div v-else class="ov-empty">{{ $t('template_no_description') }}</div>
+                </div>
+            </v-card>
         </div>
     </div>
 </div>

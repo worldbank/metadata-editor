@@ -19,6 +19,9 @@
   <script src="<?php echo base_url(); ?>vue-app/assets/sortable.min.js"></script>
   <script src="<?php echo base_url(); ?>vue-app/assets/vuedraggable.umd.min.js"></script>
   <script src="<?php echo base_url(); ?>vue-app/assets/lodash.min.js"></script>
+  <script src="<?php echo base_url();?>vue-app/assets/moment-with-locales.min.js"></script>
+  <script src="<?php echo base_url(); ?>vue-app/assets/vue-json-pretty.min.js"></script>
+  <link href="<?php echo base_url();?>vue-app/assets/vue-json-pretty.min.css" rel="stylesheet">
 
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/css/adminlte.min.css">
   <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
@@ -498,6 +501,10 @@
       letter-spacing: normal;
       text-transform: none;
     }
+    #app .tm-actions .v-btn.tm-more {
+      min-width: 0;
+      padding: 0 7px;
+    }
     #app .tm-actions .v-btn.v-btn--outlined {
       border-color: #cfd5e3;
       background: #fff;
@@ -660,6 +667,89 @@
       color: #1b2440;
       font-size: 14px;
     }
+    /* overview (root of the tree): cards on the grey page, like the project overview */
+    .tm-props.is-overview {
+      max-width: 1180px;
+      padding: 0;
+      background: transparent;
+      border: 0;
+    }
+    .tm-overview {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .tm-ov-facts {
+      padding: 16px 20px;
+    }
+    .tm-ov-columns {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    .tm-ov-col {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+    @media (max-width: 1280px) {
+      .tm-ov-columns { grid-template-columns: minmax(0, 1fr); }
+    }
+    .tm-ov-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      padding: 14px 20px 16px;
+      gap: 12px;
+    }
+    .tm-ov-stat b {
+      display: block;
+      font-size: 20px;
+      font-weight: 600;
+      color: #1b2440;
+      line-height: 1.2;
+    }
+    .tm-ov-stat span {
+      font-size: 12px;
+      color: #5c6378;
+    }
+    .tm-ov-ok {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 0;
+      font-size: 13px;
+      color: #1d6b47;
+    }
+    .tm-ov-check {
+      padding: 10px 0;
+    }
+    .tm-ov-check + .tm-ov-check {
+      border-top: 1px solid #eef0f5;
+    }
+    #app .tm-ov-check label {
+      font-size: 13.5px;
+    }
+    #app .tm-ov-check .border.bg-light {
+      background: #f6f7fb !important;
+      border-color: #e3e6ef !important;
+      border-radius: 8px;
+    }
+    .tm-ov-text {
+      max-height: 220px;
+      overflow: auto;
+      padding: 6px 0 10px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: #1b2440;
+      white-space: pre-wrap;
+    }
+    #app .tm-overview .page-btn {
+      text-transform: none;
+      letter-spacing: normal;
+    }
+
     /* heading row: like the section header in the project editor, with a rule under it */
     .tm-p-head {
       display: flex;
@@ -835,8 +925,17 @@
 
   <?php
   $user = $this->session->userdata('username');
+  $this->load->library('Editor_acl');
+  $can_template_admin = false;
+  try {
+    $can_template_admin = (bool)$this->editor_acl->has_access('template_manager', 'admin');
+  } catch (Exception $e) {
+    $can_template_admin = false;
+  }
   $user_info = array_merge(array(
     'username' => $user,
+    'user_id' => (int)$this->session->userdata('user_id'),
+    'can_template_admin' => $can_template_admin,
     'is_logged_in' => !empty($user),
     'is_admin' => $this->ion_auth->is_admin(),
     'can_access_site_admin' => $this->ion_auth->can_access_site_admin(),
@@ -866,6 +965,17 @@
 
       <vue-global-site-header></vue-global-site-header>
       <global-sidebar active="templates"></global-sidebar>
+      <alert-dialog></alert-dialog>
+      <page-confirm-dialog></page-confirm-dialog>
+      <v-toast></v-toast>
+
+      <!-- dialogs of the ⋮ menu (same as the templates list) -->
+      <template v-if="isEditable">
+        <vue-template-share v-if="user_template_info.data_type !== 'admin_meta'" v-model="dialog_share" :template="user_template_info"></vue-template-share>
+        <vue-template-acl v-else v-model="dialog_share" :template="user_template_info"></vue-template-acl>
+        <vue-template-revision-history v-model="dialog_revisions" :template="user_template_info"></vue-template-revision-history>
+        <vue-template-uuid v-model="dialog_uuid" :template="user_template_info" @update-uuid="onUidChanged"></vue-template-uuid>
+      </template>
 
       <div class="pa-0 tm-page">
 
@@ -901,6 +1011,65 @@
             <v-btn outlined depressed small @click="cancelTemplate()">
               <v-icon left small>mdi-arrow-left</v-icon>{{ $t('back_to_templates') }}
             </v-btn>
+
+            <v-menu offset-y left>
+              <template v-slot:activator="{ on, attrs }">
+                <v-btn outlined depressed small class="tm-more" v-bind="attrs" v-on="on" :title="$t('more_actions')" :aria-label="$t('more_actions')">
+                  <v-icon small>mdi-dots-vertical</v-icon>
+                </v-btn>
+              </template>
+              <v-list dense class="datafiles-menu">
+                <v-list-item v-if="can_duplicate_template" :disabled="duplicating" @click="duplicateTemplate()">
+                  <v-list-item-icon><v-icon small>mdi-content-copy</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('duplicate') }}</v-list-item-title>
+                </v-list-item>
+                <v-list-item v-if="canSetDefaultTemplate && !user_template_info.default" @click="makeDefaultTemplate()">
+                  <v-list-item-icon><v-icon small>mdi-check-circle-outline</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('make_default_for', {type: templateTypeName}) }}</v-list-item-title>
+                </v-list-item>
+                <v-divider v-if="can_duplicate_template || (canSetDefaultTemplate && !user_template_info.default)" class="my-1"></v-divider>
+
+                <v-list-item @click="openTemplatePage('/templates/preview/')">
+                  <v-list-item-icon><v-icon small>mdi-eye-outline</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('preview') }}</v-list-item-title>
+                </v-list-item>
+                <v-list-item @click="openTemplatePage('/templates/table/')">
+                  <v-list-item-icon><v-icon small>mdi-table</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('template_as_table') }}</v-list-item-title>
+                </v-list-item>
+                <v-list-item @click="openTemplatePage('/templates/pdf/')">
+                  <v-list-item-icon><v-icon small>mdi-file-pdf-box</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('pdf') }}</v-list-item-title>
+                </v-list-item>
+                <v-list-item @click="openTemplatePage('/api/templates/')">
+                  <v-list-item-icon><v-icon small>mdi-code-json</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('export_json') }}</v-list-item-title>
+                </v-list-item>
+
+                <template v-if="isEditable">
+                  <v-divider class="my-1"></v-divider>
+                  <v-list-item @click="dialog_share = true">
+                    <v-list-item-icon><v-icon small>mdi-account-multiple-outline</v-icon></v-list-item-icon>
+                    <v-list-item-title>{{ $t('share') }}</v-list-item-title>
+                  </v-list-item>
+                  <v-list-item @click="dialog_revisions = true">
+                    <v-list-item-icon><v-icon small>mdi-history</v-icon></v-list-item-icon>
+                    <v-list-item-title>{{ $t('revisions') }}</v-list-item-title>
+                  </v-list-item>
+                  <v-list-item @click="changeTemplateUid()">
+                    <v-list-item-icon><v-icon small>mdi-key-outline</v-icon></v-list-item-icon>
+                    <v-list-item-title>{{ $t('change_template_uid') }}</v-list-item-title>
+                  </v-list-item>
+                  <template v-if="canDeleteTemplate">
+                    <v-divider class="my-1"></v-divider>
+                    <v-list-item class="datafiles-menu-danger" @click="deleteTemplate()">
+                      <v-list-item-icon><v-icon small>mdi-delete-outline</v-icon></v-list-item-icon>
+                      <v-list-item-title>{{ $t('delete') }}</v-list-item-title>
+                    </v-list-item>
+                  </template>
+                </template>
+              </v-list>
+            </v-menu>
           </div>
         </header>
 
@@ -1004,7 +1173,7 @@
             <!-- content -->
             <div class="main-content-container p-3 tm-column-scroll">
 
-              <div class="tm-props section-form">
+              <div class="tm-props section-form" :class="{'is-overview': isOverview}">
                 <?php echo $this->load->view('template_manager/edit_content', null, true); ?>
               </div>
             </div>
@@ -1013,7 +1182,7 @@
           <!-- end content -->
 
           <!-- available items: fields from the schema to add to the selected section -->
-          <aside v-if="isEditable" class="tm-side" :aria-label="$t('available_items')">
+          <aside v-if="isEditable && !isOverview" class="tm-side" :aria-label="$t('available_items')">
             <div class="tm-side-head">{{ $t('available_items') }}</div>
             <div class="tm-side-body">
               <nada-treeview-field
@@ -1501,6 +1670,18 @@
     <?php include_once __DIR__ . '/../metadata_editor/vue-global-codelist-codes-grid-component.js'; ?>
     <?php include_once __DIR__ . '/vue-template-controlled-vocabulary-component.js'; ?>
     <?php include_once __DIR__ . '/vue-prop-edit-component.js'; ?>
+    <?php echo $this->load->view("vue/vue-global-eventbus.js", null, true); ?>
+    <?php echo $this->load->view("vue/vue-alert-dialog-component.js", null, true); ?>
+    <?php echo $this->load->view("metadata_editor/vue-toast-component.js", null, true); ?>
+    <?php echo $this->load->view("metadata_editor/vue-page-confirm-component.js", null, true); ?>
+    <?php echo $this->load->view("project/short-date.js", null, true); ?>
+    <?php echo $this->load->view("project/user-initials.js", null, true); ?>
+    Vue.component('VueJsonPretty', VueJsonPretty.default);
+    <?php include_once __DIR__ . '/../templates/vue-template-people-component.js'; ?>
+    <?php include_once __DIR__ . '/../templates/vue-template-share-component.js'; ?>
+    <?php include_once __DIR__ . '/../templates/vue-template-acl-component.js'; ?>
+    <?php include_once __DIR__ . '/../templates/vue-template-revision-history.js'; ?>
+    <?php include_once __DIR__ . '/../templates/vue-template-uuid-component.js'; ?>
     <?php echo $this->load->view("editor_common/global-site-header-component.js", null, true); ?>
     <?php echo $this->load->view("editor_common/global-sidebar-component.js", null, true); ?>
 
@@ -1906,6 +2087,12 @@
           user_has_edit_access: user_has_edit_access,
           can_duplicate_template: can_duplicate_template,
           duplicating: false,
+          dialog_share: false,
+          dialog_revisions: false,
+          overview_people: [],
+          overview_revisions: [],
+          overview_revisions_total: 0,
+          dialog_uuid: false,
           // tree column width (tree + tool bar), kept between visits
           treeWidthDefault: 340,
           treeWidthMin: 240,
@@ -1995,6 +2182,7 @@
         }
       },
       created: function() {
+        this.loadOverview();
         this.init_template();
         this.init_tree();
         this.loadSchemaFields();
@@ -3443,10 +3631,134 @@
               return;
             }
           } catch (error) {
-            const data = error && error.response && error.response.data;
-            alert(this.$t('failed') + ': ' + ((data && (data.message || data.error)) || (typeof data === 'string' ? data : '')));
+            this.$alert(this.templateErrorText(error), {color: 'error'});
           }
           this.duplicating = false;
+        },
+        loadOverview: function() {
+          this.loadOverviewPeople();
+          this.loadOverviewRevisions();
+        },
+        loadOverviewPeople: async function() {
+          if (!this.isEditable) {
+            return;
+          }
+          const uid = this.user_template_info.uid;
+          const url = this.user_template_info.data_type === 'admin_meta'
+            ? '/api/admin-metadata/acl/' + uid
+            : '/api/templates/share/' + uid;
+          try {
+            const response = await axios.get(CI.site_url + url);
+            this.overview_people = (response.data && response.data.users) || [];
+          } catch (error) {
+            this.overview_people = [];
+          }
+        },
+        loadOverviewRevisions: async function() {
+          if (!this.isEditable) {
+            return;
+          }
+          try {
+            const response = await axios.get(CI.site_url + '/api/templates/revisions/' + this.user_template_info.uid, {params: {limit: 5, offset: 0}});
+            const data = (response.data && response.data.data) || {};
+            this.overview_revisions = data.history || [];
+            this.overview_revisions_total = parseInt(data.total, 10) || 0;
+          } catch (error) {
+            this.overview_revisions = [];
+          }
+        },
+        personInitials: function(name) {
+          return userInitials({display_name: name || '?'});
+        },
+        roleLabel: function(permission) {
+          const labels = {view: 'role_viewer', edit: 'role_editor', admin: 'role_admin'};
+          return labels[permission] ? this.$t(labels[permission]) : permission;
+        },
+        revisionDateLabel: function(date) {
+          return shortDate(moment(date), this.$t.bind(this));
+        },
+        revisionDateTitle: function(date) {
+          return moment(date).format('LLL');
+        },
+        selectTemplateDescription: function() {
+          const root = (this.UserTreeItemsWithRoot || [])[0];
+          const node = root && (root.items || []).find(item => item.type === 'template_description');
+          if (node) {
+            store.commit('activeNode', node);
+            this.tree_active_items = ['template_description'];
+          }
+        },
+        templateErrorText: function(error) {
+          const data = error && error.response && error.response.data;
+          if (data && (data.message || data.error)) {
+            return data.message || data.error;
+          }
+          if (typeof data === 'string' && data) {
+            return data;
+          }
+          return (error && error.message) || this.$t('failed');
+        },
+        openTemplatePage: function(path) {
+          window.open(CI.site_url + path + this.user_template_info.uid);
+        },
+        makeDefaultTemplate: async function() {
+          const info = this.user_template_info;
+          try {
+            await axios.post(CI.site_url + '/api/templates/default/' + info.data_type + '/' + info.uid, {});
+            info.default = true;
+            EventBus.$emit('onSuccess', this.$t('template_default_set', {type: this.templateTypeName, name: info.name}));
+          } catch (error) {
+            this.$alert(this.templateErrorText(error), {color: 'error'});
+          }
+        },
+        // UID change and delete leave this page: unsaved changes would be lost
+        hasUnsavedChanges: function() {
+          if (this.is_dirty) {
+            this.$alert(this.$t('save_changes_first'), {color: 'info'});
+            return true;
+          }
+          return false;
+        },
+        changeTemplateUid: function() {
+          if (!this.hasUnsavedChanges()) {
+            this.dialog_uuid = true;
+          }
+        },
+        onUidChanged: function(uid) {
+          if (uid && uid !== true) {
+            window.location.href = CI.site_url + '/templates/edit/' + encodeURIComponent(uid);
+          }
+        },
+        deleteTemplate: async function() {
+          if (this.hasUnsavedChanges()) {
+            return;
+          }
+          const info = this.user_template_info;
+          const projects = info.project_count || 0;
+          const versions = info.version_count || 0;
+          if (projects + versions > 0) {
+            const used = projects === 1 ? this.$t('template_projects_one') : this.$t('template_projects', {count: projects.toLocaleString()});
+            const text = versions
+              ? this.$t('template_in_use_versions', {name: info.name, projects: used, count: versions.toLocaleString()})
+              : this.$t('template_in_use', {name: info.name, projects: used});
+            this.$alert(text, {title: this.$t('template_cannot_delete'), color: 'info'});
+            return;
+          }
+          const ok = await PageConfirm.ask({
+            title: this.$t('delete_template_title'),
+            message: this.$t('delete_template_message', {name: info.name}),
+            confirmLabel: this.$t('delete'),
+            danger: true
+          });
+          if (!ok) {
+            return;
+          }
+          try {
+            await axios.post(CI.site_url + '/api/templates/delete/' + info.uid, {});
+            window.location.href = CI.site_url + '/templates';
+          } catch (error) {
+            this.$alert(this.templateErrorText(error), {color: 'error'});
+          }
         },
         cancelTemplate: function() {
           window.location.href = CI.base_url + '/editor/templates';
@@ -3573,6 +3885,17 @@
         }
       },
       watch: {
+        // the overview shows people and recent changes: refresh after the dialogs close
+        dialog_share: function(open) {
+          if (!open) {
+            this.loadOverviewPeople();
+          }
+        },
+        dialog_revisions: function(open) {
+          if (!open) {
+            this.loadOverviewRevisions();
+          }
+        },
         activeNodeDeepLinkKey: function(newKey, oldKey) {
           if (!this.deep_link_ready || newKey === oldKey) {
             return;
@@ -3650,6 +3973,63 @@
             return 'core';
           }
           return this.isReadOnlyTemplate ? 'generated' : 'custom';
+        },
+        isOverview: function() {
+          return !!(this.ActiveNode && this.ActiveNode.type === 'template_root');
+        },
+        // counts for the overview: groups, sections, fields (arrays count once), custom fields
+        templateStats: function() {
+          const stats = {containers: 0, sections: 0, fields: 0, custom: 0};
+          const walk = function(items) {
+            (items || []).forEach(function(item) {
+              if (!item || typeof item !== 'object') {
+                return;
+              }
+              if (item.type === 'section_container') {
+                stats.containers++;
+              } else if (item.type === 'section') {
+                stats.sections++;
+              } else {
+                stats.fields++;
+                if (isExtensionTemplateNode(item) || isAdditionalTemplateKey(item.key)) {
+                  stats.custom++;
+                }
+              }
+              if (item.type === 'section_container' || item.type === 'section') {
+                walk(item.items);
+              }
+            });
+          };
+          walk(this.UserTemplate && this.UserTemplate.items);
+          return stats;
+        },
+        templateIssueCount: function() {
+          return (this.MissingSectionContainers || []).length
+            + (this.FieldsDirectlyUnderSectionContainer || []).length
+            + (this.TemplateValidationIssues || []).length;
+        },
+        templateUsageLabel: function() {
+          const count = this.user_template_info.project_count || 0;
+          if (!count) {
+            return this.$t('template_not_used');
+          }
+          return count === 1 ? this.$t('template_projects_one') : this.$t('template_projects', {count: count.toLocaleString()});
+        },
+        templateTypeName: function() {
+          const type = this.user_template_info.data_type;
+          return type && this.$te(type) ? this.$t(type) : type;
+        },
+        canSetDefaultTemplate: function() {
+          const user = CI.user_info || {};
+          return !!(user.is_admin || user.can_template_admin);
+        },
+        // delete: admins, template admins and the owner (same as the templates list)
+        canDeleteTemplate: function() {
+          const user = CI.user_info || {};
+          if (user.is_admin || user.can_template_admin) {
+            return true;
+          }
+          return !!user.user_id && parseInt(user.user_id, 10) === parseInt(this.user_template_info.owner_id, 10);
         },
         readOnlyMessage: function() {
           if (this.templateKind === 'core') {

@@ -108,6 +108,9 @@ class Templates extends MY_Controller {
 		$data_type = isset($user_template['data_type']) ? $user_template['data_type'] : null;
 		$editor_project_modules = Editor_project_modules::modules_for_data_type($data_type);
 
+		// usage, owner name and default flag, for the menu in the header
+		$user_template=array_merge($user_template, $this->Editor_template_model->get_editor_info($user_template));
+
 		$options=array(
 			'user_template_info'=>$user_template,
 			'core_template'=>$core_template,

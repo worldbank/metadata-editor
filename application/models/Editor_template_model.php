@@ -1319,6 +1319,37 @@ class Editor_template_model extends ci_model {
 	 * Number of projects and of saved project versions using each template, in one query.
 	 * Returns template_uid => ['projects' => n, 'versions' => n]
 	 */
+	/**
+	 * Usage, owner name and default flag of one template, for the template editor's menu
+	 */
+	function get_editor_info($template)
+	{
+		$uid=$template['uid'];
+		$info=array('project_count'=>0, 'version_count'=>0, 'owner_name'=>null, 'changed_by_name'=>null, 'default'=>false);
+
+		$this->db->select('(version_number IS NULL) as is_project, count(*) as total', false);
+		$this->db->where('template_uid', $uid);
+		$this->db->group_by('is_project');
+		foreach($this->db->get('editor_projects')->result_array() as $row){
+			$info[(int)$row['is_project'] ? 'project_count' : 'version_count']=(int)$row['total'];
+		}
+
+		$people=array(
+			'owner_id'=>isset($template['owner_id']) ? $template['owner_id'] : null,
+			'changed_by'=>isset($template['changed_by']) ? $template['changed_by'] : null
+		);
+		$named=$this->add_user_names(array($people), array('owner_id'=>'owner_name', 'changed_by'=>'changed_by_name'));
+		$info['owner_name']=$named[0]['owner_name'];
+		$info['changed_by_name']=$named[0]['changed_by_name'];
+
+		if (!empty($template['data_type'])){
+			$default=$this->get_default_template($template['data_type']);
+			$info['default']=!empty($default['template_uid']) && $default['template_uid']===$uid;
+		}
+
+		return $info;
+	}
+
 	function get_project_counts()
 	{
 		$this->db->select('template_uid, (version_number IS NULL) as is_project, count(*) as total', false);
