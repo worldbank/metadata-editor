@@ -8636,6 +8636,92 @@ button.collections-toggle:hover {
     font-variant-numeric: tabular-nums;
 }
 
+.templates-badge.is-info {
+    background: #e8f0fe;
+    color: #1a56db;
+}
+
+.templates-badge.is-error {
+    background: #fef2f2;
+    color: #b3261e;
+}
+
+.ds-role-tier {
+    opacity: 0.75;
+    font-weight: 400;
+}
+
+.ds-validation-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.ds-edit-form.schemas-form-page {
+    max-width: 1360px;
+}
+
+.ds-edit-form .ds-components-detail-header {
+    background: #fafbfd;
+    border-bottom: 1px solid #eceef4;
+}
+
+.schemas-note.is-info {
+    background: #eff4ff;
+    border-color: #c7d7fe;
+    color: #1e3a8a;
+}
+
+.ds-csv-intro {
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: #4a5168;
+}
+
+.ds-csv-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+@media (max-width: 760px) {
+    .ds-csv-stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.ds-csv-stat-card {
+    padding: 14px 16px;
+    border: 1px solid #e3e6ee;
+    border-radius: 10px;
+    background: #fafbfd;
+    text-align: center;
+}
+
+.ds-csv-stat-value {
+    font-size: 22px;
+    font-weight: 600;
+    color: #4657b8;
+    line-height: 1.2;
+}
+
+.ds-csv-stat-value.is-muted {
+    color: #6b7188;
+}
+
+.ds-csv-stat-label {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #6b7188;
+}
+
+.ds-csv-review-table-wrap {
+    border: 1px solid #e3e6ee;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
 .codelists-batch-danger {
     color: #b3261e;
 }

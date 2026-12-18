@@ -59,12 +59,18 @@ class Data_structures extends MY_REST_Controller {
                 if ($status_raw !== null && $status_raw !== '') {
                     $status = Data_structure_model::decode_status_filter_value($status_raw);
                 }
+                $agency = trim((string) ($this->input->get('agency') ?: ''));
+                $sort_by = trim((string) ($this->input->get('sort_by') ?: ''));
+                $sort_order = strtoupper(trim((string) ($this->input->get('sort_order') ?: 'ASC'))) === 'DESC' ? 'DESC' : 'ASC';
                 $p = $this->Data_structure_model->get_structures_catalog_paged(array(
                     'page' => $page,
                     'per_page' => $per_page,
                     'search' => $search,
                     'flat' => $flat,
                     'status' => $status,
+                    'agency' => $agency,
+                    'sort_by' => $sort_by,
+                    'sort_order' => $sort_order,
                 ));
                 $this->set_response(array(
                     'status' => 'success',
@@ -84,6 +90,22 @@ class Data_structures extends MY_REST_Controller {
                 'status' => 'success',
                 'data_structures' => Data_structure_model::encode_rows_status_for_api($rows),
                 'total' => count($rows),
+            ), REST_Controller::HTTP_OK);
+        } catch (Exception $e) {
+            $this->set_response(array('status' => 'failed', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);
+        }
+    }
+
+    /**
+     * GET /api/data_structures/agencies — distinct agency values for filtering.
+     */
+    public function agencies_get()
+    {
+        try {
+            $this->registry_require_or_die($this->registry_resource, 'browse');
+            $this->set_response(array(
+                'status' => 'success',
+                'agencies' => $this->Data_structure_model->get_agencies(),
             ), REST_Controller::HTTP_OK);
         } catch (Exception $e) {
             $this->set_response(array('status' => 'failed', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);

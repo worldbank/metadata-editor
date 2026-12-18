@@ -706,10 +706,9 @@
             <vue-global-site-header></vue-global-site-header>
             <global-sidebar active="data_structures"></global-sidebar>
             <v-login v-model="login_dialog"></v-login>
-            <v-container fluid class="pa-4">
-                <router-view></router-view>
-                <v-toast></v-toast>
-            </v-container>
+            <router-view></router-view>
+            <v-toast></v-toast>
+            <page-confirm-dialog></page-confirm-dialog>
             </v-app>
         </div>
     </div>
@@ -725,6 +724,7 @@
         <?php
             echo $this->load->view('metadata_editor/vue-login-component.js', null, true);
             echo $this->load->view('metadata_editor/vue-toast-component.js', null, true);
+            echo $this->load->view('metadata_editor/vue-page-confirm-component.js', null, true);
             echo $this->load->view('metadata_editor/vue-data-structures-component.js', null, true);
             echo $this->load->view('metadata_editor/vue-data-structure-projects-component.js', null, true);
             echo $this->load->view('metadata_editor/vue-data-structure-validation-panel-component.js', null, true);
@@ -736,18 +736,18 @@
             echo $this->load->view('editor_common/global-site-header-component.js', null, true);
             echo $this->load->view('editor_common/global-sidebar-component.js', null, true);
         ?>
-        const DataStructuresList = { template: '<div><data-structures></data-structures></div>' };
-        const DataStructureView = { template: '<div><data-structure-view :id="$route.params.id"></data-structure-view></div>', props: true };
+        const DataStructuresList = { template: '<data-structures></data-structures>' };
+        const DataStructureView = { template: '<div class="projects-page"><data-structure-view :id="$route.params.id"></data-structure-view></div>', props: true };
         const DataStructureEdit = {
-            template: '<div><data-structure-edit :id="$route.params.id"></data-structure-edit></div>',
+            template: '<div class="projects-page"><data-structure-edit :id="$route.params.id"></data-structure-edit></div>',
             props: true
         };
         const DataStructureProjects = {
-            template: '<div><data-structure-projects :id="$route.params.id"></data-structure-projects></div>',
+            template: '<div class="projects-page"><data-structure-projects :id="$route.params.id"></data-structure-projects></div>',
             props: true
         };
         const DataStructureCsvBootstrap = {
-            template: '<div><data-structure-csv-bootstrap :id="$route.params.id"></data-structure-csv-bootstrap></div>',
+            template: '<div class="projects-page"><data-structure-csv-bootstrap :id="$route.params.id"></data-structure-csv-bootstrap></div>',
             props: true
         };
         const routes = [

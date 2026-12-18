@@ -89,66 +89,83 @@ Vue.component('data-structure-validation-panel', {
             }
             return 'error';
         },
+        roleBadgeClass: function (role) {
+            if (role.present) {
+                return 'is-default';
+            }
+            if (role.tier === 'recommended') {
+                return 'is-draft';
+            }
+            return 'is-error';
+        },
         roleIcon: function (role) {
             if (role.present) {
-                return 'mdi-check-circle';
+                return 'mdi-check-circle-outline';
             }
             if (role.tier === 'recommended') {
                 return 'mdi-alert-outline';
             }
-            return 'mdi-close-circle';
+            return 'mdi-close-circle-outline';
         }
     },
     template: `
-        <v-card outlined class="mb-4">
-            <v-card-title class="text-subtitle-1 py-3 d-flex align-center">
-                Structure validation
-                <v-progress-circular v-if="loading" indeterminate size="16" width="2" class="ml-2"></v-progress-circular>
-                <v-spacer></v-spacer>
-                <v-chip v-if="isValid === true" small color="success" text-color="white" label>
-                    <v-icon left x-small>mdi-check-circle</v-icon> Valid
-                </v-chip>
-                <v-chip v-else-if="isValid === false" small color="error" text-color="white" label>
-                    <v-icon left x-small>mdi-alert-circle</v-icon> Has errors
-                </v-chip>
-            </v-card-title>
-            <v-card-text v-if="error" class="pt-0">
-                <v-alert type="error" dense outlined>{{ error }}</v-alert>
-            </v-card-text>
-            <v-card-text v-else-if="report" class="pt-0">
+        <v-card class="page-card schemas-section">
+            <div class="page-card-head">
+                <div class="d-flex align-center" style="gap: 8px;">
+                    <h2 class="page-card-title">{{ $t('structure_validation') || 'Structure validation' }}</h2>
+                    <v-progress-circular v-if="loading" indeterminate size="15" width="2" color="primary"></v-progress-circular>
+                </div>
+                <span v-if="isValid === true" class="templates-badge is-default">
+                    <v-icon x-small>mdi-check-circle-outline</v-icon>Valid
+                </span>
+                <span v-else-if="isValid === false" class="templates-badge is-error">
+                    <v-icon x-small>mdi-alert-circle-outline</v-icon>Has errors
+                </span>
+            </div>
+            <div v-if="error" class="schemas-section-body">
+                <div class="schemas-note is-error">
+                    <v-icon small>mdi-alert-circle-outline</v-icon>
+                    <div>{{ error }}</div>
+                </div>
+            </div>
+            <div v-else-if="report" class="schemas-section-body">
                 <div v-if="roles.length" class="mb-3">
-                    <div class="caption grey--text mb-2">Role checklist</div>
-                    <div class="d-flex flex-wrap" style="gap:8px;">
-                        <v-chip
+                    <div class="schemas-label mb-2">Role checklist</div>
+                    <div class="d-flex flex-wrap" style="gap: 8px;">
+                        <span
                             v-for="role in roles"
                             :key="role.type"
-                            small
-                            :color="roleColor(role)"
-                            :outlined="!role.present"
-                            label
+                            class="templates-badge"
+                            :class="roleBadgeClass(role)"
                         >
-                            <v-icon left x-small>{{ roleIcon(role) }}</v-icon>
-                            {{ role.label }}
-                            <span v-if="role.tier === 'recommended'" class="ml-1 caption">(recommended)</span>
-                        </v-chip>
+                            <v-icon x-small>{{ roleIcon(role) }}</v-icon>
+                            <span>{{ role.label }}</span>
+                            <span v-if="role.tier === 'recommended'" class="ds-role-tier">(recommended)</span>
+                        </span>
                     </div>
                 </div>
-                <v-alert v-if="errors.length" type="error" dense outlined class="mb-2">
-                    <div class="subtitle-2 mb-1">Errors (block publish and import)</div>
-                    <ul class="caption pl-4 mb-0">
-                        <li v-for="(e, i) in errors" :key="'e' + i">{{ e }}</li>
-                    </ul>
-                </v-alert>
-                <v-alert v-if="warnings.length" type="warning" dense outlined class="mb-0">
-                    <div class="subtitle-2 mb-1">Warnings</div>
-                    <ul class="caption pl-4 mb-0">
-                        <li v-for="(w, i) in warnings" :key="'w' + i">{{ w }}</li>
-                    </ul>
-                </v-alert>
-                <div v-if="!errors.length && !warnings.length" class="caption grey--text">
+                <div v-if="errors.length" class="schemas-note is-error mb-2">
+                    <v-icon small>mdi-alert-circle-outline</v-icon>
+                    <div>
+                        <div class="font-weight-medium mb-1">Errors (block publish and import)</div>
+                        <ul class="ds-validation-list">
+                            <li v-for="(e, i) in errors" :key="'e' + i">{{ e }}</li>
+                        </ul>
+                    </div>
+                </div>
+                <div v-if="warnings.length" class="schemas-note is-warning">
+                    <v-icon small>mdi-alert-outline</v-icon>
+                    <div>
+                        <div class="font-weight-medium mb-1">Warnings</div>
+                        <ul class="ds-validation-list">
+                            <li v-for="(w, i) in warnings" :key="'w' + i">{{ w }}</li>
+                        </ul>
+                    </div>
+                </div>
+                <div v-if="!errors.length && !warnings.length" class="schemas-empty">
                     All required roles are present. Geography is recommended when mapping or charting by region.
                 </div>
-            </v-card-text>
+            </div>
         </v-card>
     `
 });
