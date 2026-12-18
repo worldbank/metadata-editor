@@ -1164,6 +1164,7 @@ class Ion_auth_model extends CI_Model
 		$this->db->trans_begin();
 		
 		$this->db->delete($this->tables['meta'], array($this->meta_join => $id));
+		$this->db->delete('api_keys', array('user_id' => (int) $id));
 		$this->db->delete($this->tables['users'], array('id' => $id));
 		
 		if ($this->db->trans_status() === FALSE)
@@ -1617,61 +1618,195 @@ class Ion_auth_model extends CI_Model
 	}
 
 	/**
-	 * 
-	 * 
-	 * Return user's API keys
-	 * 
-	 * 
+	 * Maximum active (not revoked, not expired) API keys per user.
+	 */
+	const MAX_API_KEYS_PER_USER = 5;
+
+	/**
+	 * Skip the last_used_at write when it was updated less than this many seconds ago.
+	 */
+	const API_KEY_LAST_USED_INTERVAL = 300;
+
+	/**
+	 * User's API keys that are not revoked (metadata only, never the key itself).
+	 *
+	 * @param int $user_id
+	 * @return array|false
 	 */
 	function get_api_keys($user_id)
 	{
-		$this->db->where("user_id",$user_id);
-		$result=$this->db->get("api_keys")->result_array();
+		$this->load->library('api_key_manager');
 
-		if(!$result){
+		$this->db->where('user_id', (int) $user_id);
+		$this->db->where('revoked_at', NULL);
+		$this->db->order_by('date_created', 'DESC');
+		$query = $this->db->get('api_keys');
+
+		// Query fails if the api_keys migration has not run yet
+		$result = $query ? $query->result() : array();
+
+		if (!$result) {
 			return false;
 		}
 
-		$output=array();
-		foreach($result as $row){
-			$output[]=$row['api_key'];
+		$output = array();
+		foreach ($result as $row) {
+			$output[] = array(
+				'id' => (int) $row->id,
+				'prefix' => $this->api_key_manager->mask_key($row->key_prefix),
+				'name' => $row->name,
+				'date_created' => $row->date_created,
+				'expires_at' => $row->expires_at,
+				'last_used_at' => $row->last_used_at,
+				'is_expired' => $this->api_key_manager->is_key_expired($row->expires_at),
+			);
 		}
 
 		return $output;
 	}
 
-
 	/**
-	 * 
-	 * 
-	 * Create a new API token for user
-	 * 
-	 * @user id - User ID
-	 * @token (optional) If null, generate a random token
+	 * Number of keys that still work (not revoked, not expired).
+	 *
+	 * @param int $user_id
+	 * @return int
 	 */
-	function set_api_key($user_id,$key=NULL)
+	function count_active_api_keys($user_id)
 	{
-		if(!$key || strlen(trim($key))<10 ){
-			$key=nada_random_hash(32);
-		}
+		$this->db->where('user_id', (int) $user_id);
+		$this->db->where('revoked_at', NULL);
+		$this->db->group_start();
+		$this->db->where('expires_at', NULL);
+		$this->db->or_where('expires_at >', time());
+		$this->db->group_end();
+		$this->db->select('COUNT(*) AS total', false);
+		$query = $this->db->get('api_keys');
 
-		$options=array(
-			'user_id'=>$user_id,
-			'api_key'=>$key,
-			'date_created'=>date("U"),
-			'level'=>0,
-			'ignore_limits'=>1
-		);
-
-		$this->db->insert("api_keys",$options);
+		// Query fails if the api_keys migration has not run yet
+		$row = $query ? $query->row() : null;
+		return $row ? (int) $row->total : 0;
 	}
 
-	//remove api key
-	function delete_api_key($user_id,$api_key)
+	/**
+	 * Create a new API key. Only the hash and prefix are stored; the full key is
+	 * returned once for display.
+	 *
+	 * @param int $user_id
+	 * @param string|null $name Optional label
+	 * @param int|null $expires_in_days NULL = never expires
+	 * @return array key (full, show once), prefix, id
+	 */
+	function set_api_key($user_id, $name = NULL, $expires_in_days = NULL)
 	{
-		$this->db->where("user_id",$user_id);
-		$this->db->where("api_key",$api_key);
-		$this->db->delete("api_keys");
+		$this->load->library('api_key_manager');
+
+		$name = $name !== NULL ? trim((string) $name) : '';
+		$expires_at = NULL;
+		if ($expires_in_days !== NULL && (int) $expires_in_days > 0) {
+			$expires_at = time() + ((int) $expires_in_days * 86400);
+		}
+
+		// A prefix clash is practically impossible with 48 random bits, but the
+		// column is unique, so retry rather than fail.
+		for ($attempt = 0; $attempt < 3; $attempt++) {
+			$key_data = $this->api_key_manager->generate_secure_key();
+			$exists = $this->db->select('id')->where('key_prefix', $key_data['prefix'])->get('api_keys')->row();
+			if (!$exists) {
+				break;
+			}
+		}
+
+		$this->db->insert('api_keys', array(
+			'user_id' => (int) $user_id,
+			'api_key' => NULL,
+			'key_hash' => $key_data['hash'],
+			'key_prefix' => $key_data['prefix'],
+			'name' => $name !== '' ? $name : NULL,
+			'date_created' => time(),
+			'expires_at' => $expires_at,
+			'level' => 0,
+			'ignore_limits' => 1,
+			'is_private_key' => 0,
+			'revoked_at' => NULL,
+			'created_by' => (int) $user_id,
+		));
+
+		return array(
+			'key' => $key_data['key'],
+			'prefix' => $key_data['prefix'],
+			'id' => (int) $this->db->insert_id(),
+		);
+	}
+
+	/**
+	 * Revoke one of the user's keys (sets revoked_at; the row is kept for the logs).
+	 *
+	 * @param int $user_id
+	 * @param int $key_id
+	 * @return bool
+	 */
+	function delete_api_key($user_id, $key_id)
+	{
+		$key_id = (int) $key_id;
+		if ($key_id < 1) {
+			return false;
+		}
+
+		$this->db->where('user_id', (int) $user_id);
+		$this->db->where('id', $key_id);
+		$this->db->where('revoked_at', NULL);
+		$this->db->update('api_keys', array('revoked_at' => time()));
+
+		return $this->db->affected_rows() > 0;
+	}
+
+	/**
+	 * Check a key sent by a client.
+	 *
+	 * Looks the row up by prefix, compares hashes in constant time, and rejects
+	 * revoked keys, expired keys and keys of inactive users.
+	 *
+	 * @param string $key
+	 * @return object|false api_keys row
+	 */
+	function validate_api_key($key)
+	{
+		$key = is_string($key) ? trim($key) : '';
+		if (strlen($key) < 20) {
+			return false;
+		}
+
+		$this->load->library('api_key_manager');
+
+		$this->db->select('api_keys.*');
+		$this->db->from('api_keys');
+		$this->db->join($this->tables['users'], 'api_keys.user_id = ' . $this->tables['users'] . '.id', 'inner');
+		$this->db->where('api_keys.key_prefix', $this->api_key_manager->extract_prefix($key));
+		$this->db->where('api_keys.revoked_at', NULL);
+		$this->db->where($this->tables['users'] . '.active', 1);
+		$query = $this->db->get();
+
+		// Query fails if the api_keys migration has not run yet: treat as invalid key
+		$row = $query ? $query->row() : null;
+		if (!$row) {
+			return false;
+		}
+
+		if (!$this->api_key_manager->constant_time_compare($row->key_hash, $this->api_key_manager->hash_key($key))) {
+			return false;
+		}
+
+		if ($this->api_key_manager->is_key_expired($row->expires_at)) {
+			return false;
+		}
+
+		$now = time();
+		if (empty($row->last_used_at) || ($now - (int) $row->last_used_at) >= self::API_KEY_LAST_USED_INTERVAL) {
+			$this->db->where('id', (int) $row->id)->update('api_keys', array('last_used_at' => $now));
+			$row->last_used_at = $now;
+		}
+
+		return $row;
 	}
 
 	/**

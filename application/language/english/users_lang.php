@@ -179,5 +179,15 @@ $lang['activation_code_generation_failed']="Failed to generate activation code";
 $lang['search_in']="Search in";
 $lang['search_users']="Search users";
 
+$lang['last_used']="Last used";
+$lang['expired']="Expired";
+$lang['api_key_name']="Key name (optional)";
+$lang['api_key_name_placeholder']="e.g. R scripts on laptop";
+$lang['new_api_key_generated']="New API key created";
+$lang['api_key_save_now']="Copy this key now. It will not be shown again.";
+$lang['api_key_copied']="Copied";
+$lang['confirm_delete_api_key']="Delete this API key? Scripts using it will stop working.";
+$lang['api_key_limit_reached']="You can have at most %d active API keys. Delete one to create a new key.";
+
 /* End of file users_lang.php */
 /* Location: ./application/language/english/users_lang.php */

@@ -234,15 +234,24 @@ UNLOCK TABLES;
 --
 CREATE TABLE `api_keys` (
   `id` int NOT NULL AUTO_INCREMENT,
-  `api_key` varchar(40) NOT NULL,
+  `api_key` varchar(40) DEFAULT NULL,
+  `key_hash` varchar(64) DEFAULT NULL,
+  `key_prefix` varchar(12) DEFAULT NULL,
   `level` int(2) NOT NULL,
   `ignore_limits` tinyint(1) NOT NULL DEFAULT '0',
   `ip_addresses` text,
   `date_created` int NOT NULL,
   `user_id` int DEFAULT NULL,
   `is_private_key` int NOT NULL,
+  `name` varchar(100) DEFAULT NULL,
+  `expires_at` int DEFAULT NULL,
+  `last_used_at` int DEFAULT NULL,
+  `revoked_at` int DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `key_UNIQUE` (`api_key`)
+  UNIQUE KEY `key_UNIQUE` (`api_key`),
+  UNIQUE KEY `unq_api_keys_key_prefix` (`key_prefix`),
+  KEY `idx_api_keys_user_revoked` (`user_id`, `revoked_at`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 
 --

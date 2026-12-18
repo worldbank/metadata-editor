@@ -3,6 +3,7 @@
 defined('BASEPATH') OR exit('No direct script access allowed');
 
 require_once 'application/libraries/Auth/AuthInterface.php';
+require_once 'application/libraries/Auth/Api_key_profile_actions.php';
 
 /**
  *
@@ -11,6 +12,8 @@ require_once 'application/libraries/Auth/AuthInterface.php';
  */
 class ZeroAuth implements AuthInterface
 {
+    use Api_key_profile_actions;
+
     protected $ci;
 
     public function __construct()
@@ -338,7 +341,7 @@ class ZeroAuth implements AuthInterface
         $this->_is_logged_in();
 
         $data['user'] = $this->ci->ion_auth->get_user($this->ci->session->userdata('user_id'));
-        $data['api_keys'] = $this->ci->ion_auth->get_api_keys($this->ci->session->userdata('user_id'));
+        $data = array_merge($data, $this->api_key_profile_data());
         $content = $this->ci->load->view('auth/profile_view', $data, true);
 
         $this->ci->template->write('title', t('profile'), true);
@@ -397,20 +400,6 @@ class ZeroAuth implements AuthInterface
         $this->ci->template->write('title', t('edit_profile'), true);
         $this->ci->template->write('content', $content, true);
         $this->ci->template->render();
-    }
-
-    function generate_api_key()
-    {
-        $this->_is_logged_in();
-        $this->ci->ion_auth->set_api_key($this->ci->session->userdata('user_id'));
-        redirect('auth/profile', 'refresh');
-    }
-
-    function delete_api_key()
-    {
-        $this->_is_logged_in();
-        $this->ci->ion_auth->delete_api_key($this->ci->session->userdata('user_id'), $this->ci->input->get('api_key'));
-        redirect('auth/profile', 'refresh');
     }
 
     function change_password()

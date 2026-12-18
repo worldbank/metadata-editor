@@ -1,8 +1,10 @@
 <?php
 require_once 'application/libraries/Auth/AuthInterface.php';
+require_once 'application/libraries/Auth/Api_key_profile_actions.php';
 
 class DefaultAuth implements AuthInterface
 {
+	use Api_key_profile_actions;
 
 	protected $ci;
 
@@ -48,22 +50,6 @@ class DefaultAuth implements AuthInterface
 		header( 'Pragma: no-cache' );
 	}
 	
-	function generate_api_key()
-	{
-		$this->_is_logged_in();
-		$this->ci->ion_auth->set_api_key($this->ci->session->userdata('user_id'));
-		redirect("auth/profile", 'refresh');
-	}
-
-
-	function delete_api_key()
-	{
-		$this->_is_logged_in();
-		$this->ci->ion_auth->delete_api_key($this->ci->session->userdata('user_id'),$this->ci->input->get("api_key"));
-		redirect("auth/profile", 'refresh');
-	}
-
-
 	function profile()
 	{
 		//don't let browsers cache this page
@@ -78,7 +64,7 @@ class DefaultAuth implements AuthInterface
 		$data['user']= $this->ci->ion_auth->get_user($this->ci->session->userdata('user_id'));
 
 		//get user api keys
-		$data['api_keys']=$this->ci->ion_auth->get_api_keys($this->ci->session->userdata('user_id'));
+		$data=array_merge($data, $this->api_key_profile_data());
 
 		//get user licensed requests
 		//$data['lic_requests']=$this->ci->Licensed_model->get_user_requests($data['user']->id);
