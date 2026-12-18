@@ -1,846 +1,542 @@
-<div class="container-fluid content-fluid page-users-index">
+<?php
+$this->load->view('admin/_shell_start', array(
+    'page_title' => isset($page_title) ? $page_title : t('title_user_management'),
+    'active' => 'users',
+));
 
-  <?php $message = $this->session->flashdata('message');?>
-  <?php echo ($message != "") ? '<div class="alert alert-success">' . $message . '</div>' : ''; ?>
-  <?php $error = $this->session->flashdata('error');?>
-  <?php echo ($error != "") ? '<div class="alert alert-danger">' . $error . '</div>' : ''; ?>
+$message = $this->session->flashdata('message');
+$error = $this->session->flashdata('error');
 
-  <?php if (!isset($hide_form)): ?>
-    <div class="page-links text-right m-3 pb-3">
-      <a href="<?php echo site_url('admin/users/add'); ?>" class="btn btn-outline-primary btn-sm"><i class="fa fa-plus-circle" aria-hidden="true">&nbsp;</i> <?php echo t('create_user_account'); ?></a>
-      <a href="<?php echo site_url('admin/users/pending_activation'); ?>" class="btn btn-outline-warning btn-sm"><i class="fa fa-clock-o" aria-hidden="true">&nbsp;</i> <?php echo t('pending_activation'); ?></a>
-      <a href="<?php echo site_url('admin/permissions'); ?>" class="btn btn-outline-primary btn-sm"><i class="fa fa-users" aria-hidden="true">&nbsp;</i> <?php echo t('User roles'); ?></a>
-    </div>
-    
-    <h1 class="page-title mt-3 mb-3"><?php echo t('title_user_management'); ?></h1>
+$keywords = (string) $this->input->get('keywords');
+$field = (string) $this->input->get('field');
+if ($field === '') {
+    $field = 'all';
+}
+$status_filter = $this->input->get('status_filter');
+$status_active = ($status_filter !== '' && $status_filter !== null);
+$role_filter = (string) $this->input->get('role_filter');
+$last_login_filter = (string) $this->input->get('last_login_filter');
 
-    <div class="row">
-      <div class="col-lg-3 col-md-4">
-        <div class="filters-sidebar">
-          <div class="card mb-3">
-            <div class="card-header">
-              <h6 class="mb-0"><i class="fa fa-search text-primary"></i> <?php echo t('search'); ?></h6>
-            </div>
-            <div class="card-body">
-              <form method="GET" id="user-search">
-                <div class="form-group mb-2">
-                  <label for="keywords" class="form-label"><?php echo t('keywords'); ?>:</label>
-                  <input type="text" class="form-control form-control-sm" name="keywords" id="keywords" value="<?php echo form_prep($this->input->get('keywords')); ?>" placeholder="<?php echo t('search_users'); ?>"/>
-                </div>
+$has_filters = (trim($keywords) !== '' || $status_active || $role_filter !== '' || $last_login_filter !== '');
 
-                <div class="form-group mb-2">
-                  <label for="field" class="form-label"><?php echo t('search_in'); ?>:</label>
-                  <select name="field" id="field" class="form-control form-control-sm">
-                    <option value="all"		<?php echo ($this->input->get('field') == 'all') ? 'selected="selected"' : ''; ?> ><?php echo t('all_fields'); ?></option>
-                    <option value="username"	<?php echo ($this->input->get('field') == 'username') ? 'selected="selected"' : ''; ?> ><?php echo t('username'); ?></option>
-                    <option value="email"	<?php echo ($this->input->get('field') == 'email') ? 'selected="selected"' : ''; ?> ><?php echo t('email'); ?></option>
-                  </select>
-                </div>
+$sort_by = (string) $this->input->get('sort_by');
+$sort_order = strtolower((string) $this->input->get('sort_order')) === 'desc' ? 'desc' : 'asc';
+$base_list_url = site_url('admin/users');
 
-                <div class="form-group">
-                  <button type="submit" class="btn btn-primary btn-sm btn-block">
-                    <i class="fa fa-search"></i> <?php echo t('search'); ?>
-                  </button>
-                  <?php if ($this->input->get("keywords") != ''): ?>
-                  <a class="btn btn-outline-secondary btn-sm btn-block mt-1" href="<?php echo current_url(); ?>">
-                    <i class="fa fa-times"></i> <?php echo t('reset'); ?>
-                  </a>
-                  <?php endif;?>
-                </div>
-              </form>
-            </div>
-          </div>
-
-
-          <div class="card">
-            <div class="card-header" data-toggle="collapse" data-target="#filtersCollapse" aria-expanded="false" style="cursor: pointer;">
-              <h6 class="mb-0">
-                <i class="fa fa-filter text-primary"></i> <?php echo t('advanced_filters'); ?>
-                <?php 
-                $active_filters_count = 0;
-                if ($this->input->get('status_filter') !== '' && $this->input->get('status_filter') !== null) $active_filters_count++;
-                if ($this->input->get('role_filter') && $this->input->get('role_filter') !== '') $active_filters_count++;
-                if ($this->input->get('last_login_filter') && $this->input->get('last_login_filter') !== '') $active_filters_count++;
-                ?>
-                <?php if ($active_filters_count > 0): ?>
-                  <span class="badge badge-primary ml-2"><?php echo $active_filters_count; ?> Active</span>
-                <?php endif; ?>
-                <i class="fa fa-chevron-down float-right" style="margin-top: 2px;"></i>
-              </h6>
-            </div>
-            <div class="collapse" id="filtersCollapse">
-              <div class="card-body">
-                <form method="GET" id="user-filters">
-                  <input type="hidden" name="keywords" value="<?php echo form_prep($this->input->get('keywords')); ?>">
-                  <input type="hidden" name="field" value="<?php echo form_prep($this->input->get('field')); ?>">
-                  
-                  <div class="form-group mb-3">
-                    <label for="status_filter" class="form-label"><?php echo t('status'); ?>:</label>
-                    <select class="form-control form-control-sm" name="status_filter" id="status_filter">
-                      <option value=""><?php echo t('all_users'); ?></option>
-                      <option value="1" <?php echo $this->input->get('status_filter') == '1' ? 'selected' : ''; ?>><?php echo t('active'); ?></option>
-                      <option value="0" <?php echo $this->input->get('status_filter') == '0' ? 'selected' : ''; ?>><?php echo t('inactive'); ?></option>
-                    </select>
-                  </div>
-                  
-                  <div class="form-group mb-3">
-                    <label for="role_filter" class="form-label"><?php echo t('role'); ?>:</label>
-                    <select class="form-control form-control-sm" name="role_filter" id="role_filter">
-                      <option value=""><?php echo t('all_roles'); ?></option>
-                      <?php if (isset($roles) && is_array($roles)): ?>
-                        <?php foreach ($roles as $role): ?>
-                          <option value="<?php echo $role['id']; ?>" <?php echo $this->input->get('role_filter') == $role['id'] ? 'selected' : ''; ?>>
-                            <?php echo form_prep($role['name']); ?>
-                          </option>
-                        <?php endforeach; ?>
-                      <?php endif; ?>
-                    </select>
-                  </div>
-                  
-                  
-                  <div class="form-group mb-3">
-                    <label for="last_login_filter" class="form-label"><?php echo t('last_login'); ?>:</label>
-                    <select class="form-control form-control-sm" name="last_login_filter" id="last_login_filter">
-                      <option value=""><?php echo t('all_users'); ?></option>
-                      <option value="today" <?php echo $this->input->get('last_login_filter') == 'today' ? 'selected' : ''; ?>><?php echo t('today'); ?></option>
-                      <option value="week" <?php echo $this->input->get('last_login_filter') == 'week' ? 'selected' : ''; ?>><?php echo t('this_week'); ?></option>
-                      <option value="month" <?php echo $this->input->get('last_login_filter') == 'month' ? 'selected' : ''; ?>><?php echo t('this_month'); ?></option>
-                      <option value="never" <?php echo $this->input->get('last_login_filter') == 'never' ? 'selected' : ''; ?>><?php echo t('never'); ?></option>
-                    </select>
-                  </div>
-                  
-                  <div class="form-group">
-                    <button type="submit" class="btn btn-primary btn-sm btn-block">
-                      <i class="fa fa-search"></i> <?php echo t('apply_filters'); ?>
-                    </button>
-                    <a href="<?php echo site_url('admin/users') . '?keywords=' . urlencode($this->input->get('keywords')) . '&field=' . urlencode($this->input->get('field')); ?>" class="btn btn-outline-secondary btn-sm btn-block mt-1">
-                      <i class="fa fa-times"></i> <?php echo t('clear_all_filters'); ?>
-                    </a>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="col-lg-9 col-md-8">
-        <?php 
-        $active_filters = [];
-        $has_any_filters = false;
-        
-        if ($this->input->get('keywords') && trim($this->input->get('keywords')) !== '') {
-            $active_filters[] = t('search') . ': "' . $this->input->get('keywords') . '"';
-            $has_any_filters = true;
-        }
-        
-        if ($this->input->get('status_filter') !== '' && $this->input->get('status_filter') !== null) {
-            $status_text = $this->input->get('status_filter') == '1' ? t('active') : t('inactive');
-            $active_filters[] = t('status') . ': ' . $status_text;
-            $has_any_filters = true;
-        }
-        
-        if ($this->input->get('role_filter') && $this->input->get('role_filter') !== '') {
-            $role_name = 'Unknown';
-            if (isset($roles) && is_array($roles)) {
-                foreach ($roles as $role) {
-                    if ($role['id'] == $this->input->get('role_filter')) {
-                        $role_name = $role['name'];
-                        break;
-                    }
-                }
-            }
-            $active_filters[] = t('role') . ': ' . $role_name;
-            $has_any_filters = true;
-        }
-        
-        
-        if ($this->input->get('last_login_filter') && $this->input->get('last_login_filter') !== '') {
-            $login_text = ucfirst($this->input->get('last_login_filter'));
-            $active_filters[] = t('last_login') . ': ' . $login_text;
-            $has_any_filters = true;
-        }
-        ?>
-        <?php if ($has_any_filters && !empty($active_filters)): ?>
-        <div class="active-filters-main mb-3">
-          <div class="alert alert-info">
-            <div class="d-flex justify-content-between align-items-center">
-              <div>
-                <i class="fa fa-info-circle"></i> <strong><?php echo t('active_filters'); ?>:</strong>
-                <?php foreach ($active_filters as $index => $filter): ?>
-                  <span class="badge badge-secondary mr-1"><?php echo $filter; ?></span>
-                <?php endforeach; ?>
-              </div>
-              <a href="<?php echo site_url('admin/users'); ?>" class="btn btn-xs btn-outline-secondary">
-                <i class="fa fa-times"></i> <?php echo t('clear_all'); ?>
-              </a>
-            </div>
-          </div>
-        </div>
-        <?php endif; ?>
-
-        <?php if ($rows): ?>
-  <?php
-    $page_nums = $this->pagination->create_links();
-    $current_page = ($this->pagination->cur_page == 0) ? 1 : $this->pagination->cur_page;
-    $sort_by = $this->input->get("sort_by");
-    $sort_order = $this->input->get("sort_order");
-    $page_url = site_url() . '/' . $this->uri->uri_string();
-  ?>
-
-  <?php
-    if ($this->pagination->cur_page > 0) {
-        $to_page = $this->pagination->per_page * $this->pagination->cur_page;
-
-        if ($to_page > $this->pagination->get_total_rows()) {
-            $to_page = $this->pagination->get_total_rows();
-        }
-
-        $pager = sprintf(t('showing %d-%d of %d'), (($this->pagination->cur_page - 1) * $this->pagination->per_page + (1)), $to_page, $this->pagination->get_total_rows());
-    } else {
-        $pager = sprintf(t('showing %d-%d of %d'), $current_page, $this->pagination->get_total_rows(), $this->pagination->get_total_rows());
+$render_sort = function ($col, $label) use ($sort_by, $sort_order, $base_list_url, $keywords, $field, $status_filter, $status_active, $role_filter, $last_login_filter) {
+    $is_current = ($sort_by === $col);
+    $next_order = ($is_current && $sort_order === 'asc') ? 'desc' : 'asc';
+    $params = array(
+        'sort_by' => $col,
+        'sort_order' => $next_order,
+    );
+    if ($keywords !== '') {
+        $params['keywords'] = $keywords;
     }
-  ?>
+    if ($field !== '' && $field !== 'all') {
+        $params['field'] = $field;
+    }
+    if ($status_active) {
+        $params['status_filter'] = $status_filter;
+    }
+    if ($role_filter !== '') {
+        $params['role_filter'] = $role_filter;
+    }
+    if ($last_login_filter !== '') {
+        $params['last_login_filter'] = $last_login_filter;
+    }
+    $url = $base_list_url . '?' . http_build_query($params);
+    $icon = '';
+    if ($is_current) {
+        $icon = $sort_order === 'asc'
+            ? ' <span class="mdi mdi-menu-up users-sort-icon" aria-hidden="true"></span>'
+            : ' <span class="mdi mdi-menu-down users-sort-icon" aria-hidden="true"></span>';
+    }
+    return '<a class="users-sort-link' . ($is_current ? ' is-active' : '') . '" href="' . html_escape($url) . '">' . html_escape($label) . $icon . '</a>';
+};
 
-  <div id="bulk-actions-toolbar" class="bulk-actions-toolbar disabled">
-    <div class="bulk-actions-content">
-      <div class="bulk-actions-dropdown">
-        <div class="dropdown">
-          <button class="btn btn-primary btn-xs dropdown-toggle" type="button" id="bulkActionsDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-            <i class="fa fa-cog"></i> Actions
-          </button>
-          <div class="dropdown-menu" aria-labelledby="bulkActionsDropdown">
-                      <a class="dropdown-item" href="#" onclick="bulkAction('activate'); return false;">
-                        <i class="fa fa-check"></i> <?php echo t('activate_users'); ?>
-                      </a>
-                      <a class="dropdown-item" href="#" onclick="bulkAction('deactivate'); return false;">
-                        <i class="fa fa-ban"></i> <?php echo t('deactivate_users'); ?>
-                      </a>
-                      <div class="dropdown-divider"></div>
-                      <a class="dropdown-item" href="#" onclick="bulkAction('assign-roles'); return false;">
-                        <i class="fa fa-users"></i> <?php echo t('assign_roles'); ?>
-                      </a>
-                      <a class="dropdown-item" href="#" onclick="bulkAction('remove-roles'); return false;">
-                        <i class="fa fa-user-minus"></i> <?php echo t('remove_roles'); ?>
-                      </a>
-                      <div class="dropdown-divider"></div>
-                      <a class="dropdown-item" href="#" onclick="bulkAction('delete'); return false;">
-                        <i class="fa fa-trash"></i> <?php echo t('delete_users'); ?>
-                      </a>
-                      <div class="dropdown-divider"></div>
-                      <a class="dropdown-item" href="#" onclick="clearSelection(); return false;">
-                        <i class="fa fa-times"></i> <?php echo t('clear_selection'); ?>
-                      </a>
-          </div>
-        </div>
-      </div>
-    </div>
+$total_rows = (int) $this->pagination->get_total_rows();
+?>
+
+<div class="projects-head">
+  <div>
+    <h1 class="projects-title"><?php echo html_escape(t('title_user_management')); ?></h1>
   </div>
-
-  <div class="modal fade" id="bulkRoleModal" tabindex="-1" role="dialog" aria-labelledby="bulkRoleModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title" id="bulkRoleModalLabel">
-            <i class="fa fa-users text-primary"></i> <?php echo t('bulk_assign_roles'); ?>
-          </h5>
-          <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-            <span aria-hidden="true">&times;</span>
-          </button>
-        </div>
-        <div class="modal-body">
-          <div id="roleAssignmentContent">
-            <div class="text-center">
-              <div class="spinner-border text-primary" role="status">
-                <span class="sr-only">Loading...</span>
-              </div>
-              <p class="mt-2"><?php echo t('loading'); ?>...</p>
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">
-            <i class="fa fa-times"></i> <?php echo t('cancel'); ?>
-          </button>
-          <button type="button" class="btn btn-primary btn-sm" id="assignRolesBtn" onclick="processBulkRoleAssignment()">
-            <i class="fa fa-users"></i> <?php echo t('assign_roles'); ?>
-          </button>
-          <button type="button" class="btn btn-danger btn-sm" id="removeRolesBtn" onclick="processBulkRoleRemoval()" style="display: none;">
-            <i class="fa fa-user-minus"></i> <?php echo t('remove_roles'); ?>
-          </button>
-        </div>
-      </div>
+  <?php if (!isset($hide_form)): ?>
+    <div class="projects-head-actions">
+      <a href="<?php echo html_escape(site_url('admin/permissions')); ?>" class="profile-btn">
+        <span class="mdi mdi-shield-account-outline" aria-hidden="true"></span>
+        <span><?php echo html_escape(t('User roles')); ?></span>
+      </a>
+      <a href="<?php echo html_escape(site_url('admin/users/pending_activation')); ?>" class="profile-btn">
+        <span class="mdi mdi-clock-outline" aria-hidden="true"></span>
+        <span><?php echo html_escape(t('pending_activation')); ?></span>
+      </a>
+      <a href="<?php echo html_escape(site_url('admin/users/add')); ?>" class="profile-btn is-primary">
+        <span class="mdi mdi-plus" aria-hidden="true"></span>
+        <span><?php echo html_escape(t('create_user_account')); ?></span>
+      </a>
     </div>
-  </div>
-
-  <table class="table table-striped table-sm" width="100%" cellspacing="0" cellpadding="0">
-    <tr class="header">
-      <th width="40">
-        <input type="checkbox" id="select-all-users" onchange="toggleAllUsers(this)">
-      </th>
-      <th><?php echo create_sort_link($sort_by, $sort_order, 'username', t('username'), $page_url); ?></th>
-      <th><?php echo create_sort_link($sort_by, $sort_order, 'email', t('email'), $page_url); ?></th>
-      <th><?php echo create_sort_link($sort_by, $sort_order, 'group_name', t('group'), $page_url); ?></th>
-      <th><?php echo create_sort_link($sort_by, $sort_order, 'active', t('status'), $page_url); ?></th>
-      <th><?php echo create_sort_link($sort_by, $sort_order, 'country', t('country'), $page_url); ?></th>
-      <th><?php echo create_sort_link($sort_by, $sort_order, 'created_on', t('join_date'), $page_url); ?></th>
-      <th><?php echo create_sort_link($sort_by, $sort_order, 'last_login', t('last_login'), $page_url); ?></th>
-      <th><?php echo t('actions'); ?></th>
-    </tr>
-    <?php $tr_class = "";?>
-    <?php foreach ($rows as $row): ?>
-        <?php $row = (object) $row;?>
-        <?php if ($tr_class == "") {
-          $tr_class = "alternate";
-          } else {
-              $tr_class = "";
-          }?>
-    <tr class="<?php echo $tr_class; ?>" valign="top">
-      <td>
-        <input type="checkbox" class="user-checkbox" value="<?php echo $row->id; ?>" onchange="updateBulkToolbar()">
-      </td>
-      <td>
-        <div><a href="<?php echo site_url('admin/users/edit/' . $row->id); ?>"><?php echo form_prep($row->username); ?></a></div>
-      </td>
-      <td><?php echo form_prep($row->email); ?>&nbsp;</td>
-      <td>
-        <div>
-            <?php if (array_key_exists($row->id, $user_groups)): ?>
-              <?php foreach ($user_groups[$row->id] as $group): ?>
-                <div><?php echo $group['name']; ?></div>
-              <?php endforeach;?>
-            <?php endif;?>
-        </div>
-      </td>
-      <td><?php echo ((int) $row->active) == 1 ? t('ACTIVE') : t('DISABLED'); ?></td>
-      <td><?php echo form_prep($row->country); ?></td>
-      <td><?php echo date("m-d-Y", $row->created_on); ?></td>
-      
-      <?php if ($row->last_login > $row->created_on): ?>
-      <td><?php echo date("m-d-Y", $row->last_login); ?></td>
-      <?php else: ?>
-        <td>-</td>
-      <?php endif;?>
-          
-      <td>
-          <a href="<?php echo current_url(); ?>/edit/<?php echo $row->id; ?>"><?php echo t('edit'); ?></a> |
-          <a href="<?php echo current_url(); ?>/delete/<?php echo $row->id; ?>"><?php echo t('delete'); ?></a>
-      </td>
-    </tr>
-  <?php endforeach;?>
-  </table>
-
-  <div class="nada-pagination text-right">
-    <em><?php echo $pager; ?></em>&nbsp;&nbsp;&nbsp; <?php echo $page_nums; ?>
-  </div>
-
-
-        <?php else: ?>
-          <div class="alert alert-info">
-            <i class="fa fa-info-circle"></i> <?php echo t('no_records_found'); ?>
-          </div>
-        <?php endif;?>
-      </div>
-    </div>
-  <?php endif;?>
+  <?php endif; ?>
 </div>
 
-<style>
-.bulk-actions-toolbar {
-  background: #f8f9fa;
-  border: 1px solid #dee2e6;
-  border-radius: 4px;
-  padding: 6px 10px;
-  margin-bottom: 15px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-}
+<?php if ($message !== '' && $message !== null): ?>
+  <div class="schemas-note is-success" role="status"><?php echo html_escape($message); ?></div>
+<?php endif; ?>
 
-.bulk-actions-toolbar.disabled {
-  background: #e9ecef;
-  border-color: #ced4da;
-  opacity: 0.6;
-}
+<?php if ($error !== '' && $error !== null): ?>
+  <div class="schemas-note is-error" role="alert"><?php echo html_escape($error); ?></div>
+<?php endif; ?>
 
-.bulk-actions-toolbar.disabled .btn {
-  pointer-events: none;
-  opacity: 0.5;
-}
+<div id="users-feedback" class="schemas-note is-error" role="alert" style="display: none;"></div>
 
-#bulkActionsDropdown {
-  padding: 4px 8px;
-  font-size: 12px;
-  line-height: 1.2;
-}
+<?php if (!isset($hide_form)): ?>
+  <form method="get" action="<?php echo html_escape($base_list_url); ?>" class="projects-toolbar users-filter-bar" id="user-search">
+    <div class="projects-search">
+      <span class="mdi mdi-magnify" aria-hidden="true"></span>
+      <input
+        type="text"
+        name="keywords"
+        id="keywords"
+        value="<?php echo html_escape($keywords); ?>"
+        placeholder="<?php echo html_escape(t('search_users')); ?>"
+        aria-label="<?php echo html_escape(t('keywords')); ?>"
+      >
+    </div>
 
-.bulk-actions-content {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
+    <select name="field" id="field" class="profile-input users-filter-select" aria-label="<?php echo html_escape(t('search_in')); ?>">
+      <option value="all" <?php echo $field === 'all' ? 'selected' : ''; ?>><?php echo html_escape(t('all_fields')); ?></option>
+      <option value="username" <?php echo $field === 'username' ? 'selected' : ''; ?>><?php echo html_escape(t('username')); ?></option>
+      <option value="email" <?php echo $field === 'email' ? 'selected' : ''; ?>><?php echo html_escape(t('email')); ?></option>
+    </select>
 
-.bulk-selected-count {
-  font-weight: bold;
-  color: #495057;
-}
+    <select name="status_filter" id="status_filter" class="profile-input users-filter-select" aria-label="<?php echo html_escape(t('status')); ?>" onchange="this.form.submit()">
+      <option value=""><?php echo html_escape(t('status')); ?>: <?php echo html_escape(t('all_users')); ?></option>
+      <option value="1" <?php echo $status_active && (string) $status_filter === '1' ? 'selected' : ''; ?>><?php echo html_escape(t('active')); ?></option>
+      <option value="0" <?php echo $status_active && (string) $status_filter === '0' ? 'selected' : ''; ?>><?php echo html_escape(t('inactive')); ?></option>
+    </select>
 
-.bulk-actions-dropdown {
-  display: flex;
-  align-items: center;
-}
+    <select name="role_filter" id="role_filter" class="profile-input users-filter-select" aria-label="<?php echo html_escape(t('role')); ?>" onchange="this.form.submit()">
+      <option value=""><?php echo html_escape(t('all_roles')); ?></option>
+      <?php if (isset($roles) && is_array($roles)): ?>
+        <?php foreach ($roles as $role): ?>
+          <option value="<?php echo (int) $role['id']; ?>" <?php echo $role_filter !== '' && (int) $role_filter === (int) $role['id'] ? 'selected' : ''; ?>>
+            <?php echo html_escape($role['name']); ?>
+          </option>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </select>
 
-.bulk-actions-dropdown .btn {
-  margin: 0;
-}
+    <select name="last_login_filter" id="last_login_filter" class="profile-input users-filter-select" aria-label="<?php echo html_escape(t('last_login')); ?>" onchange="this.form.submit()">
+      <option value=""><?php echo html_escape(t('last_login')); ?>: <?php echo html_escape(t('all_users')); ?></option>
+      <option value="today" <?php echo $last_login_filter === 'today' ? 'selected' : ''; ?>><?php echo html_escape(t('today')); ?></option>
+      <option value="week" <?php echo $last_login_filter === 'week' ? 'selected' : ''; ?>><?php echo html_escape(t('this_week')); ?></option>
+      <option value="month" <?php echo $last_login_filter === 'month' ? 'selected' : ''; ?>><?php echo html_escape(t('this_month')); ?></option>
+      <option value="never" <?php echo $last_login_filter === 'never' ? 'selected' : ''; ?>><?php echo html_escape(t('never')); ?></option>
+    </select>
 
-.dropdown-item {
-  padding: 4px 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: #495057;
-}
+    <button type="submit" class="profile-btn is-primary">
+      <?php echo html_escape(t('search')); ?>
+    </button>
 
-.dropdown-item i {
-  width: 14px;
-  text-align: center;
-  font-size: 11px;
-}
+    <?php if ($has_filters): ?>
+      <a href="<?php echo html_escape($base_list_url); ?>" class="profile-btn">
+        <?php echo html_escape(t('reset')); ?>
+      </a>
+    <?php endif; ?>
+  </form>
 
-.dropdown-item:hover {
-  background-color: #f8f9fa;
-  color: #495057;
-}
+  <?php if (!empty($rows)): ?>
+    <?php
+      $page_nums = $this->pagination->create_links();
+      $current_page = ($this->pagination->cur_page == 0) ? 1 : (int) $this->pagination->cur_page;
+      if ($this->pagination->cur_page > 0) {
+          $from_row = (($current_page - 1) * (int) $this->pagination->per_page) + 1;
+          $to_row = min((int) $this->pagination->per_page * $current_page, $total_rows);
+      } else {
+          $from_row = 1;
+          $to_row = min(count($rows), $total_rows);
+      }
+      $pager = sprintf(t('showing %d-%d of %d'), $from_row, $to_row, $total_rows);
+    ?>
 
-.dropdown-item.text-danger {
-  color: #495057;
-}
+    <div id="bulk-actions-toolbar" class="users-bulk-bar" style="display: none;">
+      <span class="users-bulk-count"><strong id="bulk-selected-count">0</strong> selected</span>
+      <div class="users-bulk-actions">
+        <button type="button" class="profile-btn" data-bulk-action="activate">
+          <span class="mdi mdi-check" aria-hidden="true"></span>
+          <span><?php echo html_escape(t('activate_users')); ?></span>
+        </button>
+        <button type="button" class="profile-btn" data-bulk-action="deactivate">
+          <span class="mdi mdi-cancel" aria-hidden="true"></span>
+          <span><?php echo html_escape(t('deactivate_users')); ?></span>
+        </button>
+        <button type="button" class="profile-btn" data-bulk-action="assign-roles">
+          <span class="mdi mdi-account-plus-outline" aria-hidden="true"></span>
+          <span><?php echo html_escape(t('assign_roles')); ?></span>
+        </button>
+        <button type="button" class="profile-btn" data-bulk-action="remove-roles">
+          <span class="mdi mdi-account-minus-outline" aria-hidden="true"></span>
+          <span><?php echo html_escape(t('remove_roles')); ?></span>
+        </button>
+        <button type="button" class="profile-btn is-danger" data-bulk-action="delete">
+          <span class="mdi mdi-delete-outline" aria-hidden="true"></span>
+          <span><?php echo html_escape(t('delete_users')); ?></span>
+        </button>
+        <button type="button" class="profile-btn" id="bulk-clear-btn">
+          <?php echo html_escape(t('clear_selection')); ?>
+        </button>
+      </div>
+    </div>
 
-.dropdown-item.text-danger:hover {
-  background-color: #f8f9fa;
-  color: #495057;
-}
+    <v-card class="page-card projects-card">
+      <div class="projects-table-wrap">
+        <table class="table page-table projects-table codelists-table users-table">
+          <thead>
+            <tr>
+              <th class="users-col-check">
+                <input type="checkbox" id="select-all-users" aria-label="Select all users">
+              </th>
+              <th><?php echo $render_sort('username', t('username')); ?></th>
+              <th><?php echo $render_sort('email', t('email')); ?></th>
+              <th><?php echo $render_sort('group_name', t('group')); ?></th>
+              <th><?php echo $render_sort('active', t('status')); ?></th>
+              <th><?php echo $render_sort('country', t('country')); ?></th>
+              <th class="users-col-date"><?php echo $render_sort('created_on', t('join_date')); ?></th>
+              <th class="users-col-date"><?php echo $render_sort('last_login', t('last_login')); ?></th>
+              <th class="tr-actions-cell"><?php echo html_escape(t('actions')); ?></th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($rows as $row): ?>
+              <?php
+                $row = (object) $row;
+                $uid = (int) $row->id;
+                $is_active = ((int) $row->active) === 1;
+                $groups = isset($user_groups[$uid]) ? $user_groups[$uid] : array();
+              ?>
+              <tr>
+                <td class="users-col-check">
+                  <input type="checkbox" class="user-checkbox" value="<?php echo $uid; ?>" aria-label="<?php echo html_escape($row->username); ?>">
+                </td>
+                <td>
+                  <a class="projects-item-title" href="<?php echo html_escape(site_url('admin/users/edit/' . $uid)); ?>">
+                    <?php echo html_escape($row->username); ?>
+                  </a>
+                </td>
+                <td class="users-col-email"><?php echo html_escape($row->email); ?></td>
+                <td>
+                  <?php if (!empty($groups)): ?>
+                    <div class="users-role-badges">
+                      <?php foreach ($groups as $group): ?>
+                        <span class="templates-badge is-info"><?php echo html_escape($group['name']); ?></span>
+                      <?php endforeach; ?>
+                    </div>
+                  <?php else: ?>
+                    <span class="projects-not-shared">&mdash;</span>
+                  <?php endif; ?>
+                </td>
+                <td>
+                  <span class="templates-badge <?php echo $is_active ? 'is-default' : 'is-error'; ?>">
+                    <?php echo html_escape($is_active ? t('ACTIVE') : t('DISABLED')); ?>
+                  </span>
+                </td>
+                <td><?php echo $row->country !== '' && $row->country !== null ? html_escape($row->country) : '<span class="projects-not-shared">&mdash;</span>'; ?></td>
+                <td class="users-col-date"><?php echo date('Y-m-d', (int) $row->created_on); ?></td>
+                <td class="users-col-date">
+                  <?php if ((int) $row->last_login > (int) $row->created_on): ?>
+                    <?php echo date('Y-m-d', (int) $row->last_login); ?>
+                  <?php else: ?>
+                    <span class="projects-not-shared">&mdash;</span>
+                  <?php endif; ?>
+                </td>
+                <td class="tr-actions-cell">
+                  <a href="<?php echo html_escape(site_url('admin/users/edit/' . $uid)); ?>" class="profile-btn">
+                    <?php echo html_escape(t('edit')); ?>
+                  </a>
+                  <a href="<?php echo html_escape(site_url('admin/users/delete/' . $uid)); ?>" class="profile-btn is-danger">
+                    <?php echo html_escape(t('delete')); ?>
+                  </a>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
 
+      <div class="users-pager">
+        <span class="users-pager-info"><?php echo html_escape($pager); ?></span>
+        <?php if (!empty($page_nums)): ?>
+          <div class="users-pager-links"><?php echo $page_nums; ?></div>
+        <?php endif; ?>
+      </div>
+    </v-card>
 
-.user-checkbox {
-  margin: 0;
-}
+    <div class="users-modal-backdrop" id="bulkRoleModal" role="dialog" aria-modal="true" aria-labelledby="bulkRoleModalLabel" hidden>
+      <div class="users-modal">
+        <div class="users-modal-head">
+          <h2 class="users-modal-title" id="bulkRoleModalLabel"><?php echo html_escape(t('bulk_assign_roles')); ?></h2>
+          <button type="button" class="profile-icon-btn" id="bulkRoleModalClose" aria-label="<?php echo html_escape(t('cancel')); ?>">
+            <span class="mdi mdi-close" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="users-modal-body" id="roleAssignmentContent">
+          <p class="users-modal-loading"><?php echo html_escape(t('loading')); ?>...</p>
+        </div>
+        <div class="users-modal-foot">
+          <button type="button" class="profile-btn" id="bulkRoleModalCancel"><?php echo html_escape(t('cancel')); ?></button>
+          <button type="button" class="profile-btn is-primary" id="assignRolesBtn" style="display: none;">
+            <?php echo html_escape(t('assign_roles')); ?>
+          </button>
+          <button type="button" class="profile-btn is-danger" id="removeRolesBtn" style="display: none;">
+            <?php echo html_escape(t('remove_roles')); ?>
+          </button>
+        </div>
+      </div>
+    </div>
+  <?php else: ?>
+    <div class="schemas-note is-info" role="status">
+      <span class="mdi mdi-information-outline" aria-hidden="true"></span>
+      <span><?php echo html_escape(t('no_records_found')); ?></span>
+    </div>
+  <?php endif; ?>
+<?php endif; ?>
 
-.table th:first-child,
-.table td:first-child {
-  text-align: center;
-  vertical-align: middle;
-}
-
-.table tr:hover {
-  background-color: #f5f5f5;
-}
-
-.table tr.selected {
-  background-color: #e3f2fd;
-}
-
-/* Modal Styles */
-.modal-lg {
-  max-width: 800px;
-}
-
-.modal-header {
-  background-color: #f8f9fa;
-  border-bottom: 1px solid #dee2e6;
-}
-
-.modal-title {
-  font-weight: 600;
-  color: #495057;
-}
-
-.modal-body {
-  padding: 20px;
-}
-
-.modal-footer {
-  background-color: #f8f9fa;
-  border-top: 1px solid #dee2e6;
-}
-
-#roleAssignmentContent .form-check {
-  margin-bottom: 15px;
-  padding: 10px;
-  border: 1px solid #e9ecef;
-  border-radius: 4px;
-  background-color: #f8f9fa;
-  transition: background-color 0.2s;
-}
-
-#roleAssignmentContent .form-check:hover {
-  background-color: #e9ecef;
-}
-
-#roleAssignmentContent .form-check-input:checked + .form-check-label {
-  color: #007bff;
-}
-
-#roleAssignmentContent .form-check-label {
-  font-weight: normal;
-  margin-left: 8px;
-  cursor: pointer;
-}
-
-#roleAssignmentContent .role-selection {
-  max-height: 300px;
-  overflow-y: auto;
-  border: 1px solid #dee2e6;
-  border-radius: 4px;
-  padding: 10px;
-  background-color: #fff;
-}
-
-#roleAssignmentContent .table th {
-    font-weight: 600;
-    background-color: #f8f9fa;
-}
-
-/* Two Column Layout Styles */
-.filters-sidebar {
-    position: sticky;
-    top: 20px;
-}
-
-.filters-sidebar .card {
-    border: 1px solid #dee2e6;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-    margin-bottom: 1rem;
-}
-
-.filters-sidebar .card-header {
-    background-color: #f8f9fa;
-    border-bottom: 1px solid #dee2e6;
-    padding: 10px 15px;
-    transition: background-color 0.2s ease;
-}
-
-.filters-sidebar .card-header:hover {
-    background-color: #e9ecef;
-}
-
-.filters-sidebar .card-header h6 {
-    margin: 0;
-    font-size: 0.9rem;
-    font-weight: 600;
-}
-
-.filters-sidebar .card-body {
-    padding: 15px;
-}
-
-.filters-sidebar .form-label {
-    font-size: 0.8rem;
-    font-weight: 600;
-    margin-bottom: 5px;
-    color: #495057;
-}
-
-.filters-sidebar .form-control-sm {
-    font-size: 0.8rem;
-}
-
-.filters-sidebar .btn-sm {
-    font-size: 0.8rem;
-    padding: 4px 8px;
-}
-
-/* Active Filters Styles */
-.active-filters .alert {
-    margin-bottom: 0;
-    font-size: 0.9rem;
-}
-
-.active-filters .badge {
-    font-size: 0.75rem;
-    padding: 4px 8px;
-}
-
-/* Active Filters in Main Content */
-.active-filters-main .alert {
-    margin-bottom: 0;
-    font-size: 0.9rem;
-    border-left: 4px solid #17a2b8;
-}
-
-.active-filters-main .badge {
-    font-size: 0.8rem;
-    padding: 4px 8px;
-    margin-right: 4px;
-    margin-bottom: 2px;
-    display: inline-block;
-}
-
-.active-filters-main .d-flex {
-    flex-wrap: wrap;
-    gap: 10px;
-}
-
-.active-filters-main .btn-xs {
-    font-size: 0.75rem;
-    padding: 2px 6px;
-    white-space: nowrap;
-}
-
-/* Responsive Design */
-@media (max-width: 991.98px) {
-    .filters-sidebar {
-        position: static;
-        margin-bottom: 2rem;
-    }
-    
-    .filters-sidebar .card {
-        margin-bottom: 1rem;
-    }
-}
-
-@media (max-width: 767.98px) {
-    .filters-sidebar .card-body {
-        padding: 10px;
-    }
-    
-    .filters-sidebar .form-label {
-        font-size: 0.75rem;
-    }
-    
-    .filters-sidebar .form-control-sm {
-        font-size: 0.75rem;
-    }
-}
-</style>
-
+<?php ob_start(); ?>
 <script>
-let selectedUsers = new Set();
+(function () {
+  var feedbackEl = document.getElementById('users-feedback');
+  var selectAll = document.getElementById('select-all-users');
+  var toolbar = document.getElementById('bulk-actions-toolbar');
+  var countEl = document.getElementById('bulk-selected-count');
+  var clearBtn = document.getElementById('bulk-clear-btn');
+  var modal = document.getElementById('bulkRoleModal');
+  var modalTitle = document.getElementById('bulkRoleModalLabel');
+  var modalContent = document.getElementById('roleAssignmentContent');
+  var modalClose = document.getElementById('bulkRoleModalClose');
+  var modalCancel = document.getElementById('bulkRoleModalCancel');
+  var assignBtn = document.getElementById('assignRolesBtn');
+  var removeBtn = document.getElementById('removeRolesBtn');
 
-function toggleAllUsers(checkbox) {
-  const userCheckboxes = document.querySelectorAll('.user-checkbox');
-  userCheckboxes.forEach(cb => {
-    cb.checked = checkbox.checked;
-    if (checkbox.checked) {
-      selectedUsers.add(cb.value);
-      cb.closest('tr').classList.add('selected');
-    } else {
-      selectedUsers.delete(cb.value);
-      cb.closest('tr').classList.remove('selected');
-    }
-  });
-  updateBulkToolbar();
-}
+  if (!toolbar) return;
 
-function updateBulkToolbar() {
-  const userCheckboxes = document.querySelectorAll('.user-checkbox');
-  const selectAllCheckbox = document.getElementById('select-all-users');
-  const toolbar = document.getElementById('bulk-actions-toolbar');
-  const buttonText = document.querySelector('#bulkActionsDropdown');
-  
-  selectedUsers.clear();
-  userCheckboxes.forEach(cb => {
-    if (cb.checked) {
-      selectedUsers.add(cb.value);
-      cb.closest('tr').classList.add('selected');
-    } else {
-      cb.closest('tr').classList.remove('selected');
-    }
-  });
-  
-  const count = selectedUsers.size;
-  
-  if (count > 0) {
-    toolbar.classList.remove('disabled');
-    buttonText.disabled = false;
-    buttonText.classList.remove('disabled');
-    buttonText.innerHTML = '<i class="fa fa-cog"></i> Actions (' + count + ')';
-  } else {
-    toolbar.classList.add('disabled');
-    buttonText.disabled = true;
-    buttonText.classList.add('disabled');
-    buttonText.innerHTML = '<i class="fa fa-cog"></i> Actions';
+  var urls = {
+    bulkAction: <?php echo json_encode(site_url('admin/users/bulk_action'), JSON_HEX_TAG); ?>,
+    assignRoles: <?php echo json_encode(site_url('admin/users/bulk_assign_roles'), JSON_HEX_TAG); ?>,
+    processAssign: <?php echo json_encode(site_url('admin/users/process_bulk_assign_roles'), JSON_HEX_TAG); ?>,
+    removeRoles: <?php echo json_encode(site_url('admin/users/bulk_remove_roles'), JSON_HEX_TAG); ?>,
+    processRemove: <?php echo json_encode(site_url('admin/users/process_bulk_remove_roles'), JSON_HEX_TAG); ?>
+  };
+
+  var labels = {
+    selectUsers: <?php echo json_encode(t('please_select_users'), JSON_HEX_TAG); ?>,
+    failed: <?php echo json_encode(t('operation_failed'), JSON_HEX_TAG); ?>,
+    error: <?php echo json_encode(t('error_occurred'), JSON_HEX_TAG); ?>,
+    loading: <?php echo json_encode(t('loading'), JSON_HEX_TAG); ?>,
+    assignTitle: <?php echo json_encode(t('bulk_assign_roles'), JSON_HEX_TAG); ?>,
+    removeTitle: <?php echo json_encode(t('remove_roles'), JSON_HEX_TAG); ?>,
+    assignBtn: <?php echo json_encode(t('assign_roles'), JSON_HEX_TAG); ?>,
+    removeBtn: <?php echo json_encode(t('remove_roles'), JSON_HEX_TAG); ?>
+  };
+
+  function showFeedback(msg) {
+    if (!feedbackEl) return;
+    feedbackEl.textContent = msg;
+    feedbackEl.style.display = 'flex';
   }
-  
-  // Update select all checkbox state
-  if (count === 0) {
-    selectAllCheckbox.checked = false;
-    selectAllCheckbox.indeterminate = false;
-  } else if (count === userCheckboxes.length) {
-    selectAllCheckbox.checked = true;
-    selectAllCheckbox.indeterminate = false;
-  } else {
-    selectAllCheckbox.checked = false;
-    selectAllCheckbox.indeterminate = true;
-  }
-}
 
-function clearSelection() {
-  const userCheckboxes = document.querySelectorAll('.user-checkbox');
-  const selectAllCheckbox = document.getElementById('select-all-users');
-  
-  userCheckboxes.forEach(cb => {
-    cb.checked = false;
-    cb.closest('tr').classList.remove('selected');
-  });
-  
-  selectAllCheckbox.checked = false;
-  selectAllCheckbox.indeterminate = false;
-  selectedUsers.clear();
-  updateBulkToolbar();
-}
-
-function bulkAction(action) {
-  if (selectedUsers.size === 0) {
-    alert('<?php echo t('please_select_users'); ?>');
-    return;
+  function clearFeedback() {
+    if (!feedbackEl) return;
+    feedbackEl.textContent = '';
+    feedbackEl.style.display = 'none';
   }
-  
-  const userIds = Array.from(selectedUsers);
-  
-  switch(action) {
-    case 'delete':
-      if (confirm('Are you sure you want to delete ' + selectedUsers.size + ' user(s)? This action cannot be undone.')) {
-        performBulkAction('delete', userIds);
+
+  function getCheckboxes() {
+    return Array.prototype.slice.call(document.querySelectorAll('.user-checkbox'));
+  }
+
+  function getSelectedIds() {
+    return getCheckboxes().filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.value; });
+  }
+
+  function updateToolbar() {
+    var boxes = getCheckboxes();
+    var selected = 0;
+    boxes.forEach(function (cb) {
+      var tr = cb.closest('tr');
+      if (cb.checked) {
+        selected++;
+        if (tr) tr.classList.add('is-selected');
+      } else if (tr) {
+        tr.classList.remove('is-selected');
       }
-      break;
-      
-    case 'activate':
-      if (confirm('Are you sure you want to activate ' + selectedUsers.size + ' user(s)?')) {
-        performBulkAction('activate', userIds);
-      }
-      break;
-      
-    case 'deactivate':
-      if (confirm('Are you sure you want to deactivate ' + selectedUsers.size + ' user(s)?')) {
-        performBulkAction('deactivate', userIds);
-      }
-      break;
-      
-    case 'assign-roles':
-      showRoleAssignmentModal(userIds);
-      break;
-      
-    case 'remove-roles':
-      showRoleRemovalModal(userIds);
-      break;
+    });
+    if (countEl) countEl.textContent = String(selected);
+    toolbar.style.display = selected > 0 ? 'flex' : 'none';
+    if (selectAll) {
+      selectAll.checked = selected > 0 && selected === boxes.length;
+      selectAll.indeterminate = selected > 0 && selected < boxes.length;
+    }
   }
-}
 
-function performBulkAction(action, userIds) {
-  const formData = new FormData();
-  formData.append('action', action);
-  formData.append('user_ids', JSON.stringify(userIds));
-  
-  fetch('<?php echo site_url("admin/users/bulk_action"); ?>', {
-    method: 'POST',
-    body: formData
-  })
-  .then(response => response.json())
-  .then(data => {
-    if (data.success) {
-      alert(data.message || '<?php echo t('operation_completed'); ?>');
-      location.reload();
-    } else {
-      alert(data.message || '<?php echo t('operation_failed'); ?>');
-    }
-  })
-  .catch(error => {
-    console.error('Error:', error);
-    alert('<?php echo t('error_occurred'); ?>');
-  });
-}
+  if (selectAll) {
+    selectAll.addEventListener('change', function () {
+      var checked = selectAll.checked;
+      getCheckboxes().forEach(function (cb) { cb.checked = checked; });
+      updateToolbar();
+    });
+  }
 
-function showRoleAssignmentModal(userIds) {
-  const userIdsParam = userIds.join(',');
-  
-  // Show the modal
-  $('#bulkRoleModal').modal('show');
-  
-  // Load the role assignment form via AJAX
-  $.ajax({
-    url: '<?php echo site_url("admin/users/bulk_assign_roles"); ?>',
-    method: 'GET',
-    data: { user_ids: userIdsParam },
-    success: function(response) {
-      const userCount = userIds.length;
-      
-      // Update modal content with the response (which is just the form content)
-      $('#roleAssignmentContent').html(response);
-      $('#assignRolesBtn').html('<i class="fa fa-users"></i> Assign Roles to ' + userCount + ' User' + (userCount > 1 ? 's' : '')).show();
-      $('#removeRolesBtn').hide();
-    },
-    error: function(xhr) {
-      console.error('AJAX Error:', xhr);
-      $('#roleAssignmentContent').html('<div class="alert alert-danger">Error loading role assignment form. Please try again.</div>');
-    }
+  getCheckboxes().forEach(function (cb) {
+    cb.addEventListener('change', updateToolbar);
   });
-}
 
-function processBulkRoleAssignment() {
-  const form = $('#roleAssignmentContent form');
-  const formData = form.serialize();
-  
-  $.ajax({
-    url: '<?php echo site_url("admin/users/process_bulk_assign_roles"); ?>',
-    method: 'POST',
-    data: formData,
-    success: function(response) {
-      // Close modal and refresh page
-      $('#bulkRoleModal').modal('hide');
-      location.reload();
-    },
-    error: function(xhr) {
-      // Show error message
-      const errorMessage = xhr.responseText || 'Error processing role assignment. Please try again.';
-      $('#roleAssignmentContent').html('<div class="alert alert-danger">' + errorMessage + '</div>');
-    }
-  });
-}
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function () {
+      getCheckboxes().forEach(function (cb) { cb.checked = false; });
+      updateToolbar();
+    });
+  }
 
-function showRoleRemovalModal(userIds) {
-  const userIdsParam = userIds.join(',');
-  
-  // Show the modal
-  $('#bulkRoleModal').modal('show');
-  
-  // Load the role removal form via AJAX
-  $.ajax({
-    url: '<?php echo site_url("admin/users/bulk_remove_roles"); ?>',
-    method: 'GET',
-    data: { user_ids: userIdsParam },
-    success: function(response) {
-      const userCount = userIds.length;
-      
-      // Update modal content with the response
-      $('#roleAssignmentContent').html(response);
-      $('#assignRolesBtn').hide();
-      $('#removeRolesBtn').html('<i class="fa fa-user-minus"></i> Remove Roles from ' + userCount + ' User' + (userCount > 1 ? 's' : '')).show();
-    },
-    error: function(xhr) {
-      console.error('AJAX Error:', xhr);
-      $('#roleAssignmentContent').html('<div class="alert alert-danger">Error loading role removal form. Please try again.</div>');
-    }
-  });
-}
+  function performBulkAction(action, userIds) {
+    clearFeedback();
+    var body = new FormData();
+    body.append('action', action);
+    body.append('user_ids', JSON.stringify(userIds));
+    fetch(urls.bulkAction, {
+      method: 'POST',
+      body: body,
+      credentials: 'same-origin'
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data && data.success) {
+          window.location.reload();
+        } else {
+          showFeedback((data && data.message) || labels.failed);
+        }
+      })
+      .catch(function () {
+        showFeedback(labels.error);
+      });
+  }
 
-function processBulkRoleRemoval() {
-  const form = $('#roleAssignmentContent form');
-  const formData = form.serialize();
-  
-  $.ajax({
-    url: '<?php echo site_url("admin/users/process_bulk_remove_roles"); ?>',
-    method: 'POST',
-    data: formData,
-    success: function(response) {
-      // Close modal and refresh page
-      $('#bulkRoleModal').modal('hide');
-      location.reload();
-    },
-    error: function(xhr) {
-      // Show error message
-      const errorMessage = xhr.responseText || 'Error processing role removal. Please try again.';
-      $('#roleAssignmentContent').html('<div class="alert alert-danger">' + errorMessage + '</div>');
-    }
+  function openModal(mode, userIds) {
+    if (!modal) return;
+    clearFeedback();
+    var isAssign = mode === 'assign';
+    modalTitle.textContent = isAssign ? labels.assignTitle : labels.removeTitle;
+    modalContent.innerHTML = '<p class="users-modal-loading"></p>';
+    modalContent.querySelector('p').textContent = labels.loading + '...';
+    assignBtn.style.display = 'none';
+    removeBtn.style.display = 'none';
+    modal.hidden = false;
+
+    var url = (isAssign ? urls.assignRoles : urls.removeRoles) + '?user_ids=' + encodeURIComponent(userIds.join(','));
+    fetch(url, {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      })
+      .then(function (html) {
+        modalContent.innerHTML = html;
+        if (isAssign) {
+          assignBtn.textContent = labels.assignBtn + ' (' + userIds.length + ')';
+          assignBtn.style.display = 'inline-flex';
+        } else {
+          var hasChecks = modalContent.querySelectorAll('input[type="checkbox"]').length > 0;
+          if (hasChecks) {
+            removeBtn.textContent = labels.removeBtn + ' (' + userIds.length + ')';
+            removeBtn.style.display = 'inline-flex';
+          }
+        }
+      })
+      .catch(function () {
+        var note = document.createElement('div');
+        note.className = 'schemas-note is-error';
+        note.textContent = labels.error;
+        modalContent.innerHTML = '';
+        modalContent.appendChild(note);
+      });
+  }
+
+  function closeModal() {
+    if (modal) modal.hidden = true;
+  }
+
+  function submitModalForm(url) {
+    var form = modalContent.querySelector('form');
+    if (!form) return;
+    fetch(url, {
+      method: 'POST',
+      body: new FormData(form),
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        closeModal();
+        window.location.reload();
+      })
+      .catch(function () {
+        var note = document.createElement('div');
+        note.className = 'schemas-note is-error';
+        note.textContent = labels.error;
+        modalContent.insertBefore(note, modalContent.firstChild);
+      });
+  }
+
+  Array.prototype.slice.call(toolbar.querySelectorAll('[data-bulk-action]')).forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var action = btn.getAttribute('data-bulk-action');
+      var userIds = getSelectedIds();
+      if (userIds.length === 0) {
+        showFeedback(labels.selectUsers);
+        return;
+      }
+      if (action === 'delete') {
+        if (window.confirm('Are you sure you want to delete ' + userIds.length + ' user(s)? This action cannot be undone.')) {
+          performBulkAction('delete', userIds);
+        }
+      } else if (action === 'activate') {
+        if (window.confirm('Are you sure you want to activate ' + userIds.length + ' user(s)?')) {
+          performBulkAction('activate', userIds);
+        }
+      } else if (action === 'deactivate') {
+        if (window.confirm('Are you sure you want to deactivate ' + userIds.length + ' user(s)?')) {
+          performBulkAction('deactivate', userIds);
+        }
+      } else if (action === 'assign-roles') {
+        openModal('assign', userIds);
+      } else if (action === 'remove-roles') {
+        openModal('remove', userIds);
+      }
+    });
   });
-}
+
+  if (modalClose) modalClose.addEventListener('click', closeModal);
+  if (modalCancel) modalCancel.addEventListener('click', closeModal);
+  if (modal) {
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) closeModal();
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && modal && !modal.hidden) closeModal();
+  });
+  if (assignBtn) assignBtn.addEventListener('click', function () { submitModalForm(urls.processAssign); });
+  if (removeBtn) removeBtn.addEventListener('click', function () { submitModalForm(urls.processRemove); });
+})();
 </script>
+<?php
+$extra_scripts = ob_get_clean();
+
+$this->load->view('admin/_shell_end', array(
+    'translations' => isset($translations) ? $translations : null,
+    'extra_scripts' => $extra_scripts,
+));
+?>

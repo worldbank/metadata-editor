@@ -15,12 +15,19 @@ class Permissions extends MY_Controller {
 		$this->lang->load('general');
 		$this->lang->load('user_groups');
 		$this->lang->load('permissions');
+		$this->lang->load('site_menu');
 		//$this->output->enable_profiler(TRUE);
 
 		//set default template
 		$this->template->set_template('admin5');
 
 		$this->acl_manager->require_admin_or_die();
+	}
+
+	private function _render_view($view, $data = array())
+	{
+		$data['translations'] = $this->lang->language;
+		echo $this->load->view($view, $data, true);
 	}
 
 	
@@ -60,6 +67,7 @@ class Permissions extends MY_Controller {
 			foreach($post_data as $resource=>$permissions){
 				$this->acl_manager->set_role_permissions($role_id,$resource, (array)$permissions);
 			}
+			$data['saved_message'] = t('form_update_success');
 		}
 		else{
 			$data['post_values']=array();
@@ -70,12 +78,11 @@ class Permissions extends MY_Controller {
 		
 
 		$data['active_id']=$role_id;
+		$data['current_role']=$role;
 		$data['roles']=$this->acl_manager->get_roles();
+		$data['page_title']=t('manage_permissions');
 
-		$contents=$this->load->view('permissions/index',$data,TRUE);
-		
-		$this->template->write('content', $contents,true);
-	  	$this->template->render();
+		$this->_render_view('permissions/index', $data);
 	}
 
 
@@ -83,9 +90,8 @@ class Permissions extends MY_Controller {
 	function roles()
 	{
 		$data['roles']=$this->acl_manager->get_roles();
-		$contents=$this->load->view('permissions/roles',$data,TRUE);		
-		$this->template->write('content', $contents,true);
-	  	$this->template->render();
+		$data['page_title']=t('Manage roles');
+		$this->_render_view('permissions/roles', $data);
 	}
 
 
@@ -168,9 +174,8 @@ class Permissions extends MY_Controller {
 			}
 		}
 		
-		$contents=$this->load->view('permissions/role_edit',$role,TRUE);		
-		$this->template->write('content', $contents,true);
-		$this->template->render();
+		$role['page_title'] = t('Edit role');
+		$this->_render_view('permissions/role_edit', $role);
 	}
 	
 	
@@ -213,11 +218,11 @@ class Permissions extends MY_Controller {
 		}
 		else
 		{
-			//ask for confirmation
-			$content=$this->load->view('resources/delete', NULL,true);
-			
-			$this->template->write('content', $content,true);
-	  		$this->template->render();
+			$role = $this->acl_manager->get_role_by_id($id);
+			$this->_render_view('permissions/role_delete', array(
+				'page_title' => t('confirm_delete'),
+				'role' => $role,
+			));
 		}		
 	}
 }

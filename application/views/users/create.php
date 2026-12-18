@@ -1,110 +1,133 @@
-<style>
-.description{color:gray;font-size:11px;}
-.user-role{
-  text-transform:capitalize;
-}
-.user_groups{
-  padding-left:20px;
-}
-label{font-weight:bold;}
-.user-role{font-weight:normal;}
-</style>
-<div class='container-fluid users-create-page'>
+<?php
+$this->load->view('admin/_shell_start', array(
+    'page_title' => isset($page_title) ? $page_title : t('create_user_account'),
+    'active' => 'users',
+));
 
-<div class="row">
-<div class="col-md-6">
+$error = $this->session->flashdata('error');
+$message = $this->session->flashdata('message');
+$selected_country = get_form_value('country', isset($country) ? $country : '');
+?>
 
-	<h1><?php echo $page_title; ?></h1>
+<a href="<?php echo html_escape(site_url('admin/users')); ?>" class="members-back">
+  <span class="mdi mdi-arrow-left" aria-hidden="true"></span>
+  <span><?php echo html_escape(t('back_to_users')); ?></span>
+</a>
 
-	<?php if (validation_errors() ) : ?>
-        <div class="alert alert-danger">
-            <?php echo validation_errors(); ?>
+<div class="projects-head">
+  <div>
+    <h1 class="projects-title"><?php echo html_escape($page_title); ?></h1>
+  </div>
+</div>
+
+<?php if (validation_errors()): ?>
+  <div class="schemas-note is-error users-form-note" role="alert">
+    <?php echo validation_errors('<div>', '</div>'); ?>
+  </div>
+<?php endif; ?>
+
+<?php if ($error !== '' && $error !== null): ?>
+  <div class="schemas-note is-error" role="alert"><?php echo html_escape($error); ?></div>
+<?php endif; ?>
+
+<?php if ($message !== '' && $message !== null): ?>
+  <div class="schemas-note is-success" role="status"><?php echo html_escape($message); ?></div>
+<?php endif; ?>
+
+<v-card class="page-card schemas-section users-form-card">
+  <div class="schemas-section-body">
+    <?php echo form_open(site_url('admin/users/add'), array('class' => 'profile-form', 'autocomplete' => 'off')); ?>
+      <div class="profile-form-grid">
+        <div class="profile-field">
+          <label for="username"><?php echo html_escape(t('username')); ?> <span class="profile-required">*</span></label>
+          <?php echo form_input($username); ?>
         </div>
-    <?php endif; ?>
-    
-    <?php $error=$this->session->flashdata('error');?>
-    <?php echo ($error!="") ? '<div class="alert alert-danger">'.$error.'</div>' : '';?>
-        
-    <?php $message=$this->session->flashdata('message');?>
-    <?php echo ($message!="") ? '<div class="alert alert-success">'.$message.'</div>' : '';?>
-	     
-    <?php echo form_open(site_url('admin/users/add'), array('class'=>'form register','autocomplete'=>'off'));?>
-    
-     <div class="form-group">
-	      <label for="username"><?php echo t('username');?><span class="required">*</span></label>
-	      <?php echo form_input($username);?> 
-      </div>
-
-      <div class="form-group">
-	      <label for="email"><?php echo t('email');?><span class="required">*</span></label>
-	      <?php echo form_input($email);?>
-      </div>
-
-      <div class="form-group">
-	      <label for="first_name"><?php echo t('first_name');?><span class="required">*</span></label>
-	      <?php echo form_input($first_name);?>
-      </div>
-
-      <div class="form-group">
-	      <label for="last_name"><?php echo t('last_name');?><span class="required">*</span></label>
-	      <?php echo form_input($last_name);?>
-      </div>
-
-      <div class="form-group">
-	      <label for="company"><?php echo t('company');?></label>
-	      <?php echo form_input($company);?>
-      </div>
-            
-       <div class="form-group">
-	      <label for="phone1"><?php echo t('phone');?></label>
-	      <?php echo form_input($phone1);?>
-      </div>
-      <div class="form-group">
-            <label for="country"><?php echo t('country');?></label>
-            <?php echo form_dropdown('country', $options_country, get_form_value("country",isset($country) ? $country : ''),'class="form-control"'); ?>
-      </div>
-      
-      <div class="form-group">
-	      <label for="password"><?php echo t('password');?><span class="required">*</span></label>
-	      <?php echo form_input($password);?>
-      </div>
-      
-      <div class="form-group">
-	      <label for="password_confirm"><?php echo t('password_confirmation');?><span class="required">*</span></label>
-	      <?php echo form_input($password_confirm);?>
-      </div>
-
-      <div class="form-group">
-          <label for="password_confirm"><?php echo t('user_account_status');?></label>	      
-           <span style="padding-right:10px;"><?php echo form_radio('active', '1', $active==1);?> <?php echo t('user_active');?> </span>
-           <span><?php echo form_radio('active', '0', $active!=1);?> <?php echo t('user_blocked');?> </span>
-      </div>
-    
-    <div class="form-group">
-        <label for="user_groups">
-          <?php echo t('User roles');?> 
-        </label>
-        <div class="user_groups">
-        <?php foreach($roles as $role): $role_selected=false;?>
-        	<?php if (isset($user_role) && count($user_role)>0 && in_array($role['id'],$user_role)):?>
-          <?php $role_selected=true;?>
-          <?php endif;?>
-            <div class="checkbox">
-            <label class="user-role">
-              <input type="checkbox" <?php echo $role_selected ? 'checked="checked"' : '';?> name="role[]" value="<?php echo $role['id'];?>"> <?php echo t($role['name']);?>
+        <div class="profile-field">
+          <label for="email"><?php echo html_escape(t('email')); ?> <span class="profile-required">*</span></label>
+          <?php echo form_input($email); ?>
+        </div>
+        <div class="profile-field">
+          <label for="first_name"><?php echo html_escape(t('first_name')); ?> <span class="profile-required">*</span></label>
+          <?php echo form_input($first_name); ?>
+        </div>
+        <div class="profile-field">
+          <label for="last_name"><?php echo html_escape(t('last_name')); ?> <span class="profile-required">*</span></label>
+          <?php echo form_input($last_name); ?>
+        </div>
+        <div class="profile-field">
+          <label for="company"><?php echo html_escape(t('company')); ?></label>
+          <?php echo form_input($company); ?>
+        </div>
+        <div class="profile-field">
+          <label for="phone1"><?php echo html_escape(t('phone')); ?></label>
+          <?php echo form_input($phone1); ?>
+        </div>
+        <div class="profile-field">
+          <label for="country"><?php echo html_escape(t('country')); ?></label>
+          <?php echo form_dropdown('country', $options_country, $selected_country, 'id="country" class="profile-input"'); ?>
+        </div>
+        <div class="profile-field">
+          <label><?php echo html_escape(t('user_account_status')); ?></label>
+          <div class="users-radio-group">
+            <label class="users-radio-option">
+              <?php echo form_radio('active', '1', $active == 1); ?>
+              <span><?php echo html_escape(t('user_active')); ?></span>
+            </label>
+            <label class="users-radio-option">
+              <?php echo form_radio('active', '0', $active != 1); ?>
+              <span><?php echo html_escape(t('user_blocked')); ?></span>
             </label>
           </div>
-	  	  <?php endforeach;?>
-        </div>        
-    </div>
-    
-    <div class="form-group">
-        <?php echo form_submit('submit', t('create'),array('class'=>'btn btn-primary'));?>
-        <?php echo anchor('admin/users', t('cancel'),array('class'=>'btn btn-default'));?>
-    </div>
+        </div>
+      </div>
 
-    <?php echo form_close();?>
+      <div class="users-form-divider"></div>
 
-    </div>
-    </div>
-</div>
+      <div class="profile-form-grid">
+        <div class="profile-field">
+          <label for="password"><?php echo html_escape(t('password')); ?> <span class="profile-required">*</span></label>
+          <?php echo form_input($password); ?>
+        </div>
+        <div class="profile-field">
+          <label for="password_confirm"><?php echo html_escape(t('password_confirmation')); ?> <span class="profile-required">*</span></label>
+          <?php echo form_input($password_confirm); ?>
+        </div>
+      </div>
+
+      <div class="users-form-divider"></div>
+
+      <div class="profile-field">
+        <label><?php echo html_escape(t('User roles')); ?></label>
+        <div class="users-roles-grid">
+          <?php foreach ($roles as $role): ?>
+            <?php $role_selected = isset($user_role) && is_array($user_role) && in_array($role['id'], $user_role); ?>
+            <label class="users-role-option">
+              <input type="checkbox" name="role[]" value="<?php echo (int) $role['id']; ?>" <?php echo $role_selected ? 'checked' : ''; ?>>
+              <span class="users-role-label">
+                <strong><?php echo html_escape(t($role['name'])); ?></strong>
+                <?php if (!empty($role['description'])): ?>
+                  <span class="users-role-desc"><?php echo html_escape($role['description']); ?></span>
+                <?php endif; ?>
+              </span>
+            </label>
+          <?php endforeach; ?>
+        </div>
+      </div>
+
+      <div class="profile-form-actions">
+        <button type="submit" name="submit" value="1" class="profile-btn is-primary">
+          <?php echo html_escape(t('create')); ?>
+        </button>
+        <a href="<?php echo html_escape(site_url('admin/users')); ?>" class="profile-btn">
+          <?php echo html_escape(t('cancel')); ?>
+        </a>
+      </div>
+    <?php echo form_close(); ?>
+  </div>
+</v-card>
+
+<?php
+$this->load->view('admin/_shell_end', array(
+    'translations' => isset($translations) ? $translations : null,
+));
+?>

@@ -19,6 +19,9 @@ $lang['user_groups_add']="Add new user group";
 $lang['add_permission_url']="Create permission";
 $lang['user_groups']="User Groups";
 $lang['manage_permissions']="Manage permissions";
+$lang['permissions']="Permissions";
+$lang['weight']="Weight";
+$lang['users']="Users";
 
 
 /* End of file user_groups_lang.php */
