@@ -1,66 +1,70 @@
-<script type="text/javascript"> 
-	if (top.frames.length!=0) {
-		top.location=self.document.location;
-	}
-</script>	
-<style>
-.login-form{
-    width: 100%;
-    max-width: 420px;
-    padding: 15px;
-    margin: auto;
+<?php
+$reason = (string) $this->session->flashdata('reason');
+$message = (string) $this->session->flashdata('message');
+$err_msg = '';
+if (isset($error) && $error !== '') {
+    $err_msg = (string) $error;
+} elseif (validation_errors()) {
+    $err_msg = (string) validation_errors();
+} else {
+    $flash_err = (string) $this->session->flashdata('error');
+    if ($flash_err !== '') {
+        $err_msg = $flash_err;
+    }
 }
-.privacy-info{
-    font-size:smaller;
-}
-</style>
-<div class="login-form">
 
+$this->load->view('auth/_shell_start', array(
+    'page_title' => t('verify_otp'),
+    'frame_bust' => true,
+));
+?>
 
-<?php $reason=$this->session->flashdata('reason');?>
-<?php if ($reason!==""):?>
-    <?php echo ($reason!="") ? '<div class="reason">'.$reason.'</div>' : '';?>
-<?php endif;?>
+<h1 class="auth-title is-standalone"><?php echo html_escape(t('verification_code')); ?></h1>
 
-<?php $message=$this->session->flashdata('message');?>
-<?php if (isset($error) && $error!=''):?>
-	<?php $error= '<div class="error">'.$error.'</div>'?>
-<?php else:?>
-	<?php $error=$this->session->flashdata('error');?>
-	<?php $error= ($error!="") ? '<div class="error">'.$error.'</div>' : '';?>            
-<?php endif;?>	
+<?php if ($reason !== ''): ?>
+  <div class="schemas-note is-warning" role="status"><?php echo $reason; ?></div>
+<?php endif; ?>
 
-<?php if ($error!='' || $message!=''):?> 
-	<div><?php echo $message.$error;?></div>
-<?php endif;?>
+<?php if ($err_msg !== ''): ?>
+  <div class="schemas-note is-error" role="alert"><?php echo $err_msg; ?></div>
+<?php endif; ?>
 
-<h1><?php echo t('Verification code');?></h1>
-<form method="post" class="form" autocomplete="off">
+<?php if ($message !== ''): ?>
+  <div class="schemas-note is-info" role="status"><?php echo $message; ?></div>
+<?php endif; ?>
 
-<div style="padding:5px;">
+<form method="post" class="profile-form" autocomplete="off">
+  <div class="profile-field">
+    <label for="code"><?php echo html_escape(t('verification_code')); ?></label>
+    <input
+      class="profile-input auth-otp-input"
+      name="code"
+      type="text"
+      inputmode="numeric"
+      autocomplete="one-time-code"
+      maxlength="10"
+      id="code"
+      value=""
+      required
+    >
+  </div>
 
-    <div class="form-group">
-        <input class="form-control"  name="code" maxlength="10"  id="code"  value="" />        
-    </div>    
-        
-    <div class="login-footer">
-        <input type="submit" name="submit" value="<?php echo t('Submit');?>" class="btn btn-primary btn-block"/>                
-    </div>
+  <button type="submit" name="submit" value="<?php echo html_escape(t('submit')); ?>" class="profile-btn is-primary auth-btn-block">
+    <?php echo html_escape(t('submit')); ?>
+  </button>
 </form>
-        
-<div class="privacy-info mt-4 text-secondary">
-    <a href="<?php echo site_url('auth/send_otp_code');?>">Send me a new code</a>
-</div>
-        
-</div>    
-   
 
-</div>
+<div class="auth-links">
+  <a class="auth-link" href="<?php echo html_escape(site_url('auth/send_otp_code')); ?>"><?php echo html_escape(t('send_me_new_code')); ?></a>
 </div>
 
 <script type="text/javascript">
-
-$(function() {
-  $("#code").focus();
-});
+  (function () {
+    var el = document.getElementById('code');
+    if (el) {
+      el.focus();
+    }
+  })();
 </script>
+
+<?php $this->load->view('auth/_shell_end'); ?>

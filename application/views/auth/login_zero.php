@@ -1,49 +1,45 @@
-<script type="text/javascript">
-	if (top.frames.length != 0) {
-		top.location = self.document.location;
-	}
-</script>
-<style>
-.login-form {
-	width: 100%;
-	max-width: 500px;
-	padding: 30px;
-	margin: auto;
-	border: 1px solid #dee2e6;
-	border-radius: 8px;
-	background-color: #fff;
-	box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-}
-</style>
-<div class="login-form mt-5">
+<?php
+$is_popup = !empty($popup_mode);
+$reason = (string) $this->session->flashdata('reason');
+$admin_name = isset($local_admin_name) && $local_admin_name !== '' ? $local_admin_name : t('local_administrator');
 
-<?php $reason = $this->session->flashdata('reason'); ?>
+$this->load->view('auth/_shell_start', array(
+    'page_title' => t('login'),
+    'popup_mode' => $is_popup,
+    'frame_bust' => true,
+));
+?>
+
+<h1 class="auth-title"><?php echo html_escape(t('log_in')); ?></h1>
+<p class="auth-sub"><?php echo html_escape(t('local_mode_login_message')); ?></p>
+
 <?php if ($reason !== ''): ?>
-	<div class="reason"><?php echo $reason; ?></div>
+  <div class="schemas-note is-warning" role="status"><?php echo $reason; ?></div>
 <?php endif; ?>
 
 <?php if (!empty($error)): ?>
-	<div class="alert alert-danger"><?php echo $error; ?></div>
+  <div class="schemas-note is-error" role="alert"><?php echo $error; ?></div>
 <?php endif; ?>
 
 <?php if (!empty($message)): ?>
-	<div class="alert alert-primary"><?php echo $message; ?></div>
+  <div class="schemas-note is-info" role="status"><?php echo $message; ?></div>
 <?php endif; ?>
 
-<h1><?php echo t('log_in'); ?></h1>
+<div class="auth-account-pill">
+  <span class="mdi mdi-account-circle-outline" aria-hidden="true"></span>
+  <span><?php echo html_escape($admin_name); ?></span>
+</div>
 
-<p class="text-secondary mb-2"><?php echo t('local_mode_login_message'); ?></p>
-<p class="mb-1"><strong><?php echo htmlspecialchars(isset($local_admin_name) ? $local_admin_name : t('local_administrator')); ?></strong></p>
-<p class="text-secondary mb-4"><?php echo t('local_mode_no_password_required'); ?></p>
+<p class="auth-sub"><?php echo html_escape(t('local_mode_no_password_required')); ?></p>
 
-<form method="post" class="form" autocomplete="off">
-	<input type="hidden" name="zero_auth_login" value="1">
-	<?php if (!empty($popup_mode)): ?>
-	<input type="hidden" name="mode" value="popup">
-	<?php endif; ?>
-	<div class="login-footer">
-		<input type="submit" name="submit" value="<?php echo t('login'); ?>" class="btn btn-primary btn-block"/>
-	</div>
+<form method="post" class="profile-form" autocomplete="off">
+  <input type="hidden" name="zero_auth_login" value="1">
+  <?php if ($is_popup): ?>
+    <input type="hidden" name="mode" value="popup">
+  <?php endif; ?>
+  <button type="submit" name="submit" value="<?php echo html_escape(t('login')); ?>" class="profile-btn is-primary auth-btn-block">
+    <?php echo html_escape(t('login')); ?>
+  </button>
 </form>
 
-</div>
+<?php $this->load->view('auth/_shell_end'); ?>

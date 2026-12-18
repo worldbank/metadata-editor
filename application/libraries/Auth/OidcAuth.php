@@ -142,11 +142,7 @@ class OidcAuth extends OidcAuthBase implements AuthInterface {
                 $this->data['captcha_question']=$this->ci->captcha_lib->get_html();
             }
             
-            $content=$this->ci->load->view('auth/login', $this->data,TRUE);
-
-            $this->ci->template->write('content', $content,true);
-            $this->ci->template->write('title', t('login'),true);
-            $this->ci->template->render();
+            echo $this->ci->load->view('auth/login', $this->data,TRUE);
         }
     }
 

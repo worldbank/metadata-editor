@@ -58,6 +58,8 @@ $lang['login_identity_conflict']="This sign-in could not be linked to your accou
 $lang['login']="Login";
 $lang['profile_updated']="Profile has been updated.";
 $lang['forgot_password_failed']="Failed to reset your password, please try again.";
+$lang['forgot_password_success']="Password reset instructions have been sent to your email.";
+$lang['email_failed']="Failed to send the email. Please check the email address and try again.";
 $lang['account_activation_successful']="Account Activation Successful";
 $lang['activation_email_unsuccessful']="Activation email was not sent.";
 $lang['notification']="Notification";
@@ -188,6 +190,10 @@ $lang['api_key_save_now']="Copy this key now. It will not be shown again.";
 $lang['api_key_copied']="Copied";
 $lang['confirm_delete_api_key']="Delete this API key? Scripts using it will stop working.";
 $lang['api_key_limit_reached']="You can have at most %d active API keys. Delete one to create a new key.";
+$lang['back_to_login']="Back to login";
+$lang['send_me_new_code']="Send me a new code";
+$lang['verification_code']="Verification code";
+$lang['verify_otp']="Verify code";
 
 /* End of file users_lang.php */
 /* Location: ./application/language/english/users_lang.php */

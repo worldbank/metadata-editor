@@ -289,10 +289,7 @@ class ZeroAuth implements AuthInterface
             $this->data['show_oidc_button'] = false;
         }
 
-        $content = $this->ci->load->view('auth/login_zero', $this->data, true);
-        $this->ci->template->write('content', $content, true);
-        $this->ci->template->write('title', $this->data['title'], true);
-        $this->ci->template->render();
+        echo $this->ci->load->view('auth/login_zero', $this->data, true);
     }
 
     function login_ajax()
@@ -323,10 +320,7 @@ class ZeroAuth implements AuthInterface
         $this->ci->template->set_template('blank');
         $this->data['title'] = 'Login Successful';
         $this->data['popup_mode'] = $this->ci->input->get('mode') === 'popup';
-        $content = $this->ci->load->view('auth/login_success', $this->data, true);
-        $this->ci->template->write('content', $content, true);
-        $this->ci->template->write('title', $this->data['title'], true);
-        $this->ci->template->render();
+        echo $this->ci->load->view('auth/login_success', $this->data, true);
     }
 
     function logout()
