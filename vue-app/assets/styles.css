@@ -8440,3 +8440,549 @@ button.collections-toggle:hover {
         flex-wrap: wrap;
     }
 }
+
+/* ------------------------------------------------------------------
+   Codelists (codelists/index.php)
+   ------------------------------------------------------------------ */
+.codelists-table.page-table {
+    width: 100%;
+}
+
+.codelists-table.page-table thead th,
+.codelists-table.page-table tbody td {
+    padding: 10px 14px;
+    text-align: left;
+}
+
+.codelists-table.page-table thead th.codelists-col-num,
+.codelists-table.page-table tbody td.codelists-col-num,
+.versions-table th.codelists-col-num,
+.versions-table td.codelists-col-num {
+    width: 84px;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.codelists-table .codelists-col-agency {
+    width: 130px;
+    white-space: nowrap;
+}
+
+.codelists-table .codelists-col-version {
+    width: 100px;
+    white-space: nowrap;
+}
+
+.codelists-table .codelists-col-status {
+    width: 120px;
+    padding-left: 20px;
+    white-space: nowrap;
+}
+
+.codelists-table.page-table a.projects-item-title {
+    text-decoration: none;
+}
+
+.codelists-table.page-table a.projects-item-title:hover {
+    text-decoration: underline;
+}
+
+.codelists-table .projects-col-check {
+    padding-right: 4px;
+    text-align: center;
+}
+
+.codelists-table .projects-col-actions {
+    padding-left: 4px;
+    text-align: right;
+}
+
+.codelists-table .codelists-thumb {
+    width: 36px;
+    height: 36px;
+    border: 1px solid #e3e6ef;
+    background: #fff;
+}
+
+.codelists-table .projects-item {
+    align-items: center;
+}
+
+.codelists-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    color: #4a5068;
+}
+
+.codelists-dsd-used {
+    font-weight: 500;
+    color: #8a5a00;
+}
+
+.codelists-batch-danger {
+    color: #b3261e;
+}
+
+.codelists-batch-danger:hover:not(:disabled) {
+    border-color: #e6b8b5;
+    background: #fdf2f2;
+}
+
+.versions-list.codelists-versions-indent {
+    margin-left: 48px;
+}
+
+.codelists-footer-note {
+    padding: 10px 16px;
+    border-top: 1px solid #eef0f5;
+    font-size: 12.5px;
+    color: #6b7188;
+}
+
+/* Codelist edit / view grid helpers (moved from codelists/index.php) */
+.codelist-edit-tables .items-grid tbody td {
+    vertical-align: top;
+}
+
+.codelist-edit-tables .items-grid tbody.cl-grid-row-alt > tr {
+    background-color: rgba(0, 0, 0, 0.03);
+}
+
+.codelist-edit-tables .items-grid tbody.cl-grid-row-new > tr {
+    background-color: #e8f5e9;
+}
+
+.codelist-edit-tables .items-grid tbody.cl-grid-row-modified > tr {
+    background-color: #fff3e0;
+}
+
+.codelist-edit-tables .items-grid tbody.cl-grid-row-new .cl-grid-status-cell {
+    box-shadow: inset 3px 0 0 #43a047;
+}
+
+.codelist-edit-tables .items-grid tbody.cl-grid-row-modified .cl-grid-status-cell {
+    box-shadow: inset 3px 0 0 #fb8c00;
+}
+
+.codelist-edit-tables .translations-grid tr.cl-grid-row-alt {
+    background-color: rgba(0, 0, 0, 0.03);
+}
+
+.codelist-edit-tables .cl-compact-control.v-input {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+}
+
+.codelist-edit-tables .cl-compact-control.v-text-field--outlined .v-input__control,
+.codelist-edit-tables .cl-compact-control.v-select--outlined .v-input__control {
+    min-height: 28px;
+}
+
+.codelist-edit-tables .cl-compact-control .v-input__slot {
+    min-height: 28px !important;
+    font-size: 0.8125rem;
+}
+
+.codelist-edit-tables .cl-compact-control.v-text-field--outlined .v-input__slot {
+    min-height: 28px !important;
+    height: 28px !important;
+}
+
+.codelist-edit-tables .cl-compact-control.v-select--outlined .v-input__slot {
+    min-height: 28px !important;
+    height: 28px !important;
+    padding: 0 4px 0 8px !important;
+}
+
+.codelist-edit-tables .cl-compact-control.v-select .v-select__selections {
+    min-height: 28px !important;
+    padding: 0 !important;
+}
+
+.codelist-edit-tables .cl-compact-control.v-select .v-select__selection,
+.codelist-edit-tables .cl-compact-control.v-select .v-select__selection--comma {
+    line-height: 28px;
+    max-height: 28px;
+}
+
+.codelist-edit-tables .cl-compact-control.v-select .v-input__append-inner {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    align-self: center;
+}
+
+.codelist-edit-tables .cl-compact-control.v-select .v-input__append-inner .v-icon {
+    font-size: 18px !important;
+}
+
+.codelist-edit-tables .cl-compact-control input,
+.codelist-edit-tables .cl-compact-control .v-select__selection {
+    font-size: 0.8125rem;
+}
+
+.codelist-view-pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.codelist-view-items .v-data-table__wrapper td {
+    vertical-align: top;
+    word-break: break-word;
+}
+
+.items-search-field.v-input {
+    margin-top: 4px !important;
+    padding-top: 0 !important;
+}
+
+.items-search-field.v-text-field--outlined .v-input__control {
+    min-height: 32px;
+}
+
+.items-search-field.v-text-field--outlined .v-input__slot {
+    min-height: 32px !important;
+}
+
+.items-error-message {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.codelists-edit-page.schemas-form-page,
+.codelists-view-page.schemas-form-page {
+    max-width: 1280px;
+}
+
+.codelists-edit-page a.members-back,
+.codelists-view-page a.members-back {
+    text-decoration: none;
+    color: #5b6278;
+}
+
+.codelists-edit-page a.members-back:hover,
+.codelists-view-page a.members-back:hover {
+    color: #1b2440;
+}
+
+.codelists-edit-page .projects-head,
+.codelists-view-page .projects-head {
+    justify-content: space-between;
+}
+
+.codelists-edit-page .projects-head-actions,
+.codelists-view-page .projects-head-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.codelists-form-grid .v-text-field--outlined:not(.v-textarea) .v-input__control,
+.codelists-form-grid .v-text-field--outlined:not(.v-textarea) .v-input__slot {
+    min-height: 36px !important;
+}
+
+.codelists-form-grid .v-text-field--outlined:not(.v-textarea) .v-input__slot {
+    height: 36px !important;
+}
+
+.codelists-form-grid .v-select.v-text-field--outlined .v-input__append-inner {
+    margin-top: 6px !important;
+}
+
+.codelists-grid-table .cl-compact-control .v-input__slot {
+    background: #fff !important;
+}
+
+.page-dialog-help .schemas-code {
+    margin: 0 1px;
+}
+
+.codelists-form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 20px;
+}
+
+.codelists-span-2 {
+    grid-column: span 2;
+}
+
+.codelists-span-3 {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 820px) {
+    .codelists-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .codelists-span-2,
+    .codelists-span-3 {
+        grid-column: 1 / -1;
+    }
+}
+
+.codelists-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 20px;
+    border-top: 1px solid #eceef4;
+    background: #fafbfd;
+}
+
+.codelists-items-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 20px 12px;
+}
+
+.codelists-items-batch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 6px 3px 12px;
+    border-radius: 999px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #991b1b;
+}
+
+.codelists-search-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #6b7188;
+    cursor: pointer;
+    padding: 0;
+}
+
+.codelists-search-clear:hover {
+    background: rgba(27, 36, 64, 0.08);
+    color: #1b2440;
+}
+
+.codelists-grid-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.codelists-grid-table thead th {
+    padding: 8px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6b7188;
+    background: #fafbfd;
+    border-top: 1px solid #eceef4;
+    border-bottom: 1px solid #e3e6ee;
+    white-space: nowrap;
+}
+
+.codelists-grid-table tbody td {
+    padding: 5px 6px;
+    border-bottom: 1px solid #eceef4;
+    vertical-align: middle;
+}
+
+.codelists-grid-table thead th:first-child,
+.codelists-grid-table tbody td:first-child {
+    padding-left: 16px;
+}
+
+.codelists-grid-table thead th:last-child,
+.codelists-grid-table tbody td:last-child {
+    padding-right: 16px;
+}
+
+.codelists-grid-table tbody tr:hover td {
+    background: transparent;
+}
+
+.codelists-grid-table .cl-grid-add-lang-row td {
+    padding-top: 2px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #dfe3ec;
+}
+
+.codelists-add-row {
+    display: flex;
+    align-items: center;
+    padding: 8px 16px;
+    border-top: 1px solid #eceef4;
+    background: #fff;
+}
+
+.codelists-pager {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 10px 16px;
+    border-top: 1px solid #eceef4;
+    background: #fafbfd;
+}
+
+.schemas-note.is-warning {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+.schemas-note.is-error {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+}
+
+.codelists-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px 24px;
+    margin: 0;
+}
+
+.codelists-meta-span-2 {
+    grid-column: span 2;
+}
+
+.codelists-meta-span-4 {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 820px) {
+    .codelists-meta-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .codelists-meta-span-2,
+    .codelists-meta-span-4 {
+        grid-column: 1 / -1;
+    }
+}
+
+.codelists-meta-grid dt {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6b7188;
+    margin-bottom: 3px;
+}
+
+.codelists-meta-grid dd {
+    margin: 0;
+    font-size: 13.5px;
+    color: #1b2440;
+    word-break: break-word;
+}
+
+.codelists-uri-link {
+    color: #4657b8;
+    text-decoration: none;
+}
+
+.codelists-uri-link:hover {
+    text-decoration: underline;
+}
+
+.codelists-view-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.codelists-view-table thead th {
+    padding: 8px 12px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6b7188;
+    background: #fafbfd;
+    border-top: 1px solid #eceef4;
+    border-bottom: 1px solid #e3e6ee;
+    white-space: nowrap;
+}
+
+.codelists-view-table tbody td {
+    padding: 9px 12px;
+    border-bottom: 1px solid #eceef4;
+    vertical-align: top;
+    color: #1b2440;
+}
+
+.codelists-view-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.codelists-view-table thead th:first-child,
+.codelists-view-table tbody td:first-child {
+    padding-left: 20px;
+}
+
+.codelists-view-table thead th:last-child,
+.codelists-view-table tbody td:last-child {
+    padding-right: 20px;
+}
+
+.codelists-code-cell {
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.codelists-muted {
+    color: #6b7188;
+}
+
+.codelists-lang-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #eef0f6;
+    color: #4a5168;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: lowercase;
+    line-height: 1.5;
+}
+
+.codelists-labels-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.codelists-label-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px;
+    line-height: 1.4;
+}
+
+.codelists-label-desc {
+    color: #6b7188;
+    font-size: 12.5px;
+}

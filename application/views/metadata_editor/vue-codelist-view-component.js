@@ -57,9 +57,23 @@ Vue.component('codelist-view', {
                     code: c.code || '',
                     sort_order: c.sort_order != null && c.sort_order !== '' ? c.sort_order : '—',
                     parent_code: parentCode || '—',
+                    labels: labels,
                     labels_text: labelParts.length ? labelParts.join(' · ') : '—'
                 };
             });
+        },
+        statusBadgeClass: function () {
+            var s = ((this.codelist && this.codelist.status) || 'active').toLowerCase();
+            if (s === 'active') return 'is-default';
+            if (s === 'locked') return 'is-draft';
+            return '';
+        },
+        statusLabel: function () {
+            var s = ((this.codelist && this.codelist.status) || 'active').toLowerCase();
+            var key = 'codelist_status_' + s;
+            var translated = this.$t ? this.$t(key) : '';
+            if (translated && translated !== key) return translated;
+            return s.charAt(0).toUpperCase() + s.slice(1);
         },
         itemHeaders: function () {
             return [
@@ -220,116 +234,185 @@ Vue.component('codelist-view', {
         }
     },
     template: `
-        <div>
-            <div class="d-flex flex-wrap align-center mb-3">
-                <v-btn text class="mr-2" @click="backToList">
-                    <v-icon left>mdi-arrow-left</v-icon> Back to list
-                </v-btn>
-                <v-spacer></v-spacer>
-                <v-btn small outlined class="mr-2" :disabled="!numericId" tag="a"
-                    :href="exportJsonUrl()" title="Download JSON">
-                    <v-icon left small>mdi-code-json</v-icon> Export JSON
-                </v-btn>
-                <v-btn small outlined class="mr-2" :disabled="!numericId" tag="a"
-                    :href="sdmxExportUrl('2.1')" title="Download SDMX 2.1 Structure XML">
-                    <v-icon left small>mdi-download</v-icon> SDMX 2.1
-                </v-btn>
-                <v-btn small outlined class="mr-2" :disabled="!numericId" tag="a"
-                    :href="sdmxExportUrl('3.0')" title="Download SDMX 3.0 Structure XML">
-                    <v-icon left small>mdi-download</v-icon> SDMX 3.0
-                </v-btn>
-                <v-btn color="primary" outlined small :disabled="!numericId" @click="goEdit">
-                    <v-icon left small>mdi-pencil</v-icon> Edit
-                </v-btn>
+        <div class="schemas-form-page codelists-view-page">
+            <a href="#/" class="members-back" @click.prevent="backToList">
+                <v-icon small>mdi-arrow-left</v-icon>{{ $t('back_to_codelists') }}
+            </a>
+
+            <div class="projects-head">
+                <div class="d-flex align-center flex-wrap" style="gap: 10px;">
+                    <h1 class="projects-title" dir="auto">
+                        {{ codelist ? (codelist.title || codelist.name) : $t('codelist') }}
+                        <span v-if="codelist && codelist.idno" class="members-collection schemas-mono">{{ codelist.idno }}</span>
+                    </h1>
+                    <span v-if="codelist && codelist.status" class="templates-badge" :class="statusBadgeClass">{{ statusLabel }}</span>
+                </div>
+                <div class="projects-head-actions">
+                    <v-btn small outlined class="page-btn" :disabled="!numericId" tag="a"
+                        :href="exportJsonUrl()" title="Download JSON">
+                        <v-icon left small>mdi-code-json</v-icon>{{ $t('export_json') }}
+                    </v-btn>
+                    <v-btn small outlined class="page-btn" :disabled="!numericId" tag="a"
+                        :href="sdmxExportUrl('2.1')" title="Download SDMX 2.1 Structure XML">
+                        <v-icon left small>mdi-download-outline</v-icon>SDMX 2.1
+                    </v-btn>
+                    <v-btn small outlined class="page-btn" :disabled="!numericId" tag="a"
+                        :href="sdmxExportUrl('3.0')" title="Download SDMX 3.0 Structure XML">
+                        <v-icon left small>mdi-download-outline</v-icon>SDMX 3.0
+                    </v-btn>
+                    <v-btn color="primary" depressed small class="page-btn page-btn-primary" :disabled="!numericId" @click="goEdit">
+                        <v-icon left small>mdi-pencil-outline</v-icon>{{ $t('edit') }}
+                    </v-btn>
+                </div>
             </div>
 
-            <v-alert v-if="loadError && !loading" type="error" dense outlined>{{ loadError }}</v-alert>
+            <div v-if="loadError && !loading" class="schemas-note is-error mb-4">
+                <v-icon small>mdi-alert-circle-outline</v-icon>
+                <div>{{ loadError }}</div>
+            </div>
 
-            <v-progress-linear v-if="loading" indeterminate class="mb-4"></v-progress-linear>
+            <v-progress-linear v-if="loading" indeterminate height="2" color="primary" class="mb-4"></v-progress-linear>
 
             <template v-if="codelist && !loading">
-                <v-card class="mb-4">
-                    <v-card-title class="text-h6">Codelist</v-card-title>
-                    <v-card-text>
-                        <v-simple-table dense>
+                <v-card class="page-card schemas-section">
+                    <div class="page-card-head">
+                        <h2 class="page-card-title">{{ $t('codelist_details') }}</h2>
+                    </div>
+                    <div class="schemas-section-body">
+                        <dl class="codelists-meta-grid">
+                            <div>
+                                <dt>Agency</dt>
+                                <dd class="schemas-mono">{{ codelist.agency || '—' }}</dd>
+                            </div>
+                            <div>
+                                <dt>Name</dt>
+                                <dd class="schemas-mono">{{ codelist.name || '—' }}</dd>
+                            </div>
+                            <div>
+                                <dt>Version</dt>
+                                <dd class="schemas-mono">{{ codelist.version || '—' }}</dd>
+                            </div>
+                            <div>
+                                <dt>Database ID</dt>
+                                <dd class="schemas-mono">{{ codelist.id }}</dd>
+                            </div>
+                            <div class="codelists-meta-span-2">
+                                <dt>Title</dt>
+                                <dd dir="auto">{{ codelist.title || '—' }}</dd>
+                            </div>
+                            <div class="codelists-meta-span-2">
+                                <dt>Idno</dt>
+                                <dd class="schemas-mono">{{ codelist.idno || '—' }}</dd>
+                            </div>
+                            <div v-if="codelist.description" class="codelists-meta-span-4">
+                                <dt>Description</dt>
+                                <dd class="codelist-view-pre" dir="auto">{{ codelist.description }}</dd>
+                            </div>
+                            <div v-if="codelist.uri" class="codelists-meta-span-4">
+                                <dt>URI</dt>
+                                <dd class="schemas-mono">
+                                    <a :href="codelist.uri" target="_blank" rel="noopener" class="codelists-uri-link">{{ codelist.uri }}</a>
+                                </dd>
+                            </div>
+                        </dl>
+                    </div>
+                </v-card>
+
+                <v-card class="page-card schemas-section">
+                    <div class="page-card-head">
+                        <div class="d-flex align-center" style="gap: 8px;">
+                            <h2 class="page-card-title">{{ $t('codelist_translations') }}</h2>
+                            <span v-if="translations.length" class="page-group-count">{{ translations.length }}</span>
+                        </div>
+                    </div>
+                    <div v-if="translations.length" class="projects-table-wrap">
+                        <table class="page-table codelists-view-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 110px;">Language</th>
+                                    <th>Label</th>
+                                    <th>Description</th>
+                                </tr>
+                            </thead>
                             <tbody>
-                                <tr><td class="grey--text" style="width: 160px;">Idno</td><td>{{ codelist.idno }}</td></tr>
-                                <tr><td class="grey--text">Agency</td><td>{{ codelist.agency }}</td></tr>
-                                <tr><td class="grey--text">Name</td><td>{{ codelist.name }}</td></tr>
-                                <tr><td class="grey--text">Version</td><td>{{ codelist.version }}</td></tr>
-                                <tr><td class="grey--text">Title</td><td>{{ codelist.title }}</td></tr>
-                                <tr v-if="codelist.description"><td class="grey--text">Description</td><td class="codelist-view-pre">{{ codelist.description }}</td></tr>
-                                <tr v-if="codelist.uri"><td class="grey--text">URI</td><td><a :href="codelist.uri" target="_blank" rel="noopener">{{ codelist.uri }}</a></td></tr>
-                                <tr><td class="grey--text">Database ID</td><td>{{ codelist.id }}</td></tr>
+                                <tr v-for="(tr, ti) in translations" :key="tr.id || ti">
+                                    <td><span class="codelists-lang-tag">{{ tr.language || '—' }}</span></td>
+                                    <td dir="auto">{{ tr.label || '—' }}</td>
+                                    <td class="codelists-muted codelist-view-pre" dir="auto">{{ tr.description || '—' }}</td>
+                                </tr>
                             </tbody>
-                        </v-simple-table>
-                    </v-card-text>
+                        </table>
+                    </div>
+                    <div v-else class="schemas-section-body schemas-empty">No translation rows.</div>
                 </v-card>
 
-                <v-card class="mb-4">
-                    <v-card-title class="text-subtitle-1">Header translations</v-card-title>
-                    <v-card-text class="pa-0">
-                        <v-data-table
-                            v-if="translations.length"
-                            :headers="translationHeaders"
-                            :items="translations"
-                            :items-per-page="translations.length"
-                            hide-default-footer
-                            dense
-                            class="elevation-0"
-                        ></v-data-table>
-                        <p v-else class="px-4 pb-4 grey--text text-body-2 mb-0">No translation rows.</p>
-                    </v-card-text>
-                </v-card>
-
-                <v-card>
-                    <v-card-title class="d-flex flex-wrap align-center">
-                        <span>Items ({{ codesTotal }})</span>
-                        <v-spacer></v-spacer>
-                        <v-text-field
-                            v-model="codesSearchInput"
-                            append-icon="mdi-magnify"
-                            label="Search codes"
-                            single-line
-                            hide-details
-                            dense
-                            outlined
-                            clearable
-                            style="max-width: 260px;"
-                            @input="onCodesSearchInput"
-                            @keyup.enter="onCodesSearchSubmit"
-                            @click:clear="onCodesSearchClear"
-                        ></v-text-field>
-                    </v-card-title>
-                    <v-card-text class="pa-0">
-                        <v-progress-linear v-if="codesLoading" indeterminate></v-progress-linear>
-                        <v-data-table
-                            v-if="itemRows.length || codesLoading"
-                            :headers="itemHeaders"
-                            :items="itemRows"
-                            :loading="codesLoading"
-                            :items-per-page="-1"
-                            hide-default-footer
-                            dense
-                            class="elevation-0 codelist-view-items"
-                        ></v-data-table>
-                        <p v-else-if="!codesLoading" class="px-4 py-4 grey--text text-body-2 mb-0">
-                            {{ codesSearch ? 'No codes match \u201c' + codesSearch + '\u201d.' : 'No items in this codelist.' }}
-                        </p>
-                        <div v-if="codesTotal > codesPerPage || codesPage > 1"
-                            class="d-flex align-center justify-end pa-2"
-                            style="border-top: 1px solid rgba(0,0,0,.12);">
-                            <span class="text-caption grey--text mr-3">
-                                {{ codesOffset + 1 }}–{{ Math.min(codesOffset + codesPerPage, codesTotal) }} of {{ codesTotal }}
-                            </span>
-                            <v-btn icon small :disabled="codesPage <= 1 || codesLoading" @click="prevPage">
-                                <v-icon>mdi-chevron-left</v-icon>
+                <v-card class="page-card schemas-section">
+                    <div class="page-card-head">
+                        <div class="d-flex align-center" style="gap: 8px;">
+                            <h2 class="page-card-title">{{ $t('codelist_items') }}</h2>
+                            <span class="page-group-count">{{ codesTotal }}</span>
+                        </div>
+                        <div class="projects-search">
+                            <v-icon small>mdi-magnify</v-icon>
+                            <input
+                                type="search"
+                                v-model="codesSearchInput"
+                                placeholder="Search codes"
+                                aria-label="Search codes"
+                                @input="onCodesSearchInput"
+                                @keyup.enter="onCodesSearchSubmit"
+                            />
+                            <button v-if="codesSearchInput" type="button" class="codelists-search-clear" @click="onCodesSearchClear" aria-label="Clear search">
+                                <v-icon x-small>mdi-close</v-icon>
+                            </button>
+                        </div>
+                    </div>
+                    <v-progress-linear v-if="codesLoading" indeterminate height="2" color="primary"></v-progress-linear>
+                    <div v-if="itemRows.length" class="projects-table-wrap">
+                        <table class="page-table codelists-view-table codelist-view-items">
+                            <thead>
+                                <tr>
+                                    <th style="width: 140px;">Code</th>
+                                    <th style="width: 80px;">Sort</th>
+                                    <th style="width: 130px;">Parent</th>
+                                    <th>Labels</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="row in itemRows" :key="row.id">
+                                    <td class="schemas-mono codelists-code-cell">{{ row.code }}</td>
+                                    <td class="schemas-mono codelists-muted">{{ row.sort_order }}</td>
+                                    <td class="schemas-mono codelists-muted">{{ row.parent_code }}</td>
+                                    <td>
+                                        <div v-if="row.labels && row.labels.length" class="codelists-labels-list">
+                                            <div v-for="(l, li) in row.labels" :key="l.id || li" class="codelists-label-line">
+                                                <span class="codelists-lang-tag">{{ l.language || '—' }}</span>
+                                                <span class="codelists-label-text" dir="auto">{{ l.label || '' }}</span>
+                                                <span v-if="l.description" class="codelists-label-desc" dir="auto">— {{ l.description }}</span>
+                                            </div>
+                                        </div>
+                                        <span v-else class="codelists-muted">—</span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div v-else-if="!codesLoading" class="schemas-section-body schemas-empty">
+                        {{ codesSearch ? 'No codes match \u201c' + codesSearch + '\u201d.' : 'No items in this codelist.' }}
+                    </div>
+                    <div v-if="codesTotal > codesPerPage || codesPage > 1" class="codelists-pager">
+                        <span class="projects-count">
+                            {{ codesOffset + 1 }}–{{ Math.min(codesOffset + codesPerPage, codesTotal) }} of {{ codesTotal }}
+                        </span>
+                        <div class="d-flex align-center" style="gap: 4px;">
+                            <v-btn icon small class="page-btn" :disabled="codesPage <= 1 || codesLoading" @click="prevPage" aria-label="Previous page">
+                                <v-icon small>mdi-chevron-left</v-icon>
                             </v-btn>
-                            <v-btn icon small :disabled="codesOffset + codesPerPage >= codesTotal || codesLoading" @click="nextPage">
-                                <v-icon>mdi-chevron-right</v-icon>
+                            <v-btn icon small class="page-btn" :disabled="codesOffset + codesPerPage >= codesTotal || codesLoading" @click="nextPage" aria-label="Next page">
+                                <v-icon small>mdi-chevron-right</v-icon>
                             </v-btn>
                         </div>
-                    </v-card-text>
+                    </div>
                 </v-card>
             </template>
         </div>
