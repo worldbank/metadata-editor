@@ -2993,6 +2993,10 @@ class Codelists_model extends CI_Model {
         $out = array();
         foreach ($fields as $field) {
             $value = (string) $field;
+            if ($value !== '' && in_array($value[0], array('=', '+', '-', '@', "\t", "\r"), true)
+                && !preg_match('/^[+-]?\d+(?:\.\d+)?\z/', $value)) {
+                $value = "'" . $value;
+            }
             if (strpos($value, '"') !== false || strpos($value, ',') !== false
                 || strpos($value, "\n") !== false || strpos($value, "\r") !== false) {
                 $out[] = '"' . str_replace('"', '""', $value) . '"';

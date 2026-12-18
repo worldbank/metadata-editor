@@ -1355,5 +1355,15 @@ $lang['people_added_one'] = '{name} added';
 $lang['remove_access'] = 'Remove access';
 $lang['collections_tree_refreshed'] = 'Collections tree refreshed';
 
+$lang['no_tags_match'] = 'No tags match your search.';
+$lang['failed_to_load_tags'] = 'Failed to load tags.';
+$lang['delete_tag_title'] = 'Delete tag';
+$lang['remove_unused_tags_title'] = 'Remove unused tags';
+$lang['all_usage'] = 'All tags';
+$lang['used_tags'] = 'Used';
+$lang['unused_tags'] = 'Unused';
+$lang['view_projects_with_tag'] = 'View projects with this tag';
+$lang['tag_in_use_cannot_delete'] = 'In use by projects — cannot be deleted';
+
 /* End of file general_lang.php */
 /* Location: ./application/language/english/general_lang.php */

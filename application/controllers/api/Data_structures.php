@@ -229,6 +229,16 @@ class Data_structures extends MY_REST_Controller {
             if (empty($input)) {
                 throw new Exception('JSON body required');
             }
+            unset(
+                $input['id'],
+                $input['pid'],
+                $input['version_seq'],
+                $input['created'],
+                $input['updated'],
+                $input['created_by'],
+                $input['updated_by'],
+                $input['content_hash']
+            );
             $userId = $this->get_api_user_id();
             if ($userId) {
                 $input['created_by'] = (int) $userId;
@@ -257,6 +267,16 @@ class Data_structures extends MY_REST_Controller {
                 throw new Exception('Data structure id is required');
             }
             $input = (array) $this->raw_json_input();
+            unset(
+                $input['id'],
+                $input['pid'],
+                $input['version_seq'],
+                $input['created'],
+                $input['updated'],
+                $input['created_by'],
+                $input['updated_by'],
+                $input['content_hash']
+            );
             $existing = $this->Data_structure_model->get_structure_by_id((int) $id, false);
             if (!$existing) {
                 throw new Exception('Data structure not found');
@@ -496,9 +516,11 @@ class Data_structures extends MY_REST_Controller {
 
             if ($download) {
                 $safe = preg_replace('/[^A-Za-z0-9_\-]/', '_', isset($row['name']) ? $row['name'] : 'dsd');
-                $filename = $safe . '_' . str_replace('.', '', (string) $row['version']) . '.json';
+                $safe_ver = preg_replace('/[^A-Za-z0-9_\-]/', '_', str_replace('.', '', (string) $row['version']));
+                $filename = $safe . '_' . $safe_ver . '.json';
                 $json = json_encode($export, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
                 header('Content-Type: application/json; charset=UTF-8');
+                header('X-Content-Type-Options: nosniff');
                 header('Content-Disposition: attachment; filename="' . $filename . '"');
                 header('Cache-Control: no-store, no-cache');
                 echo $json;
@@ -526,11 +548,15 @@ class Data_structures extends MY_REST_Controller {
             }
             $dsd_id = trim((string) ($this->input->get('dsd_id') ?: $this->input->post('dsd_id')));
 
+            $maxBytes = $this->_max_sdmx_import_bytes();
             $xml = '';
             if (!empty($_FILES['file']['tmp_name']) && is_uploaded_file($_FILES['file']['tmp_name'])) {
-                $xml = (string) file_get_contents($_FILES['file']['tmp_name']);
+                $xml = (string) $this->_read_uploaded_file_limited($_FILES['file']['tmp_name'], $maxBytes, 'XML');
             } else {
                 $raw = $this->input->raw_input_stream;
+                if ($raw !== null && strlen($raw) > $maxBytes) {
+                    $this->_throw_import_size_exceeded('XML', $maxBytes);
+                }
                 if ($raw !== null && strpos(ltrim($raw), '<') === 0) {
                     $xml = (string) $raw;
                 }
@@ -886,13 +912,41 @@ class Data_structures extends MY_REST_Controller {
         );
     }
 
+    private function _max_sdmx_import_bytes()
+    {
+        $cfg = $this->config->item('registry_max_sdmx_bytes');
+        return (is_numeric($cfg) && (int) $cfg > 0) ? (int) $cfg : (50 * 1024 * 1024);
+    }
+
+    private function _throw_import_size_exceeded($label, $maxBytes)
+    {
+        $mb = round($maxBytes / (1024 * 1024), 1);
+        $mbStr = (floor($mb) == $mb) ? (string) (int) $mb : (string) $mb;
+        throw new Exception($label . ' exceeds maximum size (' . $mbStr . ' MB)');
+    }
+
+    private function _read_uploaded_file_limited($tmpPath, $maxBytes, $label)
+    {
+        $reported = isset($_FILES['file']['size']) ? (int) $_FILES['file']['size'] : 0;
+        $actual = @filesize($tmpPath);
+        if ($reported > $maxBytes || ($actual !== false && $actual > $maxBytes)) {
+            $this->_throw_import_size_exceeded($label, $maxBytes);
+        }
+        $data = file_get_contents($tmpPath, false, null, 0, $maxBytes + 1);
+        if ($data !== false && strlen($data) > $maxBytes) {
+            $this->_throw_import_size_exceeded($label, $maxBytes);
+        }
+        return $data;
+    }
+
     /**
      * @return array|null
      */
     private function _import_json_read_body()
     {
+        $maxBytes = 20 * 1024 * 1024;
         if (!empty($_FILES['file']['tmp_name']) && is_uploaded_file($_FILES['file']['tmp_name'])) {
-            $data = file_get_contents($_FILES['file']['tmp_name']);
+            $data = $this->_read_uploaded_file_limited($_FILES['file']['tmp_name'], $maxBytes, 'JSON');
             if ($data === false || trim($data) === '') {
                 return null;
             }
@@ -900,6 +954,9 @@ class Data_structures extends MY_REST_Controller {
             return is_array($j) ? $j : null;
         }
         $raw = $this->input->raw_input_stream;
+        if ($raw !== null && strlen($raw) > $maxBytes) {
+            $this->_throw_import_size_exceeded('JSON', $maxBytes);
+        }
         if ($raw === null || trim($raw) === '') {
             $input = (array) $this->raw_json_input();
             return !empty($input) ? $input : null;
