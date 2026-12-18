@@ -342,11 +342,7 @@ class ZeroAuth implements AuthInterface
 
         $data['user'] = $this->ci->ion_auth->get_user($this->ci->session->userdata('user_id'));
         $data = array_merge($data, $this->api_key_profile_data());
-        $content = $this->ci->load->view('auth/profile_view', $data, true);
-
-        $this->ci->template->write('title', t('profile'), true);
-        $this->ci->template->write('content', $content, true);
-        $this->ci->template->render();
+        echo $this->ci->load->view('auth/profile_view', $data, true);
     }
 
     private function disable_page_cache()
@@ -396,10 +392,7 @@ class ZeroAuth implements AuthInterface
         }
 
         $data['csrf'] = $csrf;
-        $content = $this->ci->load->view('auth/profile_edit', $data, true);
-        $this->ci->template->write('title', t('edit_profile'), true);
-        $this->ci->template->write('content', $content, true);
-        $this->ci->template->render();
+        echo $this->ci->load->view('auth/profile_edit', $data, true);
     }
 
     function change_password()

@@ -69,11 +69,7 @@ class DefaultAuth implements AuthInterface
 		//get user licensed requests
 		//$data['lic_requests']=$this->ci->Licensed_model->get_user_requests($data['user']->id);
 
-		$content=$this->ci->load->view('auth/profile_view',$data,TRUE);
-
-		$this->ci->template->write('title', t('profile'),true);
-		$this->ci->template->write('content', $content,true);
-	  	$this->ci->template->render();
+		echo $this->ci->load->view('auth/profile_view',$data,TRUE);
 	}
 
 	function edit_profile()
@@ -105,11 +101,7 @@ class DefaultAuth implements AuthInterface
        		redirect("auth/profile", 'refresh');
 		}
 		$data['csrf']=$csrf;
-		$content=$this->ci->load->view('auth/profile_edit',$data,TRUE);
-
-		$this->ci->template->write('title', t('edit_profile'),true);
-		$this->ci->template->write('content', $content,true);
-	  	$this->ci->template->render();
+		echo $this->ci->load->view('auth/profile_edit',$data,TRUE);
 	}
 
 
