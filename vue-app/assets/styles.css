@@ -9546,10 +9546,112 @@ button.collections-toggle:hover {
     border: 0;
 }
 
+.profile-identity {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 20px 22px;
+    border-bottom: 1px solid #eef0f5;
+    background: #fafbfd;
+}
+
+.profile-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #e8ecf9;
+    border: 1px solid #d2dbf4;
+    color: #364ea3;
+    font-size: 16px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    letter-spacing: 0.02em;
+}
+
+.profile-identity-body {
+    min-width: 0;
+}
+
+.profile-name {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #1b2440;
+}
+
+.profile-email {
+    margin-top: 2px;
+    font-size: 13px;
+    color: #5c6378;
+}
+
+.profile-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 24px;
+    padding: 18px 22px;
+}
+
+.profile-meta-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #6b7188;
+    margin-bottom: 3px;
+}
+
+.profile-meta-val {
+    font-size: 13.5px;
+    color: #1b2440;
+    word-break: break-word;
+}
+
+.profile-key-prefix {
+    display: inline-block;
+    padding: 2px 8px;
+    border: 1px solid #e3e6ef;
+    border-radius: 5px;
+    background: #f5f6fa;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    color: #1b2440;
+}
+
+.profile-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    color: #6b7188;
+}
+
+.profile-icon-btn.is-danger:hover {
+    background: #fdecec;
+    color: #b42318;
+}
+
+#app .profile-icon-btn.is-danger .v-icon {
+    color: #b42318;
+}
+
+.profile-keys-table td.projects-col-actions,
+.profile-keys-table th.projects-col-actions {
+    padding-right: 14px;
+}
+
 .profile-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 4px;
     height: 32px;
     padding: 0 12px;
     border: 1px solid #cfd5e3;
@@ -9591,6 +9693,11 @@ button.collections-toggle:hover {
     font-size: 13px;
 }
 
+select.profile-input {
+    appearance: auto;
+    padding-right: 8px;
+}
+
 .profile-input:focus {
     outline: none;
     border-color: #526bc7;
@@ -9608,7 +9715,7 @@ button.collections-toggle:hover {
 }
 
 .profile-key-form .profile-input {
-    width: 220px;
+    width: 240px;
     height: 32px;
 }
 
@@ -9639,13 +9746,13 @@ button.collections-toggle:hover {
 .profile-form {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 16px;
 }
 
 .profile-form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
+    gap: 16px;
 }
 
 .profile-field label {
@@ -9667,8 +9774,15 @@ button.collections-toggle:hover {
     padding-top: 6px;
 }
 
+@media (max-width: 760px) {
+    .profile-meta-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 640px) {
-    .profile-form-grid {
+    .profile-form-grid,
+    .profile-meta-grid {
         grid-template-columns: minmax(0, 1fr);
     }
 

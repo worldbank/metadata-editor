@@ -71,7 +71,10 @@
             <div class="schemas-note is-info mb-3" role="status"><?php echo html_escape($message); ?></div>
           <?php endif; ?>
 
-          <div class="page-card schemas-section profile-edit-card">
+          <v-card class="page-card schemas-section profile-edit-card">
+            <div class="page-card-head">
+              <h2 class="page-card-title"><?php echo html_escape(t('profile')); ?></h2>
+            </div>
             <div class="schemas-section-body">
               <form method="post" autocomplete="off" class="profile-form">
                 <input type="hidden" name="<?php echo html_escape($csrf['keys']['name']); ?>" value="<?php echo html_escape($csrf['name']); ?>" />
@@ -119,7 +122,7 @@
                 </div>
               </form>
             </div>
-          </div>
+          </v-card>
         </div>
       </v-app>
     </div>

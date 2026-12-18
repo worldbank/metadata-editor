@@ -416,10 +416,7 @@ class ZeroAuth implements AuthInterface
             $this->data['new_password_confirm'] = array('name' => 'new_confirm', 'id' => 'new_confirm', 'type' => 'password');
             $this->data['user_id'] = array('name' => 'user_id', 'id' => 'user_id', 'type' => 'hidden', 'value' => $user->id);
             $this->data['csrf'] = $csrf;
-            $output = $this->ci->load->view('auth/change_password', $this->data, true);
-            $this->ci->template->write('content', $output, true);
-            $this->ci->template->write('title', t('change_password'), true);
-            $this->ci->template->render();
+            echo $this->ci->load->view('auth/change_password', $this->data, true);
             return;
         }
 

@@ -366,11 +366,7 @@ class DefaultAuth implements AuthInterface
         												  'value'   => $user->id,
         												 );
 			$this->data['csrf']=$csrf;
-        	$output=$this->ci->load->view('auth/change_password', $this->data,TRUE);
-
-			$this->ci->template->write('content', $output,true);
-			$this->ci->template->write('title', t('change_password'),true);
-			$this->ci->template->render();
+        	echo $this->ci->load->view('auth/change_password', $this->data,TRUE);
 	    }
     else{
         $identity = $this->ci->session->userdata($this->ci->config->item('identity'));
