@@ -49,7 +49,7 @@ Vue.component('vue-duplicate-project-dialog', {
                     </div>
                     <div class="page-dialog-body">
                         <div v-if="projectTitle" class="page-dialog-subject" dir="auto">{{ projectTitle }}</div>
-                        <p class="page-dialog-help mb-0">{{ $t('duplicate_project_help') }}</p>
+                        <p class="page-dialog-help" style="margin-bottom: 0;">{{ $t('duplicate_project_help') }}</p>
                         <div v-if="error" class="page-dialog-note is-error">{{ error }}</div>
                     </div>
                     <div class="page-dialog-actions">

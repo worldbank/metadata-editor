@@ -11,6 +11,7 @@ class Audit_logs extends MY_Controller {
 		//language files
 		$this->lang->load('general');
 		$this->lang->load('audit_logs');
+		$this->lang->load('site_menu');
 		
 		//set template to admin
 		$this->template->set_template('admin5');
@@ -34,10 +35,7 @@ class Audit_logs extends MY_Controller {
 		$this->acl_manager->has_access_or_die('audit_logs', 'view');
 
 		$data['title'] = t('audit_logs');
-		$content = $this->load->view('admin/audit_logs/index', $data, true);
-		
-		$this->template->write('content', $content, true);
-		$this->template->write('title', $data['title'], true);
-	  	$this->template->render();	
+		$data['translations'] = $this->lang->language;
+		echo $this->load->view('admin/audit_logs/index', $data, true);
 	}
 }

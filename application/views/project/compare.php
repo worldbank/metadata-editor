@@ -1,136 +1,29 @@
+<?php
+  $this->load->helper('registry_acl');
+  $user = $this->session->userdata('username');
+  $user_info = array_merge(array(
+    'username' => $user,
+    'is_logged_in' => !empty($user),
+    'is_admin' => $this->ion_auth->is_admin(),
+    'can_access_site_admin' => $this->ion_auth->can_access_site_admin(),
+    'can_access_admin_dashboard' => $this->ion_auth->can_access_admin_dashboard(),
+  ), function_exists('registry_acl_user_info_flags') ? registry_acl_user_info_flags() : array());
+  $page_title = function_exists('t') ? t('project_comparison') : 'Project comparison';
+?>
 <!DOCTYPE html>
 <html>
 
 <head>
+  <meta charset="utf-8">
+  <title><?php echo html_escape($page_title); ?></title>
   <link rel="icon" href="<?php echo base_url();?>favicon.ico">
   <link href="https://fonts.googleapis.com/css?family=Roboto:100,300,400,500,700,900" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/mdi.min.css" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
-
-  <script src="<?php echo base_url();?>vue-app/assets/moment-with-locales.min.js"></script>
-
   <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
+  <script src="<?php echo base_url();?>vue-app/assets/moment-with-locales.min.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
-
-<?php
-  $user=$this->session->userdata('username');
-
-  $user_info=[
-    'username'=> $user,
-    'is_logged_in'=> !empty($user),
-    'is_admin'=> $this->ion_auth->is_admin(),
-  ];
-  
-?>
-
 </head>
-
-<style>
-  .text-xs {
-    font-size: small;
-    color: gray;
-  }
-
-  .cursor-pointer {
-    cursor: pointer;
-  }
-
-  .v-text-field--filled.v-input--dense.v-text-field--single-line .v-label, .v-text-field--full-width.v-input--dense.v-text-field--single-line .v-label
-  {
-    font-weight:normal;
-  }
-
-  table th {
-    white-space: nowrap;
-  }
-
-  /*v-tree spacing */
-  .v-treeview-node__root {
-    height: auto;
-    min-height: 30px;
-  }
-
-  .v-treeview-node.v-treeview-node--leaf {
-    margin-left: 14px;
-  }
-
-
-  .json-diff-container {
-    max-height: 600px;
-    overflow: auto;
-  }
-
-  /* Diff Legend Colors */
-  .legend-color {
-    width: 16px;
-    height: 16px;
-    border-radius: 2px;
-    border: 1px solid rgba(0,0,0,0.2);
-  }
-  
-  .legend-color.yellow {
-    background-color: #ffe082;
-    border-color: #ffeaa7;
-  }
-  
-  .legend-color.red {
-    background-color: #f8d7da;
-    border-color: #f5c6cb;
-  }
-  
-  .legend-color.green {
-    background-color: #a5d6a7;
-    border-color: #c3e6cb;
-  }
-
-  /* Custom checkbox label styling */
-  .v-dialog .v-label {
-    font-size: 13px !important;
-    font-weight: normal !important;
-    color: #555 !important;
-  }
-
-  .v-dialog .v-input--selection-controls__input {
-    margin-right: 8px !important;
-  }
-
-  .v-dialog .v-input--selection-controls .v-input__slot {
-    margin-bottom: 0 !important;
-  }
-
-  /* Custom text field and select label styling */
-  .v-dialog .v-text-field .v-label,
-  .v-dialog .v-select .v-label {
-    font-size: 13px !important;
-    font-weight: normal !important;
-    color: #666 !important;
-  }
-
-  /* Custom input field styling */
-  .v-dialog .v-text-field--outlined .v-input__control .v-input__slot {
-    min-height: 36px !important;
-  }
-
-  .v-dialog .v-select--outlined .v-input__control .v-input__slot {
-    min-height: 36px !important;
-  }
-
-  /* Equal height columns */
-  .v-dialog .v-row {
-    align-items: stretch;
-  }
-
-  .v-dialog .v-col .v-card {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .v-dialog .v-col .v-card .v-card-text {
-    flex: 1;
-  }
-
-</style>
 
 <body class="layout-top-nav">
 
@@ -142,486 +35,324 @@
     };
   </script>
 
-  <div id="app" data-app >    
-    <v-app >
-
+  <div id="app" data-app>
     <div class="wrapper">
+    <v-app>
+      <vue-global-site-header></vue-global-site-header>
+      <global-sidebar active="projects"></global-sidebar>
 
 
       <!-- Options Dialog -->
-      <v-dialog v-model="showOptionsDialog" max-width="800px" persistent>
-        <v-card>
-          <v-card-title style="font-size: 16px; ">
-            <v-icon left size="small">mdi-cog</v-icon>
-            {{$t('diff_options')}}
-            <v-spacer></v-spacer>
-            <v-btn icon @click="showOptionsDialog = false">
-              <v-icon>mdi-close</v-icon>
+      <v-dialog v-model="showOptionsDialog" max-width="680px" scrollable content-class="page-dialog" persistent>
+        <v-card class="page-card">
+          <div class="page-dialog-head">
+            <div class="page-dialog-title">{{$t('diff_options')}}</div>
+            <v-btn icon small @click="showOptionsDialog = false" :aria-label="$t('close')">
+              <v-icon small>mdi-close</v-icon>
             </v-btn>
-          </v-card-title>
-          
-          <v-card-text>
-            <v-row>
-              <!-- Differ Options -->
-              <v-col cols="12" md="6" style="border-right: 1px solid #e0e0e0; padding-right: 20px;">
-                <div>
-                  <div class="subtitle-2" style="font-size: 14px; font-weight: bold; margin-bottom: 12px; display: flex; align-items: center;">
-                    <v-icon left color="primary" size="small">mdi-compare-horizontal</v-icon>
-                    {{$t('differ_options')}}
-                  </div>
-                  <div style="padding: 0;">
-                    <v-checkbox
-                      v-model="diffOptions.showModifications"
-                      :label="$t('show_modifications')"
-                      hide-details
-                      dense
-                      class="mb-1"
-                    ></v-checkbox>
-                    
-                    <v-checkbox
-                      v-model="diffOptions.ignoreCase"
-                      :label="$t('ignore_case')"
-                      hide-details
-                      dense
-                      class="mb-1"
-                    ></v-checkbox>
-                    
-                    <v-checkbox
-                      v-model="diffOptions.ignoreCaseForKey"
-                      :label="$t('ignore_case_for_keys')"
-                      hide-details
-                      dense
-                      class="mb-1"
-                    ></v-checkbox>
-                    
-                    <div class="mb-2">
-                      <div class="text-caption mb-0 mt-3" >{{$t('array_diff_method')}}:</div>
-                      <v-radio-group class="mt-0 pt-0" v-model="diffOptions.arrayDiffMethod" hide-details dense>
-                        <v-radio
-                          value="lcs"
-                          :label="$t('lcs_longest_common_subsequence')"
-                          dense
-                          class="mb-1"
-                        ></v-radio>
-                        <v-radio
-                          value="unorder-normal"
-                          :label="$t('unorder_normal')"
-                          dense
-                          class="mb-1"
-                        ></v-radio>
-                        <v-radio
-                          value="unorder-array"
-                          :label="$t('unorder_array')"
-                          dense
-                          class="mb-1"
-                        ></v-radio>
-                      </v-radio-group>
-                    </div>
-                  </div>
-                </div>
-              </v-col>
-              
-              <!-- Viewer Options -->
-              <v-col cols="12" md="6" style="padding-left: 20px;">
-                <div>
-                  <div class="subtitle-2" style="font-size: 14px; font-weight: bold; margin-bottom: 12px; display: flex; align-items: center;">
-                    <v-icon left color="success" size="small">mdi-eye</v-icon>
-                    {{$t('viewer_options')}}
-                  </div>
-                  <div style="padding: 0;">
-                    <v-checkbox
-                      v-model="diffOptions.lineNumbers"
-                      :label="$t('show_line_numbers')"
-                      hide-details
-                      dense
-                      class="mb-1"
-                    ></v-checkbox>
-                    
-                    <v-checkbox
-                      v-model="diffOptions.highlightInlineDiff"
-                      :label="$t('highlight_inline_diff')"
-                      hide-details
-                      dense
-                      class="mb-1"
-                    ></v-checkbox>
-                    
-                    <v-checkbox
-                      v-model="diffOptions.hideUnchangedLines"
-                      :label="$t('hide_unchanged_lines')"
-                      hide-details
-                      dense
-                      class="mb-1"
-                    ></v-checkbox>
-                    
-                    <v-checkbox
-                      v-model="diffOptions.syntaxHighlight"
-                      :label="$t('syntax_highlighting')"
-                      hide-details
-                      dense
-                      class="mb-1"
-                    ></v-checkbox>
-                    
-                    <v-checkbox
-                      v-model="diffOptions.virtual"
-                      :label="$t('virtual_scrolling')"
-                      hide-details
-                      dense
-                      class="mb-1"
-                    ></v-checkbox>
-                  </div>
-                </div>
-              </v-col>
-            </v-row>
-          </v-card-text>
-          
-          <v-card-actions>
-            <v-btn text small @click="resetToDefaults">
-              <v-icon left size="small">mdi-undo</v-icon>
-              {{$t('reset_to_defaults')}}
-            </v-btn>
-            <v-btn text small @click="showOptionsDialog = false">
-              {{$t('cancel')}}
-            </v-btn>
-            <v-spacer></v-spacer>
-            <v-btn color="primary" small @click="applyOptionsAndClose">
-              <v-icon left size="small">mdi-check</v-icon>
-              {{$t('apply_and_compare')}}
-            </v-btn>
-          </v-card-actions>
+          </div>
+
+          <div class="page-dialog-body">
+            <div class="compare-options-grid">
+              <div>
+                <div class="compare-options-col-title">{{$t('differ_options')}}</div>
+                <v-checkbox v-model="diffOptions.showModifications" :label="$t('show_modifications')" hide-details dense style="margin-top: 0; margin-bottom: 6px;"></v-checkbox>
+                <v-checkbox v-model="diffOptions.ignoreCase" :label="$t('ignore_case')" hide-details dense style="margin-top: 0; margin-bottom: 6px;"></v-checkbox>
+                <v-checkbox v-model="diffOptions.ignoreCaseForKey" :label="$t('ignore_case_for_keys')" hide-details dense style="margin-top: 0; margin-bottom: 12px;"></v-checkbox>
+
+                <div class="page-dialog-label">{{$t('array_diff_method')}}</div>
+                <v-radio-group v-model="diffOptions.arrayDiffMethod" hide-details dense style="margin-top: 4px; padding-top: 0;">
+                  <v-radio value="lcs" :label="$t('lcs_longest_common_subsequence')" dense style="margin-bottom: 4px;"></v-radio>
+                  <v-radio value="unorder-normal" :label="$t('unorder_normal')" dense style="margin-bottom: 4px;"></v-radio>
+                  <v-radio value="unorder-array" :label="$t('unorder_array')" dense></v-radio>
+                </v-radio-group>
+              </div>
+
+              <div>
+                <div class="compare-options-col-title">{{$t('viewer_options')}}</div>
+                <v-checkbox v-model="diffOptions.lineNumbers" :label="$t('show_line_numbers')" hide-details dense style="margin-top: 0; margin-bottom: 6px;"></v-checkbox>
+                <v-checkbox v-model="diffOptions.highlightInlineDiff" :label="$t('highlight_inline_diff')" hide-details dense style="margin-top: 0; margin-bottom: 6px;"></v-checkbox>
+                <v-checkbox v-model="diffOptions.hideUnchangedLines" :label="$t('hide_unchanged_lines')" hide-details dense style="margin-top: 0; margin-bottom: 6px;"></v-checkbox>
+                <v-checkbox v-model="diffOptions.syntaxHighlight" :label="$t('syntax_highlighting')" hide-details dense style="margin-top: 0; margin-bottom: 6px;"></v-checkbox>
+                <v-checkbox v-model="diffOptions.virtual" :label="$t('virtual_scrolling')" hide-details dense style="margin-top: 0;"></v-checkbox>
+              </div>
+            </div>
+          </div>
+
+          <div class="page-dialog-actions">
+            <v-btn class="page-btn" text small @click="resetToDefaults">{{$t('reset_to_defaults')}}</v-btn>
+            <div style="flex: 1 1 auto;"></div>
+            <v-btn class="page-btn" outlined small @click="showOptionsDialog = false">{{$t('cancel')}}</v-btn>
+            <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="applyOptionsAndClose">{{$t('apply_and_compare')}}</v-btn>
+          </div>
         </v-card>
       </v-dialog>
 
       <!-- Project Selection Dialog -->
-      <v-dialog v-model="showProjectSelectionDialog" max-width="600px" persistent>
-        <v-card>
-          <v-card-title style="font-size: 16px;">
-            <v-icon left size="small">mdi-magnify</v-icon>
-            {{$t('select_projects_to_compare')}}
-            <v-spacer></v-spacer>
-            <v-btn icon @click="showProjectSelectionDialog = false">
-              <v-icon>mdi-close</v-icon>
+      <v-dialog v-model="showProjectSelectionDialog" max-width="480px" scrollable content-class="page-dialog" persistent>
+        <v-card class="page-card">
+          <div class="page-dialog-head">
+            <div class="page-dialog-title">{{$t('select_projects_to_compare')}}</div>
+            <v-btn icon small @click="showProjectSelectionDialog = false" :aria-label="$t('close')">
+              <v-icon small>mdi-close</v-icon>
             </v-btn>
-          </v-card-title>
-          
-          <v-card-text>
-            <!-- Project 1 Input -->
-            <v-row class="mb-3">
-              <v-col cols="12">
-                <!-- label -->
-                <v-text-field
-                  v-model="project1Id"
-                  label=""
-                  prepend-inner-icon="mdi-1"
-                  dense
-                  outlined
-                  clearable
-                  :placeholder="$t('enter_project_id_placeholder')"
-                ></v-text-field>
-              </v-col>
-            </v-row>
-            
-            <!-- Project 2 Input -->
-            <v-row class="mb-3">
-              <v-col cols="12">
-                <v-text-field
-                  v-model="project2Id"
-                  label=""
-                  prepend-inner-icon="mdi-2"
-                  dense
-                  outlined
-                  clearable
-                  :placeholder="$t('enter_project_id_placeholder')"
-                ></v-text-field>
-              </v-col>
-            </v-row>
-            
-            <!-- Validation Errors -->
-            <div v-if="validationErrors.sameId || validationErrors.differentTypes" class="mt-3">
-              <v-alert type="error" dense style="background-color:red;color:white;">
-                <div v-if="validationErrors.sameId">{{ validationErrors.sameId }}</div>
-                <div v-if="validationErrors.differentTypes">{{ validationErrors.differentTypes }}</div>
-              </v-alert>
+          </div>
+
+          <div class="page-dialog-body">
+            <div class="page-dialog-section">
+              <label class="page-dialog-label">{{$t('project')}} 1</label>
+              <v-text-field
+                v-model="project1Id"
+                class="page-field"
+                dense
+                outlined
+                clearable
+                hide-details
+                :placeholder="$t('enter_project_id_placeholder')"
+              ></v-text-field>
             </div>
-            
-            <!-- Loading indicator -->
-            <div v-if="isValidating" class="text-center mt-3">
-              <v-progress-circular indeterminate size="20"></v-progress-circular>
-              <div class="text-caption mt-1">{{$t('validating_projects')}}</div>
+
+            <div class="page-dialog-section">
+              <label class="page-dialog-label">{{$t('project')}} 2</label>
+              <v-text-field
+                v-model="project2Id"
+                class="page-field"
+                dense
+                outlined
+                clearable
+                hide-details
+                :placeholder="$t('enter_project_id_placeholder')"
+              ></v-text-field>
             </div>
-          </v-card-text>
-          
-          <v-card-actions style="padding-bottom: 16px; padding-right: 16px;margin-right:10px;">
-            <v-btn text small @click="showProjectSelectionDialog = false">
-              {{$t('cancel')}}
-            </v-btn>
-            <v-spacer></v-spacer>
-            <v-btn 
-              color="primary" 
-              small 
+
+            <div v-if="validationErrors.sameId || validationErrors.differentTypes" class="page-dialog-note is-error" role="alert" style="margin-top: 12px;">
+              <div v-if="validationErrors.sameId">{{ validationErrors.sameId }}</div>
+              <div v-if="validationErrors.differentTypes">{{ validationErrors.differentTypes }}</div>
+            </div>
+
+            <div v-if="isValidating" style="text-align: center; margin-top: 12px;">
+              <v-progress-circular indeterminate size="20" color="primary"></v-progress-circular>
+              <div style="font-size: 12px; color: #5c6378; margin-top: 4px;">{{$t('validating_projects')}}</div>
+            </div>
+          </div>
+
+          <div class="page-dialog-actions">
+            <v-btn class="page-btn" outlined small @click="showProjectSelectionDialog = false">{{$t('cancel')}}</v-btn>
+            <v-btn
+              class="page-btn page-btn-primary"
+              color="primary"
+              depressed
+              small
               @click="compareSelectedProjects"
               :disabled="!project1Id || !project2Id || validationErrors.sameId || validationErrors.differentTypes || isValidating"
             >
-              <v-icon left size="small">mdi-compare</v-icon>
               {{$t('compare_projects')}}
             </v-btn>
-          </v-card-actions>
+          </div>
         </v-card>
       </v-dialog>
 
-      <div class="content-wrapper" v-cloak>
-        <section class="content">
+      <div class="container-fluid projects-page" v-cloak>
+        <a href="<?php echo site_url('editor'); ?>" class="members-back">
+          <v-icon small>mdi-arrow-left</v-icon>
+          <span>{{$t('projects')}}</span>
+        </a>
 
-          <div class="container-fluid px-4 pt-3" >
+        <div class="projects-head">
+          <h1 class="projects-title">{{$t('project_comparison')}}</h1>
+          <div class="projects-head-actions">
+            <v-btn class="page-btn" outlined small @click="openProjectSelectionDialog">
+              <v-icon left small>mdi-magnify</v-icon>
+              {{$t('select_projects')}}
+            </v-btn>
+            <v-btn class="page-btn" outlined small @click="openOptionsDialog" :title="$t('diff_options')">
+              <v-icon left small>mdi-cog-outline</v-icon>
+              {{$t('diff_options')}}
+            </v-btn>
+          </div>
+        </div>
 
-            <div class="row">
+        <!-- Loading State -->
+        <v-card v-if="is_loading" class="page-card schemas-section">
+          <div class="text-center pa-8">
+            <v-progress-circular indeterminate color="primary" size="36"></v-progress-circular>
+            <div class="mt-3" style="font-size: 13.5px; color: #5c6378;">{{$t('loading_projects')}}</div>
+          </div>
+        </v-card>
 
-              <!-- Main Content -->
-              <div class="col-md-12">
-                
-                <!-- Page Header -->
-                <v-card>
-                  <v-card-title>
-                    <v-icon left>mdi-compare</v-icon>
-                    {{$t('project_comparison')}}
-                    <v-spacer></v-spacer>
-                    <v-btn color="primary" outlined @click="openProjectSelectionDialog" class="mr-2">
-                      <v-icon left>mdi-magnify</v-icon>
-                      {{$t('select_projects')}}
-                    </v-btn>
-                    <v-btn icon @click="openOptionsDialog" :title="$t('diff_options')">
-                      <v-icon>mdi-cog</v-icon>
-                    </v-btn>
-                  </v-card-title>
-                </v-card>
+        <!-- Error State -->
+        <div v-else-if="error_message" class="schemas-note is-error" role="alert">
+          <v-icon small>mdi-alert-circle-outline</v-icon>
+          <div>{{ error_message }}</div>
+        </div>
 
-                <!-- Loading State -->
-                <div v-if="is_loading" class="text-center pa-8">
-                  <v-progress-circular indeterminate color="primary" size="64"></v-progress-circular>
-                  <div class="text-h6 mt-4">{{$t('loading_projects')}}</div>
-                </div>
-                
-                <!-- Error State -->
-                <div v-else-if="error_message" class="pa-4">
-                  <v-alert type="error">
-                    {{ error_message }}
-                  </v-alert>
-                </div>
-                
-                <!-- Missing Parameters -->
-                <div v-else-if="!project1_id || !project2_id" class="pa-4">
-                  <v-alert type="warning">
-                    <div class="text-h6 mb-2">{{$t('missing_project_parameters')}}</div>
-                    <div>{{$t('provide_both_project_parameters')}}</div>
-                    <div class="mt-2">
-                      <strong>{{$t('example')}}:</strong> /editor/compare?project1=123&project2=456
-                    </div>
-                  </v-alert>
-                </div>
-                
-                <!-- Validation Errors on Page Load -->
-                <div v-else-if="validationErrors.sameId || validationErrors.differentTypes" class="pa-4">
-                  <v-alert type="error">
-                    <div class="text-h6 mb-2">{{$t('project_comparison_error')}}</div>
-                    <div v-if="validationErrors.sameId">{{ validationErrors.sameId }}</div>
-                    <div v-if="validationErrors.differentTypes">{{ validationErrors.differentTypes }}</div>
-                    <div class="mt-3">
-                      <v-btn color="primary" @click="openProjectSelectionDialog">
-                        <v-icon left>mdi-magnify</v-icon>
-                        {{$t('select_different_projects')}}
-                      </v-btn>
-                    </div>
-                  </v-alert>
-                </div>
-                
-                <!-- Projects Not Found -->
-                <div v-else-if="!project1 || !project2" class="pa-4">
-                  <v-alert type="warning">
-                    <div class="text-h6 mb-2">{{$t('projects_not_found')}}</div>
-                    <div v-if="!project1">{{$t('project_1_not_found', {id: project1_id})}}</div>
-                    <div v-if="!project2">{{$t('project_2_not_found', {id: project2_id})}}</div>
-                  </v-alert>
-                </div>
-                
-                <!-- Auto-comparison in progress -->
-                <div v-else-if="is_comparing" class="text-center pa-8">
-                  <v-progress-circular indeterminate color="primary" size="64"></v-progress-circular>
-                  <div class="text-h6 mt-4">{{$t('comparing_projects')}}</div>
-                  <div class="text-body-2 mt-2">{{ project1.title }} vs {{ project2.title }}</div>
-                </div>
-                    
-                    <!-- Comparison Results -->
-                    <div v-if="diff_html" class="mt-4">
-                      <v-divider class="mb-4"></v-divider>
-                      
-                      <!-- Project Info -->
-                      <v-row class="mb-4">
-                        <v-col cols="12" md="6">
-                          <v-card >
-                            <v-card-title>                              
-                              {{ project1.title }}
-                            </v-card-title>
-                            <v-card-text>
-                              <div><strong>IDNO:</strong> {{ project1.idno }}</div>
-                              <div><strong>Type:</strong> {{ project1.type }}</div>
-                            </v-card-text>
-                          </v-card>
-                        </v-col>
-                        
-                        <v-col cols="12" md="6">
-                          <v-card >
-                            <v-card-title>
-                              {{ project2.title }}
-                            </v-card-title>
-                            <v-card-text>
-                              <div><strong>ID:</strong> {{ project2.idno }}</div>
-                              <div><strong>Type:</strong> {{ project2.type }}</div>
-                            </v-card-text>
-                          </v-card>
-                        </v-col>
-                      </v-row>
-                      
-                      <!-- Diff Legend -->
-                      <v-card class="mb-4">
-                        <v-card-text class="pt-3">
-                          <div class="d-flex align-center justify-space-between">
-                            <div class="d-flex align-center text-caption">
-                              <div class="d-flex align-center mr-4">
-                                <div class="legend-color yellow mr-2"></div>
-                                <span> {{$t('modifications')}}</span>
-                              </div>
-                              <div class="d-flex align-center mr-4">
-                                <div class="legend-color red mr-2"></div>
-                                <span>{{$t('deletions')}}</span>
-                              </div>
-                              <div class="d-flex align-center">
-                                <div class="legend-color green mr-2"></div>
-                                <span>{{$t('additions')}}</span>
-                              </div>
-                            </div>
-                            <div class="d-flex align-center">
-                              <v-switch
-                                v-model="diffOptions.hideUnchangedLines"
-                                :label="$t('hide_unchanged_lines')"
-                                hide-details
-                                dense
-                                @change="renderDiff"
-                                class="mt-0"
-                              ></v-switch>
-                            </div>
-                          </div>
-                        </v-card-text>
-                      </v-card>
+        <!-- Missing Parameters -->
+        <div v-else-if="!project1_id || !project2_id" class="schemas-note is-warning" role="status">
+          <v-icon small>mdi-alert-outline</v-icon>
+          <div>
+            <div class="schemas-note-title">{{$t('missing_project_parameters')}}</div>
+            <div>{{$t('provide_both_project_parameters')}}</div>
+            <div class="mt-1"><strong>{{$t('example')}}:</strong> <code>/editor/compare?project1=123&amp;project2=456</code></div>
+          </div>
+        </div>
 
-                      <!-- Comparison Results -->
-                      <v-card >
-                        <v-card-text style="overflow:auto; max-height:600px;">
-                          <div class="json-diff-container" v-if="!diff_html"></div>
-                          <div v-html="diff_html" v-if="diff_html"></div>
-                        </v-card-text>
-                      </v-card>
-
-                      <!-- Variables Diff (microdata/survey only) -->
-                      <v-card class="mt-4" v-if="project1 && ['survey','microdata'].includes(project1.type)">
-                        <v-card-title style="font-size:15px;">
-                          <v-icon left>mdi-variable</v-icon>
-                          {{$t('variables_comparison')}}
-                        </v-card-title>
-
-                        <!-- Loading -->
-                        <v-card-text v-if="is_loading_variables" class="text-center py-4">
-                          <v-progress-circular indeterminate size="32" color="primary"></v-progress-circular>
-                          <div class="mt-2 text-caption">{{$t('loading_variables')}}</div>
-                        </v-card-text>
-
-                        <!-- Error -->
-                        <v-card-text v-else-if="variables_diff_error">
-                          <v-alert type="error" dense>{{ variables_diff_error }}</v-alert>
-                        </v-card-text>
-
-                        <!-- Results -->
-                        <v-card-text v-else-if="variables_diff">
-                          <!-- Summary chips / filter bar -->
-                          <div class="d-flex align-center flex-wrap mb-3" style="gap:8px;">
-                            <v-chip small
-                              :color="variables_diff_filter==='changed' ? 'primary' : ''"
-                              :dark="variables_diff_filter==='changed'"
-                              @click="variables_diff_filter='changed'">
-                              {{$t('all_changes')}}: {{ totalVariableChanges }}
-                            </v-chip>
-                            <v-chip small
-                              :color="variables_diff_filter==='modified' ? 'warning' : ''"
-                              :dark="variables_diff_filter==='modified'"
-                              @click="variables_diff_filter='modified'">
-                              {{$t('modifications')}}: {{ variables_diff.modified.length }}
-                            </v-chip>
-                            <v-chip small
-                              :color="variables_diff_filter==='added' ? 'success' : ''"
-                              :dark="variables_diff_filter==='added'"
-                              @click="variables_diff_filter='added'">
-                              {{$t('additions')}}: {{ variables_diff.added.length }}
-                            </v-chip>
-                            <v-chip small
-                              :color="variables_diff_filter==='removed' ? 'error' : ''"
-                              :dark="variables_diff_filter==='removed'"
-                              @click="variables_diff_filter='removed'">
-                              {{$t('deletions')}}: {{ variables_diff.removed.length }}
-                            </v-chip>
-                            <v-chip small outlined
-                              :color="variables_diff_filter==='unchanged' ? 'grey darken-1' : ''"
-                              :dark="variables_diff_filter==='unchanged'"
-                              @click="variables_diff_filter='unchanged'">
-                              {{$t('n_unchanged')}}: {{ variables_diff.unchanged.length }}
-                            </v-chip>
-                          </div>
-
-                          <!-- No differences -->
-                          <v-alert v-if="filteredVariablesDiff.length === 0" type="success" dense outlined>
-                            {{$t('no_variable_differences')}}
-                          </v-alert>
-
-                          <!-- Differences table -->
-                          <v-data-table
-                            v-else
-                            :headers="variablesTableHeaders"
-                            :items="filteredVariablesDiff"
-                            :items-per-page="25"
-                            dense
-                            :footer-props="{'items-per-page-options': [10, 25, 50, 100, -1]}"
-                          >
-                            <template v-slot:item.status="{ item }">
-                              <v-chip x-small dark
-                                :color="item.status === 'modified' ? 'warning' : item.status === 'added' ? 'success' : item.status === 'removed' ? 'error' : 'grey'">
-                                {{ item.status }}
-                              </v-chip>
-                            </template>
-                            <template v-slot:item.labl1="{ item }">
-                              <span :class="item.status === 'removed' ? 'red--text text--darken-2' : ''">{{ item.labl1 }}</span>
-                            </template>
-                            <template v-slot:item.labl2="{ item }">
-                              <span :class="item.status === 'added' ? 'green--text text--darken-2' : ''">{{ item.labl2 }}</span>
-                            </template>
-                          </v-data-table>
-                        </v-card-text>
-                      </v-card>
-                      
-                    </div>
-                  </div>
-                </div>
-
-              </div>
-
+        <!-- Validation Errors on Page Load -->
+        <div v-else-if="validationErrors.sameId || validationErrors.differentTypes" class="schemas-note is-error" role="alert">
+          <v-icon small>mdi-alert-circle-outline</v-icon>
+          <div>
+            <div class="schemas-note-title">{{$t('project_comparison_error')}}</div>
+            <div v-if="validationErrors.sameId">{{ validationErrors.sameId }}</div>
+            <div v-if="validationErrors.differentTypes">{{ validationErrors.differentTypes }}</div>
+            <div class="mt-3">
+              <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="openProjectSelectionDialog">
+                <v-icon left small>mdi-magnify</v-icon>
+                {{$t('select_different_projects')}}
+              </v-btn>
             </div>
+          </div>
+        </div>
 
+        <!-- Projects Not Found -->
+        <div v-else-if="!project1 || !project2" class="schemas-note is-warning" role="status">
+          <v-icon small>mdi-alert-outline</v-icon>
+          <div>
+            <div class="schemas-note-title">{{$t('projects_not_found')}}</div>
+            <div v-if="!project1">{{$t('project_1_not_found', {id: project1_id})}}</div>
+            <div v-if="!project2">{{$t('project_2_not_found', {id: project2_id})}}</div>
+          </div>
+        </div>
+
+        <!-- Auto-comparison in progress -->
+        <v-card v-else-if="is_comparing" class="page-card schemas-section">
+          <div class="text-center pa-8">
+            <v-progress-circular indeterminate color="primary" size="36"></v-progress-circular>
+            <div class="mt-3" style="font-size: 14px; font-weight: 500;">{{$t('comparing_projects')}}</div>
+            <div class="mt-1" style="font-size: 13px; color: #5c6378;">{{ project1.title }} vs {{ project2.title }}</div>
+          </div>
+        </v-card>
+
+        <!-- Comparison Results -->
+        <div v-if="diff_html">
+          <div class="compare-projects-grid">
+            <v-card class="page-card compare-project-card">
+              <h2 class="compare-project-title" dir="auto">{{ project1.title }}</h2>
+              <div class="compare-project-meta">
+                <span><strong>IDNO:</strong> {{ project1.idno }}</span>
+                <span><strong>Type:</strong> {{ project1.type }}</span>
+              </div>
+            </v-card>
+
+            <v-card class="page-card compare-project-card">
+              <h2 class="compare-project-title" dir="auto">{{ project2.title }}</h2>
+              <div class="compare-project-meta">
+                <span><strong>IDNO:</strong> {{ project2.idno }}</span>
+                <span><strong>Type:</strong> {{ project2.type }}</span>
+              </div>
+            </v-card>
           </div>
 
-        </section>
-      </div>
-      
-      
+          <v-card class="page-card schemas-section">
+            <div class="compare-legend-bar">
+              <div class="compare-legend-items">
+                <span class="compare-legend-item">
+                  <span class="compare-legend-swatch is-modified"></span>
+                  {{$t('modifications')}}
+                </span>
+                <span class="compare-legend-item">
+                  <span class="compare-legend-swatch is-removed"></span>
+                  {{$t('deletions')}}
+                </span>
+                <span class="compare-legend-item">
+                  <span class="compare-legend-swatch is-added"></span>
+                  {{$t('additions')}}
+                </span>
+              </div>
+              <v-switch
+                v-model="diffOptions.hideUnchangedLines"
+                :label="$t('hide_unchanged_lines')"
+                hide-details
+                dense
+                @change="renderDiff"
+                class="mt-0 pt-0"
+              ></v-switch>
+            </div>
+          </v-card>
 
-    </div>
+          <v-card class="page-card schemas-section">
+            <div class="compare-diff-body">
+              <div class="json-diff-container" v-if="!diff_html"></div>
+              <div v-html="diff_html" v-if="diff_html"></div>
+            </div>
+          </v-card>
+
+          <!-- Variables Diff (microdata/survey only) -->
+          <v-card class="page-card schemas-section" v-if="project1 && ['survey','microdata'].includes(project1.type)">
+            <div class="page-card-head">
+              <h2 class="page-card-title">{{$t('variables_comparison')}}</h2>
+            </div>
+
+            <div v-if="is_loading_variables" class="text-center pa-6">
+              <v-progress-circular indeterminate size="28" color="primary"></v-progress-circular>
+              <div class="mt-2" style="font-size: 12.5px; color: #5c6378;">{{$t('loading_variables')}}</div>
+            </div>
+
+            <div v-else-if="variables_diff_error" class="schemas-section-body">
+              <div class="schemas-note is-error" role="alert">{{ variables_diff_error }}</div>
+            </div>
+
+            <div v-else-if="variables_diff" class="schemas-section-body">
+              <div class="projects-tabs" style="margin-bottom: 14px;">
+                <button type="button" class="projects-tab" :class="{ 'is-on': variables_diff_filter === 'changed' }" @click="variables_diff_filter = 'changed'">
+                  {{$t('all_changes')}} <span class="projects-count">{{ totalVariableChanges }}</span>
+                </button>
+                <button type="button" class="projects-tab" :class="{ 'is-on': variables_diff_filter === 'modified' }" @click="variables_diff_filter = 'modified'">
+                  {{$t('modifications')}} <span class="projects-count">{{ variables_diff.modified.length }}</span>
+                </button>
+                <button type="button" class="projects-tab" :class="{ 'is-on': variables_diff_filter === 'added' }" @click="variables_diff_filter = 'added'">
+                  {{$t('additions')}} <span class="projects-count">{{ variables_diff.added.length }}</span>
+                </button>
+                <button type="button" class="projects-tab" :class="{ 'is-on': variables_diff_filter === 'removed' }" @click="variables_diff_filter = 'removed'">
+                  {{$t('deletions')}} <span class="projects-count">{{ variables_diff.removed.length }}</span>
+                </button>
+                <button type="button" class="projects-tab" :class="{ 'is-on': variables_diff_filter === 'unchanged' }" @click="variables_diff_filter = 'unchanged'">
+                  {{$t('n_unchanged')}} <span class="projects-count">{{ variables_diff.unchanged.length }}</span>
+                </button>
+              </div>
+
+              <div v-if="filteredVariablesDiff.length === 0" class="schemas-note is-info" role="status">
+                {{$t('no_variable_differences')}}
+              </div>
+
+              <v-data-table
+                v-else
+                :headers="variablesTableHeaders"
+                :items="filteredVariablesDiff"
+                :items-per-page="25"
+                dense
+                :footer-props="{'items-per-page-options': [10, 25, 50, 100, -1]}"
+              >
+                <template v-slot:item.status="{ item }">
+                  <span
+                    class="templates-badge"
+                    :class="item.status === 'modified' ? 'is-draft' : item.status === 'added' ? 'is-default' : item.status === 'removed' ? 'is-error' : ''"
+                  >
+                    {{ item.status }}
+                  </span>
+                </template>
+                <template v-slot:item.labl1="{ item }">
+                  <span :style="item.status === 'removed' ? 'color: #b42318;' : ''">{{ item.labl1 }}</span>
+                </template>
+                <template v-slot:item.labl2="{ item }">
+                  <span :style="item.status === 'added' ? 'color: #067647;' : ''">{{ item.labl2 }}</span>
+                </template>
+              </v-data-table>
+            </div>
+          </v-card>
+        </div>
+      </div>
 
     </v-app>
+    </div>
   </div>
 
   <!-- Vue.js and dependencies -->
@@ -637,6 +368,9 @@
   <link href="<?php echo base_url();?>vue-app/assets/json-diff-kit/viewer.css" rel="stylesheet">
 
   <script>
+    <?php echo $this->load->view('editor_common/global-site-header-component.js', null, true); ?>
+    <?php echo $this->load->view('editor_common/global-sidebar-component.js', null, true); ?>
+
     // Vue i18n setup
     const translation_messages = {
       default: <?php echo json_encode($translations, JSON_HEX_APOS); ?>
@@ -654,13 +388,14 @@
       theme: {
         themes: {
           light: {
-            primary: '#1976D2',
+            primary: '#526bc7',
+            'primary-dark': '#0c1a4d',
             secondary: '#424242',
             accent: '#82B1FF',
-            error: '#FF5252',
-            info: '#2196F3',
-            success: '#4CAF50',
-            warning: '#FFC107'
+            error: '#b42318',
+            info: '#526bc7',
+            success: '#067647',
+            warning: '#b54708'
           }
         }
       }

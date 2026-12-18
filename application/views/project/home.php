@@ -6,7 +6,6 @@
   <link href="https://fonts.googleapis.com/css?family=Roboto:100,300,400,500,700,900" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/mdi.min.css" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
-  <link href="<?php echo base_url();?>vue-app/assets/bootstrap.min.css" rel="stylesheet" >
 
   <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
   <script src="<?php echo base_url();?>vue-app/assets/bootstrap.bundle.min.js"></script>
@@ -429,18 +428,17 @@
                     target="_blank"
                     rel="noopener noreferrer">{{import_conflict_package_idno}}</a><span v-else>{{import_conflict_package_idno}}</span>{{$t("import_project_idno_conflict_message_suffix")}}
                 </p>
-                <p class="mb-0">{{$t("import_project_idno_conflict_study_idno_note", {idno: import_conflict_package_idno})}}</p>
+                <p style="margin-bottom: 0;">{{$t("import_project_idno_conflict_study_idno_note", {idno: import_conflict_package_idno})}}</p>
               </div>
 
               <template v-else>
-                <div class="mb-2">
+                <div class="page-dialog-section">
                   <div class="page-dialog-label">{{$t("select_project_type")}}</div>
                   <v-select
                       :items="ProjectTypes"
                       label=""
                       item-text="text"
                       item-value="value"
-                      label=""
                       persistent-hint
                       return-object
                       dense
@@ -449,7 +447,7 @@
                       :disabled="import_project_loading"
                   ></v-select>
                 </div>
-                <div class="mb-2">
+                <div class="page-dialog-section">
                   <div class="page-dialog-label">
                   {{$t("upload_file")}}
                     <?php /*
@@ -481,13 +479,13 @@
                 </div>
               </template>
 
-              <div v-if="import_project_loading" class="mb-2 mt-3">
+              <div v-if="import_project_loading" style="margin: 12px 0 8px;">
                 <v-progress-linear
                   :indeterminate="!import_upload_show_progress"
                   :value="import_upload_show_progress ? import_upload_percent : 0"
                   color="primary"
                 ></v-progress-linear>
-                <div class="caption mt-1" v-if="import_status_message">{{import_status_message}}</div>
+                <div class="caption" style="margin-top: 4px;" v-if="import_status_message">{{import_status_message}}</div>
               </div>
 
               <div v-if="import_file_errors">

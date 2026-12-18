@@ -33,11 +33,11 @@ Vue.component('vue-delete-collection', {
                 </div>
                 <div class="page-dialog-body">
                     <div class="collection-dialog-subject" dir="auto">{{ pathOf(node) }}</div>
-                    <div v-if="insideCount" class="page-dialog-note is-warning mt-0 mb-3">
+                    <div v-if="insideCount" class="page-dialog-note is-warning" style="margin: 0 0 12px;">
                         {{ insideCount === 1 ? $t('collection_delete_inside_one') : $t('collection_delete_inside', {count: insideCount.toLocaleString()}) }}
                     </div>
-                    <p class="page-dialog-help mb-0">{{ $t('collection_delete_help') }}</p>
-                    <div v-if="insideCount" class="mt-4">
+                    <p class="page-dialog-help" style="margin-bottom: 0;">{{ $t('collection_delete_help') }}</p>
+                    <div v-if="insideCount" class="page-dialog-section">
                         <label class="page-dialog-label" for="collection-delete-name">{{ $t('collection_delete_type_name', {title: node.title}) }}</label>
                         <v-text-field id="collection-delete-name" v-model="typed" class="page-field" dir="auto" autocomplete="off" outlined dense hide-details autofocus @keydown.enter="remove"></v-text-field>
                     </div>
