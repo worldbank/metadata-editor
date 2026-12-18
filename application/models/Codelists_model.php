@@ -396,7 +396,7 @@ class Codelists_model extends CI_Model {
      * @param bool  $with_counts item_count, dsd_component_count (by family)
      * @return array
      */
-    public function get_all_collapsed($filters = array(), $with_counts = false)
+    public function get_all_collapsed($filters = array(), $with_counts = false, $sortBy = '', $sortOrder = 'ASC')
     {
         $this->db->select(
             'c.*, (SELECT COUNT(*) FROM codelists v WHERE v.pid = c.id) AS versions_count',
@@ -405,8 +405,7 @@ class Codelists_model extends CI_Model {
         $this->db->from($this->table_codelists . ' c');
         $this->db->where('c.id = c.pid', null, false);
         $this->_apply_catalog_filters($filters, 'c.');
-        $this->db->order_by('c.agency', 'ASC');
-        $this->db->order_by('c.name', 'ASC');
+        $this->_apply_catalog_sort($sortBy, $sortOrder, 'c.', true);
         $rows = $this->db->get()->result_array();
         if ($with_counts && !empty($rows)) {
             $this->_attach_item_counts($rows);
@@ -418,7 +417,7 @@ class Codelists_model extends CI_Model {
     /**
      * Paginated catalogue: flat (all versions) or collapsed (family heads).
      *
-     * @param array $options page, per_page, search, flat, with_counts, agency, status, exclude_archived
+     * @param array $options page, per_page, search, flat, with_counts, agency, status, exclude_archived, sort_by, sort_order
      * @return array{ rows: array, total: int, page: int, per_page: int }
      */
     public function get_codelists_paged(array $options = array())
@@ -447,11 +446,13 @@ class Codelists_model extends CI_Model {
         }
         $withCounts = !empty($options['with_counts']);
         $flat = !empty($options['flat']);
+        $sortBy = isset($options['sort_by']) ? (string) $options['sort_by'] : '';
+        $sortOrder = isset($options['sort_order']) ? (string) $options['sort_order'] : 'ASC';
 
         if ($flat) {
-            return $this->_get_codelists_flat_paged($page, $perPage, $offset, $filters, $withCounts);
+            return $this->_get_codelists_flat_paged($page, $perPage, $offset, $filters, $withCounts, $sortBy, $sortOrder);
         }
-        return $this->_get_codelists_collapsed_paged($page, $perPage, $offset, $filters, $withCounts);
+        return $this->_get_codelists_collapsed_paged($page, $perPage, $offset, $filters, $withCounts, $sortBy, $sortOrder);
     }
 
     /**
@@ -486,9 +487,102 @@ class Codelists_model extends CI_Model {
     }
 
     /**
+     * Apply whitelisted ORDER BY clause for catalogue queries.
+     *
+     * @param string $sortBy
+     * @param string $sortOrder
+     * @param string $alias
+     * @param bool   $byFamily
+     */
+    private function _apply_catalog_sort($sortBy, $sortOrder, $alias = '', $byFamily = false)
+    {
+        $p = $alias === '' ? '' : rtrim((string) $alias, '.') . '.';
+        $dir = strtoupper(trim((string) $sortOrder)) === 'DESC' ? 'DESC' : 'ASC';
+        $key = strtolower(trim((string) $sortBy));
+
+        switch ($key) {
+            case 'title':
+                $this->db->order_by("COALESCE(NULLIF({$p}title, ''), {$p}name) {$dir}", '', false);
+                $this->db->order_by($p . 'id', 'ASC');
+                return;
+            case 'name':
+                $this->db->order_by($p . 'name', $dir);
+                $this->db->order_by($p . 'id', 'ASC');
+                return;
+            case 'agency':
+                $this->db->order_by($p . 'agency', $dir);
+                $this->db->order_by($p . 'name', 'ASC');
+                return;
+            case 'status':
+                $this->db->order_by($p . 'status', $dir);
+                $this->db->order_by($p . 'name', 'ASC');
+                return;
+            case 'modified':
+            case 'changed_at':
+                $this->db->order_by("COALESCE({$p}changed_at, {$p}created_at) {$dir}", '', false);
+                $this->db->order_by($p . 'id', $dir);
+                return;
+            case 'created':
+            case 'created_at':
+                $this->db->order_by($p . 'created_at', $dir);
+                $this->db->order_by($p . 'id', $dir);
+                return;
+            case 'items':
+            case 'item_count':
+                $itemsTable = $this->table_items;
+                $this->db->order_by("(SELECT COUNT(*) FROM {$itemsTable} ci_s WHERE ci_s.codelist_id = {$p}id) {$dir}", '', false);
+                $this->db->order_by($p . 'name', 'ASC');
+                return;
+            case 'dsd':
+            case 'dsd_component_count':
+                if ($this->db->table_exists('data_structure_components')) {
+                    if ($byFamily) {
+                        $clTable = $this->table_codelists;
+                        $expr = "(SELECT COUNT(*) FROM data_structure_components dsc_s INNER JOIN {$clTable} c_s ON c_s.id = dsc_s.codelist_id WHERE c_s.agency = {$p}agency AND c_s.name = {$p}name)";
+                    } else {
+                        $expr = "(SELECT COUNT(*) FROM data_structure_components dsc_s WHERE dsc_s.codelist_id = {$p}id)";
+                    }
+                    $this->db->order_by("{$expr} {$dir}", '', false);
+                    $this->db->order_by($p . 'name', 'ASC');
+                    return;
+                }
+                break;
+        }
+
+        $this->db->order_by($p . 'agency', 'ASC');
+        $this->db->order_by($p . 'name', 'ASC');
+        if (!$byFamily) {
+            $this->db->order_by($p . 'version_seq', 'ASC');
+            $this->db->order_by($p . 'id', 'ASC');
+        }
+    }
+
+    /**
+     * Return sorted distinct non-empty agency names for codelist families.
+     *
+     * @return array
+     */
+    public function get_agencies()
+    {
+        $this->db->distinct();
+        $this->db->select('agency');
+        $this->db->from($this->table_codelists);
+        $this->db->where('id = pid', null, false);
+        $this->db->where('agency IS NOT NULL', null, false);
+        $this->db->where("TRIM(agency) != ''", null, false);
+        $this->db->order_by('agency', 'ASC');
+        $rows = $this->db->get()->result_array();
+        $out = array();
+        foreach ($rows as $r) {
+            $out[] = (string) $r['agency'];
+        }
+        return $out;
+    }
+
+    /**
      * @return array{ rows: array, total: int, page: int, per_page: int }
      */
-    private function _get_codelists_flat_paged($page, $perPage, $offset, array $filters, $withCounts)
+    private function _get_codelists_flat_paged($page, $perPage, $offset, array $filters, $withCounts, $sortBy = '', $sortOrder = 'ASC')
     {
         $this->db->from($this->table_codelists);
         $this->_apply_catalog_filters($filters, '');
@@ -496,10 +590,7 @@ class Codelists_model extends CI_Model {
 
         $this->db->from($this->table_codelists);
         $this->_apply_catalog_filters($filters, '');
-        $this->db->order_by('agency', 'ASC');
-        $this->db->order_by('name', 'ASC');
-        $this->db->order_by('version_seq', 'ASC');
-        $this->db->order_by('id', 'ASC');
+        $this->_apply_catalog_sort($sortBy, $sortOrder, '', false);
         $this->db->limit($perPage, $offset);
         $rows = $this->db->get()->result_array();
 
@@ -519,7 +610,7 @@ class Codelists_model extends CI_Model {
     /**
      * @return array{ rows: array, total: int, page: int, per_page: int }
      */
-    private function _get_codelists_collapsed_paged($page, $perPage, $offset, array $filters, $withCounts)
+    private function _get_codelists_collapsed_paged($page, $perPage, $offset, array $filters, $withCounts, $sortBy = '', $sortOrder = 'ASC')
     {
         $this->db->from($this->table_codelists . ' c');
         $this->db->where('c.id = c.pid', null, false);
@@ -533,8 +624,7 @@ class Codelists_model extends CI_Model {
         $this->db->from($this->table_codelists . ' c');
         $this->db->where('c.id = c.pid', null, false);
         $this->_apply_catalog_filters($filters, 'c.');
-        $this->db->order_by('c.agency', 'ASC');
-        $this->db->order_by('c.name', 'ASC');
+        $this->_apply_catalog_sort($sortBy, $sortOrder, 'c.', true);
         $this->db->limit($perPage, $offset);
         $rows = $this->db->get()->result_array();
 
@@ -673,6 +763,84 @@ class Codelists_model extends CI_Model {
             $row['dsd_component_count'] = isset($map[$id]) ? $map[$id] : 0;
         }
         unset($row);
+    }
+
+    /**
+     * List data structures (and their referencing components) that use a codelist.
+     *
+     * @param int  $codelist_id
+     * @param bool $by_family when true, include references to any version in the same (agency, name) family
+     * @return array array('data_structures' => array, 'component_count' => int)
+     */
+    public function get_data_structures_using_codelist($codelist_id, $by_family = false)
+    {
+        $codelist_id = (int) $codelist_id;
+        if ($codelist_id <= 0
+            || !$this->db->table_exists('data_structure_components')
+            || !$this->db->table_exists('data_structures')) {
+            return array('data_structures' => array(), 'component_count' => 0);
+        }
+
+        $codelist = $this->get_by_id($codelist_id);
+        if (!$codelist) {
+            return array('data_structures' => array(), 'component_count' => 0);
+        }
+
+        $sql = 'SELECT ds.id AS ds_id, ds.idno AS ds_idno, ds.agency AS ds_agency, '
+            . 'ds.name AS ds_name, ds.version AS ds_version, ds.title AS ds_title, ds.status AS ds_status, '
+            . 'dsc.id AS comp_id, dsc.name AS comp_name, dsc.label AS comp_label, dsc.column_type AS comp_type, '
+            . 'c.id AS codelist_id, c.version AS codelist_version '
+            . 'FROM data_structure_components dsc '
+            . 'INNER JOIN data_structures ds ON ds.id = dsc.data_structure_id '
+            . 'INNER JOIN codelists c ON c.id = dsc.codelist_id ';
+
+        $agency = trim((string) (isset($codelist['agency']) ? $codelist['agency'] : ''));
+        $name = trim((string) (isset($codelist['name']) ? $codelist['name'] : ''));
+        if ($by_family && $agency !== '' && $name !== '') {
+            $sql .= 'WHERE c.agency = ? AND c.name = ? ';
+            $bind = array($agency, $name);
+        } else {
+            $sql .= 'WHERE dsc.codelist_id = ? ';
+            $bind = array($codelist_id);
+        }
+
+        $sql .= 'ORDER BY COALESCE(NULLIF(ds.title, \'\'), ds.name) ASC, ds.version ASC, dsc.sort_order ASC, dsc.name ASC';
+        $q = $this->db->query($sql, $bind);
+        if (!$q) {
+            return array('data_structures' => array(), 'component_count' => 0);
+        }
+
+        $grouped = array();
+        $component_count = 0;
+        foreach ($q->result_array() as $r) {
+            $ds_id = (int) $r['ds_id'];
+            if (!isset($grouped[$ds_id])) {
+                $grouped[$ds_id] = array(
+                    'id' => $ds_id,
+                    'idno' => $r['ds_idno'],
+                    'agency' => $r['ds_agency'],
+                    'name' => $r['ds_name'],
+                    'version' => $r['ds_version'],
+                    'title' => $r['ds_title'],
+                    'status' => $r['ds_status'],
+                    'components' => array(),
+                );
+            }
+            $grouped[$ds_id]['components'][] = array(
+                'id' => (int) $r['comp_id'],
+                'name' => $r['comp_name'],
+                'label' => $r['comp_label'],
+                'column_type' => $r['comp_type'],
+                'codelist_id' => (int) $r['codelist_id'],
+                'codelist_version' => $r['codelist_version'],
+            );
+            $component_count++;
+        }
+
+        return array(
+            'data_structures' => array_values($grouped),
+            'component_count' => $component_count,
+        );
     }
 
     /**

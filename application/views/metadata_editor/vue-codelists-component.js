@@ -29,11 +29,23 @@ Vue.component('codelists', {
             importDryRun: false,
             importReplace: false,
             importing: false,
-            statusUpdatingId: null
+            statusUpdatingId: null,
+            dsdDialog: false,
+            dsdDialogCodelist: null,
+            dsdDialogByFamily: false,
+            dsdDialogLoading: false,
+            dsdDialogError: '',
+            dsdDialogItems: [],
+            dsdDialogComponentCount: 0,
+            sortBy: '',
+            sortDir: 'asc',
+            page: 1,
+            perPage: 15
         };
     },
     mounted: function () {
         var vm = this;
+        this.loadAgencies();
         this.loadCodelists();
         if (typeof EventBus !== 'undefined') {
             EventBus.$on('codelist-sdmx-open', vm.openImportDialog);
@@ -98,7 +110,10 @@ Vue.component('codelists', {
             return this.selectedIds.length > 0 && this.selectedIds.length < this.selectableRows.length;
         },
         columnCount: function () {
-            return this.canDeleteCodelist ? 8 : 7;
+            return this.canDeleteCodelist ? 9 : 8;
+        },
+        pageOffset: function () {
+            return (this.page - 1) * this.perPage;
         }
     },
     methods: {
@@ -122,6 +137,16 @@ Vue.component('codelists', {
                 EventBus.$emit('onSuccess', msg);
             }
         },
+        loadAgencies: function () {
+            var vm = this;
+            axios.get(vm.apiBase() + '/agencies')
+                .then(function (res) {
+                    if (res.data && res.data.status === 'success' && Array.isArray(res.data.agencies)) {
+                        vm.allAgencies = res.data.agencies;
+                    }
+                })
+                .catch(function () {});
+        },
         loadCodelists: function () {
             var vm = this;
             vm.loading = true;
@@ -129,7 +154,11 @@ Vue.component('codelists', {
             vm.expandedId = null;
             vm.versionsByHead = {};
             vm.selectedIds = [];
-            var params = ['with_counts=1'];
+            var params = [
+                'with_counts=1',
+                'page=' + vm.page,
+                'per_page=' + vm.perPage
+            ];
             var q = (vm.search || '').trim();
             if (q) {
                 params.push('search=' + encodeURIComponent(q));
@@ -140,13 +169,22 @@ Vue.component('codelists', {
             if (vm.statusFilter !== 'all') {
                 params.push('status=' + encodeURIComponent(vm.statusFilter));
             }
+            if (vm.sortBy) {
+                params.push('sort_by=' + encodeURIComponent(vm.sortBy));
+                params.push('sort_order=' + encodeURIComponent(vm.sortDir));
+            }
             axios.get(vm.apiBase() + '?' + params.join('&'))
                 .then(function (res) {
                     vm.loading = false;
                     if (res.data && res.data.status === 'success') {
                         vm.codelists = res.data.codelists || [];
-                        vm.total = res.data.total != null ? res.data.total : vm.codelists.length;
-                        vm.mergeAgencies(vm.codelists);
+                        vm.total = res.data.total != null ? Number(res.data.total) : vm.codelists.length;
+                        if (res.data.page != null) {
+                            vm.page = Number(res.data.page) || 1;
+                        }
+                        if (!vm.allAgencies.length) {
+                            vm.mergeAgencies(vm.codelists);
+                        }
                     } else {
                         vm.codelists = [];
                         vm.total = 0;
@@ -175,21 +213,29 @@ Vue.component('codelists', {
         setAgencyFilter: function (agency) {
             if (this.agencyFilter === agency) return;
             this.agencyFilter = agency;
+            this.page = 1;
             this.loadCodelists();
         },
         setStatusFilter: function (status) {
             if (this.statusFilter === status) return;
             this.statusFilter = status;
+            this.page = 1;
+            this.loadCodelists();
+        },
+        submitSearch: function () {
+            this.page = 1;
             this.loadCodelists();
         },
         clearFilters: function () {
             this.search = '';
             this.agencyFilter = 'all';
             this.statusFilter = 'all';
+            this.page = 1;
             this.loadCodelists();
         },
         clearSearch: function () {
             this.search = '';
+            this.page = 1;
             this.loadCodelists();
         },
         toggleExpand: function (row) {
@@ -603,6 +649,83 @@ Vue.component('codelists', {
                     vm.statusUpdatingId = null;
                     vm.notifyFail(err);
                 });
+        },
+        openDsdDialog: function (item, byFamily) {
+            var vm = this;
+            if (!item || !item.id) return;
+            vm.dsdDialogCodelist = item;
+            vm.dsdDialogByFamily = !!byFamily;
+            vm.dsdDialogItems = [];
+            vm.dsdDialogComponentCount = 0;
+            vm.dsdDialogError = '';
+            vm.dsdDialogLoading = true;
+            vm.dsdDialog = true;
+            var url = vm.apiBase() + '/data_structures/' + item.id + (byFamily ? '?family=1' : '');
+            axios.get(url)
+                .then(function (res) {
+                    vm.dsdDialogLoading = false;
+                    if (res.data && res.data.status === 'success') {
+                        vm.dsdDialogItems = res.data.data_structures || [];
+                        vm.dsdDialogComponentCount = res.data.component_count != null ? res.data.component_count : 0;
+                    } else {
+                        vm.dsdDialogError = (res.data && res.data.message) ? res.data.message : 'Failed to load data structures.';
+                    }
+                })
+                .catch(function (err) {
+                    vm.dsdDialogLoading = false;
+                    vm.dsdDialogError = (err && err.response && err.response.data && err.response.data.message)
+                        ? err.response.data.message
+                        : 'Failed to load data structures.';
+                });
+        },
+        closeDsdDialog: function () {
+            this.dsdDialog = false;
+        },
+        dsdViewUrl: function (ds) {
+            var base = (typeof CI !== 'undefined' && CI.site_url) ? CI.site_url.replace(/\/$/, '') : '';
+            return base + '/data_structures#/view/' + parseInt(ds.id, 10);
+        },
+        setSort: function (key) {
+            if (this.sortBy === key) {
+                this.sortDir = this.sortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                this.sortBy = key;
+                this.sortDir = (key === 'items' || key === 'dsd' || key === 'modified') ? 'desc' : 'asc';
+            }
+            this.page = 1;
+            this.loadCodelists();
+        },
+        prevPage: function () {
+            if (this.page > 1 && !this.loading) {
+                this.page--;
+                this.loadCodelists();
+            }
+        },
+        nextPage: function () {
+            if (this.pageOffset + this.perPage < this.total && !this.loading) {
+                this.page++;
+                this.loadCodelists();
+            }
+        },
+        sortIcon: function (key) {
+            if (this.sortBy !== key) return 'mdi-swap-vertical';
+            return this.sortDir === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down';
+        },
+        ariaSort: function (key) {
+            if (this.sortBy !== key) return 'none';
+            return this.sortDir === 'asc' ? 'ascending' : 'descending';
+        },
+        modifiedRaw: function (item) {
+            if (!item) return null;
+            return item.changed_at || item.updated_at || item.created_at || null;
+        },
+        formatModified: function (item) {
+            var raw = this.modifiedRaw(item);
+            if (!raw) return '–';
+            var iso = String(raw).indexOf('T') === -1 ? String(raw).replace(' ', 'T') : String(raw);
+            var d = new Date(iso);
+            if (isNaN(d.getTime())) return String(raw);
+            return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
         }
     },
     template: `
@@ -641,31 +764,33 @@ Vue.component('codelists', {
                         v-model="search"
                         :placeholder="$t('search_codelists')"
                         :aria-label="$t('search_codelists')"
-                        @keyup.enter="loadCodelists"
+                        @keyup.enter="submitSearch"
                     >
                     <button v-if="search" type="button" class="projects-search-clear" :title="$t('clear')" :aria-label="$t('clear')" @click="clearSearch">
                         <v-icon small>mdi-close</v-icon>
                     </button>
                 </div>
 
-                <v-menu v-if="allAgencies.length" offset-y nudge-bottom="4">
-                    <template v-slot:activator="{ on, attrs }">
-                        <button type="button" class="projects-filter" :class="{ 'is-on': agencyFilter !== 'all' }" v-bind="attrs" v-on="on">
-                            <span>{{ agencyLabel }}</span>
-                            <v-icon small>mdi-chevron-down</v-icon>
-                        </button>
-                    </template>
-                    <v-list dense class="datafiles-menu">
-                        <v-list-item @click="setAgencyFilter('all')">
-                            <v-list-item-title>{{ $t('all_agencies') }}</v-list-item-title>
-                            <v-icon v-if="agencyFilter === 'all'" small color="primary" class="ml-3">mdi-check</v-icon>
-                        </v-list-item>
-                        <v-list-item v-for="agency in allAgencies" :key="agency" @click="setAgencyFilter(agency)">
-                            <v-list-item-title>{{ agency }}</v-list-item-title>
-                            <v-icon v-if="agencyFilter === agency" small color="primary" class="ml-3">mdi-check</v-icon>
-                        </v-list-item>
-                    </v-list>
-                </v-menu>
+                <span v-if="allAgencies.length" class="d-inline-flex">
+                    <v-menu offset-y nudge-bottom="4">
+                        <template v-slot:activator="{ on, attrs }">
+                            <button type="button" class="projects-filter" :class="{ 'is-on': agencyFilter !== 'all' }" v-bind="attrs" v-on="on">
+                                <span>{{ agencyLabel }}</span>
+                                <v-icon small>mdi-chevron-down</v-icon>
+                            </button>
+                        </template>
+                        <v-list dense class="datafiles-menu">
+                            <v-list-item @click="setAgencyFilter('all')">
+                                <v-list-item-title>{{ $t('all_agencies') }}</v-list-item-title>
+                                <v-icon v-if="agencyFilter === 'all'" small color="primary" class="ml-3">mdi-check</v-icon>
+                            </v-list-item>
+                            <v-list-item v-for="agency in allAgencies" :key="agency" @click="setAgencyFilter(agency)">
+                                <v-list-item-title>{{ agency }}</v-list-item-title>
+                                <v-icon v-if="agencyFilter === agency" small color="primary" class="ml-3">mdi-check</v-icon>
+                            </v-list-item>
+                        </v-list>
+                    </v-menu>
+                </span>
 
                 <v-menu offset-y nudge-bottom="4">
                     <template v-slot:activator="{ on, attrs }">
@@ -726,7 +851,7 @@ Vue.component('codelists', {
                                         @change="toggleSelectAll"
                                     >
                                 </th>
-                                <th>
+                                <th :aria-sort="ariaSort('title')">
                                     <div v-if="canDeleteCodelist && selectedIds.length" class="projects-batch">
                                         <span class="projects-batch-count" aria-live="polite">{{ selectedIds.length }} {{ $t('selected') }}</span>
                                         <button
@@ -740,13 +865,42 @@ Vue.component('codelists', {
                                         </button>
                                         <button type="button" class="projects-link" :disabled="batchDeleting" @click="clearSelection">{{ $t('clear') }}</button>
                                     </div>
-                                    <span v-else>{{ $t('codelist') }}</span>
+                                    <button v-else type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'title' }" @click="setSort('title')">
+                                        <span>{{ $t('codelist') }}</span>
+                                        <v-icon x-small>{{ sortIcon('title') }}</v-icon>
+                                    </button>
                                 </th>
-                                <th class="codelists-col-agency">{{ $t('agency') }}</th>
+                                <th class="codelists-col-agency" :aria-sort="ariaSort('agency')">
+                                    <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'agency' }" @click="setSort('agency')">
+                                        <span>{{ $t('agency') }}</span>
+                                        <v-icon x-small>{{ sortIcon('agency') }}</v-icon>
+                                    </button>
+                                </th>
                                 <th class="codelists-col-version">{{ $t('version') }}</th>
-                                <th class="codelists-col-num">{{ $t('codelist_items') }}</th>
-                                <th class="codelists-col-num">{{ $t('codelist_dsd') }}</th>
-                                <th class="codelists-col-status">{{ $t('status') }}</th>
+                                <th class="codelists-col-num" :aria-sort="ariaSort('items')">
+                                    <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'items' }" @click="setSort('items')">
+                                        <span>{{ $t('codelist_items') }}</span>
+                                        <v-icon x-small>{{ sortIcon('items') }}</v-icon>
+                                    </button>
+                                </th>
+                                <th class="codelists-col-num" :aria-sort="ariaSort('dsd')">
+                                    <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'dsd' }" @click="setSort('dsd')">
+                                        <span>{{ $t('codelist_dsd') }}</span>
+                                        <v-icon x-small>{{ sortIcon('dsd') }}</v-icon>
+                                    </button>
+                                </th>
+                                <th class="codelists-col-date" :aria-sort="ariaSort('modified')">
+                                    <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'modified' }" @click="setSort('modified')">
+                                        <span>{{ $t('modified') }}</span>
+                                        <v-icon x-small>{{ sortIcon('modified') }}</v-icon>
+                                    </button>
+                                </th>
+                                <th class="codelists-col-status" :aria-sort="ariaSort('status')">
+                                    <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'status' }" @click="setSort('status')">
+                                        <span>{{ $t('status') }}</span>
+                                        <v-icon x-small>{{ sortIcon('status') }}</v-icon>
+                                    </button>
+                                </th>
                                 <th class="projects-col-actions"></th>
                             </tr>
                         </thead>
@@ -797,9 +951,18 @@ Vue.component('codelists', {
                                         <span v-else class="projects-not-shared">–</span>
                                     </td>
                                     <td class="codelists-col-num">
-                                        <span v-if="item.dsd_component_count > 0" class="codelists-dsd-used">{{ Number(item.dsd_component_count).toLocaleString() }}</span>
+                                        <button
+                                            v-if="item.dsd_component_count > 0"
+                                            type="button"
+                                            class="codelists-dsd-used"
+                                            :title="$t('view_dsds_using_codelist')"
+                                            @click.stop="openDsdDialog(item, true)"
+                                        >{{ Number(item.dsd_component_count).toLocaleString() }}</button>
                                         <span v-else-if="item.dsd_component_count != null" class="projects-not-shared">0</span>
                                         <span v-else class="projects-not-shared">–</span>
+                                    </td>
+                                    <td class="codelists-col-date" :title="modifiedRaw(item) || ''">
+                                        {{ formatModified(item) }}
                                     </td>
                                     <td class="codelists-col-status">
                                         <span class="templates-badge" :class="statusBadgeClass(item.status)">
@@ -834,6 +997,7 @@ Vue.component('codelists', {
                                                         <th>{{ $t('title') }}</th>
                                                         <th class="codelists-col-num">{{ $t('codelist_items') }}</th>
                                                         <th class="codelists-col-num">{{ $t('codelist_dsd') }}</th>
+                                                        <th class="codelists-col-date">{{ $t('modified') }}</th>
                                                         <th class="versions-col-actions"></th>
                                                     </tr>
                                                 </thead>
@@ -845,7 +1009,18 @@ Vue.component('codelists', {
                                                         </td>
                                                         <td dir="auto">{{ codelistLabel(ver) }}</td>
                                                         <td class="codelists-col-num">{{ ver.item_count != null ? Number(ver.item_count).toLocaleString() : '–' }}</td>
-                                                        <td class="codelists-col-num">{{ ver.dsd_component_count != null ? Number(ver.dsd_component_count).toLocaleString() : '–' }}</td>
+                                                        <td class="codelists-col-num">
+                                                            <button
+                                                                v-if="ver.dsd_component_count > 0"
+                                                                type="button"
+                                                                class="codelists-dsd-used"
+                                                                :title="$t('view_dsds_using_codelist')"
+                                                                @click.stop="openDsdDialog(ver, false)"
+                                                            >{{ Number(ver.dsd_component_count).toLocaleString() }}</button>
+                                                            <span v-else-if="ver.dsd_component_count != null" class="projects-not-shared">0</span>
+                                                            <span v-else class="projects-not-shared">–</span>
+                                                        </td>
+                                                        <td class="codelists-col-date" :title="modifiedRaw(ver) || ''">{{ formatModified(ver) }}</td>
                                                         <td class="versions-col-actions">
                                                             <button type="button" class="projects-link" @click="openCodelist(ver)">{{ $t('codelist_open') }}</button>
                                                         </td>
@@ -859,8 +1034,18 @@ Vue.component('codelists', {
                         </tbody>
                     </table>
                 </div>
-                <div v-if="!loading && total > codelists.length" class="codelists-footer-note">
-                    Showing {{ codelists.length.toLocaleString() }} of {{ total.toLocaleString() }}
+                <div v-if="total > perPage || page > 1" class="codelists-pager">
+                    <span class="projects-count">
+                        {{ (pageOffset + 1).toLocaleString() }}–{{ Math.min(pageOffset + perPage, total).toLocaleString() }} of {{ total.toLocaleString() }}
+                    </span>
+                    <div class="d-flex align-center" style="gap: 4px;">
+                        <v-btn icon small class="page-btn" :disabled="page <= 1 || loading" @click="prevPage" aria-label="Previous page">
+                            <v-icon small>mdi-chevron-left</v-icon>
+                        </v-btn>
+                        <v-btn icon small class="page-btn" :disabled="pageOffset + perPage >= total || loading" @click="nextPage" aria-label="Next page">
+                            <v-icon small>mdi-chevron-right</v-icon>
+                        </v-btn>
+                    </div>
                 </div>
             </v-card>
 
@@ -1005,6 +1190,74 @@ Vue.component('codelists', {
                     <div class="page-dialog-actions">
                         <v-btn class="page-btn" outlined small :disabled="importing" @click="closeImportDialog">{{ $t('cancel') }}</v-btn>
                         <v-btn class="page-btn page-btn-primary" color="primary" depressed small :loading="importing" :disabled="!importCanSubmit" @click="submitImport">{{ $t('import') }}</v-btn>
+                    </div>
+                </v-card>
+            </v-dialog>
+
+            <v-dialog v-model="dsdDialog" max-width="720" scrollable content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head codelists-dsd-dialog-head">
+                        <div class="codelists-dsd-dialog-title">
+                            <h3 class="page-dialog-title">{{ $t('used_by_dsds') }}</h3>
+                            <div v-if="dsdDialogCodelist" class="codelists-dsd-dialog-sub">
+                                <span dir="auto">{{ codelistLabel(dsdDialogCodelist) }}</span>
+                                <span v-if="dsdDialogByFamily && dsdDialogCodelist.versions_count > 1"> · {{ $t('all_versions') }}</span>
+                                <span v-else-if="dsdDialogCodelist.version" class="codelists-mono"> · v{{ dsdDialogCodelist.version }}</span>
+                                <span v-if="!dsdDialogLoading && !dsdDialogError">
+                                    · {{ dsdDialogItems.length }} {{ dsdDialogItems.length === 1 ? 'DSD' : 'DSDs' }} ({{ dsdDialogComponentCount }} {{ dsdDialogComponentCount === 1 ? 'component' : 'components' }})
+                                </span>
+                            </div>
+                        </div>
+                        <v-btn icon small class="page-dialog-close" @click="closeDsdDialog">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <v-progress-linear v-if="dsdDialogLoading" indeterminate height="2" color="primary"></v-progress-linear>
+                    <div class="page-dialog-body codelists-dsd-dialog-body">
+                        <div v-if="dsdDialogError" class="pa-4">
+                            <div class="schemas-note is-error">
+                                <v-icon small>mdi-alert-circle-outline</v-icon>
+                                <div>{{ dsdDialogError }}</div>
+                            </div>
+                        </div>
+                        <div v-else-if="!dsdDialogLoading && dsdDialogItems.length === 0" class="pa-5 schemas-empty">
+                            {{ $t('no_dsds_using_codelist') }}
+                        </div>
+                        <table v-else-if="dsdDialogItems.length" class="page-table codelists-view-table">
+                            <thead>
+                                <tr>
+                                    <th>{{ $t('codelist_dsd') }}</th>
+                                    <th>{{ $t('dsd_components') }}</th>
+                                    <th style="width: 96px;">{{ $t('status') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="ds in dsdDialogItems" :key="ds.id">
+                                    <td>
+                                        <a :href="dsdViewUrl(ds)" class="projects-item-title" dir="auto">
+                                            {{ ds.title || ds.name }}
+                                        </a>
+                                        <div class="codelists-dsd-meta codelists-mono">
+                                            {{ ds.idno || ((ds.agency ? ds.agency + ':' : '') + ds.name + (ds.version ? '(' + ds.version + ')' : '')) }}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="codelists-dsd-comps">
+                                            <span v-for="comp in ds.components" :key="comp.id" class="codelists-dsd-comp-chip" :title="comp.label || comp.name">
+                                                <span class="codelists-mono">{{ comp.name }}</span>
+                                                <span v-if="dsdDialogByFamily && dsdDialogCodelist && dsdDialogCodelist.versions_count > 1 && comp.codelist_version" class="codelists-dsd-comp-ver">v{{ comp.codelist_version }}</span>
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="templates-badge" :class="statusBadgeClass(ds.status || 'active')">{{ statusLabel(ds.status || 'active') }}</span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small @click="closeDsdDialog">{{ $t('close') }}</v-btn>
                     </div>
                 </v-card>
             </v-dialog>

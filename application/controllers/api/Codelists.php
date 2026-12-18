@@ -66,6 +66,8 @@ class Codelists extends MY_REST_Controller
 			$with_counts = $this->input->get('with_counts');
 			$with_counts = ($with_counts === null || $with_counts === '' || $with_counts === '1' || $with_counts === 'true');
 			$flat = $this->_codelists_catalog_flat_mode();
+			$sort_by = trim((string) ($this->input->get('sort_by') ?: ''));
+			$sort_order = strtoupper(trim((string) ($this->input->get('sort_order') ?: 'ASC'))) === 'DESC' ? 'DESC' : 'ASC';
 
 			$page_raw = $this->input->get('page');
 			if ($page_raw !== null && $page_raw !== '') {
@@ -81,6 +83,8 @@ class Codelists extends MY_REST_Controller
 					'agency' => isset($filters['agency']) ? $filters['agency'] : null,
 					'status' => isset($filters['status']) ? $filters['status'] : null,
 					'exclude_archived' => !empty($filters['exclude_archived']),
+					'sort_by' => $sort_by,
+					'sort_order' => $sort_order,
 				));
 				$this->set_response(array(
 					'status' => 'success',
@@ -105,7 +109,7 @@ class Codelists extends MY_REST_Controller
 				}
 				$total = $this->Codelists_model->count($filters);
 			} else {
-				$codelists = $this->Codelists_model->get_all_collapsed($filters, $with_counts);
+				$codelists = $this->Codelists_model->get_all_collapsed($filters, $with_counts, $sort_by, $sort_order);
 				$total = $this->Codelists_model->count_collapsed($filters);
 			}
 
@@ -212,6 +216,66 @@ class Codelists extends MY_REST_Controller
 				'message' => $e->getMessage()
 			);
 			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+	/**
+	 * List distinct agencies for the codelists catalogue filter.
+	 *
+	 * GET /api/codelists/agencies
+	 */
+	function agencies_get()
+	{
+		try{
+			$this->registry_require_or_die($this->registry_resource, 'browse');
+			$this->set_response(array(
+				'status' => 'success',
+				'agencies' => $this->Codelists_model->get_agencies(),
+			), REST_Controller::HTTP_OK);
+		}
+		catch(Exception $e){
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage()
+			), REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+	/**
+	 * List data structures using a codelist (or any version in its family when family=1).
+	 *
+	 * GET /api/codelists/data_structures/{id}[?family=1]
+	 */
+	function data_structures_get($id = null)
+	{
+		try{
+			$this->registry_require_or_die($this->registry_resource, 'browse');
+			if (!$id) {
+				throw new Exception("Codelist ID is required");
+			}
+
+			$codelist = $this->Codelists_model->get_by_id($id);
+			if (!$codelist) {
+				throw new Exception("Codelist not found");
+			}
+
+			$by_family = filter_var($this->input->get('family'), FILTER_VALIDATE_BOOLEAN);
+			$result = $this->Codelists_model->get_data_structures_using_codelist((int) $id, $by_family);
+			$this->load->model('Data_structure_model');
+			$ds_rows = Data_structure_model::encode_rows_status_for_api($result['data_structures']);
+
+			$this->set_response(array(
+				'status' => 'success',
+				'data_structures' => $ds_rows,
+				'total' => count($ds_rows),
+				'component_count' => $result['component_count'],
+			), REST_Controller::HTTP_OK);
+		}
+		catch(Exception $e){
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage()
+			), REST_Controller::HTTP_BAD_REQUEST);
 		}
 	}
 

@@ -8516,8 +8516,124 @@ button.collections-toggle:hover {
 }
 
 .codelists-dsd-used {
-    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    padding: 1px 7px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: #fef6e4;
+    font-weight: 600;
+    font-size: 12.5px;
     color: #8a5a00;
+    cursor: pointer;
+    line-height: 1.5;
+}
+
+.codelists-dsd-used:hover {
+    background: #fdecc8;
+    border-color: #f3d28c;
+}
+
+.codelists-dsd-used:focus-visible {
+    outline: 2px solid #5263c7;
+    outline-offset: 1px;
+}
+
+.codelists-dsd-dialog-head {
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.codelists-dsd-dialog-title {
+    flex: 1;
+    min-width: 0;
+}
+
+.codelists-dsd-dialog-sub {
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: #6b7188;
+}
+
+.codelists-view-table a.projects-item-title {
+    text-decoration: none;
+    color: #1b2440;
+}
+
+.codelists-view-table a.projects-item-title:hover {
+    color: #4657b8;
+    text-decoration: underline;
+}
+
+.codelists-dsd-dialog-body {
+    padding: 0 !important;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.codelists-dsd-meta {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: #6b7188;
+}
+
+.codelists-dsd-comps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.codelists-dsd-comp-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: #f1f3f8;
+    border: 1px solid #e3e6ee;
+    font-size: 11.5px;
+    color: #1b2440;
+    line-height: 1.4;
+}
+
+.codelists-dsd-comp-ver {
+    font-size: 10.5px;
+    color: #6b7188;
+}
+
+.codelists-table .fm-sort {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.codelists-table th.codelists-col-num .fm-sort {
+    justify-content: flex-end;
+}
+
+.codelists-col-date {
+    white-space: nowrap;
+    width: 132px;
+}
+
+.codelists-table.page-table thead th.codelists-col-date,
+.codelists-table.page-table tbody td.codelists-col-date,
+.versions-table th.codelists-col-date,
+.versions-table td.codelists-col-date {
+    padding-left: 20px;
+    white-space: nowrap;
+}
+
+.codelists-table.page-table tbody td.codelists-col-date,
+.versions-table td.codelists-col-date {
+    color: #6b7188;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
 }
 
 .codelists-batch-danger {

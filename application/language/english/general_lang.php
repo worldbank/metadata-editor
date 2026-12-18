@@ -1212,6 +1212,11 @@ $lang['edit_codelist'] = 'Edit codelist';
 $lang['view_codelist'] = 'View codelist';
 $lang['codelist_details'] = 'Details';
 $lang['codelist_translations'] = 'Translations';
+$lang['used_by_dsds'] = 'Used by DSDs';
+$lang['view_dsds_using_codelist'] = 'Show DSDs using this codelist';
+$lang['no_dsds_using_codelist'] = 'No data structures reference this codelist.';
+$lang['dsd_components'] = 'Components';
+$lang['all_versions'] = 'All versions';
 
 $lang['all_projects'] = 'All projects';
 $lang['shared_with_me'] = 'Shared with me';
