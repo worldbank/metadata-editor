@@ -2,33 +2,29 @@
 <html>
 
 <head>
+  <title><?php echo html_escape($this->lang->line('issues') ?: 'Issues'); ?></title>
   <link rel="icon" href="<?php echo base_url();?>favicon.ico">
   <link href="https://fonts.googleapis.com/css?family=Roboto:100,300,400,500,700,900" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/mdi.min.css" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
-  <link href="<?php echo base_url();?>vue-app/assets/bootstrap.min.css" rel="stylesheet">
+  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
   <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
   <script src="<?php echo base_url();?>vue-app/assets/bootstrap.bundle.min.js"></script>
-  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
-  <style>
-    [v-cloak] { display: none; }
-  </style>
+  <?php
+    $user = $this->session->userdata('username');
+    $this->load->helper('user_access');
+    $user_info = array_merge(array(
+      'username' => $user,
+      'is_logged_in' => !empty($user),
+      'is_admin' => $this->ion_auth->is_admin(),
+      'can_access_site_admin' => $this->ion_auth->can_access_site_admin(),
+      'can_access_admin_dashboard' => $this->ion_auth->can_access_admin_dashboard(),
+    ), registry_acl_user_info_flags());
+  ?>
 </head>
 
 <body class="layout-top-nav">
-
-<?php
-  $user = $this->session->userdata('username');
-  $this->load->helper('user_access');
-  $user_info = array_merge(array(
-    'username' => $user,
-    'is_logged_in' => !empty($user),
-    'is_admin' => $this->ion_auth->is_admin(),
-    'can_access_admin_dashboard' => $this->ion_auth->can_access_admin_dashboard(),
-  ), registry_acl_user_info_flags());
-?>
-
   <script>
     var CI = {
       'site_url': '<?php echo site_url(); ?>',
@@ -38,300 +34,324 @@
   </script>
 
   <div id="app" data-app>
-    <v-app>
-      <alert-dialog></alert-dialog>
-      <confirm-dialog></confirm-dialog>
-
-      <div class="wrapper">
+    <div class="wrapper">
+      <v-app>
         <vue-global-site-header></vue-global-site-header>
         <global-sidebar active="issues"></global-sidebar>
-        <div class="content-wrapperx" v-cloak>
-          <section class="content">
-            <div class="container-fluid">
-              <div class="row">
-                <div class="sidebar col-md-3 col-sm-4">
-                  <div class="mr-4 mt-5">
-                    <v-expansion-panels v-model="filterPanel" multiple>
+        <page-confirm-dialog></page-confirm-dialog>
 
-                      <v-expansion-panel>
-                        <v-expansion-panel-header class="capitalize">{{ $t('filter_status') }}</v-expansion-panel-header>
-                        <v-expansion-panel-content>
-                          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;" v-for="opt in scopedStatusOptions" :key="opt.value">
-                            <v-checkbox
-                              v-model="filters.status"
-                              :value="opt.value"
-                              hide-details dense
-                              class="mt-0 pt-0 facet-checkbox"
-                              style="flex:1;min-width:0;"
-                            >
-                              <template v-slot:label>
-                                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ opt.text }}</span>
-                              </template>
-                            </v-checkbox>
-                          </div>
-                        </v-expansion-panel-content>
-                      </v-expansion-panel>
+        <div class="container-fluid projects-page codelists-page" v-cloak>
+          <div class="projects-head">
+            <h1 class="projects-title">{{ $t('issues') }}</h1>
+          </div>
 
-                      <v-expansion-panel>
-                        <v-expansion-panel-header class="capitalize">{{ $t('filter_severity') }}</v-expansion-panel-header>
-                        <v-expansion-panel-content>
-                          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;" v-for="opt in severityOptions.filter(o => o.value)" :key="opt.value">
-                            <v-checkbox
-                              v-model="filters.severity"
-                              :value="opt.value"
-                              hide-details dense
-                              class="mt-0 pt-0 facet-checkbox"
-                              style="flex:1;min-width:0;"
-                            >
-                              <template v-slot:label>
-                                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ opt.text }}</span>
-                              </template>
-                            </v-checkbox>
-                          </div>
-                        </v-expansion-panel-content>
-                      </v-expansion-panel>
+          <div v-if="feedback" class="schemas-note mb-4 d-flex align-center" :class="feedback.error ? 'is-error' : 'is-info'" style="gap: 8px;" role="status">
+            <v-icon small>{{ feedback.error ? 'mdi-alert-circle-outline' : 'mdi-check-circle-outline' }}</v-icon>
+            <span class="flex-grow-1">{{ feedback.text }}</span>
+            <v-btn icon x-small @click="feedback = null" :aria-label="$t('clear')">
+              <v-icon small>mdi-close</v-icon>
+            </v-btn>
+          </div>
 
-                      <v-expansion-panel>
-                        <v-expansion-panel-header class="capitalize">{{ $t('filter_category') }}</v-expansion-panel-header>
-                        <v-expansion-panel-content>
-                          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;" v-for="opt in categoryOptions.filter(o => o.value)" :key="opt.value">
-                            <v-checkbox
-                              v-model="filters.category"
-                              :value="opt.value"
-                              hide-details dense
-                              class="mt-0 pt-0 facet-checkbox"
-                              style="flex:1;min-width:0;"
-                            >
-                              <template v-slot:label>
-                                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ opt.text }}</span>
-                              </template>
-                            </v-checkbox>
-                          </div>
-                        </v-expansion-panel-content>
-                      </v-expansion-panel>
+          <div class="projects-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              class="projects-tab d-inline-flex align-center"
+              :class="{ 'is-on': statusScope === 'open' }"
+              :aria-selected="statusScope === 'open' ? 'true' : 'false'"
+              @click="setScope('open')"
+            >
+              <v-icon small class="mr-1" :color="statusScope === 'open' ? 'primary' : ''">mdi-alert-circle-outline</v-icon>
+              <span>{{ $t('open') }}</span>
+              <span class="page-group-count ml-2">{{ openCount.toLocaleString() }}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="projects-tab d-inline-flex align-center"
+              :class="{ 'is-on': statusScope === 'closed' }"
+              :aria-selected="statusScope === 'closed' ? 'true' : 'false'"
+              @click="setScope('closed')"
+            >
+              <v-icon small class="mr-1" :color="statusScope === 'closed' ? 'primary' : ''">mdi-check-circle-outline</v-icon>
+              <span>{{ $t('closed') }}</span>
+              <span class="page-group-count ml-2">{{ closedCount.toLocaleString() }}</span>
+            </button>
+          </div>
 
-                      <v-expansion-panel>
-                        <v-expansion-panel-header class="capitalize">{{ $t('filter_applied') }}</v-expansion-panel-header>
-                        <v-expansion-panel-content>
-                          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;" v-for="opt in appliedOptions.filter(o => o.value !== '')" :key="opt.value">
-                            <v-checkbox
-                              v-model="filters.applied"
-                              :value="opt.value"
-                              hide-details dense
-                              class="mt-0 pt-0 facet-checkbox"
-                              style="flex:1;min-width:0;"
-                            >
-                              <template v-slot:label>
-                                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ opt.text }}</span>
-                              </template>
-                            </v-checkbox>
-                          </div>
-                        </v-expansion-panel-content>
-                      </v-expansion-panel>
+          <div class="projects-toolbar">
+            <div class="projects-search">
+              <v-icon small>mdi-magnify</v-icon>
+              <input
+                type="text"
+                dir="auto"
+                v-model="search"
+                :placeholder="$t('placeholder_search_issues')"
+                :aria-label="$t('placeholder_search_issues')"
+                @input="onSearchInput"
+                @keyup.enter="submitSearch"
+              >
+              <button
+                v-if="search"
+                type="button"
+                class="projects-search-clear"
+                :title="$t('clear')"
+                :aria-label="$t('clear')"
+                @click="clearSearch"
+              >
+                <v-icon small>mdi-close</v-icon>
+              </button>
+            </div>
 
-                    </v-expansion-panels>
+            <v-menu offset-y nudge-bottom="4" :close-on-content-click="false">
+              <template v-slot:activator="{ on, attrs }">
+                <button type="button" class="projects-filter" :class="{ 'is-on': filters.status.length > 0 }" v-bind="attrs" v-on="on">
+                  <span>{{ filterButtonLabel('status', $t('filter_status')) }}</span>
+                  <v-icon small>mdi-chevron-down</v-icon>
+                </button>
+              </template>
+              <v-list dense class="datafiles-menu">
+                <v-list-item v-for="opt in scopedStatusOptions" :key="opt.value" @click="toggleFilter('status', opt.value)">
+                  <v-list-item-title>{{ opt.text }}</v-list-item-title>
+                  <v-icon v-if="filters.status.indexOf(opt.value) !== -1" small color="primary" class="ml-3">mdi-check</v-icon>
+                </v-list-item>
+              </v-list>
+            </v-menu>
 
-                    <div class="mt-3">
-                      <v-btn @click="clearFilters" outlined small block>
-                        <v-icon left small>mdi-filter-off</v-icon>
-                        {{ $t('filter_clear') }}
-                      </v-btn>
-                    </div>
-                  </div>
-                </div>
+            <v-menu offset-y nudge-bottom="4" :close-on-content-click="false">
+              <template v-slot:activator="{ on, attrs }">
+                <button type="button" class="projects-filter" :class="{ 'is-on': filters.severity.length > 0 }" v-bind="attrs" v-on="on">
+                  <span>{{ filterButtonLabel('severity', $t('filter_severity')) }}</span>
+                  <v-icon small>mdi-chevron-down</v-icon>
+                </button>
+              </template>
+              <v-list dense class="datafiles-menu">
+                <v-list-item v-for="opt in severityOptions" :key="opt.value" @click="toggleFilter('severity', opt.value)">
+                  <v-list-item-title>{{ opt.text }}</v-list-item-title>
+                  <v-icon v-if="filters.severity.indexOf(opt.value) !== -1" small color="primary" class="ml-3">mdi-check</v-icon>
+                </v-list-item>
+              </v-list>
+            </v-menu>
 
-                <div class="col-md-9 col-sm-8">
-                  <div class="mt-5 mb-5">
-                    <div class="d-flex">
-                      <div class="flex-grow-1 flex-shrink-0 mr-auto">
-                        <h3 class="mt-3">{{ $t('issues') }}</h3>
+            <v-menu offset-y nudge-bottom="4" :close-on-content-click="false">
+              <template v-slot:activator="{ on, attrs }">
+                <button type="button" class="projects-filter" :class="{ 'is-on': filters.category.length > 0 }" v-bind="attrs" v-on="on">
+                  <span>{{ filterButtonLabel('category', $t('filter_category')) }}</span>
+                  <v-icon small>mdi-chevron-down</v-icon>
+                </button>
+              </template>
+              <v-list dense class="datafiles-menu">
+                <v-list-item v-for="opt in categoryOptions" :key="opt.value" @click="toggleFilter('category', opt.value)">
+                  <v-list-item-title>{{ opt.text }}</v-list-item-title>
+                  <v-icon v-if="filters.category.indexOf(opt.value) !== -1" small color="primary" class="ml-3">mdi-check</v-icon>
+                </v-list-item>
+              </v-list>
+            </v-menu>
+
+            <v-menu offset-y nudge-bottom="4" :close-on-content-click="false">
+              <template v-slot:activator="{ on, attrs }">
+                <button type="button" class="projects-filter" :class="{ 'is-on': filters.applied.length > 0 }" v-bind="attrs" v-on="on">
+                  <span>{{ filterButtonLabel('applied', $t('filter_applied')) }}</span>
+                  <v-icon small>mdi-chevron-down</v-icon>
+                </button>
+              </template>
+              <v-list dense class="datafiles-menu">
+                <v-list-item v-for="opt in appliedOptions" :key="opt.value" @click="toggleFilter('applied', opt.value)">
+                  <v-list-item-title>{{ opt.text }}</v-list-item-title>
+                  <v-icon v-if="filters.applied.indexOf(opt.value) !== -1" small color="primary" class="ml-3">mdi-check</v-icon>
+                </v-list-item>
+              </v-list>
+            </v-menu>
+
+            <button v-if="hasFilters" type="button" class="projects-link" @click="clearFilters">{{ $t('filter_clear') }}</button>
+            <span class="flex-grow-1"></span>
+            <span v-if="!loading && !loadError" class="projects-count">{{ total.toLocaleString() }}</span>
+          </div>
+
+          <div v-if="loading && !issues.length" class="page-card templates-state page-empty-state">
+            <v-progress-circular indeterminate color="primary"></v-progress-circular>
+            <div>{{ $t('loading_issues') }}</div>
+          </div>
+
+          <div v-else-if="loadError" class="page-card templates-state page-empty-state">
+            <v-icon size="40">mdi-alert-circle-outline</v-icon>
+            <div>{{ loadError }}</div>
+            <v-btn class="page-btn" small outlined @click="loadIssues">{{ $t('retry') }}</v-btn>
+          </div>
+
+          <div v-else-if="!issues.length" class="page-card templates-state page-empty-state">
+            <v-icon size="40">{{ statusScope === 'closed' ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline' }}</v-icon>
+            <div>{{ $t('no_issues_found') }}</div>
+            <div v-if="hasFilters" class="text-caption grey--text">{{ $t('try_adjusting_filters') }}</div>
+            <button v-if="hasFilters" type="button" class="projects-link" @click="clearFilters">{{ $t('filter_clear') }}</button>
+          </div>
+
+          <v-card v-else class="page-card projects-card">
+            <v-progress-linear v-if="loading" indeterminate height="2" color="primary"></v-progress-linear>
+            <div class="projects-table-wrap" :class="{ 'is-updating': loading }">
+              <table class="table page-table projects-table codelists-table">
+                <thead>
+                  <tr>
+                    <th class="projects-col-check">
+                      <input
+                        type="checkbox"
+                        :checked="allSelected"
+                        :indeterminate.prop="someSelected"
+                        :disabled="!issues.length || bulkBusy"
+                        :aria-label="$t('select_all') || 'Select all'"
+                        @change="toggleSelectAll"
+                      >
+                    </th>
+                    <th :aria-sort="ariaSort('title')">
+                      <div v-if="selected.length" class="projects-batch">
+                        <span class="projects-batch-count" aria-live="polite">{{ selectedLabel }}</span>
+                        <v-menu offset-y nudge-bottom="4">
+                          <template v-slot:activator="{ on, attrs }">
+                            <button type="button" class="projects-batch-button" :disabled="bulkBusy" v-bind="attrs" v-on="on">
+                              {{ $t('issue_status') }}
+                              <v-icon x-small>mdi-chevron-down</v-icon>
+                            </button>
+                          </template>
+                          <v-list dense class="datafiles-menu">
+                            <v-list-item @click="bulkUpdateStatus('accepted')">
+                              <v-list-item-icon><v-icon small>mdi-check</v-icon></v-list-item-icon>
+                              <v-list-item-title>{{ $t('action_accept') }}</v-list-item-title>
+                            </v-list-item>
+                            <v-list-item @click="bulkUpdateStatus('fixed')">
+                              <v-list-item-icon><v-icon small>mdi-wrench</v-icon></v-list-item-icon>
+                              <v-list-item-title>{{ $t('action_mark_fixed') }}</v-list-item-title>
+                            </v-list-item>
+                            <v-list-item @click="bulkUpdateStatus('dismissed')">
+                              <v-list-item-icon><v-icon small>mdi-minus-circle-outline</v-icon></v-list-item-icon>
+                              <v-list-item-title>{{ $t('action_dismiss') }}</v-list-item-title>
+                            </v-list-item>
+                            <v-list-item @click="bulkUpdateStatus('false_positive')">
+                              <v-list-item-icon><v-icon small>mdi-alert-remove-outline</v-icon></v-list-item-icon>
+                              <v-list-item-title>{{ $t('bulk_false_positive') }}</v-list-item-title>
+                            </v-list-item>
+                            <v-list-item @click="bulkUpdateStatus('rejected')">
+                              <v-list-item-icon><v-icon small>mdi-close</v-icon></v-list-item-icon>
+                              <v-list-item-title>{{ $t('action_reject') }}</v-list-item-title>
+                            </v-list-item>
+                            <v-list-item v-if="statusScope === 'closed'" @click="bulkUpdateStatus('open')">
+                              <v-list-item-icon><v-icon small>mdi-refresh</v-icon></v-list-item-icon>
+                              <v-list-item-title>{{ $t('action_reopen') }}</v-list-item-title>
+                            </v-list-item>
+                          </v-list>
+                        </v-menu>
+                        <button type="button" class="projects-batch-button codelists-batch-danger" :disabled="bulkBusy" @click="bulkDelete">
+                          {{ $t('action_delete') }}
+                        </button>
+                        <button type="button" class="projects-link" :disabled="bulkBusy" @click="selected = []">
+                          {{ $t('clear') }}
+                        </button>
                       </div>
-                    </div>
-                  </div>
-
-                  <div class="d-flex search-box mb-3">
-                    <div style="min-width: 100px; max-width: 100%;" class="flex-grow-1 flex-shrink-0">
-                      <v-text-field
-                        background-color="white"
-                        v-model="searchQuery"
-                        :prepend-inner-icon="loading ? 'mdi-loading mdi-spin' : 'mdi-magnify'"
-                        :label="$t('placeholder_search_issues')"
-                        single-line
-                        dense
-                        outlined
-                        clearable
-                        :loading="loading"
-                        @click:clear="searchQuery = ''"
-                      ></v-text-field>
-                    </div>
-                    <div class="flex-grow-0 flex-shrink-0">
-                      <div class="ml-3" style="width: 160px;">
-                        <v-select
-                          :items="sortByOptions"
-                          v-model="sortBy"
-                          item-text="text"
-                          item-value="value"
-                          label=""
-                          background-color="white"
-                          dense
-                          outlined
-                        ></v-select>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Active filter chips -->
-                  <div v-if="hasActiveFilters" class="mb-3">
-                    <v-chip v-if="(searchQuery || '').trim()" small close class="mr-1 mb-1" color="grey darken-1" dark @click:close="searchQuery = ''">
-                      <v-icon left x-small>mdi-magnify</v-icon>
-                      {{ searchQuery }}
-                    </v-chip>
-                    <template v-for="(values, type) in filters">
-                      <v-chip
-                        v-for="val in values"
-                        :key="type + '_' + val"
-                        small close
-                        class="mr-1 mb-1"
-                        :color="getFilterChipColor(type)"
-                        dark
-                        @click:close="removeFilter(type, val)"
+                      <button v-else type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'title' }" @click="setSort('title')">
+                        <span>{{ $t('issue_title') }}</span>
+                        <v-icon x-small>{{ sortIcon('title') }}</v-icon>
+                      </button>
+                    </th>
+                    <th class="codelists-col-status" :aria-sort="ariaSort('severity')">
+                      <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'severity' }" @click="setSort('severity')">
+                        <span>{{ $t('issue_severity') }}</span>
+                        <v-icon x-small>{{ sortIcon('severity') }}</v-icon>
+                      </button>
+                    </th>
+                    <th class="codelists-col-status" :aria-sort="ariaSort('status')">
+                      <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'status' }" @click="setSort('status')">
+                        <span>{{ $t('issue_status') }}</span>
+                        <v-icon x-small>{{ sortIcon('status') }}</v-icon>
+                      </button>
+                    </th>
+                    <th class="codelists-col-agency">{{ $t('user') }}</th>
+                    <th class="codelists-col-date" :aria-sort="ariaSort('created')">
+                      <button type="button" class="fm-sort" :class="{ 'is-sorted': sortBy === 'created' }" @click="setSort('created')">
+                        <span>{{ $t('activity_created') }}</span>
+                        <v-icon x-small>{{ sortIcon('created') }}</v-icon>
+                      </button>
+                    </th>
+                    <th class="projects-col-actions"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="item in issues" :key="item.id" :class="{ 'is-selected': isSelected(item) }">
+                    <td class="projects-col-check">
+                      <input
+                        type="checkbox"
+                        :checked="isSelected(item)"
+                        :disabled="bulkBusy"
+                        :aria-label="'#' + item.id + ' ' + (item.title || '')"
+                        @change="toggleSelect(item)"
                       >
-                        {{ getFilterLabel(type, val) }}
-                      </v-chip>
-                    </template>
-                    <v-btn x-small text @click="clearFilters(); searchQuery = '';" class="ml-1">{{ $t('filter_clear_all') }}</v-btn>
-                  </div>
-
-                  <div class="bg-white shadow rounded p-3 pt-1 mt-2">
-
-                    <!-- Open / Closed toggle -->
-                    <div class="d-flex align-center py-3 px-1" style="border-bottom: 1px solid #e0e0e0;">
-                      <a href="javascript:void(0)" @click="setScope('open')"
-                         class="mr-4 text-decoration-none d-flex align-center"
-                         :style="statusScope === 'open' ? 'font-weight:600;color:inherit;' : 'color:#6c757d;'"
-                      >
-                        <v-icon small :color="statusScope === 'open' ? 'success' : 'grey lighten-1'" class="mr-1">mdi-alert-circle-outline</v-icon>
-                        {{ openCount }} {{ $t('open') }}
-                      </a>
-                      <a href="javascript:void(0)" @click="setScope('closed')"
-                         class="text-decoration-none d-flex align-center"
-                         :style="statusScope === 'closed' ? 'font-weight:600;color:inherit;' : 'color:#6c757d;'"
-                      >
-                        <v-icon small :color="statusScope === 'closed' ? 'grey darken-1' : 'grey lighten-1'" class="mr-1">mdi-check-circle-outline</v-icon>
-                        {{ closedCount }} {{ $t('closed') }}
-                      </a>
-                    </div>
-
-                    <div v-if="loading" class="mt-5 mb-3 p-3 text-center">
-                      <v-progress-circular indeterminate color="primary" class="mr-2"></v-progress-circular>
-                      <span>{{ $t('loading_issues') }}</span>
-                    </div>
-
-                    <div v-if="!loading && issues.length === 0" class="mt-5 mb-3 p-3 border text-center text--secondary">
-                      {{ $t('no_issues_found') }}
-                    </div>
-
-                    <table class="table table-hover border-bottom" v-if="issues.length > 0">
-                      <thead>
-                        <tr>
-                          <th style="width:30px;">
-                            <input type="checkbox" v-model="selectAll" @change="toggleAll" />
-                          </th>
-                          <th style="width:60px;">
-                            <v-menu offset-y :disabled="selected.length === 0">
-                              <template v-slot:activator="{ on, attrs }">
-                                <v-btn icon v-bind="attrs" v-on="on" :disabled="selected.length === 0">
-                                  <v-icon>mdi-dots-vertical</v-icon>
-                                </v-btn>
-                              </template>
-                              <v-list dense>
-                                <v-list-item @click="bulkUpdateStatus('accepted')">
-                                  <v-icon left small>mdi-check</v-icon>
-                                  <v-list-item-title>{{ $t('action_accept') }}</v-list-item-title>
-                                </v-list-item>
-                                <v-list-item @click="bulkUpdateStatus('dismissed')">
-                                  <v-icon left small>mdi-minus-circle</v-icon>
-                                  <v-list-item-title>{{ $t('action_dismiss') }}</v-list-item-title>
-                                </v-list-item>
-                                <v-list-item @click="bulkUpdateStatus('false_positive')">
-                                  <v-icon left small>mdi-alert-remove</v-icon>
-                                  <v-list-item-title>{{ $t('bulk_false_positive') }}</v-list-item-title>
-                                </v-list-item>
-                                <v-list-item @click="bulkUpdateStatus('rejected')">
-                                  <v-icon left small>mdi-close</v-icon>
-                                  <v-list-item-title>{{ $t('action_reject') }}</v-list-item-title>
-                                </v-list-item>
-                                <v-divider></v-divider>
-                                <v-list-item @click="bulkDelete">
-                                  <v-icon left small color="error">mdi-delete</v-icon>
-                                  <v-list-item-title class="error--text">{{ $t('action_delete') }}</v-list-item-title>
-                                </v-list-item>
-                              </v-list>
-                            </v-menu>
-                          </th>
-                          <th style="width:4px;"></th>
-                          <th>{{ $t('issue_title') }}</th>
-                          <th style="width:180px;">{{ $t('issue_labels') }}</th>
-                          <th style="width:120px;">{{ $t('issue_status') }}</th>
-                          <th style="width:110px;">{{ $t('activity_created') }}</th>
-                          <th style="width:40px;"></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr v-for="item in issues" :key="item.id">
-                          <td>
-                            <input type="checkbox" v-model="selected" :value="item.id" />
-                          </td>
-                          <td style="vertical-align: top; text-align: center; width: 48px; padding-top: 14px;">
-                            <v-icon
-                              size="36"
-                              :color="isOpenStatus(item.status) ? 'success' : 'grey lighten-1'"
-                              :title="item.status"
-                            >{{ isOpenStatus(item.status) ? 'mdi-alert-circle-outline' : 'mdi-check-circle-outline' }}</v-icon>
-                          </td>
-                          <td style="width:4px;"></td>
-                          <td>
-                            <div>
-                              <a :href="issueUrl(item)" class="font-weight-bold text-dark">{{ item.title || '(no title)' }}</a>
-                            </div>
-                            <div class="text-muted mt-1" style="font-size: 0.9em;">
-                              <v-icon x-small class="mr-1">mdi-open-in-new</v-icon>
-                              <a :href="projectUrl(item)" target="_blank" class="text-muted">{{ item.project_title || ('Project ' + item.project_id) }}</a>
-                              <span v-if="item.field_path"> &middot; <code style="font-size: 11px;">{{ item.field_path }}</code></span>
-                            </div>
-                            <div class="text-muted" style="font-size: 0.85em;">
-                              #{{ item.id }} &middot; opened {{ formatDate(item.created) }}<span v-if="item.created_by_username"> by {{ item.created_by_username }}</span>
-                            </div>
-                          </td>
-                          <td style="vertical-align: top; padding-top: 12px;">
-                            <v-chip v-if="item.severity" x-small :color="getSeverityColor(item.severity)" outlined class="mr-1 mb-1">{{ formatSeverity(item.severity) }}</v-chip>
-                            <v-chip v-if="item.category" x-small outlined class="mb-1">{{ getFilterLabel('category', item.category) }}</v-chip>
-                          </td>
-                          <td style="vertical-align: top; padding-top: 12px;">
-                            <v-chip small :color="getStatusColor(item.status)" dark class="text-capitalize">{{ formatStatus(item.status) }}</v-chip>
-                          </td>
-                          <td class="text-nowrap text-muted" style="vertical-align: top; padding-top: 14px;">{{ formatDate(item.created) }}</td>
-                          <td style="vertical-align: top; padding-top: 10px;">
-                            <a :href="issueUrl(item)" :title="$t('action_view')">
-                              <v-icon small>mdi-chevron-right</v-icon>
+                    </td>
+                    <td>
+                      <div class="projects-item">
+                        <div class="projects-thumb codelists-thumb" aria-hidden="true">
+                          <v-icon size="18" :color="isOpenStatus(item.status) ? 'primary' : 'grey'">
+                            {{ isOpenStatus(item.status) ? 'mdi-alert-circle-outline' : 'mdi-check-circle-outline' }}
+                          </v-icon>
+                        </div>
+                        <div class="projects-item-body">
+                          <div class="d-flex align-center flex-wrap" style="gap: 6px;">
+                            <span class="codelists-mono projects-not-shared">#{{ item.id }}</span>
+                            <a :href="issueUrl(item)" class="projects-item-title" dir="auto">{{ item.title || '(no title)' }}</a>
+                            <span v-if="Number(item.applied) === 1" class="templates-badge is-default">{{ $t('issue_applied') }}</span>
+                          </div>
+                          <div class="projects-item-sub">
+                            <span v-if="item.category" class="issues-category-chip">{{ getFilterLabel('category', item.category) }}</span>
+                            <a :href="projectUrl(item)" target="_blank" rel="noopener noreferrer" class="projects-link" dir="auto">
+                              {{ item.project_title || ('Project ' + item.project_id) }}
                             </a>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td class="codelists-col-status">
+                      <span v-if="item.severity" class="templates-badge" :class="severityBadgeClass(item.severity)">
+                        {{ formatSeverity(item.severity) }}
+                      </span>
+                      <span v-else class="projects-not-shared">–</span>
+                    </td>
+                    <td class="codelists-col-status">
+                      <span class="templates-badge" :class="statusBadgeClass(item.status)">
+                        {{ formatStatus(item.status) }}
+                      </span>
+                    </td>
+                    <td class="codelists-col-agency">
+                      <span v-if="item.created_by_username" class="codelists-muted issues-user-name" :title="item.created_by_username">{{ item.created_by_username }}</span>
+                      <span v-else class="projects-not-shared">–</span>
+                    </td>
+                    <td class="codelists-col-date" :title="formatDateTitle(item.created)">
+                      {{ formatDate(item.created) }}
+                    </td>
+                    <td class="projects-col-actions">
+                      <v-btn icon small :href="issueUrl(item)" :title="$t('action_view')" :aria-label="$t('action_view') + ' #' + item.id">
+                        <v-icon small>mdi-chevron-right</v-icon>
+                      </v-btn>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
-                    <div class="mb-3 mt-2" v-if="pageCount > 1">
-                      <v-pagination v-model="options.page" :length="pageCount" :total-visible="6"></v-pagination>
-                    </div>
-
-                  </div>
-                </div>
+            <div v-if="total > perPage || page > 1" class="codelists-pager">
+              <span class="projects-count">
+                {{ (pageOffset + 1).toLocaleString() }}–{{ Math.min(pageOffset + perPage, total).toLocaleString() }} of {{ total.toLocaleString() }}
+              </span>
+              <div class="d-flex align-center" style="gap: 4px;">
+                <v-btn icon small class="page-btn" :disabled="page <= 1 || loading" @click="prevPage" aria-label="Previous page">
+                  <v-icon small>mdi-chevron-left</v-icon>
+                </v-btn>
+                <v-btn icon small class="page-btn" :disabled="pageOffset + perPage >= total || loading" @click="nextPage" aria-label="Next page">
+                  <v-icon small>mdi-chevron-right</v-icon>
+                </v-btn>
               </div>
             </div>
-          </section>
+          </v-card>
         </div>
-      </div>
-    </v-app>
+      </v-app>
+    </div>
   </div>
 
   <script src="<?php echo base_url();?>vue-app/assets/vue-i18n.min.js"></script>
@@ -342,19 +362,18 @@
 
   <script>
     <?php
-    echo $this->load->view("vue/vue-global-eventbus.js", null, true);
-    echo $this->load->view("vue/vue-alert-dialog-component.js", null, true);
-    echo $this->load->view("vue/vue-confirm-dialog-component.js", null, true);
-    echo $this->load->view("editor_common/global-site-header-component.js", null, true);
-    echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
+      echo $this->load->view('vue/vue-global-eventbus.js', null, true);
+      echo $this->load->view('editor_common/global-site-header-component.js', null, true);
+      echo $this->load->view('editor_common/global-sidebar-component.js', null, true);
+      echo $this->load->view('metadata_editor/vue-page-confirm-component.js', null, true);
     ?>
   </script>
 
   <script>
-    (function() {
-      const translations = <?php echo json_encode(isset($translations) ? $translations : array(), JSON_UNESCAPED_UNICODE); ?>;
-      const i18n = new VueI18n({ locale: 'default', messages: { default: translations } });
-      const vuetify = new Vuetify({
+    (function () {
+      var translations = <?php echo json_encode(isset($translations) ? $translations : array(), JSON_UNESCAPED_UNICODE); ?>;
+      var i18n = new VueI18n({ locale: 'default', messages: { default: translations } });
+      var vuetify = new Vuetify({
         theme: {
           themes: {
             light: {
@@ -368,41 +387,37 @@
         }
       });
 
-      const apiBase = (CI && CI.site_url ? CI.site_url : '').replace(/\/?$/, '/') + 'api/issues';
+      var siteBase = (typeof CI !== 'undefined' && CI.site_url ? CI.site_url : '').replace(/\/+$/, '');
+      var apiBase = siteBase + '/api/issues';
 
       new Vue({
         el: '#app',
-        i18n,
-        vuetify,
-        data() {
+        i18n: i18n,
+        vuetify: vuetify,
+        data: function () {
           return {
             issues: [],
-            totalIssues: 0,
-            selected: [],
-            selectAll: false,
-            statusScope: 'open',
+            total: 0,
             openCount: 0,
             closedCount: 0,
-            searchQuery: '',
-            sortBy: 'created_desc',
-            sortByOptions: [
-              { value: 'created_desc', text: this.$t('sort_newest') },
-              { value: 'created_asc',  text: this.$t('sort_oldest') },
-              { value: 'title_asc',    text: this.$t('sort_title_az') },
-              { value: 'title_desc',   text: this.$t('sort_title_za') },
-              { value: 'severity_desc',text: this.$t('sort_severity') }
-            ],
-            searchDebounce: null,
+            selected: [],
+            statusScope: 'open',
+            search: '',
+            sortBy: 'created',
+            sortOrder: 'desc',
+            page: 1,
+            perPage: 15,
             loading: false,
+            bulkBusy: false,
+            loadError: null,
+            feedback: null,
             filters: {
               status: [],
               category: [],
               severity: [],
               applied: []
             },
-            filterPanel: [0, 1, 2, 3],
             statusOptions: [
-              { text: this.$t('status_all'), value: '' },
               { text: this.$t('status_open'), value: 'open' },
               { text: this.$t('status_accepted'), value: 'accepted' },
               { text: this.$t('status_fixed'), value: 'fixed' },
@@ -411,7 +426,6 @@
               { text: this.$t('status_false_positive'), value: 'false_positive' }
             ],
             categoryOptions: [
-              { text: this.$t('status_all'), value: '' },
               { text: this.$t('category_typo_wording'), value: 'typo_wording' },
               { text: this.$t('category_inconsistency'), value: 'inconsistency' },
               { text: this.$t('category_missing_data'), value: 'missing_data' },
@@ -420,284 +434,367 @@
               { text: this.$t('category_other'), value: 'other' }
             ],
             severityOptions: [
-              { text: this.$t('status_all'), value: '' },
-              { text: this.$t('severity_low'), value: 'low' },
-              { text: this.$t('severity_medium'), value: 'medium' },
+              { text: this.$t('severity_critical'), value: 'critical' },
               { text: this.$t('severity_high'), value: 'high' },
-              { text: this.$t('severity_critical'), value: 'critical' }
+              { text: this.$t('severity_medium'), value: 'medium' },
+              { text: this.$t('severity_low'), value: 'low' }
             ],
             appliedOptions: [
-              { text: this.$t('status_all'), value: '' },
               { text: this.$t('issue_applied'), value: '1' },
               { text: this.$t('issue_not_applied'), value: '0' }
             ],
-            options: {
-              page: 1,
-              itemsPerPage: 25,
-              sortBy: ['created'],
-              sortDesc: [true]
-            }
+            _searchTimer: null
           };
         },
-        watch: {
-          filters: {
-            handler() {
-              if (this._initializing) return;
-              this.options.page = 1;
-              this.loadIssues();
-            },
-            deep: true
-          },
-          'options.page'() {
-            if (this._initializing) return;
-            this.loadIssues();
-          },
-          'options.itemsPerPage'() {
-            if (this._initializing) return;
-            this.options.page = 1;
-            this.loadIssues();
-          },
-          searchQuery() {
-            if (this._initializing) return;
-            if (this.searchDebounce) clearTimeout(this.searchDebounce);
-            this.searchDebounce = setTimeout(() => {
-              this.options.page = 1;
-              this.loadIssues();
-            }, 350);
-          },
-          sortBy() {
-            if (this._initializing) return;
-            this.options.page = 1;
-            this.loadIssues();
-          }
-        },
         computed: {
-          pageCount() {
-            return Math.ceil(this.totalIssues / this.options.itemsPerPage) || 1;
+          pageOffset: function () {
+            return (this.page - 1) * this.perPage;
           },
-          scopedStatusOptions() {
+          scopedStatusOptions: function () {
             if (this.statusScope === 'open') {
-              return this.statusOptions.filter(o => ['open', 'accepted'].includes(o.value));
+              return this.statusOptions.filter(function (o) {
+                return o.value === 'open' || o.value === 'accepted';
+              });
             }
-            if (this.statusScope === 'closed') {
-              return this.statusOptions.filter(o => ['fixed', 'rejected', 'dismissed', 'false_positive'].includes(o.value));
-            }
-            return this.statusOptions.filter(o => o.value);
+            return this.statusOptions.filter(function (o) {
+              return o.value === 'fixed' || o.value === 'rejected' || o.value === 'dismissed' || o.value === 'false_positive';
+            });
           },
-          hasActiveFilters() {
-            return (this.searchQuery || '').trim() ||
-              this.filters.status.length ||
-              this.filters.category.length ||
-              this.filters.severity.length ||
-              this.filters.applied.length;
+          hasFilters: function () {
+            return (this.search || '').trim() !== '' ||
+              this.filters.status.length > 0 ||
+              this.filters.category.length > 0 ||
+              this.filters.severity.length > 0 ||
+              this.filters.applied.length > 0;
+          },
+          allSelected: function () {
+            return this.issues.length > 0 && this.selected.length === this.issues.length;
+          },
+          someSelected: function () {
+            return this.selected.length > 0 && this.selected.length < this.issues.length;
+          },
+          selectedLabel: function () {
+            return String(this.$t('activity_selected')).replace(':count', this.selected.length);
           }
         },
-        created() {
-          this._initializing = true;
+        created: function () {
           this.readFromUrl();
-          this.$nextTick(() => { this._initializing = false; });
           this.loadIssues();
-          this.loadCounts();
         },
         methods: {
-          loadIssues() {
-            this.loading = true;
-            const offset = (this.options.page - 1) * this.options.itemsPerPage;
-            const params = { 
-              limit: this.options.itemsPerPage, 
-              offset: offset 
+          extractError: function (err, fallback) {
+            if (err && err.response && err.response.data && err.response.data.message) {
+              return err.response.data.message;
+            }
+            return (err && err.message) ? err.message : (fallback || 'Request failed.');
+          },
+          setFeedback: function (text, isError) {
+            this.feedback = { text: text, error: Boolean(isError) };
+          },
+          askConfirm: function (opts) {
+            if (typeof PageConfirm !== 'undefined') {
+              return PageConfirm.ask(opts);
+            }
+            return Promise.resolve(window.confirm(opts.message));
+          },
+          loadIssues: function () {
+            var vm = this;
+            vm.loading = true;
+            vm.loadError = null;
+
+            var params = {
+              limit: vm.perPage,
+              offset: vm.pageOffset,
+              scope: vm.statusScope,
+              sort_by: vm.sortBy,
+              sort_order: vm.sortOrder.toUpperCase()
             };
-            
-            const q = (this.searchQuery || '').trim();
+            var q = (vm.search || '').trim();
             if (q) params.search = q;
-
-            // Add scope
-            if (this.statusScope) params.scope = this.statusScope;
-
-            // Add sort
-            const sortMap = {
-              'created_desc':  { sort_by: 'created',  sort_order: 'DESC' },
-              'created_asc':   { sort_by: 'created',  sort_order: 'ASC'  },
-              'title_asc':     { sort_by: 'title',    sort_order: 'ASC'  },
-              'title_desc':    { sort_by: 'title',    sort_order: 'DESC' },
-              'severity_desc': { sort_by: 'severity', sort_order: 'DESC' }
-            };
-            const sort = sortMap[this.sortBy] || sortMap['created_desc'];
-            params.sort_by    = sort.sort_by;
-            params.sort_order = sort.sort_order;
-
-            // Add filters
-            if (this.filters.status.length)   params.status   = this.filters.status.join(',');
-            if (this.filters.category.length)  params.category = this.filters.category.join(',');
-            if (this.filters.severity.length)  params.severity = this.filters.severity.join(',');
-            if (this.filters.applied.length)   params.applied  = this.filters.applied.join(',');
+            if (vm.filters.status.length) params.status = vm.filters.status.join(',');
+            if (vm.filters.category.length) params.category = vm.filters.category.join(',');
+            if (vm.filters.severity.length) params.severity = vm.filters.severity.join(',');
+            if (vm.filters.applied.length) params.applied = vm.filters.applied.join(',');
 
             axios.get(apiBase, { params: params })
-              .then(res => {
+              .then(function (res) {
+                vm.loading = false;
                 if (res.data && res.data.status === 'success') {
-                  this.updateUrl();
-                  this.selected = [];
-                  this.selectAll = false;
-                  this.issues = (res.data.issues || []).map(issue => {
-                    return {
-                      ...issue,
-                      project_title: issue.project_title || 'Project ' + issue.project_id
-                    };
-                  });
-                  this.totalIssues = res.data.total != null ? res.data.total : 0;
+                  var rows = res.data.issues || [];
+                  var total = res.data.total != null ? Number(res.data.total) : rows.length;
+                  if (res.data.open_count != null) vm.openCount = Number(res.data.open_count);
+                  if (res.data.closed_count != null) vm.closedCount = Number(res.data.closed_count);
+                  if (rows.length === 0 && vm.page > 1 && total > 0) {
+                    vm.page = Math.ceil(total / vm.perPage);
+                    vm.loadIssues();
+                    return;
+                  }
+                  vm.issues = rows;
+                  vm.total = total;
+                  vm.selected = [];
+                  vm.updateUrl();
                 } else {
-                  this.issues = [];
-                  this.totalIssues = 0;
+                  vm.issues = [];
+                  vm.total = 0;
+                  vm.loadError = (res.data && res.data.message) || vm.$t('error_load_issues');
                 }
               })
-              .catch(err => {
-                this.issues = [];
-                this.totalIssues = 0;
-                const msg = (err.response && err.response.data && err.response.data.message) ? err.response.data.message : (err.message || 'Failed to load issues');
-                EventBus.$emit('alert', { message: msg });
-              })
-              .finally(() => { this.loading = false; });
+              .catch(function (err) {
+                vm.loading = false;
+                vm.issues = [];
+                vm.total = 0;
+                vm.loadError = vm.extractError(err, vm.$t('error_load_issues'));
+              });
           },
-          truncateText(text, length) {
-            if (!text) return '';
-            return text.length > length ? text.substring(0, length) + '...' : text;
-          },
-          formatDate(timestamp) {
-            if (!timestamp) return '-';
-            return moment.unix(timestamp).format('YYYY-MM-DD');
-          },
-          getSeverityColor(severity) {
-            const colors = {
-              low: 'blue',
-              medium: 'orange',
-              high: 'deep-orange',
-              critical: 'red'
-            };
-            return colors[severity] || 'grey';
-          },
-          getStatusColor(status) {
-            const colors = {
-              open: 'primary',
-              accepted: 'blue',
-              fixed: 'success',
-              rejected: 'error',
-              dismissed: 'grey',
-              false_positive: 'warning'
-            };
-            return colors[status] || 'grey';
-          },
-          formatStatus(status) {
-            const key = 'status_' + status;
-            return this.$te(key) ? this.$t(key) : (status || '').replace(/_/g, ' ');
-          },
-          formatSeverity(severity) {
-            const key = 'severity_' + severity;
-            return this.$te(key) ? this.$t(key) : (severity || '');
-          },
-          setScope(scope) {
+          setScope: function (scope) {
+            if (this.statusScope === scope) return;
             this.statusScope = scope;
             this.filters.status = [];
-            this.options.page = 1;
+            this.page = 1;
             this.loadIssues();
           },
-          async loadCounts() {
-            try {
-              const [openRes, closedRes] = await Promise.all([
-                axios.get(apiBase, { params: { limit: 1, offset: 0, scope: 'open' } }),
-                axios.get(apiBase, { params: { limit: 1, offset: 0, scope: 'closed' } })
-              ]);
-              if (openRes.data && openRes.data.status === 'success') this.openCount = openRes.data.total || 0;
-              if (closedRes.data && closedRes.data.status === 'success') this.closedCount = closedRes.data.total || 0;
-            } catch (e) {}
+          onSearchInput: function () {
+            var vm = this;
+            if (vm._searchTimer) clearTimeout(vm._searchTimer);
+            vm._searchTimer = setTimeout(function () {
+              vm.page = 1;
+              vm.loadIssues();
+            }, 300);
           },
-          toggleAll() {
-            if (this.selectAll) {
-              this.selected = this.issues.map(i => i.id);
+          submitSearch: function () {
+            if (this._searchTimer) clearTimeout(this._searchTimer);
+            this.page = 1;
+            this.loadIssues();
+          },
+          clearSearch: function () {
+            if (this._searchTimer) clearTimeout(this._searchTimer);
+            this.search = '';
+            this.page = 1;
+            this.loadIssues();
+          },
+          toggleFilter: function (type, value) {
+            var arr = this.filters[type].slice();
+            var idx = arr.indexOf(value);
+            if (idx === -1) {
+              arr.push(value);
             } else {
-              this.selected = [];
+              arr.splice(idx, 1);
             }
+            this.filters[type] = arr;
+            this.page = 1;
+            this.loadIssues();
           },
-          async bulkUpdateStatus(status) {
-            if (!this.selected.length) return;
-            try {
-              const url = apiBase + '/bulk_status';
-              const res = await axios.post(url, { ids: this.selected, status: status });
-              if (res.data && res.data.status === 'success') {
-                this.selected = [];
-                this.selectAll = false;
-                this.loadIssues();
-                this.loadCounts();
-              }
-            } catch (err) {
-              console.error('Bulk status error', err);
-            }
-          },
-          async bulkDelete() {
-            if (!this.selected.length) return;
-            if (!confirm('Delete ' + this.selected.length + ' selected issue(s)? This cannot be undone.')) return;
-            try {
-              const url = apiBase + '/bulk_delete';
-              const res = await axios.post(url, { ids: this.selected });
-              if (res.data && res.data.status === 'success') {
-                this.selected = [];
-                this.selectAll = false;
-                this.loadIssues();
-                this.loadCounts();
-              }
-            } catch (err) {
-              console.error('Bulk delete error', err);
-            }
-          },
-          isOpenStatus(status) {
-            return status === 'open' || status === 'accepted';
-          },
-          issueUrl(item) {
-            return (CI.site_url || '').replace(/\/?$/, '') + '/issues/edit/' + item.id;
-          },
-          projectUrl(item) {
-            return (CI.site_url || '').replace(/\/?$/, '') + '/editor/edit/' + item.project_id;
-          },
-          clearFilters() {
+          clearFilters: function () {
+            if (this._searchTimer) clearTimeout(this._searchTimer);
+            this.search = '';
             this.filters = { status: [], category: [], severity: [], applied: [] };
+            this.page = 1;
+            this.loadIssues();
           },
-          getFilterLabel(type, value) {
-            const maps = {
+          filterButtonLabel: function (type, baseLabel) {
+            var vals = this.filters[type] || [];
+            if (vals.length === 0) return baseLabel;
+            if (vals.length === 1) return this.getFilterLabel(type, vals[0]);
+            return baseLabel + ' (' + vals.length + ')';
+          },
+          getFilterLabel: function (type, value) {
+            var maps = {
               status: this.statusOptions,
               category: this.categoryOptions,
               severity: this.severityOptions,
               applied: this.appliedOptions
             };
-            const found = (maps[type] || []).find(o => o.value === value);
-            return found ? found.text : value;
+            var list = maps[type] || [];
+            for (var i = 0; i < list.length; i++) {
+              if (list[i].value === value) return list[i].text;
+            }
+            return value;
           },
-          getFilterChipColor(type) {
-            const colors = { status: 'primary', severity: 'deep-orange', category: 'blue', applied: 'teal' };
-            return colors[type] || 'grey';
+          setSort: function (col) {
+            if (this.sortBy === col) {
+              this.sortOrder = this.sortOrder === 'asc' ? 'desc' : 'asc';
+            } else {
+              this.sortBy = col;
+              this.sortOrder = (col === 'created' || col === 'severity') ? 'desc' : 'asc';
+            }
+            this.page = 1;
+            this.loadIssues();
           },
-          removeFilter(type, value) {
-            this.filters[type] = this.filters[type].filter(v => v !== value);
+          sortIcon: function (col) {
+            if (this.sortBy !== col) return 'mdi-unfold-more-horizontal';
+            return this.sortOrder === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down';
           },
-          updateUrl() {
-            const params = new URLSearchParams();
-            if ((this.searchQuery || '').trim()) params.set('q', this.searchQuery.trim());
-            if (this.statusScope !== 'open') params.set('scope', this.statusScope);
-            if (this.sortBy !== 'created_desc') params.set('sort', this.sortBy);
-            if (this.options.page > 1) params.set('page', this.options.page);
-            ['status', 'category', 'severity', 'applied'].forEach(key => {
-              if (this.filters[key] && this.filters[key].length) params.set(key, this.filters[key].join(','));
+          ariaSort: function (col) {
+            if (this.sortBy !== col) return 'none';
+            return this.sortOrder === 'asc' ? 'ascending' : 'descending';
+          },
+          prevPage: function () {
+            if (this.page > 1 && !this.loading) {
+              this.page--;
+              this.loadIssues();
+            }
+          },
+          nextPage: function () {
+            if (this.pageOffset + this.perPage < this.total && !this.loading) {
+              this.page++;
+              this.loadIssues();
+            }
+          },
+          isSelected: function (item) {
+            return this.selected.indexOf(item.id) !== -1;
+          },
+          toggleSelect: function (item) {
+            var idx = this.selected.indexOf(item.id);
+            if (idx === -1) {
+              this.selected.push(item.id);
+            } else {
+              this.selected.splice(idx, 1);
+            }
+          },
+          toggleSelectAll: function () {
+            if (this.allSelected) {
+              this.selected = [];
+            } else {
+              this.selected = this.issues.map(function (i) { return i.id; });
+            }
+          },
+          bulkUpdateStatus: function (status) {
+            var vm = this;
+            if (!vm.selected.length) return;
+            vm.bulkBusy = true;
+            vm.feedback = null;
+            axios.post(apiBase + '/bulk_status', { ids: vm.selected, status: status })
+              .then(function (res) {
+                vm.bulkBusy = false;
+                if (res.data && res.data.status === 'success') {
+                  var n = res.data.affected != null ? res.data.affected : vm.selected.length;
+                  vm.setFeedback(String(vm.$t('issues_updated')).replace(':count', n), false);
+                  vm.selected = [];
+                  vm.loadIssues();
+                } else {
+                  vm.setFeedback((res.data && res.data.message) || vm.$t('error_update_status'), true);
+                }
+              })
+              .catch(function (err) {
+                vm.bulkBusy = false;
+                vm.setFeedback(vm.extractError(err, vm.$t('error_update_status')), true);
+              });
+          },
+          bulkDelete: function () {
+            var vm = this;
+            if (!vm.selected.length) return;
+            var count = vm.selected.length;
+            vm.askConfirm({
+              title: vm.$t('action_delete_selected'),
+              message: String(vm.$t('confirm_delete_selected')).replace(':count', count),
+              confirmLabel: vm.$t('action_delete'),
+              danger: true
+            }).then(function (ok) {
+              if (!ok) return;
+              vm.bulkBusy = true;
+              vm.feedback = null;
+              axios.post(apiBase + '/bulk_delete', { ids: vm.selected })
+                .then(function (res) {
+                  vm.bulkBusy = false;
+                  if (res.data && res.data.status === 'success') {
+                    var n = res.data.affected != null ? res.data.affected : count;
+                    vm.setFeedback(String(vm.$t('issues_deleted')).replace(':count', n), false);
+                    vm.selected = [];
+                    vm.loadIssues();
+                  } else {
+                    vm.setFeedback((res.data && res.data.message) || vm.$t('error_delete_issue'), true);
+                  }
+                })
+                .catch(function (err) {
+                  vm.bulkBusy = false;
+                  vm.setFeedback(vm.extractError(err, vm.$t('error_delete_issue')), true);
+                });
             });
-            const qs = params.toString();
+          },
+          isOpenStatus: function (status) {
+            return status === 'open' || status === 'accepted';
+          },
+          formatStatus: function (status) {
+            var key = 'status_' + status;
+            return this.$te(key) ? this.$t(key) : (status || '').replace(/_/g, ' ');
+          },
+          formatSeverity: function (severity) {
+            var key = 'severity_' + severity;
+            return this.$te(key) ? this.$t(key) : (severity || '');
+          },
+          severityBadgeClass: function (severity) {
+            if (severity === 'critical' || severity === 'high') return 'is-error';
+            if (severity === 'medium') return 'is-draft';
+            if (severity === 'low') return 'is-info';
+            return '';
+          },
+          statusBadgeClass: function (status) {
+            if (status === 'fixed') return 'is-default';
+            if (status === 'open' || status === 'accepted') return 'is-info';
+            if (status === 'rejected') return 'is-error';
+            if (status === 'false_positive') return 'is-draft';
+            return '';
+          },
+          formatDate: function (ts) {
+            if (!ts) return '–';
+            return moment.unix(Number(ts)).format('YYYY-MM-DD');
+          },
+          formatDateTitle: function (ts) {
+            if (!ts) return '';
+            return moment.unix(Number(ts)).format('YYYY-MM-DD HH:mm');
+          },
+          issueUrl: function (item) {
+            return siteBase + '/issues/edit/' + encodeURIComponent(item.id);
+          },
+          projectUrl: function (item) {
+            return siteBase + '/editor/edit/' + encodeURIComponent(item.project_id);
+          },
+          updateUrl: function () {
+            var params = new URLSearchParams();
+            if ((this.search || '').trim()) params.set('q', this.search.trim());
+            if (this.statusScope !== 'open') params.set('scope', this.statusScope);
+            if (this.sortBy !== 'created' || this.sortOrder !== 'desc') {
+              params.set('sort', this.sortBy);
+              params.set('dir', this.sortOrder);
+            }
+            if (this.page > 1) params.set('page', String(this.page));
+            var vm = this;
+            ['status', 'category', 'severity', 'applied'].forEach(function (key) {
+              if (vm.filters[key] && vm.filters[key].length) {
+                params.set(key, vm.filters[key].join(','));
+              }
+            });
+            var qs = params.toString();
             history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
           },
-          readFromUrl() {
-            const params = new URLSearchParams(window.location.search);
-            if (params.get('q')) this.searchQuery = params.get('q');
-            if (params.get('scope')) this.statusScope = params.get('scope');
-            if (params.get('sort')) this.sortBy = params.get('sort');
-            if (params.get('page')) this.options.page = parseInt(params.get('page')) || 1;
-            ['status', 'category', 'severity', 'applied'].forEach(key => {
-              const val = params.get(key);
-              if (val) this.filters[key] = val.split(',').filter(Boolean);
+          readFromUrl: function () {
+            var params = new URLSearchParams(window.location.search);
+            if (params.get('q')) this.search = params.get('q');
+            var scope = params.get('scope');
+            if (scope === 'open' || scope === 'closed') this.statusScope = scope;
+            var sort = params.get('sort');
+            if (sort) {
+              var legacy = {
+                created_desc: ['created', 'desc'],
+                created_asc: ['created', 'asc'],
+                title_asc: ['title', 'asc'],
+                title_desc: ['title', 'desc'],
+                severity_desc: ['severity', 'desc']
+              };
+              if (legacy[sort]) {
+                this.sortBy = legacy[sort][0];
+                this.sortOrder = legacy[sort][1];
+              } else if (['created', 'title', 'severity', 'status'].indexOf(sort) !== -1) {
+                this.sortBy = sort;
+                this.sortOrder = params.get('dir') === 'asc' ? 'asc' : 'desc';
+              }
+            }
+            var page = parseInt(params.get('page'), 10);
+            if (!isNaN(page) && page > 0) this.page = page;
+            var vm = this;
+            ['status', 'category', 'severity', 'applied'].forEach(function (key) {
+              var val = params.get(key);
+              if (val) vm.filters[key] = val.split(',').filter(Boolean);
             });
           }
         }
@@ -705,4 +802,5 @@
     })();
   </script>
 </body>
+
 </html>

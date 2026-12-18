@@ -99,9 +99,15 @@ class Issues extends MY_REST_Controller {
                 $filters['severity'] = $this->input->get('severity');
             }
 
-            // Applied filter
+            // Applied filter (supports '0', '1', or '0,1')
             if ($this->input->get('applied') !== null && $this->input->get('applied') !== '') {
-                $filters['applied'] = (int) $this->input->get('applied');
+                $filters['applied'] = (string) $this->input->get('applied');
+            }
+
+            // Search filter
+            $search = $this->input->get('search');
+            if ($search !== null && trim((string) $search) !== '') {
+                $filters['search'] = trim((string) $search);
             }
 
             // Scope filter (open | closed)
@@ -153,19 +159,21 @@ class Issues extends MY_REST_Controller {
                 // If user has no accessible projects, return empty result
                 if (empty($filters['project_ids'])) {
                     $response = array(
-                        'status'  => 'success',
-                        'total'   => 0,
-                        'issues'  => array(),
-                        'offset'  => 0,
-                        'limit'   => 50,
+                        'status'       => 'success',
+                        'total'        => 0,
+                        'open_count'   => 0,
+                        'closed_count' => 0,
+                        'issues'       => array(),
+                        'offset'       => 0,
+                        'limit'        => 50,
                     );
                     $this->set_response($response, REST_Controller::HTTP_OK);
                     return;
                 }
             }
 
-            $limit = $this->input->get('limit') ? (int) $this->input->get('limit') : 50;
-            $offset = $this->input->get('offset') ? (int) $this->input->get('offset') : 0;
+            $limit = $this->input->get('limit') ? min(200, max(1, (int) $this->input->get('limit'))) : 50;
+            $offset = max(0, (int) $this->input->get('offset'));
             $sort_by = $this->input->get('sort_by') ?: 'created';
             $sort_order = $this->input->get('sort_order') ?: 'DESC';
 
@@ -178,11 +186,13 @@ class Issues extends MY_REST_Controller {
             );
 
             $response = array(
-                'status'  => 'success',
-                'total'   => $result['total'],
-                'issues'  => $result['issues'],
-                'offset'  => $result['offset'],
-                'limit'   => $result['limit'],
+                'status'       => 'success',
+                'total'        => $result['total'],
+                'open_count'   => $result['open_count'],
+                'closed_count' => $result['closed_count'],
+                'issues'       => $result['issues'],
+                'offset'       => $result['offset'],
+                'limit'        => $result['limit'],
             );
             $this->set_response($response, REST_Controller::HTTP_OK);
         } catch (Exception $e) {
@@ -223,9 +233,15 @@ class Issues extends MY_REST_Controller {
                 $filters['severity'] = $this->input->get('severity');
             }
 
-            // Applied filter
+            // Applied filter (supports '0', '1', or '0,1')
             if ($this->input->get('applied') !== null && $this->input->get('applied') !== '') {
-                $filters['applied'] = (int) $this->input->get('applied');
+                $filters['applied'] = (string) $this->input->get('applied');
+            }
+
+            // Search filter
+            $search = $this->input->get('search');
+            if ($search !== null && trim((string) $search) !== '') {
+                $filters['search'] = trim((string) $search);
             }
 
             // Scope filter (open | closed)
@@ -238,8 +254,8 @@ class Issues extends MY_REST_Controller {
                 $filters['field_path'] = $this->input->get('field_path');
             }
 
-            $limit = $this->input->get('limit') ? (int) $this->input->get('limit') : 50;
-            $offset = $this->input->get('offset') ? (int) $this->input->get('offset') : 0;
+            $limit = $this->input->get('limit') ? min(200, max(1, (int) $this->input->get('limit'))) : 50;
+            $offset = max(0, (int) $this->input->get('offset'));
             $sort_by = $this->input->get('sort_by') ?: 'created';
             $sort_order = $this->input->get('sort_order') ?: 'DESC';
 

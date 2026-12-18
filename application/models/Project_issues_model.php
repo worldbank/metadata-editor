@@ -228,39 +228,77 @@ class Project_issues_model extends CI_Model {
      */
     public function get_all($filters = array(), $limit = 50, $offset = 0, $sort_by = 'created', $sort_order = 'DESC')
     {
-        $limit = $limit === null || $limit < 1 ? 50 : (int) $limit;
-        $offset = (int) $offset;
+        $limit = $limit === null || $limit < 1 ? 50 : min(200, (int) $limit);
+        $offset = max(0, (int) $offset);
         $sort_order = strtoupper($sort_order) === 'ASC' ? 'ASC' : 'DESC';
 
         // Validate sort column
-        $allowed_sort = array('id', 'created', 'resolved', 'status', 'severity', 'category', 'project_id');
-        if (!in_array($sort_by, $allowed_sort)) {
+        $allowed_sort = array('id', 'title', 'created', 'resolved', 'status', 'severity', 'category', 'project_id');
+        if (!in_array($sort_by, $allowed_sort, true)) {
             $sort_by = 'created';
         }
 
-        // Count total
-        $this->db->from('project_issues');
-        $this->_apply_filters($filters);
+        $has_search = !empty($filters['search']) && trim((string) $filters['search']) !== '';
+        $has_project_ids = !empty($filters['project_ids']) && is_array($filters['project_ids']);
 
-        // Filter by project IDs if provided (for permissions)
-        if (!empty($filters['project_ids']) && is_array($filters['project_ids'])) {
+        // Count total for active scope + filters
+        $this->db->from('project_issues');
+        if ($has_search) {
+            $this->db->join('editor_projects', 'editor_projects.id = project_issues.project_id', 'left');
+        }
+        $this->_apply_filters($filters, $has_search);
+        if ($has_project_ids) {
             $this->db->where_in('project_issues.project_id', $filters['project_ids']);
         }
+        $total = (int) $this->db->count_all_results();
 
-        $total = $this->db->count_all_results();
+        // Scope counts (open / closed) respecting non-scope filters
+        $base_filters = $filters;
+        unset($base_filters['scope'], $base_filters['status']);
 
-        // Get issues
-        $this->db->select('project_issues.*, editor_projects.title as project_title');
+        $this->db->from('project_issues');
+        if ($has_search) {
+            $this->db->join('editor_projects', 'editor_projects.id = project_issues.project_id', 'left');
+        }
+        $this->_apply_filters($base_filters, $has_search);
+        $this->db->where_in('project_issues.status', self::OPEN_STATUSES);
+        if ($has_project_ids) {
+            $this->db->where_in('project_issues.project_id', $filters['project_ids']);
+        }
+        $open_count = (int) $this->db->count_all_results();
+
+        $this->db->from('project_issues');
+        if ($has_search) {
+            $this->db->join('editor_projects', 'editor_projects.id = project_issues.project_id', 'left');
+        }
+        $this->_apply_filters($base_filters, $has_search);
+        $this->db->where_in('project_issues.status', self::CLOSED_STATUSES);
+        if ($has_project_ids) {
+            $this->db->where_in('project_issues.project_id', $filters['project_ids']);
+        }
+        $closed_count = (int) $this->db->count_all_results();
+
+        // Get issues: list columns only (full record/metadata blobs via get_by_id)
+        $this->db->select('project_issues.id, project_issues.project_id, project_issues.title,
+            project_issues.category, project_issues.field_path, project_issues.severity,
+            project_issues.status, project_issues.source, project_issues.created,
+            project_issues.created_by, project_issues.assigned_to, project_issues.resolved,
+            project_issues.applied, editor_projects.title as project_title,
+            u_created.username as created_by_username');
         $this->db->from('project_issues');
         $this->db->join('editor_projects', 'editor_projects.id = project_issues.project_id', 'left');
-        $this->_apply_filters($filters);
-
-        // Filter by project IDs if provided (for permissions)
-        if (!empty($filters['project_ids']) && is_array($filters['project_ids'])) {
+        $this->db->join('users u_created', 'u_created.id = project_issues.created_by', 'left');
+        $this->_apply_filters($filters, $has_search);
+        if ($has_project_ids) {
             $this->db->where_in('project_issues.project_id', $filters['project_ids']);
         }
 
-        $this->db->order_by('project_issues.' . $sort_by, $sort_order);
+        if ($sort_by === 'severity') {
+            $this->db->order_by("CASE project_issues.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END", $sort_order, false);
+        } else {
+            $this->db->order_by('project_issues.' . $sort_by, $sort_order);
+        }
+        $this->db->order_by('project_issues.id', 'DESC');
         $this->db->limit($limit, $offset);
         $query = $this->db->get();
         if ($query === false) {
@@ -271,16 +309,13 @@ class Project_issues_model extends CI_Model {
         }
         $issues = $query->result_array();
 
-        // Decode JSON fields
-        foreach ($issues as &$issue) {
-            $issue = $this->_decode_json_fields($issue);
-        }
-
         return array(
-            'total'  => $total,
-            'issues' => $issues,
-            'offset' => $offset,
-            'limit'  => $limit,
+            'total'        => $total,
+            'open_count'   => $open_count,
+            'closed_count' => $closed_count,
+            'issues'       => $issues,
+            'offset'       => $offset,
+            'limit'        => $limit,
         );
     }
 
@@ -607,7 +642,7 @@ class Project_issues_model extends CI_Model {
      *
      * @param array $filters
      */
-    private function _apply_filters($filters)
+    private function _apply_filters($filters, $include_project_title_search = false)
     {
         // Scope restricts the status set; an explicit status filter further narrows within the scope.
         // Qualify columns: get_all() joins editor_projects, which also has status.
@@ -621,36 +656,55 @@ class Project_issues_model extends CI_Model {
 
         if (isset($filters['status']) && !empty($filters['status'])) {
             $vals = is_array($filters['status']) ? $filters['status'] : explode(',', $filters['status']);
-            $vals = array_filter(array_map('trim', $vals));
+            $vals = array_values(array_filter(array_map('trim', $vals), 'strlen'));
             if (count($vals) > 1) {
                 $this->db->where_in('project_issues.status', $vals);
-            } else {
-                $this->db->where('project_issues.status', reset($vals));
+            } elseif (count($vals) === 1) {
+                $this->db->where('project_issues.status', $vals[0]);
             }
         }
 
         if (isset($filters['category']) && !empty($filters['category'])) {
             $vals = is_array($filters['category']) ? $filters['category'] : explode(',', $filters['category']);
-            $vals = array_filter(array_map('trim', $vals));
+            $vals = array_values(array_filter(array_map('trim', $vals), 'strlen'));
             if (count($vals) > 1) {
                 $this->db->where_in('project_issues.category', $vals);
-            } else {
-                $this->db->where('project_issues.category', reset($vals));
+            } elseif (count($vals) === 1) {
+                $this->db->where('project_issues.category', $vals[0]);
             }
         }
 
         if (isset($filters['severity']) && !empty($filters['severity'])) {
             $vals = is_array($filters['severity']) ? $filters['severity'] : explode(',', $filters['severity']);
-            $vals = array_filter(array_map('trim', $vals));
+            $vals = array_values(array_filter(array_map('trim', $vals), 'strlen'));
             if (count($vals) > 1) {
                 $this->db->where_in('project_issues.severity', $vals);
-            } else {
-                $this->db->where('project_issues.severity', reset($vals));
+            } elseif (count($vals) === 1) {
+                $this->db->where('project_issues.severity', $vals[0]);
             }
         }
 
         if (isset($filters['applied']) && $filters['applied'] !== null && $filters['applied'] !== '') {
-            $this->db->where('project_issues.applied', (int) $filters['applied']);
+            $vals = is_array($filters['applied']) ? $filters['applied'] : explode(',', (string) $filters['applied']);
+            $vals = array_values(array_unique(array_filter(array_map('trim', $vals), function ($v) {
+                return $v === '0' || $v === '1';
+            })));
+            if (count($vals) === 1) {
+                $this->db->where('project_issues.applied', (int) $vals[0]);
+            }
+            // If both '0' and '1' are selected, do not restrict.
+        }
+
+        if (!empty($filters['search']) && trim((string) $filters['search']) !== '') {
+            $q = trim((string) $filters['search']);
+            $this->db->group_start();
+            $this->db->like('project_issues.title', $q);
+            $this->db->or_like('project_issues.field_path', $q);
+            $this->db->or_like('project_issues.description', $q);
+            if ($include_project_title_search) {
+                $this->db->or_like('editor_projects.title', $q);
+            }
+            $this->db->group_end();
         }
 
         if (isset($filters['field_path']) && !empty($filters['field_path'])) {

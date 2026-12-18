@@ -9189,3 +9189,62 @@ button.collections-toggle:hover {
     color: #6b7188;
     font-size: 12.5px;
 }
+
+/* issues */
+.issues-category-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 19px;
+    padding: 0 7px;
+    border: 1px solid #e4e7f0;
+    border-radius: 999px;
+    background: #f6f7fa;
+    font-size: 11px;
+    font-weight: 500;
+    color: #5b6278;
+    white-space: nowrap;
+}
+
+.issues-user-name {
+    display: inline-block;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+}
+
+.issues-detail-page.schemas-form-page {
+    max-width: none;
+}
+
+#app .issues-detail-page .v-select.v-text-field--outlined.v-input--dense > .v-input__control > .v-input__slot {
+    min-height: 32px;
+    padding: 0 8px 0 10px;
+}
+
+#app .issues-detail-page .v-select.v-text-field--outlined.v-input--dense fieldset {
+    top: 0;
+    border-color: #cfd5e3;
+    border-radius: 6px;
+}
+
+#app .issues-detail-page .v-select.v-text-field--outlined.v-input--dense .v-select__selections {
+    min-height: 30px;
+    padding: 0;
+}
+
+#app .issues-detail-page .v-select.v-text-field--outlined.v-input--dense .v-select__selection,
+#app .issues-detail-page .v-select.v-text-field--outlined.v-input--dense input {
+    margin: 0 4px 0 0;
+    padding: 0;
+    font-size: 13px;
+}
+
+#app .issues-detail-page .v-select.v-text-field--outlined.v-input--dense .v-input__append-inner {
+    align-self: center;
+    margin-top: 0;
+}
+
+#app .issues-detail-page .v-select.v-text-field--outlined.v-input--dense .v-input__icon .v-icon {
+    font-size: 18px;
+}
