@@ -2,6 +2,12 @@
 
 class Audit_log_model extends CI_Model {
 
+	/**
+	 * Columns for recent-entry lists: everything except the metadata JSON, which can be
+	 * large enough to fail the sort ("Out of sort memory").
+	 */
+	const LIST_COLUMNS = 'id, obj_type, obj_id, user_id, action_type, created, obj_ref_id';
+
 	private $fields=array(
 		"obj_type",
 		"obj_id",
@@ -37,34 +43,34 @@ class Audit_log_model extends CI_Model {
 
 	function get_recent_entries_by_object_type($obj_type,$limit=10)
 	{
-		$this->db->select('*');
+		$this->db->select(self::LIST_COLUMNS);
 		$this->db->from('audit_logs');
 		$this->db->where('obj_type',$obj_type);
 		$this->db->order_by('created','desc');
 		$this->db->limit($limit);
 		$query = $this->db->get();
-		return $query->result_array();
+		return $query ? $query->result_array() : array();
 	}
 
 	function get_recent_entries_by_user_id($user_id,$limit=10)
 	{
-		$this->db->select('*');
+		$this->db->select(self::LIST_COLUMNS);
 		$this->db->from('audit_logs');
 		$this->db->where('user_id',$user_id);
 		$this->db->order_by('created','desc');
 		$this->db->limit($limit);
 		$query = $this->db->get();
-		return $query->result_array();
+		return $query ? $query->result_array() : array();
 	}
 
 	function get_recent_entries($limit=10)
 	{
-		$this->db->select('*');
+		$this->db->select(self::LIST_COLUMNS);
 		$this->db->from('audit_logs');
 		$this->db->order_by('created','desc');
 		$this->db->limit($limit);
 		$query = $this->db->get();
-		return $query->result_array();
+		return $query ? $query->result_array() : array();
 	}
 
 
@@ -82,11 +88,10 @@ class Audit_log_model extends CI_Model {
 		$obj_ref_id = isset($options['obj_ref_id']) ? $options['obj_ref_id'] : '';
 		$exclude_metadata = isset($options['exclude_metadata']) ? $options['exclude_metadata'] : false;
 
-		if ($exclude_metadata) {
-			$this->db->select('audit_logs.id, audit_logs.obj_type, audit_logs.obj_id, audit_logs.user_id, audit_logs.action_type, audit_logs.created, audit_logs.obj_ref_id');
-		} else {
-			$this->db->select('audit_logs.*');
-		}
+		// Sort and page on the narrow columns only: sorting rows that carry the
+		// metadata JSON can exceed sort_buffer_size ("Out of sort memory").
+		// Metadata for the selected page is fetched afterwards by id.
+		$this->db->select('audit_logs.id, audit_logs.obj_type, audit_logs.obj_id, audit_logs.user_id, audit_logs.action_type, audit_logs.created, audit_logs.obj_ref_id');
 		
 		if (!empty($user_id)){
 			$this->db->where('audit_logs.user_id', $user_id);
@@ -115,7 +120,23 @@ class Audit_log_model extends CI_Model {
 			$this->db->offset($offset);
 		}
 
-		$result = $this->db->get("audit_logs")->result_array();		
+		$query = $this->db->get("audit_logs");
+		$result = $query ? $query->result_array() : array();
+
+		if (!empty($result) && !$exclude_metadata) {
+			$this->db->select('id, metadata');
+			$this->db->where_in('id', array_column($result, 'id'));
+			$meta_query = $this->db->get('audit_logs');
+			$metadata = array();
+			if ($meta_query) {
+				foreach ($meta_query->result_array() as $meta_row) {
+					$metadata[$meta_row['id']] = $meta_row['metadata'];
+				}
+			}
+			foreach ($result as $idx => $row) {
+				$result[$idx]['metadata'] = isset($metadata[$row['id']]) ? $metadata[$row['id']] : null;
+			}
+		}
 
 		if (!empty($result)) {
 			$user_ids = array_unique(array_column($result, 'user_id'));
@@ -125,7 +146,8 @@ class Audit_log_model extends CI_Model {
 			if (!empty($user_ids)) {
 				$this->db->select('id, username, email');
 				$this->db->where_in('id', $user_ids);
-				$user_results = $this->db->get('users')->result_array();
+				$user_query = $this->db->get('users');
+				$user_results = $user_query ? $user_query->result_array() : array();
 				
 				foreach($user_results as $user) {
 					$users[$user['id']] = $user;

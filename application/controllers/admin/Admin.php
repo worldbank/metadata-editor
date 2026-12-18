@@ -14,11 +14,10 @@ class Admin extends MY_Controller {
 	function index()
 	{
 		$this->editor_acl->has_access_or_die($resource_='dashboard',$privilege='view');
+		$this->lang->load("site_menu");
 		$data['title']=t('Dashboard');
-		$content=$this->load->view('admin/dashboard/index', $data, true);
-		$this->template->write('title', $data['title'],TRUE);
-		$this->template->write('content', $content,TRUE);
-	  	$this->template->render();
+		$data['translations']=$this->lang->language;
+		echo $this->load->view('admin/dashboard/index', $data, true);
 	}
 
 

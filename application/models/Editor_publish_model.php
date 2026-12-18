@@ -626,7 +626,14 @@ class Editor_publish_model extends ci_model {
 		}
 
 		$conn_info = $this->Catalog_connections_model->get_connection($user_id, $catalog_connection_id);
-		if (!$conn_info || empty($conn_info['api_key'])) {
+		if (!$conn_info || empty($conn_info['has_credential'])) {
+			return $out;
+		}
+
+		try {
+			$conn_info = $this->Catalog_connections_model->require_connection($user_id, $catalog_connection_id);
+		} catch (Exception $e) {
+			$out['prefetch_error'] = $e->getMessage();
 			return $out;
 		}
 

@@ -1165,6 +1165,9 @@ class Ion_auth_model extends CI_Model
 		
 		$this->db->delete($this->tables['meta'], array($this->meta_join => $id));
 		$this->db->delete('api_keys', array('user_id' => (int) $id));
+		if ($this->db->table_exists('editor_catalog_credentials')) {
+			$this->db->delete('editor_catalog_credentials', array('user_id' => (int) $id));
+		}
 		$this->db->delete($this->tables['users'], array('id' => $id));
 		
 		if ($this->db->trans_status() === FALSE)

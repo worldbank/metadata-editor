@@ -431,7 +431,9 @@ CREATE TABLE `editor_catalog_credentials` (
   `id` int NOT NULL AUTO_INCREMENT,
   `catalog_id` int NOT NULL,
   `user_id` int NOT NULL,
-  `api_key` varchar(200) NOT NULL,
+  `api_key_enc` text DEFAULT NULL,
+  `key_fingerprint` varchar(16) DEFAULT NULL,
+  `key_last4` varchar(4) DEFAULT NULL,
   `created` int DEFAULT NULL,
   `changed` int DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -562,6 +564,7 @@ CREATE TABLE `editor_projects` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `unq_idno` (`idno`,`version_number`),
   KEY `idx_editor_projects_status` (`status`),
+  KEY `idx_editor_projects_created` (`created`),
   FULLTEXT KEY `ft_projects` (`title`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 
@@ -783,7 +786,8 @@ CREATE TABLE `audit_logs` (
   `created` datetime NOT NULL,
   `metadata` json DEFAULT NULL,
   `obj_ref_id` int DEFAULT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_audit_logs_created` (`created`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 
 

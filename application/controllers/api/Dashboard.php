@@ -53,6 +53,53 @@ class Dashboard extends MY_REST_Controller {
     }
 
     /**
+     * Catalog credentials key problems, for the warning on the admin dashboard
+     * (site administrators only). Read-only.
+     */
+    public function catalog_key_get()
+    {
+        if (!$this->is_admin()) {
+            $this->set_response(['success' => false, 'error' => 'ACCESS-DENIED'], REST_Controller::HTTP_FORBIDDEN);
+            return;
+        }
+
+        try {
+            $this->set_response([
+                'success' => true,
+                'data' => $this->Dashboard_model->get_catalog_key_status()
+            ], REST_Controller::HTTP_OK);
+        } catch (Exception $e) {
+            log_message('error', 'Catalog credentials key status: ' . $e->getMessage());
+            $this->set_response([
+                'success' => false,
+                'error' => 'Failed to check the catalog credentials key.'
+            ], REST_Controller::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
+     * Create the catalog credentials key now (site administrators only). Never replaces a key.
+     */
+    public function catalog_key_post()
+    {
+        if (!$this->is_admin()) {
+            $this->set_response(['success' => false, 'error' => 'ACCESS-DENIED'], REST_Controller::HTTP_FORBIDDEN);
+            return;
+        }
+
+        try {
+            $result = $this->Dashboard_model->create_catalog_key();
+            $this->set_response($result, $result['success'] ? REST_Controller::HTTP_OK : REST_Controller::HTTP_BAD_REQUEST);
+        } catch (Exception $e) {
+            log_message('error', 'Catalog credentials key creation: ' . $e->getMessage());
+            $this->set_response([
+                'success' => false,
+                'message' => 'The catalog credentials key could not be created.'
+            ], REST_Controller::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
      * Get recent activity
      * 
      * Query params:

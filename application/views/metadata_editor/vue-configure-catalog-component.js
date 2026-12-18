@@ -19,6 +19,7 @@ Vue.component('configure-catalog', {
                 is_official: false,
                 api_key: '',
                 has_credential: false,
+                credential_unreadable: false,
                 created_by: null
             },
             dialog: false,
@@ -32,6 +33,7 @@ Vue.component('configure-catalog', {
             error_message: '',
             notice_message: '',
             dialog_error: '',
+            credential_storage: { available: true, message: null },
             copied_id: null,
             copy_timer: null,
             is_admin: Boolean(CI && CI.user_info && CI.user_info.is_admin),
@@ -92,6 +94,10 @@ Vue.component('configure-catalog', {
 
         isKeyOnlyEdit: function () {
             return this.editing && !this.canEditIdentity;
+        },
+
+        dashboardUrl: function () {
+            return ((typeof CI !== 'undefined' && CI.site_url) || '').replace(/\/?$/, '/') + 'admin';
         },
 
         dialogTitle: function () {
@@ -161,6 +167,9 @@ Vue.component('configure-catalog', {
                         if (response.data.current_user_id) {
                             vm.current_user_id = response.data.current_user_id;
                         }
+                        if (response.data.credential_storage) {
+                            vm.credential_storage = response.data.credential_storage;
+                        }
                     }
                     vm.loaded_once = true;
                 })
@@ -182,6 +191,7 @@ Vue.component('configure-catalog', {
                 is_official: Boolean(this.can_manage_official),
                 api_key: '',
                 has_credential: false,
+                credential_unreadable: false,
                 created_by: this.current_user_id
             };
             this.dialog_error = '';
@@ -207,6 +217,7 @@ Vue.component('configure-catalog', {
             this.editingId = connection.id;
             this.dialog_error = '';
             this.catalog.has_credential = Boolean(connection.has_credential);
+            this.catalog.credential_unreadable = Boolean(connection.credential_unreadable);
             this.catalog.is_official = this.isOfficialCatalog(connection);
             this.catalog_was_official = this.isOfficialCatalog(connection);
             this.catalog.created_by = connection.created_by;
@@ -266,6 +277,7 @@ Vue.component('configure-catalog', {
             this.resetCatalogForm();
             this.catalog.uid = connection.uid || '';
             this.catalog.has_credential = Boolean(connection.has_credential);
+            this.catalog.credential_unreadable = Boolean(connection.credential_unreadable);
             this.catalog.is_official = this.isOfficialCatalog(connection);
             this.catalog.created_by = connection.created_by;
 
@@ -281,6 +293,7 @@ Vue.component('configure-catalog', {
                             is_official: vm.isOfficialCatalog(c),
                             api_key: '',
                             has_credential: Boolean(c.has_credential),
+                            credential_unreadable: Boolean(c.credential_unreadable),
                             created_by: c.created_by
                         };
                         vm.catalog_was_official = vm.isOfficialCatalog(c);
@@ -295,6 +308,7 @@ Vue.component('configure-catalog', {
                         is_official: vm.isOfficialCatalog(connection),
                         api_key: '',
                         has_credential: Boolean(connection.has_credential),
+                        credential_unreadable: Boolean(connection.credential_unreadable),
                         created_by: connection.created_by
                     };
                 })
@@ -714,6 +728,13 @@ Vue.component('configure-catalog', {
                 </v-btn>
             </div>
 
+            <div v-if="!credential_storage.available" class="schemas-note is-warning mb-3" role="alert">
+                <div>{{ credential_storage.message }}</div>
+                <div v-if="is_admin" class="mt-1">
+                    <a :href="dashboardUrl">{{ tr('see_dashboard_catalog_key_warning', 'See the warning on the admin dashboard.') }}</a>
+                </div>
+            </div>
+
             <div v-if="list_loading && !loaded_once" class="page-card templates-state">
                 <v-progress-circular indeterminate color="primary" size="28" width="3"></v-progress-circular>
             </div>
@@ -782,10 +803,11 @@ Vue.component('configure-catalog', {
                                     >{{ catalogOfficialLabel(item) }}</span>
                                 </td>
                                 <td class="codelists-col-status">
-                                    <span v-if="item.has_credential" class="templates-badge is-default">
+                                    <span v-if="item.has_credential" class="templates-badge is-default" :title="item.key_last4 ? '••••' + item.key_last4 : ''">
                                         <v-icon x-small>mdi-key</v-icon>
                                         {{ tr('api_key_saved', 'Saved') }}
                                     </span>
+                                    <span v-else-if="item.credential_unreadable" class="error--text" :title="tr('api_key_unreadable_hint', 'Your saved API key can no longer be read. Enter it again.')">{{ tr('api_key_reenter', 'Re-enter key') }}</span>
                                     <span v-else class="projects-not-shared">{{ tr('not_set', 'Not set') }}</span>
                                 </td>
                                 <td class="projects-col-actions">
@@ -847,8 +869,9 @@ Vue.component('configure-catalog', {
 
                                 <div class="page-dialog-label">{{ tr('your_api_key', 'Your API key') }}</div>
                                 <p class="page-dialog-help mb-2">
-                                    {{ catalog.has_credential ? tr('leave_blank_to_keep_existing_key', 'Leave blank to keep your existing key.') : tr('your_api_key_hint', 'Enter your personal API key for this catalog.') }}
+                                    {{ catalog.has_credential ? tr('leave_blank_to_keep_existing_key', 'Leave blank to keep your existing key.') : (catalog.credential_unreadable ? tr('api_key_unreadable_hint', 'Your saved API key can no longer be read. Enter it again.') : tr('your_api_key_hint', 'Enter your personal API key for this catalog.')) }}
                                 </p>
+                                <p v-if="!credential_storage.available" class="page-dialog-help error--text mb-2">{{ tr('api_keys_cannot_be_saved', 'API keys cannot be saved right now.') }}</p>
                                 <v-text-field
                                     v-model="catalog.api_key"
                                     outlined
@@ -856,6 +879,7 @@ Vue.component('configure-catalog', {
                                     hide-details
                                     type="password"
                                     class="page-field"
+                                    :disabled="!credential_storage.available"
                                 ></v-text-field>
                             </div>
 
@@ -901,6 +925,7 @@ Vue.component('configure-catalog', {
                                     <p v-if="editing && catalog.has_credential" class="page-dialog-help mb-2">
                                         {{ tr('leave_blank_to_keep_existing_key', 'Leave blank to keep your existing key.') }}
                                     </p>
+                                    <p v-if="!credential_storage.available" class="page-dialog-help error--text mb-2">{{ tr('api_keys_cannot_be_saved', 'API keys cannot be saved right now.') }}</p>
                                     <v-text-field
                                         v-model="catalog.api_key"
                                         outlined
@@ -908,6 +933,7 @@ Vue.component('configure-catalog', {
                                         hide-details
                                         type="password"
                                         class="page-field"
+                                        :disabled="!credential_storage.available"
                                     ></v-text-field>
                                 </div>
 

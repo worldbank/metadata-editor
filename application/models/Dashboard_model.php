@@ -311,21 +311,25 @@ class Dashboard_model extends CI_Model {
     public function get_recent_activity($limit = 10)
     {
         // Get recent audit log entries
-        $this->db->select('al.*, u.username, ep.title as project_title, ep.type as project_type');
+        // Only the columns the feed shows: sorting rows that carry large JSON (metadata)
+        // can fail with "Out of sort memory"
+        $this->db->select('al.id, al.obj_type, al.obj_id, al.user_id, al.action_type, al.created, al.obj_ref_id, u.username, ep.title as project_title, ep.type as project_type');
         $this->db->from('audit_logs al');
         $this->db->join('users u', 'al.user_id = u.id', 'left');
         $this->db->join('editor_projects ep', 'al.obj_ref_id = ep.id AND al.obj_type = "project"', 'left');
         $this->db->order_by('al.created', 'DESC');
         $this->db->limit($limit);
-        $audit_logs = $this->db->get()->result_array();
+        $query = $this->db->get();
+        $audit_logs = $query ? $query->result_array() : array();
 
         // Get recent project creations
-        $this->db->select('ep.*, u.username');
+        $this->db->select('ep.id, ep.title, ep.type, ep.created, ep.created_by, u.username');
         $this->db->from('editor_projects ep');
         $this->db->join('users u', 'ep.created_by = u.id', 'left');
         $this->db->order_by('ep.created', 'DESC');
         $this->db->limit(5);
-        $recent_projects = $this->db->get()->result_array();
+        $query = $this->db->get();
+        $recent_projects = $query ? $query->result_array() : array();
 
         // Format activity items
         $activity_items = [];
@@ -1030,5 +1034,109 @@ class Dashboard_model extends CI_Model {
     {
         $response = $this->datautils->get_jobs();
         return $response;
+    }
+
+    /**
+     * Problems with the catalog credentials key, for the admin dashboard. Read-only: creates nothing.
+     *
+     * Messages never include paths, owners or user names; the details go to the application log.
+     *
+     * @return array warnings (list of id, level error|warning, message), can_create (bool),
+     *               key_missing (bool: no key yet, it is created on the first save)
+     */
+    public function get_catalog_key_status()
+    {
+        $this->load->library('Catalog_credentials_key');
+        $manager = $this->catalog_credentials_key;
+        $warnings = array();
+
+        if (!function_exists('sodium_crypto_secretbox')) {
+            $warnings[] = $this->catalog_key_warning('sodium_missing', 'error', Catalog_credentials_key::public_message('sodium_missing'), 'PHP sodium functions are not available');
+            return array('warnings' => $warnings, 'can_create' => false, 'key_missing' => !$manager->key_exists());
+        }
+
+        // The database and the key are checked separately, so one problem does not hide the other
+        $this->load->model('Catalog_connections_model');
+        $storage = $this->Catalog_connections_model->credential_storage_status();
+        if (!$storage['available'] && $storage['reason'] === 'migration_needed') {
+            $warnings[] = $this->catalog_key_warning($storage['reason'], 'warning', $storage['message'], $storage['detail']);
+        }
+
+        $key_status = $manager->storage_status();
+        if (!$key_status['available']) {
+            $level = $key_status['reason'] === 'not_writable' ? 'warning' : 'error';
+            $warnings[] = $this->catalog_key_warning($key_status['reason'], $level, $key_status['message'], $key_status['detail']);
+        }
+
+        if (!$manager->key_exists()) {
+            return array('warnings' => $warnings, 'can_create' => true, 'key_missing' => true);
+        }
+
+        $fingerprint = null;
+        try {
+            $fingerprint = $manager->fingerprint(false);
+        } catch (Catalog_credentials_key_exception $e) {
+            // Already reported through the storage status
+        }
+
+        $info = $manager->key_source() === 'file' ? $manager->key_file_info() : null;
+        if ($info && DIRECTORY_SEPARATOR === '/' && (octdec($info['mode']) & 0007)) {
+            $warnings[] = $this->catalog_key_warning(
+                'key_mode',
+                'warning',
+                'The catalog credentials key file can be read by any user on the server. Restrict its permissions (640).',
+                'Key file ' . $manager->key_file_path() . ' has mode ' . $info['mode']
+            );
+        }
+
+        // Without a readable key every saved key would look unreadable: skip the count
+        if ($fingerprint !== null && $this->db->table_exists('editor_catalog_credentials') && $this->db->field_exists('key_fingerprint', 'editor_catalog_credentials')) {
+            $unreadable = $this->Catalog_connections_model->count_unreadable_credentials($fingerprint);
+            if ($unreadable > 0) {
+                $warnings[] = array(
+                    'id' => 'unreadable_credentials',
+                    'level' => 'warning',
+                    'message' => $unreadable . ' saved catalog API key(s) cannot be read and must be entered again by their owners.',
+                );
+            }
+        }
+
+        return array('warnings' => $warnings, 'can_create' => false, 'key_missing' => false);
+    }
+
+    /**
+     * Create the catalog credentials key now (it is otherwise created on the first save).
+     * Never replaces an existing key.
+     *
+     * @return array success (bool), created (bool), message (string, without server details)
+     */
+    public function create_catalog_key()
+    {
+        $this->load->library('Catalog_credentials_key');
+        $manager = $this->catalog_credentials_key;
+
+        if (!function_exists('sodium_crypto_secretbox')) {
+            return array('success' => false, 'created' => false, 'message' => Catalog_credentials_key::public_message('sodium_missing'));
+        }
+
+        if ($manager->key_exists()) {
+            return array('success' => true, 'created' => false, 'message' => 'The catalog credentials key already exists.');
+        }
+
+        try {
+            $manager->get_key(true);
+            return array('success' => true, 'created' => true, 'message' => 'The catalog credentials key was created. Keep a copy of it with your database backups.');
+        } catch (Catalog_credentials_key_exception $e) {
+            log_message('error', 'Catalog credentials key: ' . $e->getMessage());
+            return array('success' => false, 'created' => false, 'message' => $e->public_message());
+        }
+    }
+
+    private function catalog_key_warning($id, $level, $message, $detail)
+    {
+        if ($detail) {
+            log_message('error', 'Catalog credentials key: ' . $detail);
+        }
+        return array('id' => $id, 'level' => $level, 'message' => $message);
     }
 }

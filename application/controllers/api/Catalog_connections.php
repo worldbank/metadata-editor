@@ -42,6 +42,7 @@ class Catalog_connections extends MY_REST_Controller
 			$response=array(
 				'status'=>'success',
 				'connections'=>$connections,
+				'credential_storage'=>$this->credential_storage_for_user(),
 				'is_admin'=>$this->is_admin(),
 				'can_manage_official'=>$can_manage_official,
 				'current_user_id'=>$this->api_user_id
@@ -77,6 +78,9 @@ class Catalog_connections extends MY_REST_Controller
 
 			$this->set_response($response, REST_Controller::HTTP_OK);
 		}
+		catch(Catalog_credential_storage_exception $e){
+			$this->credential_storage_error_response($e);
+		}
 		catch(Exception $e){
 			$error_output=array(
 				'status'=>'failed',
@@ -109,6 +113,9 @@ class Catalog_connections extends MY_REST_Controller
 			);
 
 			$this->set_response($response, REST_Controller::HTTP_OK);
+		}
+		catch(Catalog_credential_storage_exception $e){
+			$this->credential_storage_error_response($e);
 		}
 		catch(Exception $e){
 			$error_output=array(
@@ -333,6 +340,36 @@ class Catalog_connections extends MY_REST_Controller
 				'message' => $e->getMessage(),
 			), REST_Controller::HTTP_BAD_REQUEST);
 		}
+	}
+
+	/**
+	 * Whether API keys can be saved. Administrators get the reason; other users a
+	 * generic message (the reason holds server paths and user names).
+	 */
+	private function credential_storage_for_user()
+	{
+		$status = $this->Catalog_connections_model->credential_storage_status();
+		if ($status['available']) {
+			return array('available' => true, 'message' => null, 'is_admin' => $this->is_admin());
+		}
+		return array(
+			'available' => false,
+			'message' => $this->is_admin()
+				? $status['message']
+				: 'API keys cannot be saved right now. Contact your administrator.',
+			'is_admin' => $this->is_admin(),
+		);
+	}
+
+	private function credential_storage_error_response($e)
+	{
+		log_message('error', 'Catalog connections: ' . $e->getMessage());
+		$this->set_response(array(
+			'status' => 'failed',
+			'message' => $this->is_admin()
+				? $e->public_message() . ' See the warning on the admin dashboard.'
+				: 'Your API key could not be saved. Contact your administrator.',
+		), REST_Controller::HTTP_BAD_REQUEST);
 	}
 
 	private function can_manage_official_catalogs()

@@ -1,737 +1,595 @@
-<!-- Include Vue.js and Vuetify -->
-<link href="<?php echo base_url('vue-app/assets/mdi.min.css'); ?>" rel="stylesheet">
-<link href="<?php echo base_url('vue-app/assets/vuetify.min.css'); ?>" rel="stylesheet">
-
-<style>
-    .dashboard-component {
-        background-color: #f5f5f5;
-        min-height: calc(100vh - 160px);
-    }
-    
-    .stats-number {
-        font-size: 2.5rem;
-        font-weight: 500;
-        line-height: 1;
-    }
-    
-    .stats-label {
-        font-size: 0.875rem;
-        color: #757575;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-top: 8px;
-    }
-    
-    .stats-change {
-        font-size: 0.875rem;
-        margin-top: 8px;
-    }
-    
-    .activity-item {
-        border-left: 3px solid;
-        padding: 12px 16px;
-        margin-bottom: 8px;
-        background-color: white;
-    }
-    
-    .activity-item.project {
-        border-left-color: #2196F3;
-    }
-    
-    .activity-item.audit {
-        border-left-color: #4CAF50;
-    }
-    
-    .activity-time {
-        font-size: 0.75rem;
-        color: #9E9E9E;
-    }
-    
-</style>
+<?php
+  $ci = get_instance();
+  $ci->load->helper('registry_acl');
+  $session_username = $ci->session->userdata('username');
+  $user_info = array_merge(array(
+    'username' => $session_username,
+    'is_logged_in' => !empty($session_username),
+    'is_admin' => $ci->ion_auth->is_admin(),
+    'can_access_site_admin' => $ci->ion_auth->can_access_site_admin(),
+    'can_access_admin_dashboard' => $ci->ion_auth->can_access_admin_dashboard(),
+  ), function_exists('registry_acl_user_info_flags') ? registry_acl_user_info_flags() : array());
+  $page_title = isset($title) && $title !== '' ? $title : t('Dashboard');
+  $translations = isset($translations) ? $translations : $ci->lang->language;
+?>
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title><?php echo html_escape($page_title); ?></title>
+  <link rel="icon" href="<?php echo base_url('favicon.ico'); ?>">
+  <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,600,700" rel="stylesheet">
+  <link href="<?php echo base_url('vue-app/assets/mdi.min.css'); ?>" rel="stylesheet">
+  <link href="<?php echo base_url('vue-app/assets/vuetify.min.css'); ?>" rel="stylesheet">
+  <link href="<?php echo base_url('vue-app/assets/styles.css'); ?>?v=<?php echo @filemtime(FCPATH . 'vue-app/assets/styles.css'); ?>" rel="stylesheet">
+  <script src="<?php echo base_url('vue-app/assets/moment-with-locales.min.js'); ?>"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
+</head>
+<body class="layout-top-nav">
+  <script>
+    var CI = {
+      'site_url': '<?php echo site_url(); ?>',
+      'base_url': '<?php echo base_url(); ?>',
+      'user_info': <?php echo json_encode($user_info); ?>
+    };
+  </script>
 
 <script type="text/x-template" id="dashboard-overview-template">
-    <v-row>
-        <v-col cols="12" sm="6" md="3" class="d-flex">
-            <v-card class="flex-grow-1">
-                <v-card-text class="text-center pa-4">
-                    <v-icon size="48" color="primary">mdi-check-circle-outline</v-icon>
-                    <div class="stats-number primary--text">{{ stats.projects.total }}</div>
-                    <div class="stats-label"><?php echo t('Total Projects'); ?></div>
-                </v-card-text>
-            </v-card>
-        </v-col>
+    <div class="dash-kpi-grid">
+        <v-card class="page-card dash-kpi-card">
+            <div class="dash-kpi-icon">
+                <v-icon size="20">mdi-text-box-outline</v-icon>
+            </div>
+            <div class="dash-kpi-body">
+                <div class="dash-kpi-value">{{ stats.projects.total }}</div>
+                <div class="dash-kpi-label"><?php echo html_escape(t('Total Projects')); ?></div>
+            </div>
+        </v-card>
 
-        <v-col cols="12" sm="6" md="3" class="d-flex">
-            <v-card class="flex-grow-1">
-                <v-card-text class="text-center pa-4">
-                    <v-icon size="48" color="info">mdi-chart-line-variant</v-icon>
-                    <div class="stats-number info--text">{{ stats.projects.recent_30_days }}</div>
-                    <div class="stats-label"><?php echo t('New Projects (30d)'); ?></div>
-                </v-card-text>
-            </v-card>
-        </v-col>
-        
-        <v-col cols="12" sm="6" md="3" class="d-flex">
-            <v-card class="flex-grow-1">
-                <v-card-text class="text-center pa-4">
-                    <v-icon size="48" color="success">mdi-account-group-outline</v-icon>
-                    <div class="stats-number success--text">{{ stats.users.active }}</div>
-                    <div class="stats-label"><?php echo t('Active Users'); ?></div>
-                    <div class="stats-change success--text" v-if="stats.users.this_month > 0">
-                        <v-icon small color="success">mdi-arrow-up</v-icon>
-                        {{ stats.users.this_month }} <?php echo t('new users'); ?>
-                    </div>
-                </v-card-text>
-            </v-card>
-        </v-col>
-        
-        <v-col cols="12" sm="6" md="3" class="d-flex">
-            <v-card class="flex-grow-1">
-                <v-card-text class="text-center pa-4">
-                    <v-icon size="48" color="orange">mdi-harddisk-outline</v-icon>
-                    <div class="stats-number orange--text">{{ stats.storage.total_size_formatted }}</div>
-                    <div class="stats-label"><?php echo t('Storage Used'); ?></div>
-                    <div class="stats-change grey--text">
-                        {{ stats.storage.file_count }} <?php echo t('files'); ?>
-                    </div>
-                </v-card-text>
-            </v-card>
-        </v-col>
-    </v-row>
-    
+        <v-card class="page-card dash-kpi-card">
+            <div class="dash-kpi-icon">
+                <v-icon size="20">mdi-chart-line-variant</v-icon>
+            </div>
+            <div class="dash-kpi-body">
+                <div class="dash-kpi-value">{{ stats.projects.recent_30_days }}</div>
+                <div class="dash-kpi-label"><?php echo html_escape(t('New Projects (30d)')); ?></div>
+            </div>
+        </v-card>
+
+        <v-card class="page-card dash-kpi-card">
+            <div class="dash-kpi-icon is-success">
+                <v-icon size="20">mdi-account-group-outline</v-icon>
+            </div>
+            <div class="dash-kpi-body">
+                <div class="dash-kpi-value">{{ stats.users.active }}</div>
+                <div class="dash-kpi-label"><?php echo html_escape(t('Active Users')); ?></div>
+                <div class="dash-kpi-sub is-success" v-if="stats.users.this_month > 0">
+                    +{{ stats.users.this_month }} <?php echo html_escape(t('new users')); ?>
+                </div>
+            </div>
+        </v-card>
+
+        <v-card class="page-card dash-kpi-card">
+            <div class="dash-kpi-icon is-warning">
+                <v-icon size="20">mdi-harddisk</v-icon>
+            </div>
+            <div class="dash-kpi-body">
+                <div class="dash-kpi-value">{{ stats.storage.total_size_formatted }}</div>
+                <div class="dash-kpi-label"><?php echo html_escape(t('Storage Used')); ?></div>
+                <div class="dash-kpi-sub">{{ stats.storage.file_count }} <?php echo html_escape(t('files')); ?></div>
+            </div>
+        </v-card>
+    </div>
 </script>
 
 <script type="text/x-template" id="analytics-section-template">
-    <div>
-        <v-row class="mt-4">
-            <v-col cols="12" md="8">
-                <v-card>
-                    <v-card-title>
-                        <v-icon class="mr-2" color="primary">mdi-chart-line</v-icon>
-                        <?php echo t('Traffic Overview'); ?>
-                        <v-spacer></v-spacer>
-                        <span class="text-caption grey--text"><?php echo t('Last 30 days'); ?></span>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text>
-                        <div v-if="hasData">
-                            <canvas ref="trafficChartCanvas" height="80"></canvas>
-                        </div>
-                        <div v-else class="text-center py-8 grey--text">
-                            <?php echo t('No analytics data available.'); ?>
-                        </div>
-                    </v-card-text>
-                </v-card>
+    <div class="dash-grid-main">
+        <div class="dash-stack">
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('Traffic Overview')); ?></h2>
+                    <span class="dash-card-meta"><?php echo html_escape(t('Last 30 days')); ?></span>
+                </div>
+                <div class="dash-card-body">
+                    <div v-if="hasData">
+                        <canvas ref="trafficChartCanvas" height="80"></canvas>
+                    </div>
+                    <div v-else class="dash-empty"><?php echo html_escape(t('No analytics data available.')); ?></div>
+                </div>
+            </v-card>
 
-                <v-card class="mb-4 mt-4">
-                    <v-card-title>
-                        <v-icon class="mr-2" color="primary">mdi-account-multiple</v-icon>
-                        <?php echo t('Top Users'); ?>
-                        <v-spacer></v-spacer>
-                        <span class="text-caption grey--text"><?php echo t('Today'); ?></span>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text style="max-height:400px;overflow:auto;">
-                        <template v-if="topUsers.length > 0">
-                            <div v-for="(user, index) in topUsers" :key="index" class="d-flex justify-space-between align-center mb-3">
-                                <div class="d-flex align-center">
-                                    <v-avatar color="primary" size="32" class="mr-3">
-                                        <span class="white--text text-caption">{{ user.username.substring(0, 2).toUpperCase() }}</span>
-                                    </v-avatar>
-                                    <div>
-                                        <div class="text-body-2 font-weight-medium">{{ user.username }}</div>
-                                        <div class="text-caption grey--text">{{ user.email }}</div>
-                                    </div>
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('Top Users')); ?></h2>
+                    <span class="dash-card-meta"><?php echo html_escape(t('Today')); ?></span>
+                </div>
+                <div class="dash-card-body is-scroll">
+                    <template v-if="topUsers.length > 0">
+                        <div v-for="(user, index) in topUsers" :key="index" class="dash-user-row">
+                            <div class="d-flex align-center" style="gap: 10px; min-width: 0;">
+                                <span class="dash-avatar">{{ user.username.substring(0, 2).toUpperCase() }}</span>
+                                <div style="min-width: 0;">
+                                    <div class="dash-activity-title">{{ user.username }}</div>
+                                    <div class="dash-activity-sub">{{ user.email }}</div>
                                 </div>
-                                <v-chip small color="primary" outlined>
-                                    {{ user.page_views }}
-                                </v-chip>
                             </div>
-                        </template>
-                        <div v-else class="text-center grey--text text-caption py-4">
-                            <?php echo t('No user activity tracked'); ?>
+                            <span class="templates-badge is-info">{{ user.page_views }}</span>
                         </div>
-                    </v-card-text>
-                </v-card>
+                    </template>
+                    <div v-else class="dash-empty"><?php echo html_escape(t('No user activity tracked')); ?></div>
+                </div>
+            </v-card>
 
-                <v-card class="mt-4" v-if="slowPages.length > 0">
-                    <v-card-title>
-                        <v-icon class="mr-2" color="error">mdi-alert-circle</v-icon>
-                        <?php echo t('Pages with Slow Load Times'); ?>
-                        <v-spacer></v-spacer>
-                        <span class="text-caption grey--text"><?php echo t('Last 30 days - Top 10 slowest'); ?></span>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text>
-                        <v-simple-table dense fixed-header style="max-height:400px;overflow:auto;">
-                            <thead>
-                                <tr>
-                                    <th class="text-left" style="width:50%;"><?php echo t('Page'); ?></th>
-                                    <th class="text-right"><?php echo t('Avg Load Time'); ?></th>
-                                    <th class="text-right"><?php echo t('Server Time'); ?></th>
-                                    <th class="text-right"><?php echo t('DOM Ready'); ?></th>
-                                    <th class="text-right"><?php echo t('Samples'); ?></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="(pageItem, index) in slowPages" :key="index" :class="getPerformanceTextColor(pageItem.avg_load_time || 0) + '--text'">
-                                    <td>
-                                        <code class="text-caption" style="word-break: break-all;">{{ pageItem.page || '(unknown)' }}</code>
-                                    </td>
-                                    <td class="text-right" >
-                                        {{ formatTime(pageItem.avg_load_time || 0) }}
-                                    </td>
-                                    <td class="text-right">{{ formatTime(pageItem.avg_server_time || 0) }}</td>
-                                    <td class="text-right">{{ formatTime(pageItem.avg_dom_ready || 0) }}</td>
-                                    <td class="text-right">
-                                        <v-chip x-small color="grey" text-color="white">
-                                            {{ pageItem.samples || 0 }}
-                                        </v-chip>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </v-simple-table>
-                    </v-card-text>
-                </v-card>
-                <v-card class="mt-4" v-else>
-                    <v-card-text class="text-center py-8 grey--text">
-                        <?php echo t('No slow pages detected. All pages are loading quickly!'); ?>
-                    </v-card-text>
-                </v-card>
-            </v-col>
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('Pages with Slow Load Times')); ?></h2>
+                    <span class="dash-card-meta"><?php echo html_escape(t('Last 30 days - Top 10 slowest')); ?></span>
+                </div>
+                <div v-if="slowPages.length > 0" style="max-height: 360px; overflow: auto;">
+                    <table class="page-table dash-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 50%;"><?php echo html_escape(t('Page')); ?></th>
+                                <th class="is-num"><?php echo html_escape(t('Avg Load Time')); ?></th>
+                                <th class="is-num"><?php echo html_escape(t('Server Time')); ?></th>
+                                <th class="is-num"><?php echo html_escape(t('DOM Ready')); ?></th>
+                                <th class="is-num"><?php echo html_escape(t('Samples')); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(pageItem, index) in slowPages" :key="index">
+                                <td><code class="dash-code">{{ pageItem.page || '(unknown)' }}</code></td>
+                                <td class="is-num" :class="getPerformanceTextColor(pageItem.avg_load_time || 0) === 'error' ? 'dash-text-error' : ''">{{ formatTime(pageItem.avg_load_time || 0) }}</td>
+                                <td class="is-num">{{ formatTime(pageItem.avg_server_time || 0) }}</td>
+                                <td class="is-num">{{ formatTime(pageItem.avg_dom_ready || 0) }}</td>
+                                <td class="is-num"><span class="templates-badge">{{ pageItem.samples || 0 }}</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div v-else class="dash-empty"><?php echo html_escape(t('No slow pages detected. All pages are loading quickly!')); ?></div>
+            </v-card>
+        </div>
 
-            <v-col cols="12" md="4">
-                <v-card>
-                    <v-card-title>
-                        <v-icon class="mr-2" color="success">mdi-clock-outline</v-icon>
-                        <?php echo t('Today\'s Traffic'); ?>
-                        <v-spacer></v-spacer>
-                        <v-chip x-small color="success" outlined>
-                            <v-icon x-small left>mdi-circle</v-icon>
-                            <?php echo t('Live'); ?>
-                        </v-chip>
-                    </v-card-title>
-                    <v-card-subtitle class="text-caption">
-                        <?php echo t('Updates every minute'); ?>
-                    </v-card-subtitle>
-                    <v-divider></v-divider>
-                    <v-card-text>
-                        <div v-if="hasData">
-                            <canvas ref="hourlyChartCanvas" height="80"></canvas>
-                        </div>
-                        <div v-else class="text-center py-8 grey--text">
-                            <?php echo t('No traffic data for today yet.'); ?>
-                        </div>
-                    </v-card-text>
-                </v-card>
-                
-                <v-card class="mt-4">
-                    <v-card-title>
-                        <v-icon class="mr-2" color="primary">mdi-file-document</v-icon>
-                        <?php echo t('Top Pages'); ?>
-                        <v-spacer></v-spacer>
-                        <span class="text-caption grey--text"><?php echo t('Today'); ?></span>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text>
-                        <v-simple-table dense fixed-header style="max-height:300px;overflow:auto;">
-                            <thead>
-                                <tr>
-                                    <th><?php echo t('Page'); ?></th>
-                                    <th class="text-right"><?php echo t('Views'); ?></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <template v-if="topPages.length === 0">
-                                    <tr>
-                                        <td colspan="2" class="text-center grey--text text-caption">
-                                            <?php echo t('No data available'); ?>
-                                        </td>
-                                    </tr>
-                                </template>
-                                <template v-else>
-                                    <tr v-for="(pageItem, index) in topPages" :key="index">
-                                        <td><code class="text-caption">{{ pageItem.page }}</code></td>
-                                        <td class="text-right">{{ formatNumber(pageItem.views) }}</td>
-                                    </tr>
-                                </template>
-                            </tbody>
-                        </v-simple-table>
-                    </v-card-text>
-                </v-card>
-                
-                <v-card class="mt-4">
-                    <v-card-text class="pa-3">
-                        <div class="d-flex align-center">
-                            <div class="text-h5 primary--text mr-3" style="width:50px;">{{ formatNumber(analytics.page_views_today || 0) }}</div>
-                            <div>
-                                <div class="text-body-2 font-weight-medium"><?php echo t('Page Views Today'); ?></div>
-                            </div>
-                        </div>
-                    </v-card-text>
-                </v-card>
-                
-                <v-card class="mt-4">
-                    <v-card-text class="pa-3">
-                        <div class="d-flex align-center">
-                            <div class="text-h5 success--text mr-3" style="width:50px;">{{ formatNumber(analytics.active_users || 0) }}</div>
-                            <div>
-                                <div class="text-body-2 font-weight-medium"><?php echo t('Active Users'); ?></div>
-                                <div class="text-caption grey--text"><?php echo t('Last hour'); ?></div>
-                            </div>
-                        </div>
-                    </v-card-text>
-                </v-card>
-                
-                <v-card class="mt-4">
-                    <v-card-text class="pa-3">
-                        <div class="d-flex align-center">
-                            <div class="text-h5 info--text mr-3" style="width:50px;">{{ formatNumber(analytics.sessions_30d || 0) }}</div>
-                            <div>
-                                <div class="text-body-2 font-weight-medium"><?php echo t('Sessions'); ?></div>
-                                <div class="text-caption grey--text"><?php echo t('Last 30 days'); ?></div>
-                            </div>
-                        </div>
-                    </v-card-text>
-                </v-card>
+        <div class="dash-stack">
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('Today\'s Traffic')); ?></h2>
+                    <span class="templates-badge is-default"><?php echo html_escape(t('Live')); ?></span>
+                </div>
+                <div class="dash-card-body">
+                    <div v-if="hasData">
+                        <canvas ref="hourlyChartCanvas" height="80"></canvas>
+                    </div>
+                    <div v-else class="dash-empty"><?php echo html_escape(t('No traffic data for today yet.')); ?></div>
+                </div>
+            </v-card>
 
-                <v-card class="mt-4">
-                    <v-card-text class="pa-3">
-                        <div class="d-flex align-center">
-                            <div class="text-h5 mr-3" :class="(analytics.errors_today || 0) > 0 ? 'error--text' : 'grey--text'" style="width:50px;">{{ formatNumber(analytics.errors_today || 0) }}</div>
-                            <div>
-                                <div class="text-body-2 font-weight-medium"><?php echo t('Errors Today'); ?></div>
-                            </div>
-                        </div>
-                    </v-card-text>
+            <div class="dash-mini-stats">
+                <v-card class="page-card dash-mini-card">
+                    <div class="dash-mini-value">{{ formatNumber(analytics.page_views_today || 0) }}</div>
+                    <div class="dash-mini-label"><?php echo html_escape(t('Page Views Today')); ?></div>
                 </v-card>
-            </v-col>
-        </v-row>
+                <v-card class="page-card dash-mini-card">
+                    <div class="dash-mini-value">{{ formatNumber(analytics.active_users || 0) }}</div>
+                    <div class="dash-mini-label"><?php echo html_escape(t('Active Users')); ?></div>
+                    <div class="dash-mini-sub"><?php echo html_escape(t('Last hour')); ?></div>
+                </v-card>
+                <v-card class="page-card dash-mini-card">
+                    <div class="dash-mini-value">{{ formatNumber(analytics.sessions_30d || 0) }}</div>
+                    <div class="dash-mini-label"><?php echo html_escape(t('Sessions')); ?></div>
+                    <div class="dash-mini-sub"><?php echo html_escape(t('Last 30 days')); ?></div>
+                </v-card>
+                <v-card class="page-card dash-mini-card">
+                    <div class="dash-mini-value" :class="(analytics.errors_today || 0) > 0 ? 'is-error' : ''">{{ formatNumber(analytics.errors_today || 0) }}</div>
+                    <div class="dash-mini-label"><?php echo html_escape(t('Errors Today')); ?></div>
+                </v-card>
+            </div>
 
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('Top Pages')); ?></h2>
+                    <span class="dash-card-meta"><?php echo html_escape(t('Today')); ?></span>
+                </div>
+                <div v-if="topPages.length > 0" style="max-height: 280px; overflow: auto;">
+                    <table class="page-table dash-table">
+                        <thead>
+                            <tr>
+                                <th><?php echo html_escape(t('Page')); ?></th>
+                                <th class="is-num"><?php echo html_escape(t('Views')); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(pageItem, index) in topPages" :key="index">
+                                <td><code class="dash-code">{{ pageItem.page }}</code></td>
+                                <td class="is-num">{{ formatNumber(pageItem.views) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div v-else class="dash-empty"><?php echo html_escape(t('No data available')); ?></div>
+            </v-card>
+        </div>
     </div>
 </script>
 
 <script type="text/x-template" id="api-logs-section-template">
-    <v-row class="mt-4">
-        <v-col cols="12" md="4">
-            <v-card>
-                <v-card-title>
-                    <v-icon class="mr-2" color="primary">mdi-chart-bar</v-icon>
-                    <?php echo t('API Logs Overview'); ?>
-                </v-card-title>
-                <v-divider></v-divider>
-                <v-card-text v-if="hasData">
-                    <div class="mb-4">
-                        <div class="text-caption grey--text mb-1"><?php echo t('Total requests (last'); ?> {{ apiLogs.days }} <?php echo t('days)'); ?></div>
-                        <div class="text-h5 font-weight-medium primary--text">{{ formatNumber(totals.total_requests) }}</div>
+    <div class="dash-grid-main is-reverse">
+        <v-card class="page-card schemas-section">
+            <div class="page-card-head">
+                <h2 class="page-card-title"><?php echo html_escape(t('API Logs Overview')); ?></h2>
+            </div>
+            <div v-if="hasData" class="dash-card-body">
+                <div class="dash-stat-list">
+                    <div class="dash-stat-row">
+                        <span class="dash-stat-row-left"><?php echo html_escape(t('Total requests (last')); ?> {{ apiLogs.days }} <?php echo html_escape(t('days)')); ?></span>
+                        <span class="dash-stat-row-val">{{ formatNumber(totals.total_requests) }}</span>
                     </div>
-                    <div class="mb-4">
-                        <div class="text-caption grey--text mb-1"><?php echo t('Errors'); ?></div>
-                        <div class="text-h6 font-weight-medium" :class="totals.error_rate > 0 ? 'error--text' : 'grey--text'">
+                    <div class="dash-stat-row">
+                        <span class="dash-stat-row-left"><?php echo html_escape(t('Errors')); ?></span>
+                        <span class="dash-stat-row-val" :class="totals.error_rate > 0 ? 'dash-text-error' : ''">
                             {{ formatNumber(totals.error_count) }}
-                            <span class="text-caption grey--text">({{ formatPercent(totals.error_rate, 2) }})</span>
-                        </div>
+                            <span class="dash-text-muted">({{ formatPercent(totals.error_rate, 2) }})</span>
+                        </span>
                     </div>
-                    <div>
-                        <div class="text-caption grey--text mb-1"><?php echo t('Average response time'); ?></div>
-                        <div class="text-body-1 font-weight-medium">{{ formatSeconds(totals.avg_response_time) }}</div>
+                    <div class="dash-stat-row">
+                        <span class="dash-stat-row-left"><?php echo html_escape(t('Average response time')); ?></span>
+                        <span class="dash-stat-row-val">{{ formatSeconds(totals.avg_response_time) }}</span>
                     </div>
-                </v-card-text>
-                <v-card-text v-else class="text-center py-8 grey--text">
-                    <?php echo t('No API log data available for the selected period.'); ?>
-                </v-card-text>
-            </v-card>
-        </v-col>
+                </div>
+            </div>
+            <div v-else class="dash-empty"><?php echo html_escape(t('No API log data available for the selected period.')); ?></div>
+        </v-card>
 
-        <v-col cols="12" md="8">
-            <v-card class="mb-4">
-                <v-card-title>
-                    <v-icon class="mr-2" color="info">mdi-api</v-icon>
-                    <?php echo t('Top Endpoints'); ?>
-                </v-card-title>
-                <v-divider></v-divider>
-                <v-card-text v-if="hasData && topEndpoints.length > 0">
-                    <v-simple-table dense>
-                        <template v-slot:default>
-                            <thead>
-                                <tr>
-                                    <th><?php echo t('Method'); ?></th>
-                                    <th><?php echo t('Endpoint'); ?></th>
-                                    <th class="text-right"><?php echo t('Requests'); ?></th>
-                                    <th class="text-right"><?php echo t('Errors'); ?></th>
-                                    <th class="text-right"><?php echo t('Avg Time'); ?></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="(endpoint, index) in topEndpoints" :key="index">
-                                    <td>
-                                        <v-chip x-small color="primary" text-color="white">{{ endpoint.method }}</v-chip>
-                                    </td>
-                                    <td><code class="text-caption" style="word-break: break-all;">{{ endpoint.uri }}</code></td>
-                                    <td class="text-right">{{ formatNumber(endpoint.total_requests) }}</td>
-                                    <td class="text-right" :class="endpoint.error_count > 0 ? 'error--text' : ''">
-                                        {{ formatNumber(endpoint.error_count) }}
-                                        <span class="text-caption grey--text">({{ formatPercent(endpoint.error_rate, 2) }})</span>
-                                    </td>
-                                    <td class="text-right">{{ formatSeconds(endpoint.avg_response_time) }}</td>
-                                </tr>
-                            </tbody>
-                        </template>
-                    </v-simple-table>
-                </v-card-text>
-                <v-card-text v-else class="text-center py-8 grey--text">
-                    <?php echo t('No endpoint data available.'); ?>
-                </v-card-text>
+        <div class="dash-stack">
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('Top Endpoints')); ?></h2>
+                </div>
+                <div v-if="hasData && topEndpoints.length > 0" style="overflow: auto;">
+                    <table class="page-table dash-table">
+                        <thead>
+                            <tr>
+                                <th><?php echo html_escape(t('Method')); ?></th>
+                                <th><?php echo html_escape(t('Endpoint')); ?></th>
+                                <th class="is-num"><?php echo html_escape(t('Requests')); ?></th>
+                                <th class="is-num"><?php echo html_escape(t('Errors')); ?></th>
+                                <th class="is-num"><?php echo html_escape(t('Avg Time')); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(endpoint, index) in topEndpoints" :key="index">
+                                <td><span class="templates-badge is-info">{{ endpoint.method }}</span></td>
+                                <td><code class="dash-code">{{ endpoint.uri }}</code></td>
+                                <td class="is-num">{{ formatNumber(endpoint.total_requests) }}</td>
+                                <td class="is-num" :class="endpoint.error_count > 0 ? 'dash-text-error' : ''">
+                                    {{ formatNumber(endpoint.error_count) }}
+                                    <span class="dash-text-muted">({{ formatPercent(endpoint.error_rate, 2) }})</span>
+                                </td>
+                                <td class="is-num">{{ formatSeconds(endpoint.avg_response_time) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div v-else class="dash-empty"><?php echo html_escape(t('No endpoint data available.')); ?></div>
             </v-card>
 
-            <v-card>
-                <v-card-title>
-                    <v-icon class="mr-2" color="deep-purple">mdi-account-key</v-icon>
-                    <?php echo t('Top Users / API Keys'); ?>
-                </v-card-title>
-                <v-divider></v-divider>
-                <v-card-text v-if="hasData && topUsers.length > 0">
-                    <v-simple-table dense>
-                        <template v-slot:default>
-                            <thead>
-                                <tr>
-                                    <th><?php echo t('User / Key'); ?></th>
-                                    <th class="text-right"><?php echo t('Requests'); ?></th>
-                                    <th class="text-right"><?php echo t('Errors'); ?></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="(user, index) in topUsers" :key="index">
-                                    <td>
-                                        <div class="text-body-2 font-weight-medium">{{ getApiUserDisplay(user) }}</div>
-                                        <div v-if="user.api_key" class="text-caption grey--text">{{ user.api_key }}</div>
-                                    </td>
-                                    <td class="text-right">{{ formatNumber(user.total_requests) }}</td>
-                                    <td class="text-right" :class="user.error_count > 0 ? 'error--text' : ''">
-                                        {{ formatNumber(user.error_count) }}
-                                        <span class="text-caption grey--text">({{ formatPercent(user.error_rate, 2) }})</span>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </template>
-                    </v-simple-table>
-                </v-card-text>
-                <v-card-text v-else class="text-center py-8 grey--text">
-                    <?php echo t('No user or API key data available.'); ?>
-                </v-card-text>
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('Top Users / API Keys')); ?></h2>
+                </div>
+                <div v-if="hasData && topUsers.length > 0" style="overflow: auto;">
+                    <table class="page-table dash-table">
+                        <thead>
+                            <tr>
+                                <th><?php echo html_escape(t('User / Key')); ?></th>
+                                <th class="is-num"><?php echo html_escape(t('Requests')); ?></th>
+                                <th class="is-num"><?php echo html_escape(t('Errors')); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(user, index) in topUsers" :key="index">
+                                <td>
+                                    <div class="dash-activity-title">{{ getApiUserDisplay(user) }}</div>
+                                    <div v-if="user.api_key" class="dash-activity-sub">{{ user.api_key }}</div>
+                                </td>
+                                <td class="is-num">{{ formatNumber(user.total_requests) }}</td>
+                                <td class="is-num" :class="user.error_count > 0 ? 'dash-text-error' : ''">
+                                    {{ formatNumber(user.error_count) }}
+                                    <span class="dash-text-muted">({{ formatPercent(user.error_rate, 2) }})</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div v-else class="dash-empty"><?php echo html_escape(t('No user or API key data available.')); ?></div>
             </v-card>
-
-
-        </v-col>
-
-    </v-row>
+        </div>
+    </div>
 </script>
 
 <script type="text/x-template" id="activity-section-template">
-    <v-row class="mt-4">
-        <v-col cols="12" md="6" class="d-flex">
-            <v-card class="flex-grow-1 d-flex flex-column">
-                <v-card-title>
-                    <v-icon class="mr-2" color="primary">mdi-clock-outline</v-icon>
-                    <?php echo t('Recent Activity'); ?>
-                    <v-spacer></v-spacer>
-                    <v-btn text small color="primary" href="<?php echo site_url('admin/audit_logs'); ?>">
-                        <?php echo t('View all'); ?>
-                        <v-icon right small>mdi-open-in-new</v-icon>
-                    </v-btn>
-                </v-card-title>
-                <v-divider></v-divider>
-                <v-card-text class="flex-grow-1">
-                    <v-list v-if="activity && activity.length > 0" dense>
-                        <v-list-item 
-                            v-for="(item, index) in activity" 
-                            :key="index"
-                            :class="index < activity.length - 1 ? 'mb-2' : ''">
-                            <v-list-item-icon>
-                                <v-icon :color="item.type === 'project' ? 'blue' : 'green'">
-                                    {{ item.type === 'project' ? 'mdi-folder' : 'mdi-history' }}
-                                </v-icon>
-                            </v-list-item-icon>
-                            <v-list-item-content>
-                                <v-list-item-title>
-                                    <span v-if="item.project_title">
-                                        {{ item.project_title }}
-                                    </span>
-                                    <span v-else>
-                                        {{ item.description }}
-                                    </span>
-                                </v-list-item-title>
-                                <v-list-item-subtitle>
-                                    {{ formatTimeUnix(item.timestamp) }} • {{ item.user }}
-                                </v-list-item-subtitle>
-                            </v-list-item-content>
-                        </v-list-item>
-                    </v-list>
-                    <div v-else class="text-center py-8">
-                        <v-icon size="64" color="grey lighten-1">mdi-information-outline</v-icon>
-                        <p class="grey--text mt-2"><?php echo t('No recent activity'); ?></p>
-                    </div>
-                </v-card-text>
-            </v-card>
-        </v-col>
-
-        <v-col cols="12" md="6" class="d-flex">
-            <v-card class="flex-grow-1 d-flex flex-column">
-                <v-card-title>
-                    <v-icon class="mr-2" color="success">mdi-account-group</v-icon>
-                    <?php echo t('User Overview'); ?>
-                    <v-spacer></v-spacer>
-                    <v-btn text small color="primary" href="<?php echo site_url('admin/users'); ?>">
-                        <?php echo t('Manage users'); ?>
-                        <v-icon right small>mdi-open-in-new</v-icon>
-                    </v-btn>
-                </v-card-title>
-                <v-divider></v-divider>
-                <v-card-text class="pa-4 flex-grow-1">
-                    <div class="d-flex align-center mb-3">
-                        <div class="text-h5 font-weight-medium primary--text mr-4" style="width: 80px;">{{ formatNumber(users.total) }}</div>
-                        <div class="d-flex align-center">
-                            <v-icon class="mr-2" color="primary">mdi-account</v-icon>
-                            <div>
-                                <div class="text-body-2 grey--text"><?php echo t('Total users'); ?></div>
-                            </div>
+    <div class="dash-grid-2">
+        <v-card class="page-card schemas-section">
+            <div class="page-card-head">
+                <h2 class="page-card-title"><?php echo html_escape(t('Recent Activity')); ?></h2>
+                <a class="auth-link" style="font-size: 12.5px;" href="<?php echo html_escape(site_url('admin/audit_logs')); ?>"><?php echo html_escape(t('View all')); ?></a>
+            </div>
+            <div class="dash-card-body">
+                <template v-if="activity && activity.length > 0">
+                    <div v-for="(item, index) in activity" :key="index" class="dash-activity-row">
+                        <v-icon small style="margin-top: 2px;" :color="item.type === 'project' ? 'primary' : 'success'">
+                            {{ item.type === 'project' ? 'mdi-folder-outline' : 'mdi-history' }}
+                        </v-icon>
+                        <div style="min-width: 0;">
+                            <div class="dash-activity-title">{{ item.project_title || item.description }}</div>
+                            <div class="dash-activity-sub">{{ formatTimeUnix(item.timestamp) }} &middot; {{ item.user }}</div>
                         </div>
                     </div>
+                </template>
+                <div v-else class="dash-empty"><?php echo html_escape(t('No recent activity')); ?></div>
+            </div>
+        </v-card>
 
-                    <v-divider class="my-3"></v-divider>
-
-                    <div class="d-flex align-center mb-3">
-                        <div class="text-h5 font-weight-medium success--text mr-4" style="width: 80px;">{{ formatNumber(users.active) }}</div>
-                        <div class="d-flex align-center">
-                            <v-icon class="mr-2" color="success">mdi-account-check</v-icon>
-                            <div>
-                                <div class="text-body-2 grey--text"><?php echo t('Active users (last 30 days)'); ?></div>
-                            </div>
-                        </div>
+        <v-card class="page-card schemas-section">
+            <div class="page-card-head">
+                <h2 class="page-card-title"><?php echo html_escape(t('User Overview')); ?></h2>
+                <a class="auth-link" style="font-size: 12.5px;" href="<?php echo html_escape(site_url('admin/users')); ?>"><?php echo html_escape(t('Manage users')); ?></a>
+            </div>
+            <div class="dash-card-body">
+                <div class="dash-stat-list">
+                    <div class="dash-stat-row">
+                        <span class="dash-stat-row-left">
+                            <v-icon small color="primary">mdi-account-outline</v-icon>
+                            <?php echo html_escape(t('Total users')); ?>
+                        </span>
+                        <span class="dash-stat-row-val">{{ formatNumber(users.total) }}</span>
                     </div>
-
-                    <v-divider class="my-3"></v-divider>
-
-                    <div class="d-flex align-center mb-3">
-                        <div class="text-h5 font-weight-medium info--text mr-4" style="width: 80px;">{{ formatNumber(users.this_month) }}</div>
-                        <div class="d-flex align-center">
-                            <v-icon class="mr-2" color="info">mdi-account-plus</v-icon>
-                            <div>
-                                <div class="text-body-2 grey--text"><?php echo t('New users (30 days)'); ?></div>
-                            </div>
-                        </div>
+                    <div class="dash-stat-row">
+                        <span class="dash-stat-row-left">
+                            <v-icon small color="success">mdi-account-check-outline</v-icon>
+                            <?php echo html_escape(t('Active users (last 30 days)')); ?>
+                        </span>
+                        <span class="dash-stat-row-val">{{ formatNumber(users.active) }}</span>
                     </div>
-
-                    <v-divider class="my-3"></v-divider>
-
-                    <div class="d-flex align-center mb-3">
-                        <div class="text-h5 font-weight-medium grey--text mr-4" style="width: 80px;">{{ formatNumber(users.no_projects) }}</div>
-                        <div class="d-flex align-center">
-                            <v-icon class="mr-2" color="grey">mdi-account-off</v-icon>
-                            <div>
-                                <div class="text-body-2 grey--text"><?php echo t('Users without projects'); ?></div>
-                            </div>
-                        </div>
+                    <div class="dash-stat-row">
+                        <span class="dash-stat-row-left">
+                            <v-icon small color="info">mdi-account-plus-outline</v-icon>
+                            <?php echo html_escape(t('New users (30 days)')); ?>
+                        </span>
+                        <span class="dash-stat-row-val">{{ formatNumber(users.this_month) }}</span>
                     </div>
-
-                    <v-divider class="my-3"></v-divider>
-
-                    <div class="d-flex align-center">
-                        <div class="text-h5 font-weight-medium warning--text mr-4" style="width: 80px;">{{ formatNumber(inactiveUsersCount) }}</div>
-                        <div class="d-flex align-center">
-                            <v-icon class="mr-2" color="warning">mdi-account-alert</v-icon>
-                            <div>
-                                <div class="text-body-2 grey--text"><?php echo t('Pending activation'); ?></div>
-                            </div>
-                        </div>
+                    <div class="dash-stat-row">
+                        <span class="dash-stat-row-left">
+                            <v-icon small color="grey">mdi-account-off-outline</v-icon>
+                            <?php echo html_escape(t('Users without projects')); ?>
+                        </span>
+                        <span class="dash-stat-row-val">{{ formatNumber(users.no_projects) }}</span>
                     </div>
-                </v-card-text>
-            </v-card>
-        </v-col>
-    </v-row>
+                    <div class="dash-stat-row">
+                        <span class="dash-stat-row-left">
+                            <v-icon small color="warning">mdi-account-alert-outline</v-icon>
+                            <?php echo html_escape(t('Pending activation')); ?>
+                        </span>
+                        <span class="dash-stat-row-val">{{ formatNumber(inactiveUsersCount) }}</span>
+                    </div>
+                </div>
+            </div>
+        </v-card>
+    </div>
+</script>
+
+<script type="text/x-template" id="catalog-key-alert-template">
+    <div v-if="warnings.length || keyMissing || result" class="dash-key-alerts">
+        <div v-if="warnings.length" class="schemas-note dash-key-alert" :class="hasError ? 'is-error' : 'is-warning'" role="alert">
+            <span class="dash-key-icon" aria-hidden="true">
+                <v-icon size="24">{{ hasError ? 'mdi-alert-circle-outline' : 'mdi-alert-outline' }}</v-icon>
+            </span>
+            <div class="dash-key-body">
+                <div class="dash-key-title"><?php echo html_escape(t('Catalog credentials key')); ?></div>
+                <div v-for="warning in warnings" :key="warning.id" class="dash-key-msg">{{ warning.message }}</div>
+                <div class="dash-key-foot"><?php echo html_escape(t('Details are written to the application log.')); ?></div>
+            </div>
+            <div v-if="canCreate" class="dash-key-actions">
+                <v-btn class="page-btn dash-key-btn" outlined small :loading="creating" @click="createKey">
+                    <?php echo html_escape(t('Create key now')); ?>
+                </v-btn>
+            </div>
+        </div>
+        <div v-else-if="keyMissing" class="schemas-note dash-key-alert is-info" role="status">
+            <span class="dash-key-icon" aria-hidden="true">
+                <v-icon size="24">mdi-key-outline</v-icon>
+            </span>
+            <div class="dash-key-body">
+                <div class="dash-key-title"><?php echo html_escape(t('Catalog credentials key')); ?></div>
+                <div class="dash-key-msg"><?php echo html_escape(t('The catalog credentials key has not been created yet. It is created when the first catalog API key is saved, or you can create it now.')); ?></div>
+            </div>
+            <div class="dash-key-actions">
+                <v-btn class="page-btn dash-key-btn" outlined small :loading="creating" @click="createKey">
+                    <?php echo html_escape(t('Create key now')); ?>
+                </v-btn>
+            </div>
+        </div>
+        <div v-if="result" class="schemas-note dash-key-alert is-single" :class="result.success ? 'is-success' : 'is-error'" role="status">
+            <span class="dash-key-icon" aria-hidden="true">
+                <v-icon size="18">{{ result.success ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline' }}</v-icon>
+            </span>
+            <div class="dash-key-body">
+                <div class="dash-key-msg">{{ result.message }}</div>
+            </div>
+        </div>
+    </div>
 </script>
 
 <script type="text/x-template" id="system-status-section-template">
-    <v-row class="mt-4">
-        <v-col cols="12" md="6">
-            <v-card>
-                <v-card-title>
-                    <v-icon class="mr-2" color="info">mdi-information-outline</v-icon>
-                    <?php echo t('System Information'); ?>
-                </v-card-title>
-                <v-divider></v-divider>
-                <v-card-text>
-                    <v-row>
-                        <v-col cols="12" md="6">
-                            <div class="text-caption grey--text mb-1"><?php echo t('PHP Version'); ?></div>
-                            <div class="text-body-1 font-weight-medium">{{ system.php_version }}</div>
-                        </v-col>
-                        <v-col cols="12" md="6">
-                            <div class="text-caption grey--text mb-1"><?php echo t('Operating System'); ?></div>
-                            <div class="text-body-1 font-weight-medium">{{ system.os_type }}</div>
-                        </v-col>
-                        <v-col cols="12" md="6">
-                            <div class="text-caption grey--text mb-1"><?php echo t('PHP Memory Limit'); ?></div>
-                            <div class="text-body-1 font-weight-medium">{{ system.memory_limit }}</div>
-                        </v-col>
-                        <v-col cols="12" md="6">
-                            <div class="text-caption grey--text mb-1"><?php echo t('Upload Limit'); ?></div>
-                            <div class="text-body-1 font-weight-medium">{{ system.upload_limit }}</div>
-                        </v-col>
-                        <v-col cols="12" md="6">
-                            <div class="text-caption grey--text mb-1"><?php echo t('Post Limit'); ?></div>
-                            <div class="text-body-1 font-weight-medium">{{ system.post_limit }}</div>
-                        </v-col>
-                        <v-col cols="12" md="6">
-                            <div class="text-caption grey--text mb-1"><?php echo t('PHP Timezone'); ?></div>
-                            <div class="text-body-1 font-weight-medium">{{ system.timezone }}</div>
-                        </v-col>
-                    </v-row>
-                </v-card-text>
-            </v-card>
-        </v-col>
-
-        <v-col cols="12" md="6">
-            <v-card>
-                <v-card-title>
-                    <v-icon class="mr-2" color="primary">mdi-api</v-icon>
-                    <?php echo t('FastAPI Status'); ?>
-                </v-card-title>
-                <v-divider></v-divider>
-                <v-card-text class="pa-4">
-                    <div class="d-flex align-center mb-3">
-                        <v-icon size="32" class="mr-3" :color="fastapiStatus.color">{{ fastapiStatus.icon }}</v-icon>
+    <div>
+        <div class="dash-grid-2">
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('System Information')); ?></h2>
+                </div>
+                <div class="dash-card-body">
+                    <div class="dash-kv-grid">
                         <div>
-                            <div class="text-h5 font-weight-medium">{{ fastapiStatus.label }}</div>
-                            <div class="text-body-2 grey--text">{{ fastapiStatus.message }}</div>
+                            <div class="dash-kv-label"><?php echo html_escape(t('PHP Version')); ?></div>
+                            <div class="dash-kv-value">{{ system.php_version }}</div>
+                        </div>
+                        <div>
+                            <div class="dash-kv-label"><?php echo html_escape(t('Operating System')); ?></div>
+                            <div class="dash-kv-value">{{ system.os_type }}</div>
+                        </div>
+                        <div>
+                            <div class="dash-kv-label"><?php echo html_escape(t('PHP Memory Limit')); ?></div>
+                            <div class="dash-kv-value">{{ system.memory_limit }}</div>
+                        </div>
+                        <div>
+                            <div class="dash-kv-label"><?php echo html_escape(t('Upload Limit')); ?></div>
+                            <div class="dash-kv-value">{{ system.upload_limit }}</div>
+                        </div>
+                        <div>
+                            <div class="dash-kv-label"><?php echo html_escape(t('Post Limit')); ?></div>
+                            <div class="dash-kv-value">{{ system.post_limit }}</div>
+                        </div>
+                        <div>
+                            <div class="dash-kv-label"><?php echo html_escape(t('PHP Timezone')); ?></div>
+                            <div class="dash-kv-value">{{ system.timezone }}</div>
+                        </div>
+                    </div>
+                </div>
+            </v-card>
+
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('FastAPI Status')); ?></h2>
+                </div>
+                <div class="dash-card-body">
+                    <div class="dash-status-head">
+                        <v-icon size="24" :color="fastapiStatus.color">{{ fastapiStatus.icon }}</v-icon>
+                        <div>
+                            <div class="dash-status-title">{{ fastapiStatus.label }}</div>
+                            <div class="dash-status-sub">{{ fastapiStatus.message }}</div>
                         </div>
                     </div>
 
-                    <v-divider class="my-3"></v-divider>
-
-                    <div class="text-caption grey--text mb-1"><?php echo t('FastAPI URL'); ?></div>
-                    <div class="text-body-2 font-weight-medium mb-2">
-                        <code>{{ fastapiStatus.base_url || '<?php echo t('Not configured'); ?>' }}</code>
+                    <div class="dash-kv-grid" style="margin-bottom: 14px;">
+                        <div>
+                            <div class="dash-kv-label"><?php echo html_escape(t('FastAPI URL')); ?></div>
+                            <div class="dash-kv-value"><code class="dash-code">{{ fastapiStatus.base_url || '<?php echo html_escape(t('Not configured')); ?>' }}</code></div>
+                        </div>
+                        <div>
+                            <div class="dash-kv-label"><?php echo html_escape(t('Queue Size')); ?></div>
+                            <div class="dash-kv-value">{{ queueSize !== null ? queueSize : '<?php echo html_escape(t('N/A')); ?>' }}</div>
+                        </div>
                     </div>
 
-                    <div class="text-caption grey--text mb-1"><?php echo t('Queue Size'); ?></div>
-                    <div class="text-body-1 font-weight-medium mb-3">
-                        {{ queueSize !== null ? queueSize : '<?php echo t('N/A'); ?>' }}
+                    <div class="dash-kv-label" style="margin-bottom: 6px;"><?php echo html_escape(t('Recent Jobs')); ?></div>
+                    <div v-if="hasFastApiJobs" style="max-height: 220px; overflow: auto; margin-bottom: 12px; border: 1px solid #eef0f5; border-radius: 6px;">
+                        <table class="page-table dash-table">
+                            <thead>
+                                <tr>
+                                    <th><?php echo html_escape(t('Job ID')); ?></th>
+                                    <th><?php echo html_escape(t('Type')); ?></th>
+                                    <th><?php echo html_escape(t('Status')); ?></th>
+                                    <th><?php echo html_escape(t('Created')); ?></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="job in fastapiJobs" :key="job.jobid">
+                                    <td><code class="dash-code">{{ job.jobid }}</code></td>
+                                    <td>{{ job.jobtype }}</td>
+                                    <td>{{ job.status }}</td>
+                                    <td>{{ formatIsoDate(job.created_at) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
+                    <div v-else class="dash-text-muted" style="margin-bottom: 12px;"><?php echo html_escape(t('No active jobs.')); ?></div>
 
-                    <div class="text-caption grey--text mb-1"><?php echo t('Recent Jobs'); ?></div>
-                    <div v-if="hasFastApiJobs" class="mb-3" style="max-height:300px;overflow:auto;">
-                        <v-simple-table dense>
-                            <template v-slot:default>
-                                <thead>
-                                    <tr>
-                                        <th><?php echo t('Job ID'); ?></th>
-                                        <th><?php echo t('Type'); ?></th>
-                                        <th><?php echo t('Status'); ?></th>
-                                        <th><?php echo t('Created'); ?></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="job in fastapiJobs" :key="job.jobid">
-                                        <td><code class="text-caption">{{ job.jobid }}</code></td>
-                                        <td class="text-caption">{{ job.jobtype }}</td>
-                                        <td class="text-caption">{{ job.status }}</td>
-                                        <td class="text-caption">{{ formatIsoDate(job.created_at) }}</td>
-                                    </tr>
-                                </tbody>
-                            </template>
-                        </v-simple-table>
-                    </div>
-                    <div v-else class="text-body-2 grey--text mb-3"><?php echo t('No active jobs.'); ?></div>
-
-                    <div v-if="fastapiStatus.details" class="text-caption grey--text mb-1"><?php echo t('Raw Response'); ?></div>
-                    <pre v-if="fastapiStatus.details" class="grey lighten-4 pa-3" style="max-height: 150px; overflow:auto;">{{ fastapiStatus.details }}</pre>
-                </v-card-text>
+                    <template v-if="fastapiStatus.details">
+                        <div class="dash-kv-label" style="margin-bottom: 4px;"><?php echo html_escape(t('Raw Response')); ?></div>
+                        <pre class="dash-pre">{{ fastapiStatus.details }}</pre>
+                    </template>
+                </div>
             </v-card>
-        </v-col>
+        </div>
 
-        <v-col cols="12">
-            <v-card>
-                <v-card-title>
-                    <v-icon class="mr-2" color="orange">mdi-harddisk</v-icon>
-                    <?php echo t('Disk Space Usage'); ?>
-                </v-card-title>
-                <v-divider></v-divider>
-                <v-card-text v-if="diskSpace && diskSpace.available">
-                    <v-row>
-                        <v-col cols="12" md="6">
-                            <div class="text-caption grey--text mb-1"><?php echo t('Total space'); ?></div>
-                            <div class="text-body-1 font-weight-medium">{{ diskSpace.total_formatted }}</div>
-                        </v-col>
-                        <v-col cols="12" md="6">
-                            <div class="text-caption grey--text mb-1"><?php echo t('Used space'); ?></div>
-                            <div class="text-body-1 font-weight-medium">{{ diskSpace.used_formatted }}</div>
-                        </v-col>
-                        <v-col cols="12" md="6">
-                            <div class="text-caption grey--text mb-1"><?php echo t('Free space'); ?></div>
-                            <div class="text-body-1 font-weight-medium">{{ diskSpace.free_formatted }}</div>
-                        </v-col>
-                        <v-col cols="12" md="6">
-                            <div class="text-caption grey--text mb-1"><?php echo t('Usage'); ?></div>
-                            <v-progress-linear 
-                                :value="diskSpace.percentage" 
-                                :color="diskSpaceColor" 
-                                height="20"
-                                rounded>
-                                <template v-slot:default>
-                                    <strong class="white--text">{{ diskSpace.percentage }}%</strong>
-                                </template>
-                            </v-progress-linear>
-                        </v-col>
-                        <v-col cols="12">
-                            <div class="text-caption grey--text">
-                                <v-icon small>mdi-folder-outline</v-icon>
-                                <?php echo t('Storage Path'); ?>: {{ diskSpace.storage_path }}
-                            </div>
-                        </v-col>
-                    </v-row>
-                </v-card-text>
-                <v-card-text v-else class="text-center py-8">
-                    <v-icon size="64" color="grey lighten-1">mdi-alert-circle-outline</v-icon>
-                    <p class="grey--text mt-2">{{ diskSpace && diskSpace.error ? diskSpace.error : '<?php echo t('Disk space information unavailable'); ?>' }}</p>
-                </v-card-text>
-            </v-card>
-        </v-col>
-    </v-row>
+        <v-card class="page-card schemas-section">
+            <div class="page-card-head">
+                <h2 class="page-card-title"><?php echo html_escape(t('Disk Space Usage')); ?></h2>
+                <span v-if="diskSpace && diskSpace.available" class="dash-card-meta">{{ diskSpace.storage_path }}</span>
+            </div>
+            <div v-if="diskSpace && diskSpace.available" class="dash-card-body">
+                <div class="dash-kv-grid is-4">
+                    <div>
+                        <div class="dash-kv-label"><?php echo html_escape(t('Total space')); ?></div>
+                        <div class="dash-kv-value">{{ diskSpace.total_formatted }}</div>
+                    </div>
+                    <div>
+                        <div class="dash-kv-label"><?php echo html_escape(t('Used space')); ?></div>
+                        <div class="dash-kv-value">{{ diskSpace.used_formatted }}</div>
+                    </div>
+                    <div>
+                        <div class="dash-kv-label"><?php echo html_escape(t('Free space')); ?></div>
+                        <div class="dash-kv-value">{{ diskSpace.free_formatted }}</div>
+                    </div>
+                    <div>
+                        <div class="dash-kv-label"><?php echo html_escape(t('Usage')); ?> ({{ diskSpace.percentage }}%)</div>
+                        <v-progress-linear
+                            :value="diskSpace.percentage"
+                            :color="diskSpaceColor"
+                            height="10"
+                            rounded
+                            style="margin-top: 6px;"
+                        ></v-progress-linear>
+                    </div>
+                </div>
+            </div>
+            <div v-else class="dash-empty">
+                {{ diskSpace && diskSpace.error ? diskSpace.error : '<?php echo html_escape(t('Disk space information unavailable')); ?>' }}
+            </div>
+        </v-card>
+    </div>
 </script>
 
 <script type="text/x-template" id="dashboard-home-template">
-    <v-container class="pa-4">
+    <div style="position: relative;">
+        <div class="projects-head">
+            <div>
+                <h1 class="projects-title">
+                    <?php echo html_escape(t('Dashboard')); ?>
+                    <?php if (defined('APP_VERSION')): ?>
+                        <span class="admin-version-badge">v<?php echo html_escape(APP_VERSION); ?></span>
+                    <?php endif; ?>
+                </h1>
+                <p class="projects-sub" v-if="lastUpdated">
+                    <?php echo html_escape(t('Last updated')); ?>: {{ lastUpdated }}
+                </p>
+            </div>
+            <div class="projects-head-actions">
+                <v-btn class="page-btn" outlined small :to="{ path: '/api-log-aggregates' }">
+                    <v-icon left small>mdi-traffic-light</v-icon>
+                    <?php echo html_escape(t('API Log Aggregates')); ?>
+                </v-btn>
+                <v-btn class="page-btn" outlined small :to="{ path: '/analytics-aggregates' }">
+                    <v-icon left small>mdi-table</v-icon>
+                    <?php echo html_escape(t('Analytics Aggregates')); ?>
+                </v-btn>
+                <v-btn
+                    class="page-btn"
+                    outlined
+                    small
+                    @click="refreshDashboard"
+                    :loading="refreshing"
+                    :disabled="refreshing"
+                    :title="'<?php echo html_escape(t('Refresh')); ?>'"
+                    :aria-label="'<?php echo html_escape(t('Refresh')); ?>'"
+                >
+                    <v-icon small>mdi-refresh</v-icon>
+                </v-btn>
+            </div>
+        </div>
 
-        <v-row class="mb-4">
-            <v-col cols="12" class="d-flex justify-space-between align-center">
-                <div>
-                    <h1 class="text-h4 font-weight-medium"><?php echo t('Dashboard'); ?></h1>
-                    <p class="text-caption grey--text mt-1" v-if="lastUpdated">
-                        <v-icon small>mdi-clock-outline</v-icon>
-                        <?php echo t('Last updated'); ?>: {{ lastUpdated }}
-                    </p>
-                </div>
-                <div class="d-flex align-center">
-                    <v-btn class="mr-2" text color="primary" :to="{ path: '/api-log-aggregates' }" href="#/api-log-aggregates">
-                        <v-icon left>mdi-traffic-light</v-icon>
-                    <?php echo t('API Log Aggregates'); ?>
-                    </v-btn>
-                    <v-btn class="mr-2" text color="primary" :to="{ path: '/analytics-aggregates' }" href="#/analytics-aggregates">
-                        <v-icon left>mdi-table</v-icon>
-                        <?php echo t('Analytics Aggregates'); ?>
-                    </v-btn>
-                    <v-btn 
-                        color="primary" 
-                        icon
-                        @click="refreshDashboard"
-                        :loading="refreshing"
-                        :disabled="refreshing">
-                        <v-icon>mdi-refresh</v-icon>
-                    </v-btn>
-                </div>
-            </v-col>
-        </v-row>
+        <catalog-key-alert></catalog-key-alert>
 
         <dashboard-overview :stats="stats"></dashboard-overview>
 
@@ -742,15 +600,10 @@
                 :top-pages="analyticsTopPages"
             ></analytics-section>
         </template>
-        <template v-else>
-            <v-row class="mt-4">
-                <v-col cols="12">
-                    <v-alert type="info" outlined>
-                        <?php echo t('Analytics data is not available. Please ensure tracking is configured.'); ?>
-                    </v-alert>
-                </v-col>
-            </v-row>
-        </template>
+        <div v-else class="schemas-note is-info" role="status">
+            <v-icon small>mdi-information-outline</v-icon>
+            <div><?php echo html_escape(t('Analytics data is not available. Please ensure tracking is configured.')); ?></div>
+        </div>
 
         <activity-section
             :activity="stats.activity"
@@ -772,279 +625,241 @@
         ></api-logs-section>
 
         <v-overlay :value="loading" absolute>
-            <v-progress-circular 
-                indeterminate 
-                color="primary" 
-                size="64">
-            </v-progress-circular>
+            <v-progress-circular indeterminate color="primary" size="40"></v-progress-circular>
         </v-overlay>
-    </v-container>
+    </div>
 </script>
 
 <script type="text/x-template" id="analytics-aggregates-template">
-    <v-container class="pa-4">
-        <v-row class="mb-4">
-            <v-col cols="12" class="d-flex justify-space-between align-center">
-                <div>
-                    <h1 class="text-h4 font-weight-medium"><?php echo t('Analytics Aggregation'); ?></h1>
-                    <p class="text-caption grey--text mt-1">
-                        <?php echo t('Manage analytics aggregation jobs and view status.'); ?>
-                    </p>
+    <div>
+        <router-link to="/" class="members-back">
+            <v-icon small>mdi-arrow-left</v-icon>
+            <span><?php echo html_escape(t('Back to Dashboard')); ?></span>
+        </router-link>
+
+        <div class="projects-head">
+            <div>
+                <h1 class="projects-title"><?php echo html_escape(t('Analytics Aggregation')); ?></h1>
+                <p class="projects-sub"><?php echo html_escape(t('Manage analytics aggregation jobs and view status.')); ?></p>
+            </div>
+            <div class="projects-head-actions">
+                <v-btn class="page-btn" outlined small :to="{ path: '/api-log-aggregates' }">
+                    <v-icon left small>mdi-traffic-light</v-icon>
+                    <?php echo html_escape(t('API Log Aggregates')); ?>
+                </v-btn>
+                <v-btn class="page-btn" outlined small @click="refreshStatus" :loading="loadingStatus" :disabled="loadingStatus" :aria-label="'<?php echo html_escape(t('Refresh')); ?>'">
+                    <v-icon small>mdi-refresh</v-icon>
+                </v-btn>
+            </div>
+        </div>
+
+        <div class="dash-grid-main">
+            <div class="dash-stack">
+                <v-card class="page-card schemas-section">
+                    <div class="page-card-head">
+                        <h2 class="page-card-title"><?php echo html_escape(t('Aggregation Status')); ?></h2>
+                    </div>
+                    <div class="dash-card-body" v-if="loadingStatus">
+                        <v-skeleton-loader type="table-heading, text, table-tbody"></v-skeleton-loader>
+                    </div>
+                    <div class="dash-card-body" v-else-if="statusError">
+                        <div class="schemas-note is-error" role="alert">{{ statusError }}</div>
+                    </div>
+                    <table v-else class="page-table dash-table">
+                        <tbody>
+                            <tr>
+                                <th><?php echo html_escape(t('Last Aggregated Date')); ?></th>
+                                <td class="is-num">{{ statusDisplay.lastAggregated }}</td>
+                            </tr>
+                            <tr>
+                                <th><?php echo html_escape(t('Total Raw Events')); ?></th>
+                                <td class="is-num">{{ statusDisplay.totalRawEvents }}</td>
+                            </tr>
+                            <tr>
+                                <th><?php echo html_escape(t('Aggregated Day Rows')); ?></th>
+                                <td class="is-num">{{ statusDisplay.aggregatedDays }}</td>
+                            </tr>
+                            <tr>
+                                <th><?php echo html_escape(t('Events Pending Cleanup')); ?></th>
+                                <td class="is-num" :class="statusDisplay.oldEvents > 0 ? 'dash-text-error' : ''">{{ statusDisplay.oldEventsFormatted }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </v-card>
+
+                <v-card class="page-card schemas-section">
+                    <div class="page-card-head">
+                        <h2 class="page-card-title"><?php echo html_escape(t('Run Aggregation')); ?></h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <div v-if="successMessage" class="schemas-note is-info" role="status">{{ successMessage }}</div>
+                        <div v-if="runError" class="schemas-note is-error" role="alert">{{ runError }}</div>
+
+                        <v-checkbox
+                            v-model="includeCleanup"
+                            dense
+                            hide-details
+                            style="margin-top: 0; margin-bottom: 16px;"
+                            :label="'<?php echo html_escape(t('Also run cleanup (archive and purge raw data older than 90 days)')); ?>'"
+                        ></v-checkbox>
+
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="runAggregation" :loading="running" :disabled="running">
+                            <v-icon left small>mdi-play</v-icon>
+                            <?php echo html_escape(t('Start Aggregation')); ?>
+                        </v-btn>
+                    </div>
+                </v-card>
+            </div>
+
+            <v-card class="page-card schemas-section" style="align-self: start;">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('Notes')); ?></h2>
                 </div>
-                <div class="d-flex align-center">
-                    <v-btn class="mr-2" text color="primary" :to="{ path: '/' }" href="#/">
-                        <v-icon left>mdi-view-dashboard-outline</v-icon>
-                        <?php echo t('Back to Dashboard'); ?>
-                    </v-btn>
-                    <v-btn class="mr-2" text color="primary" :to="{ path: '/api-log-aggregates' }" href="#/api-log-aggregates">
-                        <v-icon left>mdi-traffic-light</v-icon>
-                    <?php echo t('API Log Aggregates'); ?>
-                    </v-btn>
-                    <v-btn color="primary" icon @click="refreshStatus" :loading="loadingStatus" :disabled="loadingStatus">
-                        <v-icon>mdi-refresh</v-icon>
-                    </v-btn>
+                <div class="dash-card-body">
+                    <ul class="dash-notes-list">
+                        <li><?php echo html_escape(t('Aggregation processes raw analytics events into daily summaries for performance.')); ?></li>
+                        <li><?php echo html_escape(t('To keep dashboards accurate, run aggregation regularly (daily via cron recommended).')); ?></li>
+                        <li><?php echo html_escape(t('Cleanup archives raw logs older than 90 days before removing them.')); ?></li>
+                        <li><?php echo html_escape(t('Run via CLI:')); ?> <code class="dash-code">php index.php api/analytics/aggregate</code></li>
+                        <li><?php echo html_escape(t('use API:')); ?> <code class="dash-code"><?php echo html_escape(site_url('api/analytics/aggregate')); ?></code></li>
+                    </ul>
                 </div>
-            </v-col>
-        </v-row>
-
-        <v-row>
-            <v-col cols="12" md="8">
-                <v-card>
-                    <v-card-title>
-                        <v-icon class="mr-2" color="primary">mdi-calendar-check</v-icon>
-                        <?php echo t('Aggregation Status'); ?>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text>
-                        <v-skeleton-loader type="table-heading, text, table-tbody" v-if="loadingStatus"></v-skeleton-loader>
-                        <div v-else>
-                            <v-alert type="error" dense outlined v-if="statusError">
-                                {{ statusError }}
-                            </v-alert>
-                            <v-simple-table>
-                                <tbody>
-                                    <tr>
-                                        <th class="text-left"><?php echo t('Last Aggregated Date'); ?></th>
-                                        <td>{{ statusDisplay.lastAggregated }}</td>
-                                    </tr>
-                                    <tr>
-                                        <th class="text-left"><?php echo t('Total Raw Events'); ?></th>
-                                        <td>{{ statusDisplay.totalRawEvents }}</td>
-                                    </tr>
-                                    <tr>
-                                        <th class="text-left"><?php echo t('Aggregated Day Rows'); ?></th>
-                                        <td>{{ statusDisplay.aggregatedDays }}</td>
-                                    </tr>
-                                    <tr>
-                                        <th class="text-left"><?php echo t('Events Pending Cleanup'); ?></th>
-                                        <td>
-                                            <span :class="statusDisplay.oldEvents > 0 ? 'error--text' : ''">
-                                                {{ statusDisplay.oldEventsFormatted }}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </v-simple-table>
-                        </div>
-                    </v-card-text>
-                </v-card>
-
-                <v-card class="mt-4">
-                    <v-card-title>
-                        <v-icon class="mr-2" color="info">mdi-play-circle-outline</v-icon>
-                        <?php echo t('Run Aggregation'); ?>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text>
-                        <v-alert type="success" dense outlined v-if="successMessage">
-                            {{ successMessage }}
-                        </v-alert>
-                        <v-alert type="error" dense outlined v-if="runError">
-                            {{ runError }}
-                        </v-alert>
-
-                        <v-form>
-                            <v-checkbox
-                                v-model="includeCleanup"
-                                :label="'<?php echo t('Also run cleanup (archive and purge raw data older than 90 days)'); ?>'">
-                            </v-checkbox>
-                        </v-form>
-                        <div class="d-flex align-center mt-4">
-                            <v-btn color="primary" @click="runAggregation" :loading="running" :disabled="running">
-                                <v-icon left>mdi-play</v-icon>
-                                <?php echo t('Start Aggregation'); ?>
-                            </v-btn>
-                            <v-spacer></v-spacer>
-                            <v-btn text color="primary" :to="{ path: '/' }" href="#/">
-                                <v-icon left>mdi-view-dashboard-outline</v-icon>
-                                <?php echo t('Back to Dashboard'); ?>
-                            </v-btn>
-                        </div>
-                    </v-card-text>
-                </v-card>
-            </v-col>
-
-            <v-col cols="12" md="4">
-                <v-card>
-                    <v-card-title>
-                        <v-icon class="mr-2" color="grey">mdi-information-outline</v-icon>
-                        <?php echo t('Notes'); ?>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text>
-                        <ul class="pl-4">
-                            <li><?php echo t('Aggregation processes raw analytics events into daily summaries for performance.'); ?></li>
-                            <li><?php echo t('To keep dashboards accurate, run aggregation regularly (daily via cron recommended).'); ?></li>
-                            <li><?php echo t('Cleanup archives raw logs older than 90 days before removing them.'); ?></li>
-                            <li><?php echo t('Run via CLI:'); ?> <code style="font-weight:bold;">php index.php api/analytics/aggregate</code></li>
-                            <li><?php echo t('use API:'); ?> <code style="font-weight:bold;"><?php echo site_url('api/analytics/aggregate'); ?></code></li>
-                        </ul>
-                    </v-card-text>
-                </v-card>
-            </v-col>
-        </v-row>
-    </v-container>
+            </v-card>
+        </div>
+    </div>
 </script>
 
 <script type="text/x-template" id="api-logs-aggregates-template">
-    <v-container class="pa-4">
-        <v-row class="mb-4">
-            <v-col cols="12" class="d-flex justify-space-between align-center">
-                <div>
-                    <h1 class="text-h4 font-weight-medium"><?php echo t('API Logs Aggregation'); ?></h1>
-                    <p class="text-caption grey--text mt-1">
-                        <?php echo t('Summarize API request logs for dashboard reporting.'); ?>
-                    </p>
+    <div style="position: relative;">
+        <router-link to="/" class="members-back">
+            <v-icon small>mdi-arrow-left</v-icon>
+            <span><?php echo html_escape(t('Back to Dashboard')); ?></span>
+        </router-link>
+
+        <div class="projects-head">
+            <div>
+                <h1 class="projects-title"><?php echo html_escape(t('API Logs Aggregation')); ?></h1>
+                <p class="projects-sub"><?php echo html_escape(t('Summarize API request logs for dashboard reporting.')); ?></p>
+            </div>
+            <div class="projects-head-actions">
+                <v-btn class="page-btn" outlined small :to="{ path: '/analytics-aggregates' }">
+                    <v-icon left small>mdi-table</v-icon>
+                    <?php echo html_escape(t('Analytics Aggregates')); ?>
+                </v-btn>
+                <v-btn class="page-btn" outlined small @click="refreshStatus" :loading="loadingStatus" :disabled="loadingStatus" :aria-label="'<?php echo html_escape(t('Refresh')); ?>'">
+                    <v-icon small>mdi-refresh</v-icon>
+                </v-btn>
+            </div>
+        </div>
+
+        <div class="dash-grid-main">
+            <div class="dash-stack">
+                <v-card class="page-card schemas-section">
+                    <div class="page-card-head">
+                        <h2 class="page-card-title"><?php echo html_escape(t('Aggregation Status')); ?></h2>
+                    </div>
+                    <div class="dash-card-body" v-if="loadingStatus">
+                        <v-skeleton-loader type="table-heading, text, table-tbody"></v-skeleton-loader>
+                    </div>
+                    <div class="dash-card-body" v-else-if="statusError">
+                        <div class="schemas-note is-error" role="alert">{{ statusError }}</div>
+                    </div>
+                    <div class="dash-card-body" v-else-if="statusData && statusData.available === false">
+                        <div class="schemas-note is-info" role="status">{{ statusData.message || '<?php echo html_escape(t('API logs tables are unavailable.')); ?>' }}</div>
+                    </div>
+                    <table v-else-if="statusData && statusData.available" class="page-table dash-table">
+                        <tbody>
+                            <tr>
+                                <th><?php echo html_escape(t('Last Aggregated Date')); ?></th>
+                                <td class="is-num">{{ statusDisplay.lastAggregated }}</td>
+                            </tr>
+                            <tr>
+                                <th><?php echo html_escape(t('Total Raw Logs')); ?></th>
+                                <td class="is-num">{{ statusDisplay.totalRawLogs }}</td>
+                            </tr>
+                            <tr>
+                                <th><?php echo html_escape(t('Daily Rollup Rows')); ?></th>
+                                <td class="is-num">{{ statusDisplay.dailyRows }}</td>
+                            </tr>
+                            <tr>
+                                <th><?php echo html_escape(t('IP Rollup Rows')); ?></th>
+                                <td class="is-num">{{ statusDisplay.ipRows }}</td>
+                            </tr>
+                            <tr>
+                                <th><?php echo html_escape(t('User/API Key Rows')); ?></th>
+                                <td class="is-num">{{ statusDisplay.userRows }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </v-card>
+
+                <v-card class="page-card schemas-section">
+                    <div class="page-card-head">
+                        <h2 class="page-card-title"><?php echo html_escape(t('Run API Logs Aggregation')); ?></h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <div v-if="successMessage" class="schemas-note is-info" role="status">{{ successMessage }}</div>
+                        <div v-if="runError" class="schemas-note is-error" role="alert">{{ runError }}</div>
+
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="runAggregation" :loading="running" :disabled="running">
+                            <v-icon left small>mdi-play</v-icon>
+                            <?php echo html_escape(t('Start Aggregation')); ?>
+                        </v-btn>
+                    </div>
+                </v-card>
+            </div>
+
+            <v-card class="page-card schemas-section" style="align-self: start;">
+                <div class="page-card-head">
+                    <h2 class="page-card-title"><?php echo html_escape(t('Notes')); ?></h2>
                 </div>
-                <div class="d-flex align-center">
-                    <v-btn class="mr-2" text color="primary" :to="{ path: '/' }" href="#/">
-                        <v-icon left>mdi-view-dashboard-outline</v-icon>
-                        <?php echo t('Back to Dashboard'); ?>
-                    </v-btn>
-                    <v-btn class="mr-2" text color="primary" :to="{ path: '/analytics-aggregates' }" href="#/analytics-aggregates">
-                        <v-icon left>mdi-table</v-icon>
-                        <?php echo t('Analytics Aggregates'); ?>
-                    </v-btn>
-                    <v-btn color="primary" icon @click="refreshStatus" :loading="loadingStatus" :disabled="loadingStatus">
-                        <v-icon>mdi-refresh</v-icon>
-                    </v-btn>
+                <div class="dash-card-body">
+                    <ul class="dash-notes-list">
+                        <li><?php echo html_escape(t('Rollups generate daily summaries for API endpoints, IP addresses, and users.')); ?></li>
+                        <li><?php echo html_escape(t('Run regularly to keep dashboard metrics accurate (cron recommended).')); ?></li>
+                        <li><?php echo html_escape(t('Run via CLI:')); ?> <code class="dash-code">php index.php api/analytics/api_logs_aggregate</code></li>
+                        <li><?php echo html_escape(t('Use API:')); ?> <code class="dash-code"><?php echo html_escape(site_url('api/analytics/api_logs_aggregate')); ?></code></li>
+                    </ul>
                 </div>
-            </v-col>
-        </v-row>
-
-        <v-row>
-            <v-col cols="12" md="8">
-                <v-card>
-                    <v-card-title>
-                        <v-icon class="mr-2" color="primary">mdi-calendar-check</v-icon>
-                        <?php echo t('Aggregation Status'); ?>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text>
-                        <v-skeleton-loader type="table-heading, text, table-tbody" v-if="loadingStatus"></v-skeleton-loader>
-                        <div v-else>
-                            <v-alert type="error" dense outlined v-if="statusError">
-                                {{ statusError }}
-                            </v-alert>
-                            <v-alert type="info" dense outlined v-if="statusData && statusData.available === false">
-                                {{ statusData.message || '<?php echo t('API logs tables are unavailable.'); ?>' }}
-                            </v-alert>
-                            <template v-if="statusData && statusData.available">
-                                <v-simple-table>
-                                    <tbody>
-                                        <tr>
-                                            <th class="text-left"><?php echo t('Last Aggregated Date'); ?></th>
-                                            <td>{{ statusDisplay.lastAggregated }}</td>
-                                        </tr>
-                                        <tr>
-                                            <th class="text-left"><?php echo t('Total Raw Logs'); ?></th>
-                                            <td>{{ statusDisplay.totalRawLogs }}</td>
-                                        </tr>
-                                        <tr>
-                                            <th class="text-left"><?php echo t('Daily Rollup Rows'); ?></th>
-                                            <td>{{ statusDisplay.dailyRows }}</td>
-                                        </tr>
-                                        <tr>
-                                            <th class="text-left"><?php echo t('IP Rollup Rows'); ?></th>
-                                            <td>{{ statusDisplay.ipRows }}</td>
-                                        </tr>
-                                        <tr>
-                                            <th class="text-left"><?php echo t('User/API Key Rows'); ?></th>
-                                            <td>{{ statusDisplay.userRows }}</td>
-                                        </tr>
-                                    </tbody>
-                                </v-simple-table>
-                            </template>
-                        </div>
-                    </v-card-text>
-                </v-card>
-
-                <v-card class="mt-4">
-                    <v-card-title>
-                        <v-icon class="mr-2" color="info">mdi-play-circle-outline</v-icon>
-                        <?php echo t('Run API Logs Aggregation'); ?>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text>
-                        <v-alert type="success" dense outlined v-if="successMessage">
-                            {{ successMessage }}
-                        </v-alert>
-                        <v-alert type="error" dense outlined v-if="runError">
-                            {{ runError }}
-                        </v-alert>
-
-                        <div class="d-flex align-center mt-4">
-                            <v-btn color="primary" @click="runAggregation" :loading="running" :disabled="running">
-                                <v-icon left>mdi-play</v-icon>
-                                <?php echo t('Start Aggregation'); ?>
-                            </v-btn>
-                            <v-spacer></v-spacer>
-                            <v-btn text color="primary" :to="{ path: '/analytics-aggregates' }" href="#/analytics-aggregates">
-                                <v-icon left>mdi-table</v-icon>
-                                <?php echo t('Analytics Aggregates'); ?>
-                            </v-btn>
-                        </div>
-                    </v-card-text>
-                </v-card>
-            </v-col>
-
-            <v-col cols="12" md="4">
-                <v-card>
-                    <v-card-title>
-                        <v-icon class="mr-2" color="grey">mdi-information-outline</v-icon>
-                        <?php echo t('Notes'); ?>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text>
-                        <ul class="pl-4">
-                            <li><?php echo t('Rollups generate daily summaries for API endpoints, IP addresses, and users.'); ?></li>
-                            <li><?php echo t('Run regularly to keep dashboard metrics accurate (cron recommended).'); ?></li>
-                            <li><?php echo t('Run via CLI:'); ?> <code style="font-weight:bold;">php index.php api/analytics/api_logs_aggregate</code></li>
-                            <li><?php echo t('Use API:'); ?> <code style="font-weight:bold;"><?php echo site_url('api/analytics/api_logs_aggregate'); ?></code></li>
-                        </ul>
-                    </v-card-text>
-                </v-card>
-            </v-col>
-        </v-row>
+            </v-card>
+        </div>
 
         <v-overlay :value="running" absolute>
-            <v-progress-circular indeterminate color="primary" size="64"></v-progress-circular>
+            <v-progress-circular indeterminate color="primary" size="40"></v-progress-circular>
         </v-overlay>
-    </v-container>
+    </div>
 </script>
 
-<div id="dashboard-app" class="dashboard-component">
+<div id="app" data-app>
+  <div class="wrapper">
     <v-app>
+      <vue-global-site-header></vue-global-site-header>
+      <global-sidebar active="admin"></global-sidebar>
+
+      <div class="container-fluid projects-page admin-page dash-page" v-cloak>
+        <?php $this->load->view('admin/_nav', array('active' => 'dashboard')); ?>
         <router-view></router-view>
+      </div>
     </v-app>
+  </div>
 </div>
 
 <!-- Vue.js and Vuetify -->
 <script src="<?php echo base_url('vue-app/assets/vue.min.js'); ?>"></script>
 <script src="<?php echo base_url('vue-app/assets/vue-router.min.js'); ?>"></script>
 <script src="<?php echo base_url('vue-app/assets/vuetify.min.js'); ?>"></script>
+<script src="<?php echo base_url('vue-app/assets/vue-i18n.min.js'); ?>"></script>
 <script src="<?php echo base_url('vue-app/assets/axios.min.js'); ?>"></script>
 <script src="<?php echo base_url('vue-app/assets/chart.min.js'); ?>"></script>
+<script>
+<?php echo $this->load->view('editor_common/global-site-header-component.js', null, true); ?>
+<?php echo $this->load->view('editor_common/global-sidebar-component.js', null, true); ?>
+
+const dashboard_i18n = new VueI18n({
+    locale: 'default',
+    messages: { default: <?php echo json_encode($translations, JSON_HEX_APOS | JSON_HEX_TAG); ?> }
+});
+</script>
 <script>
 window.DashboardI18n = {
     PAGE_VIEWS: '<?php echo t('Page Views'); ?>',
@@ -1479,6 +1294,51 @@ Vue.component('analytics-section', AnalyticsSection);
 Vue.component('api-logs-section', ApiLogsSection);
 Vue.component('activity-section', ActivitySection);
 Vue.component('system-status-section', SystemStatusSection);
+
+const CatalogKeyAlert = {
+    template: '#catalog-key-alert-template',
+    data() {
+        return { warnings: [], canCreate: false, keyMissing: false, creating: false, result: null };
+    },
+    computed: {
+        hasError() {
+            return this.warnings.some(w => w.level === 'error');
+        }
+    },
+    mounted() {
+        this.load();
+    },
+    methods: {
+        async load() {
+            try {
+                const response = await axios.get('<?php echo site_url('api/dashboard/catalog_key'); ?>');
+                const data = response.data && response.data.success ? (response.data.data || {}) : {};
+                this.warnings = data.warnings || [];
+                this.canCreate = !!data.can_create;
+                this.keyMissing = !!data.key_missing;
+            } catch (error) {
+                // Not a site administrator (403) or check unavailable: show nothing
+                this.warnings = [];
+                this.canCreate = false;
+                this.keyMissing = false;
+            }
+        },
+        async createKey() {
+            this.creating = true;
+            this.result = null;
+            try {
+                const response = await axios.post('<?php echo site_url('api/dashboard/catalog_key'); ?>');
+                this.result = { success: !!response.data.success, message: response.data.message };
+            } catch (error) {
+                const data = error.response && error.response.data ? error.response.data : {};
+                this.result = { success: false, message: data.message || <?php echo json_encode(t('The catalog credentials key could not be created.')); ?> };
+            }
+            this.creating = false;
+            await this.load();
+        }
+    }
+};
+Vue.component('catalog-key-alert', CatalogKeyAlert);
 
 const DashboardHome = {
     template: '#dashboard-home-template',
@@ -1939,18 +1799,20 @@ const router = new VueRouter({
 });
 
 new Vue({
-    el: '#dashboard-app',
+    el: '#app',
+    i18n: dashboard_i18n,
     vuetify: new Vuetify({
         theme: {
             themes: {
                 light: {
-                    primary: '#1976D2',
+                    primary: '#526bc7',
+                    'primary-dark': '#0c1a4d',
                     secondary: '#424242',
                     accent: '#82B1FF',
-                    error: '#FF5252',
-                    warning: '#FB8C00',
-                    info: '#2196F3',
-                    success: '#4CAF50'
+                    error: '#b42318',
+                    warning: '#b54708',
+                    info: '#526bc7',
+                    success: '#067647'
                 }
             }
         }
@@ -1958,3 +1820,5 @@ new Vue({
     router
 });
 </script>
+</body>
+</html>
