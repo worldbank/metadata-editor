@@ -678,5 +678,27 @@ $lang['notification_new_owner'] = 'Nouveau propriétaire';
 $lang['assessment_monthly_usage'] = 'Utilisation du site ce mois-ci : {used} sur {limit}.';
 $lang['assessment_monthly_unlimited'] = 'Aucune limite mensuelle d\'évaluations n\'est configurée.';
 
+$lang['nav_workspace'] = 'Espace de travail';
+$lang['nav_library'] = 'Bibliothèque';
+$lang['nav_activity'] = 'Activité';
+$lang['nav_settings'] = 'Paramètres';
+$lang['projects'] = 'Projets';
+$lang['collections'] = 'Collections';
+$lang['schemas'] = 'Schémas';
+$lang['codelists'] = 'Listes de codes';
+$lang['data_structures'] = 'Structures de données';
+$lang['issues'] = 'Problèmes';
+$lang['publishing_queue'] = 'File de publication';
+$lang['my_jobs'] = 'Mes tâches';
+$lang['main_menu'] = 'Menu principal';
+$lang['collapse_menu'] = 'Réduire le menu';
+$lang['expand_menu'] = 'Développer le menu';
+$lang['Users'] = 'Utilisateurs';
+$lang['Settings'] = 'Paramètres';
+$lang['Translate'] = 'Traduire';
+$lang['Audit Logs'] = 'Journaux d\'audit';
+$lang['Database Updates'] = 'Mises à jour de la base';
+$lang['form_update_fail'] = 'Vos modifications n\'ont pas pu être enregistrées.';
+
 /* End of file general_lang.php */
 /* Location: ./application/language/french/general_lang.php */

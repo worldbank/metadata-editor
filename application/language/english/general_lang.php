@@ -1369,5 +1369,18 @@ $lang['unused_tags'] = 'Unused';
 $lang['view_projects_with_tag'] = 'View projects with this tag';
 $lang['tag_in_use_cannot_delete'] = 'In use by projects — cannot be deleted';
 
+$lang['projects'] = 'Projects';
+$lang['collections'] = 'Collections';
+$lang['schemas'] = 'Schemas';
+$lang['issues'] = 'Issues';
+$lang['collapse_menu'] = 'Collapse menu';
+$lang['expand_menu'] = 'Expand menu';
+$lang['Users'] = 'Users';
+$lang['Settings'] = 'Settings';
+$lang['Translate'] = 'Translate';
+$lang['Audit Logs'] = 'Audit Logs';
+$lang['Database Updates'] = 'Database Updates';
+$lang['form_update_fail'] = 'Your changes could not be saved.';
+
 /* End of file general_lang.php */
 /* Location: ./application/language/english/general_lang.php */

@@ -11361,7 +11361,8 @@ select.profile-input {
     height: 34px;
 }
 
-.profile-field label.users-radio-option {
+.profile-field label.users-radio-option,
+label.users-radio-option {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -11579,4 +11580,184 @@ label.users-role-option input[type="checkbox"] {
     display: flex;
     justify-content: flex-end;
     padding-top: 4px;
+}
+
+/* Admin site configurations */
+.cfg-layout {
+    align-items: start;
+}
+
+.cfg-nav-card {
+    position: sticky;
+    top: 72px;
+    margin-bottom: 0;
+}
+
+.cfg-nav-link {
+    text-transform: none !important;
+}
+
+.cfg-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.cfg-sections > .schemas-section {
+    margin-bottom: 0;
+}
+
+.cfg-card {
+    scroll-margin-top: 72px;
+}
+
+.cfg-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.cfg-row {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 8px 20px;
+    align-items: start;
+    padding: 12px 0;
+    border-bottom: 1px solid #eef0f5;
+}
+
+.cfg-row:first-child {
+    padding-top: 0;
+}
+
+.cfg-row:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.cfg-row.is-stacked {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+
+.cfg-row-label label,
+.cfg-row-label > span {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: #1b2440;
+    line-height: 1.45;
+}
+
+.cfg-row-control {
+    min-width: 0;
+}
+
+.cfg-check-label {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    color: #1b2440;
+    line-height: 1.45;
+    cursor: pointer;
+}
+
+.cfg-check-label input[type="checkbox"] {
+    margin-top: 3px;
+    flex-shrink: 0;
+}
+
+.cfg-note {
+    margin: 4px 0 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #6b7188;
+}
+
+.cfg-card-foot {
+    margin-top: 10px;
+}
+
+.cfg-input-sm {
+    width: 120px !important;
+}
+
+.cfg-input-md {
+    width: 280px !important;
+    max-width: 100%;
+}
+
+.cfg-iso-select {
+    min-width: 220px;
+    height: 30px !important;
+    font-size: 12.5px !important;
+}
+
+.cfg-dir-text {
+    font-size: 12px;
+    text-transform: uppercase;
+    color: #5c6378;
+}
+
+.cfg-subtable-wrap {
+    border: 1px solid #e5e8f0;
+    border-radius: 8px;
+    overflow: auto;
+    transition: opacity 0.15s ease;
+}
+
+.cfg-subtable-wrap .page-table {
+    border: 0;
+    border-radius: 0;
+}
+
+.cfg-update-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.cfg-update-status {
+    font-size: 12.5px;
+    color: #5c6378;
+}
+
+.cfg-support-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 13px;
+}
+
+.cfg-support-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #3a4f9e;
+    text-decoration: none;
+}
+
+.cfg-support-links a:hover {
+    text-decoration: underline;
+}
+
+.cfg-email-output {
+    margin-top: 16px;
+    max-height: 360px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+@media (max-width: 860px) {
+    .cfg-nav-card {
+        position: static;
+    }
+
+    .cfg-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+    }
 }

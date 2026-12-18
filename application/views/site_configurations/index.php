@@ -1,542 +1,659 @@
-<style>
-.form-control{width:200px;display:inline;}
-.input-fixed-3{width:50px;display:inline;text-align:center;}
-.field{margin-bottom:15px;clear:both;}
-label{display:block;float:left;width:200px;}
-.field-note{font-style:italic;padding-left:5px;color:gray;}
-h2{font-size:1.2em;font-weight:bold;border-bottom:1px solid gainsboro;padding-bottom:2px;margin-bottom:10px;}
-.field-expanded,.always-visible{background-color:#F8F8F8;border:1px solid gainsboro;margin-top:5px;margin-bottom:10px;margin-right:8px;}
-.always-visible{padding:10px;}
-.field-expanded .field, .always-visible .field {padding:5px;}
-.field-expanded legend, .field-collapsed legend, .always-visible legend{background:white;padding-left:5px;padding-right:5px;font-weight:normal; cursor:pointer;}
-.field-collapsed{background:none; border:0px;border-top:1px solid gainsboro;margin-top:5px;margin-bottom:5px;}
-.field-collapsed legend {background-position:left top; }
+<?php
+$this->load->view('admin/_shell_start', array(
+    'page_title' => isset($page_title) ? $page_title : t('site_configurations'),
+    'active' => 'configurations',
+));
 
-.field-collapsed .field{display:none;}
-.field-expanded .field label, .always-visible label{font-weight:normal;}
-.instructions{font-weight:bold;}
+$error = $this->session->flashdata('error');
+$message = $this->session->flashdata('message');
+if (($message === '' || $message === null) && isset($this->message) && $this->message !== '') {
+    $message = $this->message;
+}
 
-</style>
-<div class="container-fluid mt-5">
-<h3 class="page-title"><?php echo t('site_configurations');?></h3>
+$_avail = isset($available_folders) && is_array($available_folders) ? $available_folders : array();
+$_map = isset($lang_mapping) && is_array($lang_mapping) ? $lang_mapping : array();
+$_iso = isset($iso_languages) && is_array($iso_languages) ? $iso_languages : array();
 
-<?php if (validation_errors() ) : ?>
-    <div class="alert alert-danger">
-	    <?php echo validation_errors(); ?>
-    </div>
+$_def_opts = array();
+foreach ($_avail as $_folder) {
+    $_di = isset($_map[$_folder]) ? $_map[$_folder] : null;
+    $_def_opts[$_folder] = $_di && !empty($_di['display']) ? $_di['display'] : ucfirst($_folder);
+}
+$_selected_lang = get_form_value('language', isset($language) ? $language : 'english');
+
+$_registry_schemas = isset($registry_schemas) && is_array($registry_schemas) ? $registry_schemas : array();
+$_enabled_uids = isset($enabled_project_schema_uids) && is_array($enabled_project_schema_uids) ? $enabled_project_schema_uids : array();
+$_all_enabled = !empty($enabled_project_schemas_all);
+
+$_sp = isset($editor_storage_path) ? (string) $editor_storage_path : '';
+$_appRoot = rtrim((string) realpath(FCPATH), DIRECTORY_SEPARATOR);
+$_spAbs = ($_sp !== '' && $_sp[0] !== '/') ? FCPATH . ltrim($_sp, '/') : $_sp;
+$_spResolved = $_spAbs !== '' ? (realpath($_spAbs) ?: $_spAbs) : '';
+$_spNorm = rtrim(str_replace('\\', '/', $_spResolved), '/');
+$_rootNorm = rtrim(str_replace('\\', '/', $_appRoot), '/');
+$_pathIsInApp = ($_spNorm !== '' && strpos($_spNorm . '/', $_rootNorm . '/') === 0);
+
+$_has_email_config = file_exists(APPPATH . '/config/email.php');
+$_mail_protocol = isset($mail_protocol) ? (string) $mail_protocol : 'mail';
+
+$sections = array(
+    array('id' => 'cfg-language', 'icon' => 'mdi-translate', 'label' => t('language')),
+    array('id' => 'cfg-access', 'icon' => 'mdi-account-cog-outline', 'label' => t('editor_user_access_settings')),
+    array('id' => 'cfg-features', 'icon' => 'mdi-tune-variant', 'label' => t('editor_features_settings')),
+    array('id' => 'cfg-storage', 'icon' => 'mdi-folder-outline', 'label' => t('editor_storage_settings')),
+    array('id' => 'cfg-analytics', 'icon' => 'mdi-chart-bar', 'label' => t('builtin_analytics_settings')),
+    array('id' => 'cfg-mail', 'icon' => 'mdi-email-outline', 'label' => t('mail_settings')),
+    array('id' => 'cfg-support', 'icon' => 'mdi-lifebuoy', 'label' => t('support_and_updates')),
+);
+?>
+
+<div class="projects-head">
+  <div>
+    <h1 class="projects-title"><?php echo html_escape(t('site_configurations')); ?></h1>
+  </div>
+  <div class="projects-head-actions">
+    <button type="submit" name="submit" value="<?php echo html_escape(t('update')); ?>" form="form_site_configurations" class="profile-btn is-primary">
+      <?php echo html_escape(t('update')); ?>
+    </button>
+  </div>
+</div>
+
+<?php if (validation_errors()): ?>
+  <div class="schemas-note is-error users-form-note" role="alert">
+    <?php echo validation_errors('<div>', '</div>'); ?>
+  </div>
 <?php endif; ?>
 
-<?php $error=$this->session->flashdata('error');?>
-<?php echo ($error!="") ? '<div class="alert alert-danger">'.$error.'</div>' : '';?>
+<?php if ($error !== '' && $error !== null): ?>
+  <div class="schemas-note is-error" role="alert"><?php echo html_escape($error); ?></div>
+<?php endif; ?>
 
-<?php $message=$this->session->flashdata('message');?>
-<?php echo ($message!="") ? '<div class="alert alert-success">'.$message.'</div>' : '';?>
+<?php if ($message !== '' && $message !== null): ?>
+  <div class="schemas-note is-success" role="status"><?php echo html_escape($message); ?></div>
+<?php endif; ?>
 
-<?php if (isset($this->message)):?>
-<?php echo ($this->message!="") ? '<div class="alert alert-success">'.$this->message.'</div>' : '';?>
-<?php endif;?>
+<div class="tr-edit-grid cfg-layout">
+  <v-card class="page-card schemas-section cfg-nav-card">
+    <nav class="tr-file-list" aria-label="<?php echo html_escape(t('site_configurations')); ?>">
+      <?php foreach ($sections as $idx => $sec): ?>
+        <a class="tr-file-item cfg-nav-link<?php echo $idx === 0 ? ' is-active' : ''; ?>" href="#<?php echo html_escape($sec['id']); ?>">
+          <span class="mdi <?php echo html_escape($sec['icon']); ?> tr-file-dot" aria-hidden="true"></span>
+          <span><?php echo html_escape($sec['label']); ?></span>
+        </a>
+      <?php endforeach; ?>
+    </nav>
+  </v-card>
 
+  <div class="cfg-sections">
+    <?php echo form_open('', array('id' => 'form_site_configurations', 'name' => 'form_site_configurations', 'class' => 'cfg-sections')); ?>
 
-<?php echo form_open('', 'id="form_site_configurations" name="form_site_configurations"');?>
+      <!-- Language -->
+      <v-card id="cfg-language" class="page-card schemas-section cfg-card">
+        <div class="page-card-head">
+          <h2 class="page-card-title"><?php echo html_escape(t('language')); ?></h2>
+        </div>
+        <div class="schemas-section-body cfg-rows">
+          <div class="cfg-row">
+            <div class="cfg-row-label">
+              <label for="language"><?php echo html_escape(t('default_language')); ?></label>
+            </div>
+            <div class="cfg-row-control">
+              <?php echo form_dropdown('language', $_def_opts, $_selected_lang, 'id="language" class="profile-input cfg-input-md"'); ?>
+              <p class="cfg-note"><?php echo html_escape(t('default_language_note')); ?></p>
+            </div>
+          </div>
 
-<div style="text-align:right;">
-	<input class="btn btn-primary" type="submit" value="<?php echo t('update');?>" name="submit"/>
-</div>
+          <div class="cfg-row is-stacked">
+            <div class="cfg-row-label">
+              <label><?php echo html_escape(t('enabled_languages')); ?></label>
+              <p class="cfg-note"><?php echo html_escape(t('enabled_languages_note')); ?></p>
+            </div>
+            <div class="projects-table-wrap cfg-subtable-wrap">
+              <table class="table page-table projects-table codelists-table" id="languages-table">
+                <thead>
+                  <tr>
+                    <th class="users-col-check">Enabled</th>
+                    <th>Folder</th>
+                    <th>ISO Language</th>
+                    <th>Display Name</th>
+                    <th>Direction</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <?php foreach ($_avail as $_folder): ?>
+                    <?php
+                      $_curr = isset($_map[$_folder]) ? $_map[$_folder] : null;
+                      $_curr_code = ($_curr && isset($_curr['code'])) ? $_curr['code'] : '';
+                      $_curr_disp = ($_curr && isset($_curr['display'])) ? $_curr['display'] : '';
+                      $_curr_dir = ($_curr && isset($_curr['direction'])) ? $_curr['direction'] : '';
+                      $_is_enabled = ($_curr !== null);
+                    ?>
+                    <tr>
+                      <td class="users-col-check">
+                        <input type="checkbox" name="lang_enabled[<?php echo html_escape($_folder); ?>]" value="1"<?php echo $_is_enabled ? ' checked' : ''; ?> aria-label="<?php echo html_escape($_folder); ?>">
+                      </td>
+                      <td><code class="dash-code"><?php echo html_escape($_folder); ?></code></td>
+                      <td>
+                        <select name="lang_code[<?php echo html_escape($_folder); ?>]" class="profile-input cfg-iso-select" data-folder="<?php echo html_escape($_folder); ?>">
+                          <option value="">-- select --</option>
+                          <?php foreach ($_iso as $_code => $_info): ?>
+                            <option value="<?php echo html_escape($_code); ?>"<?php echo ($_curr_code === $_code) ? ' selected' : ''; ?>>
+                              <?php echo html_escape($_info['name'] . ' — ' . $_info['display'] . ' (' . $_code . ')'); ?>
+                            </option>
+                          <?php endforeach; ?>
+                        </select>
+                      </td>
+                      <td><span id="lang_display_<?php echo html_escape($_folder); ?>"><?php echo html_escape($_curr_disp); ?></span></td>
+                      <td>
+                        <span id="lang_dir_<?php echo html_escape($_folder); ?>" class="cfg-dir-text"><?php echo html_escape($_curr_dir); ?></span>
+                      </td>
+                    </tr>
+                  <?php endforeach; ?>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </v-card>
 
-<fieldset class="field-expanded ">
-	<legend><i class="fas fa-language mr-3" style="color:#007bff;"></i><?php echo t('language');?></legend>
+      <!-- User access -->
+      <v-card id="cfg-access" class="page-card schemas-section cfg-card">
+        <div class="page-card-head">
+          <h2 class="page-card-title"><?php echo html_escape(t('editor_user_access_settings')); ?></h2>
+        </div>
+        <div class="schemas-section-body cfg-rows">
+          <div class="cfg-row">
+            <div class="cfg-row-label">
+              <span><?php echo html_escape(t('default_editor_role')); ?></span>
+            </div>
+            <div class="cfg-row-control">
+              <input type="hidden" name="grant_editor_default" value="0">
+              <label class="cfg-check-label">
+                <input type="checkbox" name="grant_editor_default" value="1"<?php echo !empty($grant_editor_default) ? ' checked' : ''; ?>>
+                <span><?php echo html_escape(t('default_editor_role_enable')); ?></span>
+              </label>
+              <p class="cfg-note"><?php echo html_escape(t('default_editor_role_note')); ?></p>
+            </div>
+          </div>
 
-	<?php
-		$_avail  = isset($available_folders) && is_array($available_folders) ? $available_folders : array();
-		$_map    = isset($lang_mapping)       && is_array($lang_mapping)       ? $lang_mapping       : array();
-		$_iso    = isset($iso_languages)      && is_array($iso_languages)      ? $iso_languages      : array();
-	?>
+          <div class="cfg-row">
+            <div class="cfg-row-label">
+              <span><?php echo html_escape(t('editor_project_sharing')); ?></span>
+            </div>
+            <div class="cfg-row-control">
+              <input type="hidden" name="project_sharing" value="0">
+              <label class="cfg-check-label">
+                <input type="checkbox" name="project_sharing" value="1"<?php echo !empty($project_sharing_enabled) ? ' checked' : ''; ?>>
+                <span><?php echo html_escape(t('editor_project_sharing_enable')); ?></span>
+              </label>
+              <p class="cfg-note"><?php echo html_escape(t('editor_project_sharing_note')); ?></p>
+            </div>
+          </div>
 
-	<div class="field">
-		<label for="language"><?php echo t('default_language');?></label>
-		<?php
-			$_def_opts = array();
-			foreach ($_avail as $_folder) {
-				$_di = isset($_map[$_folder]) ? $_map[$_folder] : null;
-				$_def_opts[$_folder] = $_di && !empty($_di['display']) ? $_di['display'] : ucfirst($_folder);
-			}
-			echo form_dropdown('language', $_def_opts, get_form_value('language', isset($language) ? $language : 'english'));
-		?>
-		<span class="field-note"><?php echo t('default_language_note');?></span>
-	</div>
+          <div class="cfg-row">
+            <div class="cfg-row-label">
+              <span><?php echo html_escape(t('metadata_assessment')); ?></span>
+            </div>
+            <div class="cfg-row-control">
+              <input type="hidden" name="metadata_assessment_enabled" value="0">
+              <label class="cfg-check-label">
+                <input type="checkbox" name="metadata_assessment_enabled" value="1"<?php echo !empty($metadata_assessment_enabled) ? ' checked' : ''; ?>>
+                <span><?php echo html_escape(t('metadata_assessment_enable')); ?></span>
+              </label>
+              <p class="cfg-note"><?php echo html_escape(t('metadata_assessment_note')); ?></p>
+            </div>
+          </div>
 
-	<div class="field">
-		<label><?php echo t('enabled_languages');?></label>
-		<span class="field-note"><?php echo t('enabled_languages_note');?></span>
-		<div class="table-responsive mt-2">
-			<table class="table table-sm table-bordered" id="languages-table">
-				<thead class="thead-light">
-					<tr>
-						<th style="width:60px;" class="text-center">Enabled</th>
-						<th>Folder</th>
-						<th>ISO Language</th>
-						<th>Display Name</th>
-						<th>Direction</th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php foreach ($_avail as $_folder):
-					$_curr       = isset($_map[$_folder]) ? $_map[$_folder] : null;
-					$_curr_code  = ($_curr && isset($_curr['code']))      ? $_curr['code']      : '';
-					$_curr_disp  = ($_curr && isset($_curr['display']))   ? $_curr['display']   : '';
-					$_curr_dir   = ($_curr && isset($_curr['direction'])) ? $_curr['direction'] : '';
-					$_is_enabled = ($_curr !== null);
-					?>
-					<tr>
-						<td class="text-center align-middle">
-							<input type="checkbox" name="lang_enabled[<?php echo $_folder; ?>]" value="1"<?php echo $_is_enabled ? ' checked' : ''; ?>>
-						</td>
-						<td class="align-middle"><code><?php echo htmlspecialchars($_folder); ?></code></td>
-						<td>
-							<select name="lang_code[<?php echo $_folder; ?>]" class="form-control form-control-sm iso-select" data-folder="<?php echo htmlspecialchars($_folder); ?>">
-								<option value="">-- select --</option>
-								<?php foreach ($_iso as $_code => $_info): ?>
-									<option value="<?php echo htmlspecialchars($_code); ?>"<?php echo ($_curr_code === $_code) ? ' selected' : ''; ?>>
-										<?php echo htmlspecialchars($_info['name']); ?> — <?php echo htmlspecialchars($_info['display']); ?> (<?php echo htmlspecialchars($_code); ?>)
-									</option>
-								<?php endforeach; ?>
-							</select>
-						</td>
-						<td class="align-middle"><span id="lang_display_<?php echo $_folder; ?>"><?php echo htmlspecialchars($_curr_disp); ?></span></td>
-						<td class="align-middle"><span id="lang_dir_<?php echo $_folder; ?>"><?php echo htmlspecialchars($_curr_dir); ?></span></td>
-					</tr>
-					<?php endforeach; ?>
-				</tbody>
-			</table>
-		</div>
-	</div>
+          <div class="cfg-row">
+            <div class="cfg-row-label">
+              <label for="metadata_assessment_monthly_limit"><?php echo html_escape(t('metadata_assessment_monthly_limit')); ?></label>
+            </div>
+            <div class="cfg-row-control">
+              <input
+                type="number"
+                id="metadata_assessment_monthly_limit"
+                name="metadata_assessment_monthly_limit"
+                class="profile-input cfg-input-sm"
+                min="0"
+                step="1"
+                value="<?php echo isset($metadata_assessment_monthly_limit) ? (int) $metadata_assessment_monthly_limit : 200; ?>"
+              >
+              <p class="cfg-note"><?php echo html_escape(t('metadata_assessment_monthly_limit_note')); ?></p>
+            </div>
+          </div>
 
-	<script>
-	(function() {
-		var isoData = <?php echo json_encode($_iso); ?>;
-		$(document).on('change', '.iso-select', function() {
-			var folder = $(this).data('folder');
-			var code   = $(this).val();
-			var info   = isoData[code];
-			$('#lang_display_' + folder).text(info ? info.display    : '');
-			$('#lang_dir_'     + folder).text(info ? info.direction  : '');
-		});
-	})();
-	</script>
+          <div class="cfg-row">
+            <div class="cfg-row-label">
+              <label for="notifications_retention_days"><?php echo html_escape(t('notifications_retention_days')); ?></label>
+            </div>
+            <div class="cfg-row-control">
+              <input
+                type="number"
+                id="notifications_retention_days"
+                name="notifications_retention_days"
+                class="profile-input cfg-input-sm"
+                min="1"
+                max="365"
+                step="1"
+                value="<?php echo isset($notifications_retention_days) ? (int) $notifications_retention_days : 30; ?>"
+              >
+              <p class="cfg-note"><?php echo html_escape(t('notifications_retention_days_note')); ?></p>
+            </div>
+          </div>
+        </div>
+      </v-card>
 
-</fieldset>
+      <!-- Features -->
+      <v-card id="cfg-features" class="page-card schemas-section cfg-card">
+        <div class="page-card-head">
+          <h2 class="page-card-title"><?php echo html_escape(t('editor_features_settings')); ?></h2>
+        </div>
+        <div class="schemas-section-body cfg-rows">
+          <div class="cfg-row is-stacked">
+            <div class="cfg-row-label">
+              <span><?php echo html_escape(t('enabled_project_schemas')); ?></span>
+              <p class="cfg-note"><?php echo html_escape(t('enabled_project_schemas_note')); ?></p>
+            </div>
+            <div>
+              <input type="hidden" name="enabled_project_schemas_all" value="0">
+              <label class="cfg-check-label" style="margin-bottom: 10px;">
+                <input type="checkbox" name="enabled_project_schemas_all" value="1" id="enabled_project_schemas_all"<?php echo $_all_enabled ? ' checked' : ''; ?>>
+                <span><?php echo html_escape(t('enabled_project_schemas_all')); ?></span>
+              </label>
+              <div class="projects-table-wrap cfg-subtable-wrap" id="enabled-project-schemas-table"<?php echo $_all_enabled ? ' style="opacity: 0.6;"' : ''; ?>>
+                <table class="table page-table projects-table codelists-table">
+                  <thead>
+                    <tr>
+                      <th class="users-col-check">Enabled</th>
+                      <th>UID</th>
+                      <th>Title</th>
+                      <th>Type</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <?php foreach ($_registry_schemas as $_schema): ?>
+                      <?php
+                        $_uid = isset($_schema['uid']) ? (string) $_schema['uid'] : '';
+                        if ($_uid === '') continue;
+                        $_title = isset($_schema['title']) ? (string) $_schema['title'] : $_uid;
+                        $_is_core = !empty($_schema['is_core']);
+                        $_checked = $_all_enabled || in_array($_uid, $_enabled_uids, true);
+                      ?>
+                      <tr>
+                        <td class="users-col-check">
+                          <input
+                            type="checkbox"
+                            class="enabled-project-schema-cb"
+                            name="enabled_project_schema[]"
+                            value="<?php echo html_escape($_uid); ?>"
+                            <?php echo $_checked ? ' checked' : ''; ?>
+                            <?php echo $_all_enabled ? ' disabled' : ''; ?>
+                            aria-label="<?php echo html_escape($_title); ?>"
+                          >
+                        </td>
+                        <td><code class="dash-code"><?php echo html_escape($_uid); ?></code></td>
+                        <td><?php echo html_escape($_title); ?></td>
+                        <td>
+                          <span class="templates-badge <?php echo $_is_core ? 'is-info' : 'is-draft'; ?>">
+                            <?php echo html_escape($_is_core ? t('schema_core') : t('schema_custom')); ?>
+                          </span>
+                        </td>
+                      </tr>
+                    <?php endforeach; ?>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
 
+          <div class="cfg-row">
+            <div class="cfg-row-label"><span><?php echo html_escape(t('feature_issues')); ?></span></div>
+            <div class="cfg-row-control">
+              <input type="hidden" name="issues_enabled" value="0">
+              <label class="cfg-check-label">
+                <input type="checkbox" name="issues_enabled" value="1"<?php echo !empty($issues_enabled) ? ' checked' : ''; ?>>
+                <span><?php echo html_escape(t('feature_issues_enable')); ?></span>
+              </label>
+              <p class="cfg-note"><?php echo html_escape(t('feature_issues_note')); ?></p>
+            </div>
+          </div>
 
-<fieldset class="field-expanded ">
-	<legend><i class="fas fa-users-cog mr-3" style="color:#007bff;"></i><?php echo t('editor_user_access_settings');?></legend>
+          <div class="cfg-row">
+            <div class="cfg-row-label"><span><?php echo html_escape(t('feature_data_structures')); ?></span></div>
+            <div class="cfg-row-control">
+              <input type="hidden" name="data_structures_enabled" value="0">
+              <label class="cfg-check-label">
+                <input type="checkbox" name="data_structures_enabled" value="1"<?php echo !empty($data_structures_enabled) ? ' checked' : ''; ?>>
+                <span><?php echo html_escape(t('feature_data_structures_enable')); ?></span>
+              </label>
+              <p class="cfg-note"><?php echo html_escape(t('feature_data_structures_note')); ?></p>
+            </div>
+          </div>
 
-	<div class="field">
-		<label><?php echo t('default_editor_role');?></label>
-		<input type="hidden" name="grant_editor_default" value="0">
-		<label style="float:none;display:inline;font-weight:normal;">
-			<input type="checkbox" name="grant_editor_default" value="1"<?php echo !empty($grant_editor_default) ? ' checked' : ''; ?>>
-			<?php echo t('default_editor_role_enable');?>
-		</label>
-		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
-			<?php echo t('default_editor_role_note');?>
-		</div>
-	</div>
+          <div class="cfg-row">
+            <div class="cfg-row-label"><span><?php echo html_escape(t('feature_schemas')); ?></span></div>
+            <div class="cfg-row-control">
+              <input type="hidden" name="schemas_enabled" value="0">
+              <label class="cfg-check-label">
+                <input type="checkbox" name="schemas_enabled" value="1"<?php echo !empty($schemas_enabled) ? ' checked' : ''; ?>>
+                <span><?php echo html_escape(t('feature_schemas_enable')); ?></span>
+              </label>
+              <p class="cfg-note"><?php echo html_escape(t('feature_schemas_note')); ?></p>
+            </div>
+          </div>
 
-	<div class="field">
-		<label><?php echo t('editor_project_sharing');?></label>
-		<input type="hidden" name="project_sharing" value="0">
-		<label style="float:none;display:inline;font-weight:normal;">
-			<input type="checkbox" name="project_sharing" value="1"<?php echo !empty($project_sharing_enabled) ? ' checked' : ''; ?>>
-			<?php echo t('editor_project_sharing_enable');?>
-		</label>
-		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
-			<?php echo t('editor_project_sharing_note');?>
-		</div>
-	</div>
+          <div class="cfg-row">
+            <div class="cfg-row-label"><span><?php echo html_escape(t('feature_tags')); ?></span></div>
+            <div class="cfg-row-control">
+              <input type="hidden" name="tags_enabled" value="0">
+              <label class="cfg-check-label">
+                <input type="checkbox" name="tags_enabled" value="1"<?php echo !empty($tags_enabled) ? ' checked' : ''; ?>>
+                <span><?php echo html_escape(t('feature_tags_enable')); ?></span>
+              </label>
+              <p class="cfg-note"><?php echo html_escape(t('feature_tags_note')); ?></p>
+            </div>
+          </div>
+        </div>
+      </v-card>
 
-	<div class="field">
-		<label><?php echo t('metadata_assessment');?></label>
-		<input type="hidden" name="metadata_assessment_enabled" value="0">
-		<label style="float:none;display:inline;font-weight:normal;">
-			<input type="checkbox" name="metadata_assessment_enabled" value="1"<?php echo !empty($metadata_assessment_enabled) ? ' checked' : ''; ?>>
-			<?php echo t('metadata_assessment_enable');?>
-		</label>
-		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
-			<?php echo t('metadata_assessment_note');?>
-		</div>
-	</div>
+      <!-- Storage (read-only) -->
+      <v-card id="cfg-storage" class="page-card schemas-section cfg-card">
+        <div class="page-card-head">
+          <h2 class="page-card-title"><?php echo html_escape(t('editor_storage_settings')); ?></h2>
+          <span class="dash-card-meta">Read-only</span>
+        </div>
+        <div class="schemas-section-body cfg-rows">
+          <div class="cfg-row">
+            <div class="cfg-row-label"><span><?php echo html_escape(t('editor_storage_path')); ?></span></div>
+            <div class="cfg-row-control">
+              <code class="dash-code"><?php echo html_escape($_sp); ?></code>
+              <p class="cfg-note"><?php echo html_escape(t('editor_storage_path_note')); ?></p>
+              <?php if ($_pathIsInApp): ?>
+                <div class="schemas-note is-warning" role="alert" style="margin-top: 8px; margin-bottom: 0;">
+                  <span class="mdi mdi-alert-outline" aria-hidden="true"></span>
+                  <span><?php echo html_escape(t('editor_storage_path_inside_app_warning')); ?></span>
+                </div>
+              <?php endif; ?>
+            </div>
+          </div>
 
-	<div class="field">
-		<label><?php echo t('metadata_assessment_monthly_limit');?></label>
-		<input type="number" name="metadata_assessment_monthly_limit" min="0" step="1"
-			value="<?php echo isset($metadata_assessment_monthly_limit) ? (int) $metadata_assessment_monthly_limit : 200; ?>"
-			style="width:120px;">
-		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
-			<?php echo t('metadata_assessment_monthly_limit_note');?>
-		</div>
-	</div>
+          <div class="cfg-row">
+            <div class="cfg-row-label"><span><?php echo html_escape(t('editor_user_schema_path')); ?></span></div>
+            <div class="cfg-row-control">
+              <code class="dash-code"><?php echo html_escape(isset($editor_user_schema_path) ? $editor_user_schema_path : ''); ?></code>
+            </div>
+          </div>
 
-	<div class="field">
-		<label><?php echo t('notifications_retention_days');?></label>
-		<input type="number" name="notifications_retention_days" min="1" max="365" step="1"
-			value="<?php echo isset($notifications_retention_days) ? (int) $notifications_retention_days : 30; ?>"
-			style="width:120px;">
-		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
-			<?php echo t('notifications_retention_days_note');?>
-		</div>
-	</div>
-</fieldset>
+          <div class="cfg-row">
+            <div class="cfg-row-label"><span><?php echo html_escape(t('editor_data_api_url')); ?></span></div>
+            <div class="cfg-row-control">
+              <code class="dash-code"><?php echo html_escape(isset($editor_data_api_url) ? $editor_data_api_url : ''); ?></code>
+            </div>
+          </div>
 
+          <p class="cfg-note cfg-card-foot"><?php echo t('editor_storage_config_file_note'); ?></p>
+        </div>
+      </v-card>
 
-<fieldset class="field-expanded ">
-	<legend><i class="fas fa-sliders-h mr-3" style="color:#007bff;"></i><?php echo t('editor_features_settings');?></legend>
+      <!-- Analytics (read-only) -->
+      <v-card id="cfg-analytics" class="page-card schemas-section cfg-card">
+        <div class="page-card-head">
+          <h2 class="page-card-title"><?php echo html_escape(t('builtin_analytics_settings')); ?></h2>
+          <span class="dash-card-meta">Read-only</span>
+        </div>
+        <div class="schemas-section-body cfg-rows">
+          <div class="cfg-row">
+            <div class="cfg-row-label"><span><?php echo html_escape(t('analytics_enabled')); ?></span></div>
+            <div class="cfg-row-control">
+              <span class="templates-badge <?php echo !empty($analytics_enabled) ? 'is-default' : ''; ?>">
+                <?php echo html_escape(!empty($analytics_enabled) ? t('yes') : t('no')); ?>
+              </span>
+            </div>
+          </div>
 
-	<div class="field">
-		<label><?php echo t('enabled_project_schemas');?></label>
-		<span class="field-note"><?php echo t('enabled_project_schemas_note');?></span>
-		<div class="mt-2" style="margin-left:200px;">
-			<label style="float:none;display:inline;font-weight:normal;">
-				<input type="hidden" name="enabled_project_schemas_all" value="0">
-				<input type="checkbox" name="enabled_project_schemas_all" value="1" id="enabled_project_schemas_all"<?php echo !empty($enabled_project_schemas_all) ? ' checked' : ''; ?>>
-				<?php echo t('enabled_project_schemas_all');?>
-			</label>
-		</div>
-		<div class="table-responsive mt-2" id="enabled-project-schemas-table" style="margin-left:200px;<?php echo !empty($enabled_project_schemas_all) ? ' opacity:0.6;' : ''; ?>">
-			<table class="table table-sm table-bordered">
-				<thead class="thead-light">
-					<tr>
-						<th style="width:60px;" class="text-center">Enabled</th>
-						<th>UID</th>
-						<th>Title</th>
-						<th>Type</th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php
-						$_registry_schemas = isset($registry_schemas) && is_array($registry_schemas) ? $registry_schemas : array();
-						$_enabled_uids = isset($enabled_project_schema_uids) && is_array($enabled_project_schema_uids) ? $enabled_project_schema_uids : array();
-						$_all_enabled = !empty($enabled_project_schemas_all);
-						foreach ($_registry_schemas as $_schema):
-							$_uid = isset($_schema['uid']) ? $_schema['uid'] : '';
-							if ($_uid === '') continue;
-							$_title = isset($_schema['title']) ? $_schema['title'] : $_uid;
-							$_is_core = !empty($_schema['is_core']);
-							$_checked = $_all_enabled || in_array($_uid, $_enabled_uids, true);
-					?>
-					<tr>
-						<td class="text-center align-middle">
-							<input type="checkbox" class="enabled-project-schema-cb" name="enabled_project_schema[]" value="<?php echo htmlspecialchars($_uid); ?>"<?php echo $_checked ? ' checked' : ''; ?><?php echo $_all_enabled ? ' disabled' : ''; ?>>
-						</td>
-						<td class="align-middle"><code><?php echo htmlspecialchars($_uid); ?></code></td>
-						<td class="align-middle"><?php echo htmlspecialchars($_title); ?></td>
-						<td class="align-middle"><?php echo $_is_core ? t('schema_core') : t('schema_custom'); ?></td>
-					</tr>
-					<?php endforeach; ?>
-				</tbody>
-			</table>
-		</div>
-	</div>
+          <div class="cfg-row">
+            <div class="cfg-row-label"><span><?php echo html_escape(t('analytics_track_hash_changes')); ?></span></div>
+            <div class="cfg-row-control">
+              <span class="templates-badge <?php echo !empty($analytics_track_hash_changes) ? 'is-default' : ''; ?>">
+                <?php echo html_escape(!empty($analytics_track_hash_changes) ? t('yes') : t('no')); ?>
+              </span>
+              <p class="cfg-note"><?php echo html_escape(t('analytics_track_hash_changes_note')); ?></p>
+            </div>
+          </div>
 
-	<script>
-	(function() {
-		var allCb = document.getElementById('enabled_project_schemas_all');
-		var table = document.getElementById('enabled-project-schemas-table');
-		if (!allCb || !table) return;
-		function syncSchemaTable() {
-			var all = allCb.checked;
-			table.style.opacity = all ? '0.6' : '1';
-			var boxes = table.querySelectorAll('.enabled-project-schema-cb');
-			for (var i = 0; i < boxes.length; i++) {
-				boxes[i].disabled = all;
-			}
-		}
-		allCb.addEventListener('change', syncSchemaTable);
-		syncSchemaTable();
-	})();
-	</script>
+          <p class="cfg-note cfg-card-foot"><?php echo t('analytics_config_file_note'); ?></p>
+        </div>
+      </v-card>
 
-	<div class="field">
-		<label><?php echo t('feature_issues');?></label>
-		<input type="hidden" name="issues_enabled" value="0">
-		<label style="float:none;display:inline;font-weight:normal;">
-			<input type="checkbox" name="issues_enabled" value="1"<?php echo !empty($issues_enabled) ? ' checked' : ''; ?>>
-			<?php echo t('feature_issues_enable');?>
-		</label>
-		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
-			<?php echo t('feature_issues_note');?>
-		</div>
-	</div>
+      <!-- Mail -->
+      <v-card id="cfg-mail" class="page-card schemas-section cfg-card">
+        <div class="page-card-head">
+          <h2 class="page-card-title"><?php echo html_escape(t('mail_settings')); ?></h2>
+          <a class="profile-btn" href="<?php echo html_escape(site_url('admin/configurations/test_email')); ?>">
+            <span class="mdi mdi-email-fast-outline" aria-hidden="true"></span>
+            <span><?php echo html_escape(t('test_email_configurations')); ?></span>
+          </a>
+        </div>
+        <div class="schemas-section-body cfg-rows">
+          <?php if ($_has_email_config): ?>
+            <div class="schemas-note is-info" role="status" style="margin-bottom: 0;">
+              <span class="mdi mdi-information-outline" aria-hidden="true"></span>
+              <span><?php echo t('edit_email_settings'); ?></span>
+            </div>
+          <?php else: ?>
+            <div class="cfg-row">
+              <div class="cfg-row-label"><span><?php echo html_escape(t('select_mail_protocol')); ?></span></div>
+              <div class="cfg-row-control">
+                <div class="users-radio-group" style="height: auto;">
+                  <label class="users-radio-option">
+                    <input type="radio" value="mail" name="mail_protocol"<?php echo $_mail_protocol === 'mail' ? ' checked' : ''; ?>>
+                    <span><?php echo html_escape(t('use_php_mail')); ?></span>
+                  </label>
+                  <label class="users-radio-option">
+                    <input type="radio" value="smtp" name="mail_protocol"<?php echo $_mail_protocol === 'smtp' ? ' checked' : ''; ?>>
+                    <span><?php echo html_escape(t('use_smtp')); ?></span>
+                  </label>
+                </div>
+              </div>
+            </div>
 
-	<div class="field">
-		<label><?php echo t('feature_data_structures');?></label>
-		<input type="hidden" name="data_structures_enabled" value="0">
-		<label style="float:none;display:inline;font-weight:normal;">
-			<input type="checkbox" name="data_structures_enabled" value="1"<?php echo !empty($data_structures_enabled) ? ' checked' : ''; ?>>
-			<?php echo t('feature_data_structures_enable');?>
-		</label>
-		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
-			<?php echo t('feature_data_structures_note');?>
-		</div>
-	</div>
+            <div class="cfg-row">
+              <div class="cfg-row-label"><label for="smtp_host"><?php echo html_escape(t('smtp_host')); ?></label></div>
+              <div class="cfg-row-control">
+                <input class="profile-input cfg-input-md" name="smtp_host" type="text" id="smtp_host" value="<?php echo html_escape(get_form_value('smtp_host', isset($smtp_host) ? $smtp_host : '')); ?>">
+              </div>
+            </div>
 
-	<div class="field">
-		<label><?php echo t('feature_schemas');?></label>
-		<input type="hidden" name="schemas_enabled" value="0">
-		<label style="float:none;display:inline;font-weight:normal;">
-			<input type="checkbox" name="schemas_enabled" value="1"<?php echo !empty($schemas_enabled) ? ' checked' : ''; ?>>
-			<?php echo t('feature_schemas_enable');?>
-		</label>
-		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
-			<?php echo t('feature_schemas_note');?>
-		</div>
-	</div>
+            <div class="cfg-row">
+              <div class="cfg-row-label"><label for="smtp_port"><?php echo html_escape(t('smtp_port')); ?></label></div>
+              <div class="cfg-row-control">
+                <input class="profile-input cfg-input-sm" name="smtp_port" type="text" id="smtp_port" value="<?php echo html_escape(get_form_value('smtp_port', isset($smtp_port) ? $smtp_port : '')); ?>">
+              </div>
+            </div>
 
-	<div class="field">
-		<label><?php echo t('feature_tags');?></label>
-		<input type="hidden" name="tags_enabled" value="0">
-		<label style="float:none;display:inline;font-weight:normal;">
-			<input type="checkbox" name="tags_enabled" value="1"<?php echo !empty($tags_enabled) ? ' checked' : ''; ?>>
-			<?php echo t('feature_tags_enable');?>
-		</label>
-		<div class="field-note" style="margin-left:200px;clear:both;padding-top:6px;">
-			<?php echo t('feature_tags_note');?>
-		</div>
-	</div>
-</fieldset>
+            <div class="cfg-row">
+              <div class="cfg-row-label"><label for="smtp_user"><?php echo html_escape(t('smtp_user')); ?></label></div>
+              <div class="cfg-row-control">
+                <input class="profile-input cfg-input-md" name="smtp_user" type="text" id="smtp_user" value="<?php echo html_escape(get_form_value('smtp_user', isset($smtp_user) ? $smtp_user : '')); ?>">
+              </div>
+            </div>
 
+            <div class="cfg-row">
+              <div class="cfg-row-label"><label for="smtp_pass"><?php echo html_escape(t('smtp_password')); ?></label></div>
+              <div class="cfg-row-control">
+                <input class="profile-input cfg-input-md" name="smtp_pass" type="password" id="smtp_pass" autocomplete="new-password" value="<?php echo html_escape(get_form_value('smtp_pass', isset($smtp_pass) ? $smtp_pass : '')); ?>">
+              </div>
+            </div>
+          <?php endif; ?>
+        </div>
+      </v-card>
 
-<fieldset class="field-expanded ">
-	<legend><i class="fas fa-folder-open mr-3" style="color:#007bff;"></i><?php echo t('editor_storage_settings');?></legend>
-	<div class="field">
-		<label><?php echo t('editor_storage_path');?></label>
-		<code><?php echo isset($editor_storage_path) ? htmlspecialchars($editor_storage_path) : ''; ?></code>
-		<span class="field-note"><?php echo t('editor_storage_path_note');?></span>
-		<?php
-			$_sp      = isset($editor_storage_path) ? $editor_storage_path : '';
-			$_appRoot = rtrim(realpath(FCPATH), DIRECTORY_SEPARATOR);
-			// Resolve relative paths against the web root
-			$_spAbs   = (!empty($_sp) && $_sp[0] !== '/') ? FCPATH . ltrim($_sp, '/') : $_sp;
-			// Try realpath (works when path exists); fall back to normalised string check
-			$_spResolved = !empty($_spAbs) ? (realpath($_spAbs) ?: $_spAbs) : '';
-			$_spNorm     = rtrim(str_replace('\\', '/', $_spResolved), '/');
-			$_rootNorm   = rtrim(str_replace('\\', '/', $_appRoot), '/');
-			$_pathIsInApp = !empty($_spNorm) && strpos($_spNorm . '/', $_rootNorm . '/') === 0;
-			if ($_pathIsInApp):
-		?>
-		<div class="alert alert-warning mt-2 mb-0 py-2 px-3" style="clear:both;">
-			<i class="fas fa-exclamation-triangle mr-1"></i>
-			<?php echo t('editor_storage_path_inside_app_warning'); ?>
-		</div>
-		<?php endif; ?>
-	</div>
-	<div class="field">
-		<label><?php echo t('editor_user_schema_path');?></label>
-		<code><?php echo isset($editor_user_schema_path) ? htmlspecialchars($editor_user_schema_path) : ''; ?></code>
-	</div>
-	<div class="field">
-		<label><?php echo t('editor_data_api_url');?></label>
-		<code><?php echo isset($editor_data_api_url) ? htmlspecialchars($editor_data_api_url) : ''; ?></code>
-	</div>
-	<div class="field">
-		<span class="field-note"><?php echo t('editor_storage_config_file_note');?></span>
-	</div>
-</fieldset>
+      <div class="perms-form-footer">
+        <button type="submit" name="submit" value="<?php echo html_escape(t('update')); ?>" class="profile-btn is-primary">
+          <?php echo html_escape(t('update')); ?>
+        </button>
+      </div>
 
+    <?php echo form_close(); ?>
 
-<fieldset class="field-expanded ">
-	<legend><i class="fas fa-chart-bar mr-3" style="color:#007bff;"></i><?php echo t('builtin_analytics_settings');?></legend>
-	<div class="field">
-		<label><?php echo t('analytics_enabled');?></label>
-		<?php if (!empty($analytics_enabled)): ?>
-			<span class="text-success"><i class="fas fa-check-circle"></i> <?php echo t('yes');?></span>
-		<?php else: ?>
-			<span class="text-muted"><?php echo t('no');?></span>
-		<?php endif; ?>
-	</div>
-	<div class="field">
-		<label><?php echo t('analytics_track_hash_changes');?></label>
-		<?php if (!empty($analytics_track_hash_changes)): ?>
-			<span class="text-success"><i class="fas fa-check-circle"></i> <?php echo t('yes');?></span>
-		<?php else: ?>
-			<span class="text-muted"><?php echo t('no');?></span>
-		<?php endif; ?>
-		<span class="field-note"><?php echo t('analytics_track_hash_changes_note');?></span>
-	</div>
-	<div class="field">
-		<span class="field-note"><?php echo t('analytics_config_file_note');?></span>
-	</div>
-</fieldset>
-
-
-<fieldset class="field-expanded ">
-	<legend><i class="fas fa-tools mr-3" style="color:#007bff;"></i><?php echo t('mail_settings');?></legend>
-
-        <div class="field m-3">
-        <a class="btn btn-outline-primary" href="<?php echo site_url('admin/configurations/test_email');?>"><i class="fas fa-tools mr-1" style="color:#007bff;"></i><?php echo t('test_email_configurations');?></a>
+    <!-- Support & updates -->
+    <v-card id="cfg-support" class="page-card schemas-section cfg-card">
+      <div class="page-card-head">
+        <h2 class="page-card-title"><?php echo html_escape(t('support_and_updates')); ?></h2>
+      </div>
+      <div class="schemas-section-body cfg-rows">
+        <div class="cfg-row">
+          <div class="cfg-row-label"><span><?php echo html_escape(t('installed_version')); ?></span></div>
+          <div class="cfg-row-control">
+            <span class="templates-badge is-info">v<?php echo html_escape(APP_VERSION); ?></span>
+          </div>
         </div>
 
-    <?php if (file_exists(APPPATH.'/config/email.php')):?>
-    	<div class="field warning"><?php echo t('edit_email_settings');?></div>
-    <?php else:?>        
-    <div class="field">
-            <label style="height:50px;" for="<?php echo 'mail_protocol'; ?>"><?php echo t('select_mail_protocol');?></label>
-            <div>
-            <input type="radio" value="mail" name="mail_protocol" <?php echo ($mail_protocol=='mail') ? 'checked="checked"' : ''; ?>/> <?php echo t('use_php_mail');?>  <br/>
-            <input type="radio" value="smtp" name="mail_protocol" <?php echo ($mail_protocol=='smtp') ? 'checked="checked"' : ''; ?>/> <?php echo t('use_smtp');?><br/>
-            </div>
-    </div>
-    
-    <div class="field">
-            <label for="<?php echo 'smtp_host'; ?>"><?php echo t('smtp_host');?></label>
-            <input class="form-control" name="smtp_host" type="text" id="smtp_host"  value="<?php echo get_form_value('smtp_host',isset($smtp_host) ? $smtp_host : ''); ?>"/>
-    </div>
-    
-    <div class="field">
-            <label for="<?php echo 'smtp_port'; ?>"><?php echo t('smtp_port');?></label>
-            <input class="form-control" name="smtp_port" type="text" id="smtp_port"  value="<?php echo get_form_value('smtp_port',isset($smtp_port) ? $smtp_port : ''); ?>"/>
-    </div>
-    
-    <div class="field">
-            <label for="<?php echo 'smtp_user'; ?>"><?php echo t('smtp_user');?></label>
-            <input class="form-control" name="smtp_user" type="text" id="smtp_user"  value="<?php echo get_form_value('smtp_user',isset($smtp_user) ? $smtp_user : ''); ?>"/>
-    </div>
-    
-    <div class="field">
-            <label for="<?php echo 'smtp_pass'; ?>"><?php echo t('smtp_password');?></label>
-            <input class="form-control" name="smtp_pass" type="text" id="smtp_pass"  value="<?php echo get_form_value('smtp_pass',isset($smtp_pass) ? $smtp_pass : ''); ?>"/>
-    </div>
-    <?php endif;?>
-</fieldset>
+        <div class="cfg-row">
+          <div class="cfg-row-label"><span><?php echo html_escape(t('latest_version')); ?></span></div>
+          <div class="cfg-row-control cfg-update-row">
+            <button type="button" class="profile-btn" id="btn-check-updates">
+              <span class="mdi mdi-refresh" aria-hidden="true"></span>
+              <span><?php echo html_escape(t('check_for_updates')); ?></span>
+            </button>
+            <span id="update-status" class="cfg-update-status"></span>
+          </div>
+        </div>
 
-<?php echo form_close();?>
+        <div class="cfg-row">
+          <div class="cfg-row-label"><span><?php echo html_escape(t('support')); ?></span></div>
+          <div class="cfg-row-control cfg-support-links">
+            <a href="https://github.com/worldbank/metadata-editor/releases" target="_blank" rel="noopener">
+              <span class="mdi mdi-github" aria-hidden="true"></span>
+              <span><?php echo html_escape(t('github_releases')); ?></span>
+            </a>
+            <a href="mailto:datatools@worldbank.org">
+              <span class="mdi mdi-email-outline" aria-hidden="true"></span>
+              <span>datatools@worldbank.org</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </v-card>
+  </div>
+</div>
 
-<fieldset class="field-expanded">
-	<legend><i class="fas fa-life-ring mr-3" style="color:#007bff;"></i><?php echo t('support_and_updates');?></legend>
-
-	<div class="field">
-		<label><?php echo t('installed_version');?></label>
-		<span><strong><?php echo APP_VERSION; ?></strong></span>
-	</div>
-
-	<div class="field">
-		<label><?php echo t('latest_version');?></label>
-		<button type="button" class="btn btn-sm btn-outline-secondary" id="btn-check-updates">
-			<i class="fas fa-sync-alt mr-1"></i><?php echo t('check_for_updates');?>
-		</button>
-		<span id="update-status" class="ml-2"></span>
-	</div>
-
-	<div class="field">
-		<label><?php echo t('support');?></label>
-		<div>
-			<a href="https://github.com/worldbank/metadata-editor/releases" target="_blank" rel="noopener">
-				<i class="fab fa-github mr-1"></i><?php echo t('github_releases');?>
-			</a>
-			<span class="mx-2 text-muted">&bull;</span>
-			<a href="mailto:datatools@worldbank.org">
-				<i class="fas fa-envelope mr-1"></i>datatools@worldbank.org
-			</a>
-		</div>
-	</div>
-
-</fieldset>
-
+<?php ob_start(); ?>
 <script>
-(function() {
-	var currentVersion = '<?php echo APP_VERSION; ?>';
+(function () {
+  // Language ISO selector -> update display name and direction
+  var isoData = <?php echo json_encode($_iso, JSON_HEX_TAG); ?>;
+  Array.prototype.slice.call(document.querySelectorAll('.cfg-iso-select')).forEach(function (sel) {
+    sel.addEventListener('change', function () {
+      var folder = sel.getAttribute('data-folder');
+      var info = isoData[sel.value];
+      var dispEl = document.getElementById('lang_display_' + folder);
+      var dirEl = document.getElementById('lang_dir_' + folder);
+      if (dispEl) dispEl.textContent = info ? info.display : '';
+      if (dirEl) dirEl.textContent = info ? info.direction : '';
+    });
+  });
 
-	function parseSemver(v) {
-		var m = v.replace(/^v/, '').match(/^(\d+)\.(\d+)\.(\d+)/);
-		return m ? [parseInt(m[1]), parseInt(m[2]), parseInt(m[3])] : null;
-	}
+  // Enable all project schemas toggle
+  var allCb = document.getElementById('enabled_project_schemas_all');
+  var schemaWrap = document.getElementById('enabled-project-schemas-table');
+  if (allCb && schemaWrap) {
+    var syncSchemas = function () {
+      var all = allCb.checked;
+      schemaWrap.style.opacity = all ? '0.6' : '1';
+      Array.prototype.slice.call(schemaWrap.querySelectorAll('.enabled-project-schema-cb')).forEach(function (cb) {
+        cb.disabled = all;
+      });
+    };
+    allCb.addEventListener('change', syncSchemas);
+    syncSchemas();
+  }
 
-	function semverGt(a, b) {
-		for (var i = 0; i < 3; i++) {
-			if (a[i] > b[i]) return true;
-			if (a[i] < b[i]) return false;
-		}
-		return false;
-	}
+  // Highlight active section nav link on click
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll('.cfg-nav-link'));
+  navLinks.forEach(function (link) {
+    link.addEventListener('click', function () {
+      navLinks.forEach(function (l) { l.classList.remove('is-active'); });
+      link.classList.add('is-active');
+    });
+  });
 
-	$('#btn-check-updates').on('click', function() {
-		var $btn    = $(this);
-		var $status = $('#update-status');
-		$btn.prop('disabled', true).find('i').addClass('fa-spin');
-		$status.html('');
+  // Check GitHub for latest release
+  var checkBtn = document.getElementById('btn-check-updates');
+  var statusEl = document.getElementById('update-status');
+  if (checkBtn && statusEl) {
+    var currentVersion = <?php echo json_encode((string) APP_VERSION, JSON_HEX_TAG); ?>;
+    var labels = {
+      available: <?php echo json_encode(t('update_available'), JSON_HEX_TAG); ?>,
+      viewRelease: <?php echo json_encode(t('view_release'), JSON_HEX_TAG); ?>,
+      upToDate: <?php echo json_encode(t('up_to_date'), JSON_HEX_TAG); ?>,
+      failed: <?php echo json_encode(t('update_check_failed'), JSON_HEX_TAG); ?>
+    };
 
-		fetch('https://api.github.com/repos/worldbank/metadata-editor/releases/latest', {
-			headers: { 'Accept': 'application/vnd.github+json' }
-		})
-		.then(function(r) { return r.ok ? r.json() : Promise.reject(r.status); })
-		.then(function(data) {
-			var latest  = (data.tag_name || '').replace(/^v/, '');
-			var cur     = parseSemver(currentVersion);
-			var lat     = parseSemver(latest);
-			if (!lat) throw 'parse';
-			if (semverGt(lat, cur)) {
-				$status.html('<span class="text-warning"><i class="fas fa-arrow-circle-up mr-1"></i><?php echo t('update_available');?> &nbsp;<strong>v' + latest + '</strong> &mdash; <a href="' + (data.html_url || 'https://github.com/worldbank/metadata-editor/releases') + '" target="_blank" rel="noopener"><?php echo t('view_release');?></a></span>');
-			} else {
-				$status.html('<span class="text-success"><i class="fas fa-check-circle mr-1"></i><?php echo t('up_to_date');?></span>');
-			}
-		})
-		.catch(function() {
-			$status.html('<span class="text-muted"><i class="fas fa-exclamation-circle mr-1"></i><?php echo t('update_check_failed');?></span>');
-		})
-		.finally(function() {
-			$btn.prop('disabled', false).find('i').removeClass('fa-spin');
-		});
-	});
+    function parseSemver(v) {
+      var m = String(v || '').replace(/^v/, '').match(/^(\d+)\.(\d+)\.(\d+)/);
+      return m ? [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)] : null;
+    }
+
+    function semverGt(a, b) {
+      for (var i = 0; i < 3; i++) {
+        if (a[i] > b[i]) return true;
+        if (a[i] < b[i]) return false;
+      }
+      return false;
+    }
+
+    checkBtn.addEventListener('click', function () {
+      checkBtn.disabled = true;
+      statusEl.textContent = '';
+
+      fetch('https://api.github.com/repos/worldbank/metadata-editor/releases/latest', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+        .then(function (data) {
+          var latest = String((data && data.tag_name) || '').replace(/^v/, '');
+          var cur = parseSemver(currentVersion);
+          var lat = parseSemver(latest);
+          if (!cur || !lat) throw new Error('parse');
+          statusEl.textContent = '';
+          if (semverGt(lat, cur)) {
+            var badge = document.createElement('span');
+            badge.className = 'templates-badge is-draft';
+            badge.textContent = labels.available + ' (v' + latest + ')';
+            statusEl.appendChild(badge);
+            var href = (data && typeof data.html_url === 'string' && data.html_url.indexOf('https://') === 0)
+              ? data.html_url
+              : 'https://github.com/worldbank/metadata-editor/releases';
+            var a = document.createElement('a');
+            a.href = href;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = labels.viewRelease;
+            a.style.marginLeft = '8px';
+            statusEl.appendChild(a);
+          } else {
+            var ok = document.createElement('span');
+            ok.className = 'templates-badge is-default';
+            ok.textContent = labels.upToDate;
+            statusEl.appendChild(ok);
+          }
+        })
+        .catch(function () {
+          statusEl.textContent = labels.failed;
+        })
+        .finally(function () {
+          checkBtn.disabled = false;
+        });
+    });
+  }
 })();
 </script>
-</div>
-<script type="text/javascript">
-	function toggle_file_url(field_show,field_hide){
-		$('#'+field_show).show();
-		$('#'+field_hide).hide();
-	}
-	
-	$('.field-expanded > legend').click(function(e) {
-                e.preventDefault();
-                $(this).parent('fieldset').toggleClass("field-collapsed");
-                return false;
-	});
-	
-	$(document).ready(function() {
-  		$('.field-expanded > legend').parent('fieldset').toggleClass('field-collapsed');
-	});
-	
-</script>
-
 <?php
-function folder_exists($folder)
-{
-	if (is_dir($folder)){
-	  return '<span class="glyphicon glyphicon-ok ico-add-color"></span><span title="'.t('folder_exists_on_server').'"</span>';
-	}
-	else{
-	  return '<span class="glyphicon glyphicon-remove red-color"></span><span title="'.t('path_not_found').'"</span>';
-	}
-}
+$extra_scripts = ob_get_clean();
 
-function get_languages()
-{
-	$languages = scandir(APPPATH.'language/');
-	foreach($languages as $lang){
-          if ($lang!=='.' && $lang!=='..' && $lang!=='.DS_Store'){
-
-                //ignore zip
-                if (strpos($lang, '.zip') !== false) {
-                    continue;
-                }
-
-                //ignore base
-                if (strpos($lang, 'base') !== false) {
-                    continue;
-                }
-
-             $output[$lang]=ucfirst($lang);  
-          }	
-	}	
-	return $output;
-}
+$this->load->view('admin/_shell_end', array(
+    'translations' => isset($translations) ? $translations : null,
+    'extra_scripts' => $extra_scripts,
+));
 ?>

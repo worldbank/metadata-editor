@@ -12,6 +12,7 @@ class Configurations extends MY_Controller {
 		
 		$this->lang->load("general");
 		$this->lang->load("configurations");
+		$this->lang->load("site_menu");
 		$this->config->load('iso_languages');
 		
 		//initialize db with default config values		
@@ -20,6 +21,12 @@ class Configurations extends MY_Controller {
 		//$this->output->enable_profiler(TRUE);
 
 		$this->acl_manager->has_access_or_die('configurations', 'edit');
+	}
+
+	private function _render_view($view, $data = array())
+	{
+		$data['translations'] = $this->lang->language;
+		echo $this->load->view($view, $data, true);
 	}
 	
 	private function _skip_field($field) {
@@ -123,11 +130,9 @@ class Configurations extends MY_Controller {
 		$this->config->load('analytics', FALSE, TRUE);
 		$settings['analytics_enabled']           = $this->config->item('analytics_enabled') ? true : false;
 		$settings['analytics_track_hash_changes'] = $this->config->item('analytics_track_hash_changes') ? true : false;
+		$settings['page_title'] = t('site_configurations');
 
-		$content=$this->load->view('site_configurations/index', $settings,true);				
-		$this->template->write('content', $content,true);
-		$this->template->write('title', t('Site configurations'),true);
-	  	$this->template->render();	
+		$this->_render_view('site_configurations/index', $settings);
 	}
 	
 	function update()
@@ -347,10 +352,8 @@ class Configurations extends MY_Controller {
 			'useragent'=>$this->config->item('useragent')
 		);
 
-		$content=$this->load->view('site_configurations/test_email', $email_config,true);
-		$this->template->write('content', $content,true);
-		$this->template->write('title', t('Site configurations'),true);
-	  	$this->template->render();	
+		$email_config['page_title'] = t('test_email_configurations');
+		$this->_render_view('site_configurations/test_email', $email_config);
 	}
 
 	/**

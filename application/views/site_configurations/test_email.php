@@ -1,173 +1,146 @@
-<style>
-fieldset{
-    border:0px;
-}
-label{
-  font-weight:bold;
-}
-fieldset legend{
-    font-weight:normal;
-    margin:0px;
-    padding:15px !important;
-}
-.form-check label{
-    font-weight:normal;
-   
-}
-</style>
-<div class="container-fluid">
+<?php
+$this->load->view('admin/_shell_start', array(
+    'page_title' => isset($page_title) ? $page_title : t('test_email_configurations'),
+    'active' => 'configurations',
+));
 
-<h3 class="mt-5 mb-5">Test email configurations</h3>
+$user_agents = array(
+    'CodeIgniter' => 'Default',
+    'PHPMailer' => 'PHPMailer',
+);
+?>
 
+<a href="<?php echo html_escape(site_url('admin/configurations')); ?>" class="members-back">
+  <span class="mdi mdi-arrow-left" aria-hidden="true"></span>
+  <span><?php echo html_escape(t('site_configurations')); ?></span>
+</a>
 
-<form method="post" id="email-form" >
-
-
-    <div class="form-group row">
-        <label for="smtp-host" class="col-sm-2 col-form-label">SMTP host</label>
-        <div class="col-sm-10">
-            <input type="text" class="form-control" name="smtp_host" value="<?php echo set_value('smtp_host', $smtp_host); ?>" id="smtp-host" placeholder="SMTP host e.g. smtp.example.com">
-        </div>
-    </div>
-
-    <div class="form-group row">
-        <label for="smtp-port" class="col-sm-2 col-form-label">Port</label>
-        <div class="col-sm-10">
-            <input type="number" class="form-control" name="smtp_port" value="<?php echo set_value('smtp_port', $smtp_port); ?>" id="smtp-port" placeholder="Port" >
-        </div>
-    </div>
-
-    <div class="form-group row">
-    <div class="col-sm-2"><label>SMTP authentication</label></div>
-    <div class="col-sm-10 ">
-      <div class="text-left">      
-        <?php echo form_checkbox('smtp_auth', 'true', $smtp_auth,array('id'=>"smtp_auth"));?>
-        <label class="form-check-label font-weight-normal" for="smtp_auth">
-          Use SMTP authentication
-        </label>
-      </div>
-    </div>
+<div class="projects-head">
+  <div>
+    <h1 class="projects-title">Test email configurations</h1>
   </div>
-
-    <fieldset class="form-group">
-    <div class="row">
-      <legend class="col-form-label col-sm-2 pt-0"><label>Secure connection</label></legend>
-      <div class="col-sm-10">
-      <div class="row">
-      <div class="col-sm-2">
-      <div class="form-check">
-          <input class="form-check-input" type="radio" name="smtp_crypto" id="smtp_secure_none" 
-            value="" 
-            <?php echo ($smtp_crypto=='') ? 'checked' : '';?>>
-          <label class="form-check-label" for="smtp_secure_none">
-            None
-          </label>
-        </div>
-        </div>
-        <div class="col-sm-2">
-        <div class="form-check">
-          <input class="form-check-input" type="radio" name="smtp_crypto" id="smtp_secure_tls" 
-            value="tls" 
-            <?php echo ($smtp_crypto=='tls') ? 'checked' : '';?>>
-          <label class="form-check-label" for="smtp_secure_tls">
-            TLS
-          </label>
-        </div>
-        </div>
-        <div class="col-sm-2">
-        <div class="form-check">
-          <input class="form-check-input" type="radio" name="smtp_crypto" 
-                id="smtp_secure_ssl" 
-                value="ssl"
-                <?php echo ($smtp_crypto=='ssl') ? 'checked' : '';?>>
-          <label class="form-check-label" for="smtp_secure_ssl">
-            SSL
-          </label>
-        </div>
-        </div>  
-        </div>      
-      </div>
-        </div>
-    </fieldset>
-
-
-    <fieldset class="form-group">
-    <div class="row">
-      <legend class="col-form-label col-sm-2 pt-0"><label>Email library</label></legend>
-      <div class="col-sm-10">
-      <?php 
-        $user_agents=array(
-            'CodeIgniter'=>'Default',
-            'PHPMailer'=>'PHPMailer'
-        );
-
-      ?>
-      <?php echo form_dropdown('useragent', $user_agents, $useragent);?>
-      <small class="form-text text-muted">
-            Email engine/library to use for sending out emails
-      </small>    
-
-      </div>
-      </div>
-
-    </fieldset>
-
-    
-
-  <div class="form-group row">
-    <label for="inputEmail3" class="col-sm-2 col-form-label">Username/Email</label>
-    <div class="col-sm-10">
-      <input type="email" class="form-control" name="smtp_user" value="<?php echo set_value('smtp_user', $smtp_user); ?>" placeholder="Email">
-    </div>
-  </div>
-
-  <div class="form-group row">
-    <label for="inputPassword3" class="col-sm-2 col-form-label">Password</label>
-    <div class="col-sm-10">
-      <input type="password" class="form-control" name="smtp_pass" value="<?php echo set_value('smtp_pass', $smtp_pass); ?>" placeholder="Password - leave this empty to use password from config/email.php">
-    </div>
-  </div>
-
-  <div class="form-group row">
-    <label for="inputEmail3" class="col-sm-2 col-form-label">Email from</label>
-    <div class="col-sm-10">
-      <input type="email" class="form-control" name="mail_from" value="<?php echo set_value('mail_from', $mail_from); ?>"" placeholder="Leave this empty, if Username/Email are the same">
-    </div>
-  </div>
-
-  <div class="form-group row">
-    <label for="email_to" class="col-sm-2 col-form-label">Email to</label>
-    <div class="col-sm-10">
-      <input type="email" class="form-control" name="mail_to" id="email_to" placeholder="Recipient email address">
-    </div>
-  </div>
-
-  <div class="form-group row">
-    <div class="col-sm-10">
-      <button type="button" id="btn_submit" class="btn btn-primary">Send email</button>
-    </div>
-  </div>
-</form>
-
-<pre style="display:none;" id="email_output">  <i class="fas fa-spinner fa-spin"></i>
-</pre>
-
 </div>
 
+<v-card class="page-card schemas-section users-form-card">
+  <div class="schemas-section-body">
+    <form method="post" id="email-form" class="profile-form" autocomplete="off">
+      <div class="profile-form-grid">
+        <div class="profile-field">
+          <label for="smtp-host">SMTP host</label>
+          <input type="text" class="profile-input" name="smtp_host" id="smtp-host" value="<?php echo html_escape(set_value('smtp_host', $smtp_host, false)); ?>" placeholder="e.g. smtp.example.com">
+        </div>
+        <div class="profile-field">
+          <label for="smtp-port">Port</label>
+          <input type="number" class="profile-input" name="smtp_port" id="smtp-port" value="<?php echo html_escape(set_value('smtp_port', $smtp_port, false)); ?>" placeholder="587">
+        </div>
+        <div class="profile-field">
+          <label for="useragent">Email library</label>
+          <?php echo form_dropdown('useragent', $user_agents, $useragent, 'id="useragent" class="profile-input"'); ?>
+          <p class="cfg-note">Email engine/library to use for sending out emails.</p>
+        </div>
+        <div class="profile-field">
+          <label>SMTP authentication</label>
+          <div class="users-radio-group">
+            <label class="users-radio-option" for="smtp_auth">
+              <?php echo form_checkbox('smtp_auth', 'true', (bool) $smtp_auth, array('id' => 'smtp_auth')); ?>
+              <span>Use SMTP authentication</span>
+            </label>
+          </div>
+        </div>
+      </div>
 
+      <div class="profile-field">
+        <label>Secure connection</label>
+        <div class="users-radio-group">
+          <label class="users-radio-option" for="smtp_secure_none">
+            <input type="radio" name="smtp_crypto" id="smtp_secure_none" value=""<?php echo $smtp_crypto == '' ? ' checked' : ''; ?>>
+            <span>None</span>
+          </label>
+          <label class="users-radio-option" for="smtp_secure_tls">
+            <input type="radio" name="smtp_crypto" id="smtp_secure_tls" value="tls"<?php echo $smtp_crypto == 'tls' ? ' checked' : ''; ?>>
+            <span>TLS</span>
+          </label>
+          <label class="users-radio-option" for="smtp_secure_ssl">
+            <input type="radio" name="smtp_crypto" id="smtp_secure_ssl" value="ssl"<?php echo $smtp_crypto == 'ssl' ? ' checked' : ''; ?>>
+            <span>SSL</span>
+          </label>
+        </div>
+      </div>
 
+      <div class="users-form-divider"></div>
 
+      <div class="profile-form-grid">
+        <div class="profile-field">
+          <label for="smtp_user">Username / Email</label>
+          <input type="email" class="profile-input" name="smtp_user" id="smtp_user" value="<?php echo html_escape(set_value('smtp_user', $smtp_user, false)); ?>" placeholder="Email">
+        </div>
+        <div class="profile-field">
+          <label for="smtp_pass">Password</label>
+          <input type="password" class="profile-input" name="smtp_pass" id="smtp_pass" autocomplete="new-password" value="" placeholder="Leave empty to use config/email.php">
+        </div>
+        <div class="profile-field">
+          <label for="mail_from">Email from</label>
+          <input type="email" class="profile-input" name="mail_from" id="mail_from" value="<?php echo html_escape(set_value('mail_from', $mail_from, false)); ?>" placeholder="Leave empty if same as Username/Email">
+        </div>
+        <div class="profile-field">
+          <label for="email_to">Email to</label>
+          <input type="email" class="profile-input" name="mail_to" id="email_to" placeholder="Recipient email address">
+        </div>
+      </div>
+
+      <div class="profile-form-actions">
+        <button type="button" id="btn_submit" class="profile-btn is-primary">
+          <span class="mdi mdi-send-outline" aria-hidden="true"></span>
+          <span>Send email</span>
+        </button>
+        <a href="<?php echo html_escape(site_url('admin/configurations')); ?>" class="profile-btn">
+          <?php echo html_escape(t('cancel')); ?>
+        </a>
+      </div>
+    </form>
+
+    <pre class="dash-pre cfg-email-output" id="email_output" style="display: none;"></pre>
+  </div>
+</v-card>
+
+<?php ob_start(); ?>
 <script>
-function send_mail(){
-    $("#email_output").show().html('<i class="fa fa-spinner fa-pulse fa-2x fa-fw"></i> sending ...');
-    data=$("#email-form").serialize();
-    url=CI.base_url+'/admin/configurations/send_test_email';
-    $.post(url,data,function (data){
-        $("#email_output").text(data);
-    });
-}
+(function () {
+  var btn = document.getElementById('btn_submit');
+  var form = document.getElementById('email-form');
+  var output = document.getElementById('email_output');
+  var sendUrl = <?php echo json_encode(site_url('admin/configurations/send_test_email'), JSON_HEX_TAG); ?>;
 
-$( "#btn_submit" ).on( "click", function() {
-  send_mail();
-});
+  if (!btn || !form || !output) return;
+
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    output.style.display = 'block';
+    output.textContent = 'Sending...';
+
+    fetch(sendUrl, {
+      method: 'POST',
+      body: new FormData(form),
+      credentials: 'same-origin'
+    })
+      .then(function (r) { return r.text(); })
+      .then(function (text) {
+        output.textContent = text;
+      })
+      .catch(function () {
+        output.textContent = 'Request failed.';
+      })
+      .finally(function () {
+        btn.disabled = false;
+      });
+  });
+})();
 </script>
+<?php
+$extra_scripts = ob_get_clean();
+
+$this->load->view('admin/_shell_end', array(
+    'translations' => isset($translations) ? $translations : null,
+    'extra_scripts' => $extra_scripts,
+));
+?>
