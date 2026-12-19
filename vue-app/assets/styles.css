@@ -12912,61 +12912,61 @@ label.users-role-option input[type="checkbox"] {
     margin-right: 0;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field {
     margin: 0;
     padding: 0;
     font-size: 13px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field.v-text-field--outlined fieldset {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field.v-text-field--outlined fieldset {
     top: 0;
     border-color: #cfd5e3;
     border-radius: 8px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field.v-text-field--outlined fieldset legend {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field.v-text-field--outlined fieldset legend {
     display: none;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field.v-text-field--outlined.v-input--is-focused fieldset {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field.v-text-field--outlined.v-input--is-focused fieldset {
     border-width: 1px;
     border-color: #526bc7;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field:not(.v-textarea) > .v-input__control > .v-input__slot {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field:not(.v-textarea) > .v-input__control > .v-input__slot {
     min-height: 32px !important;
     padding: 0 8px 0 10px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field .v-select__selections {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field .v-select__selections {
     min-height: 30px;
     padding: 0 !important;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field input {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field input {
     max-height: 28px;
     padding: 4px 0;
     font-size: 13px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field textarea {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field textarea {
     margin: 0;
     padding: 7px 0;
     font-size: 13px;
     line-height: 1.45;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field.v-textarea > .v-input__control > .v-input__slot {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field.v-textarea > .v-input__control > .v-input__slot {
     padding: 0 10px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field .v-input__prepend-inner,
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field .v-input__append-inner {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field .v-input__prepend-inner,
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field .v-input__append-inner {
     align-self: center;
     margin-top: 0 !important;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field .v-input__icon .v-icon {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component, .publish-hub, .publish-options-page, .publish-options-embedded, .catalog-publications-panel) .page-field .v-input__icon .v-icon {
     font-size: 18px;
     color: #6b7188;
 }
@@ -13490,4 +13490,34 @@ label.users-role-option input[type="checkbox"] {
     border-top: 1px solid #eef0f5;
     font-size: 12.5px;
     line-height: 1.45;
+}
+
+/* ------------------------------------------------------------------
+   Publishing panels
+   ------------------------------------------------------------------ */
+#app .pub-res-table.v-data-table > .v-data-table__wrapper {
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.pub-result-section + .pub-result-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #eef0f5;
+}
+
+.pub-result-msg {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid #d4edda;
+    border-radius: 7px;
+    background: #f3fbf5;
+    color: #1e6b3c;
+    font-size: 13px;
+}
+
+.pub-result-msg + .pub-result-msg {
+    margin-top: 6px;
 }
