@@ -73,6 +73,9 @@ Vue.component('vue-custom-key-field', {
         },
         SchemaFieldKeys: function(){
             this.ValidateKey();
+        },
+        UserTreeUsedKeys: function(){
+            this.ValidateKey();
         }
     },
     methods:{
@@ -142,6 +145,25 @@ Vue.component('vue-custom-key-field', {
 
             if (this.UserTreeUsedKeys.indexOf(key)!==-1 && key!=this.value){
                 this.validation_errors.push(this.$t('key_already_exists'));
+            }
+
+            if (
+                !this.IsStructuralNode &&
+                !(typeof isUiOnlySectionKeyName === 'function' && isUiOnlySectionKeyName(key)) &&
+                typeof findTemplateKeyPathConflictForKey === 'function'
+            ){
+                const conflict = findTemplateKeyPathConflictForKey(
+                    this.$store.state.user_tree_items || [],
+                    key,
+                    this.value
+                );
+                if (conflict){
+                    this.validation_errors.push(
+                        conflict.relation === 'parent'
+                            ? this.$t('key_path_conflict_parent', { key: conflict.key, type: conflict.type })
+                            : this.$t('key_path_conflict_child', { key: conflict.key })
+                    );
+                }
             }
 
             // Soft schema check — skip structural / custom type / additional.* / is_additional nodes

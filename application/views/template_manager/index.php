@@ -1264,6 +1264,87 @@
       return true;
     }
 
+    // Collect persisted, non-structural template field keys (excluding array/nested_array item props).
+    function collectPersistedTemplateFields(items, out) {
+      if (!items || !Array.isArray(items)) {
+        return out;
+      }
+      const structural = {
+        section: true,
+        section_container: true,
+        template_root: true,
+        template_description: true,
+        nested_section: true,
+        object: true
+      };
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (!item) {
+          continue;
+        }
+        const isStructural = !!(item.type && structural[item.type]);
+        const isUiOnly = typeof isUiOnlyTemplateSectionNode === 'function' && isUiOnlyTemplateSectionNode(item);
+        if (item.key && !isStructural && !isUiOnly) {
+          out.push({
+            key: String(item.key),
+            type: item.type || 'field',
+            title: item.title || item.key
+          });
+        }
+        if (item.items && Array.isArray(item.items)) {
+          collectPersistedTemplateFields(item.items, out);
+        }
+      }
+      return out;
+    }
+
+    // Find a dot-path prefix collision (e.g. "options" vs "options.category") for a single key.
+    function findTemplateKeyPathConflictForKey(items, key, excludeKey) {
+      if (!key) {
+        return null;
+      }
+      const target = String(key);
+      const excluded = excludeKey ? String(excludeKey) : null;
+      const fields = collectPersistedTemplateFields(items, []);
+      for (let i = 0; i < fields.length; i++) {
+        const other = fields[i];
+        if (other.key === target || (excluded && other.key === excluded)) {
+          continue;
+        }
+        if (target.indexOf(other.key + '.') === 0) {
+          return { key: other.key, type: other.type, relation: 'parent' };
+        }
+        if (other.key.indexOf(target + '.') === 0) {
+          return { key: other.key, type: other.type, relation: 'child' };
+        }
+      }
+      return null;
+    }
+
+    // Find all persisted fields with dot-path prefix collisions in a template tree.
+    function findTemplateKeyPathConflicts(items) {
+      const fields = collectPersistedTemplateFields(items, []);
+      const conflicts = [];
+      for (let i = 0; i < fields.length; i++) {
+        const a = fields[i];
+        for (let j = 0; j < fields.length; j++) {
+          if (i === j) {
+            continue;
+          }
+          const b = fields[j];
+          if (a.key.indexOf(b.key + '.') === 0) {
+            conflicts.push({ field: a, conflict: { key: b.key, type: b.type, relation: 'parent' } });
+            break;
+          }
+          if (b.key.indexOf(a.key + '.') === 0) {
+            conflicts.push({ field: a, conflict: { key: b.key, type: b.type, relation: 'child' } });
+            break;
+          }
+        }
+      }
+      return conflicts;
+    }
+
     // Layout-only section nodes (not persisted schema paths).
     function isUiOnlySectionKeyName(key) {
       if (key === null || key === undefined) {
@@ -2818,9 +2899,12 @@
         generateNewFieldKey: function() {
           const timestamp = Date.now();
 
-          // Keep admin_meta behavior unchanged
           if (this.TemplateDataType=='admin_meta'){
-            return "options." + timestamp;
+            const active = this.ActiveNode;
+            if (active && (active.type === 'array' || active.type === 'nested_array') && active.key){
+              return active.key + ".field_" + timestamp;
+            }
+            return "field_" + timestamp;
           }
 
           const pathPrefix = this.buildPathPrefix(this.ActiveNode);
@@ -4425,6 +4509,23 @@
           const seenKeys = {};
           const items = this.UserTreeItems || (this.UserTemplate && this.UserTemplate.items) || [];
           this.collectInvalidTemplateKeys(items, issues, seenKeys);
+
+          const vm = this;
+          findTemplateKeyPathConflicts(items).forEach(function(entry) {
+            const c = entry.conflict;
+            const message = c.relation === 'parent'
+              ? vm.$t('key_path_conflict_parent', { key: c.key, type: c.type })
+              : vm.$t('key_path_conflict_child', { key: c.key });
+            issues.push({
+              key: entry.field.key,
+              select_key: entry.field.key,
+              title: entry.field.title || entry.field.key,
+              message: message,
+              prop_key: null,
+              issue_type: 'invalid_key'
+            });
+          });
+
           return issues;
         },
         TemplateValidationIssues() {
