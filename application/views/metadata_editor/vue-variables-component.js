@@ -624,18 +624,17 @@ Vue.component('variables', {
         /** Run a pending debounced save now, before the selection it belongs to changes. */
         flushPendingSave: function() {
             // Vue binds methods, which drops lodash's flush(); use the original function
-            this.$options.methods.saveVariableDebounce.flush();
+            return this.$options.methods.saveVariableDebounce.flush();
         },
         saveVariableDebounce: _.debounce(function(data) {
             
             //multiple variables selected
             if(this.edit_items.length>1){
-                this.saveMultiSelectedVariables();
-                return false;
+                return this.saveMultiSelectedVariables();
             }
 
             //single variable
-            this.saveVariable(data);
+            return this.saveVariable(data);
         }, 500),
         saveVariable: function(data){///_.debounce(function(data) {
             vm=this;
@@ -643,7 +642,7 @@ Vue.component('variables', {
                 vm.sanitizeVariableWeightFields(data);
             }
             let url=CI.base_url + '/api/variables/'+vm.dataset_id;
-            axios.post(url, 
+            return axios.post(url, 
                 data
             )
             .then(function (response) {
@@ -656,9 +655,6 @@ Vue.component('variables', {
             .catch(function (error) {
                 console.log(error);
                 EventBus.$emit('onFail', vm.$t('failed_to_save_variable'));
-            })
-            .then(function () {
-                //console.log("request completed");
             });
         }
         //}, 100)
@@ -968,6 +964,13 @@ Vue.component('variables', {
             });
             if (!confirmed){
                 return;
+            }
+
+            // Persist pending edits (e.g. interval type) before stats overwrite from the server
+            try {
+                await this.flushPendingSave();
+            } catch (e) {
+                console.log("flushPendingSave before refresh stats failed", e);
             }
 
             this.summaryStatsDialog={

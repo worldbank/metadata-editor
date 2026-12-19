@@ -1354,7 +1354,15 @@ html {
     border: 0;
     border-bottom: 1px solid #e2e6f0;
     vertical-align: middle;
+    background: transparent;
+}
+
+.variable-list-component .table-variables tbody tr:nth-child(odd) {
     background: #fff;
+}
+
+.variable-list-component .table-variables tbody tr:nth-child(even) {
+    background: #f5f6fa;
 }
 
 .variable-list-component .table-variables tr:hover td {
@@ -13551,6 +13559,14 @@ label.users-role-option input[type="checkbox"] {
     background: #fafbfd;
     border: 1px solid #e3e6ef;
     border-radius: 10px;
+}
+
+.datafile-import-notice p {
+    margin: 0;
+}
+
+.datafile-import-notice p + p {
+    margin-top: 6px;
 }
 
 .geo-layer-list {

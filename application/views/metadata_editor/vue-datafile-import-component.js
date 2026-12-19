@@ -636,13 +636,16 @@ Vue.component('datafile-import', {
                     </div>
 
                     <div class="mb-4" v-if="files && files.length > 0">
-                        <v-alert type="warning" dense text class="mb-0">
-                            <div v-html='$t("data_upload_notice")'></div>
-                            <v-radio-group v-model="keep_data" dense hide-details class="mt-3 pt-0 er-gen-check">
-                                <v-radio value="store" color="primary" :label="$t('Store data')" class="mb-1"></v-radio>
-                                <v-radio value="remove" color="primary" :label="$t('Do not store data')"></v-radio>
-                            </v-radio-group>
-                        </v-alert>
+                        <div class="schemas-note is-info mb-0" role="note">
+                            <v-icon small>mdi-information-outline</v-icon>
+                            <div>
+                                <div class="datafile-import-notice" v-html='$t("data_upload_notice")'></div>
+                                <v-radio-group v-model="keep_data" dense hide-details class="mt-3 pt-0 er-gen-check">
+                                    <v-radio value="store" color="primary" :label="$t('Store data')" class="mb-1"></v-radio>
+                                    <v-radio value="remove" color="primary" :label="$t('Do not store data')"></v-radio>
+                                </v-radio-group>
+                            </div>
+                        </div>
                     </div>
 
                     <v-checkbox

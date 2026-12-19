@@ -465,6 +465,13 @@ class Editor_variable_model extends ci_model {
     }
 
 
+    /**
+     * Merge computed summary-stat fields into existing variable metadata.
+     *
+     * User-edited interval type (var_intrvl) is preserved when already set —
+     * refresh must not flip discrete↔contin based on FastAPI's re-inference.
+     * Frequencies (var_catgry) are skipped when sum_stats_options.freq is false.
+     */
     function update_summary_stats($sid, $uid, $variable, $stats)
     {
         $summary_stats_elements=array(
@@ -481,6 +488,10 @@ class Editor_variable_model extends ci_model {
             if (isset($stats[$element])){
                 // If disabled category frequencies, do not overwrite var_catgry
                 if ($element === 'var_catgry' && isset($variable['sum_stats_options']['freq']) && $variable['sum_stats_options']['freq'] === false) {
+                    continue;
+                }
+                // Keep a manually set / previously saved interval type
+                if ($element === 'var_intrvl' && isset($variable['var_intrvl']) && $variable['var_intrvl'] !== '') {
                     continue;
                 }
                 $variable[$element]=$stats[$element];
