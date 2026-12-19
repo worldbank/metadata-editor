@@ -279,195 +279,235 @@ Vue.component('project-translations', {
         }
     },
     template: `
-        <div class="import-options-component mt-5 p-3">
-            <v-card>
-                <v-card-title>{{ $t('Translations') }}</v-card-title>
-                <v-card-subtitle>{{ $t('translations_help') }}</v-card-subtitle>
-                <v-card-text>
-                    <v-alert v-if="error" type="error" dense outlined class="mb-3">{{ error }}</v-alert>
-                    <v-progress-linear v-if="loading" indeterminate class="mb-3"></v-progress-linear>
+        <div class="container-fluid pt-5 mt-5 mb-5 pb-5 project-translations-page">
+            <v-card class="page-card mb-4">
+                <div class="page-card-head">
+                    <div>
+                        <h5 class="page-card-title">
+                            <v-icon class="page-card-title-icon">mdi-translate</v-icon>
+                            {{ $t('Translations') }}
+                        </h5>
+                        <div class="page-card-sub">{{ $t('translations_help') }}</div>
+                    </div>
+                </div>
+                <v-card-text class="page-card-body">
+                    <div v-if="error" class="schemas-note is-error">
+                        <v-icon small>mdi-alert-circle-outline</v-icon>
+                        <div>{{ error }}</div>
+                    </div>
+                    <v-progress-linear v-if="loading" indeterminate color="primary" class="mb-3"></v-progress-linear>
 
-                    <v-card elevation="2" class="p-3 mb-3">
-                        <div class="form-group-x">
-                            <label>{{ $t('project_language') }}</label>
-                            <div class="d-flex align-center flex-wrap mt-2">
-                                <div class="mr-3">{{ projectLanguageLabel }}</div>
-                                <v-btn
-                                    color="primary"
-                                    small
-                                    :disabled="!canEdit || savingLanguage"
-                                    :loading="savingLanguage"
-                                    @click="openLanguageDialog('project')"
-                                >{{ projectLanguage ? $t('change_language') : $t('set_language') }}</v-btn>
-                            </div>
-                            <div v-if="!projectLanguage" class="text-muted small mt-2">{{ $t('project_language_required') }}</div>
+                    <div class="ptrans-source-row">
+                        <div>
+                            <div class="ptrans-source-label">{{ $t('project_language') }}</div>
+                            <div class="ptrans-source-value">{{ projectLanguageLabel }}</div>
                         </div>
-                    </v-card>
-
-                    <v-card elevation="2" class="p-3 mb-3">
-                        <div class="d-flex align-center flex-wrap mb-3">
-                            <strong>{{ $t('Translations') }}</strong>
-                            <v-spacer></v-spacer>
-                            <input
-                                ref="overlayFile"
-                                type="file"
-                                accept="application/json,.json"
-                                class="d-none"
-                                @change="importOverlay"
-                            >
-                            <v-btn
-                                icon
-                                x-small
-                                class="mr-1"
-                                :color="showOverlayHelp ? 'primary' : ''"
-                                :title="$t('overlay_help')"
-                                @click="showOverlayHelp = !showOverlayHelp"
-                            >
-                                <v-icon small>mdi-information-outline</v-icon>
-                            </v-btn>
-                            <v-menu offset-y left>
-                                <template v-slot:activator="{ on, attrs }">
-                                    <v-btn
-                                        small
-                                        outlined
-                                        class="mr-2"
-                                        :loading="importingOverlay"
-                                        v-bind="attrs"
-                                        v-on="on"
-                                    >{{ $t('Overlay') }}</v-btn>
-                                </template>
-                                <v-list dense>
-                                    <v-list-item @click="exportSourceOverlay">
-                                        <v-list-item-title>{{ $t('export_source_overlay') }}</v-list-item-title>
-                                    </v-list-item>
-                                    <v-list-item
-                                        v-if="canEdit && projectLanguage"
-                                        :disabled="importingOverlay"
-                                        :title="$t('overlay_import_help')"
-                                        @click="pickOverlayFile"
-                                    >
-                                        <v-list-item-title>{{ $t('import_overlay') }}</v-list-item-title>
-                                    </v-list-item>
-                                </v-list>
-                            </v-menu>
-                            <v-btn
-                                v-if="canEdit && projectLanguage"
-                                color="primary"
-                                small
-                                :loading="adding"
-                                :disabled="adding"
-                                @click="openLanguageDialog('target')"
-                            >{{ $t('add_language') }}</v-btn>
-                        </div>
-                        <div v-if="showOverlayHelp" class="text-muted small mb-3">{{ $t('overlay_help') }}</div>
-                        <v-alert v-if="addError" type="error" dense outlined class="mb-3">{{ addError }}</v-alert>
-                        <v-simple-table v-if="translations.length">
-                            <template v-slot:default>
-                                <thead>
-                                    <tr>
-                                        <th>{{ $t('language') }}</th>
-                                        <th>{{ $t('translated') }}</th>
-                                        <th>{{ $t('errors') }}</th>
-                                        <th></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="row in translations" :key="row.language">
-                                        <td>
-                                            <a href="#" class="d-inline-flex align-center" @click.prevent="editLanguage(row)">
-                                                <v-chip
-                                                    x-small
-                                                    label
-                                                    color="primary"
-                                                    text-color="white"
-                                                    class="mr-2 translation-lang-chip"
-                                                >{{ languageCodeBadge(row.language) }}</v-chip>
-                                                {{ languageName(row.language) }}
-                                            </a>
-                                        </td>
-                                        <td>{{ row.fields_count }}</td>
-                                        <td>
-                                            <v-chip v-if="rowIssueCount(row)" x-small color="error" text-color="white">{{ rowIssueCount(row) }}</v-chip>
-                                            <span v-else class="text-muted">0</span>
-                                        </td>
-                                        <td class="text-right text-nowrap">
-                                            <v-btn small text color="primary" @click="editLanguage(row)">{{ $t('Edit') }}</v-btn>
-                                            <v-menu offset-y left>
-                                                <template v-slot:activator="{ on, attrs }">
-                                                    <v-btn icon small v-bind="attrs" v-on="on">
-                                                        <v-icon small>mdi-dots-vertical</v-icon>
-                                                    </v-btn>
-                                                </template>
-                                                <v-list dense>
-                                                    <v-list-item @click="exportLanguage(row)">
-                                                        <v-list-item-title>{{ $t('view_json') }}</v-list-item-title>
-                                                    </v-list-item>
-                                                    <v-list-item @click="exportOverlay(row)">
-                                                        <v-list-item-title>{{ $t('export_overlay') }}</v-list-item-title>
-                                                    </v-list-item>
-                                                    <template v-if="canEdit">
-                                                        <v-divider></v-divider>
-                                                        <v-list-item @click="deleteLanguage(row)">
-                                                            <v-list-item-title class="error--text">{{ $t('delete') }}</v-list-item-title>
-                                                        </v-list-item>
-                                                    </template>
-                                                </v-list>
-                                            </v-menu>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </template>
-                        </v-simple-table>
-                        <div v-else class="text-muted">{{ $t('no_translations') }}</div>
-                    </v-card>
-
-                    <v-card v-if="translations.length" elevation="2" class="p-3 mb-3">
-                        <div class="d-flex align-center mb-3">
-                            <strong>{{ $t('translation_validation') }}</strong>
-                            <v-chip
-                                v-if="validation"
-                                :color="hasValidationIssues ? 'error' : 'success'"
-                                text-color="white"
-                                x-small
-                                class="ml-2"
-                            >{{ hasValidationIssues ? $t('failed') : $t('valid') }}</v-chip>
-                        </div>
-                        <v-alert v-if="hasValidationIssues" type="error" dense outlined class="mb-3">
-                            {{ $t('translation_validation_issues_found', { count: validationIssues.length }) }}
-                        </v-alert>
-                        <v-alert v-else-if="validation" type="success" dense outlined>
-                            {{ $t('no_translation_validation_issues') }}
-                        </v-alert>
-                        <v-simple-table v-if="hasValidationIssues">
-                            <template v-slot:default>
-                                <thead>
-                                    <tr>
-                                        <th>{{ $t('language') }}</th>
-                                        <th>{{ $t('path') }}</th>
-                                        <th>{{ $t('message') }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="(issue, index) in validationIssues" :key="index">
-                                        <td>
-                                            <a href="#" @click.prevent="editLanguage({ language: issue.language })">
-                                                {{ languageLabel(issue.language) }} ({{ issue.language }})
-                                            </a>
-                                        </td>
-                                        <td><code>{{ issue.path }}</code></td>
-                                        <td>{{ translationIssueLabel(issue) }}</td>
-                                    </tr>
-                                </tbody>
-                            </template>
-                        </v-simple-table>
-                    </v-card>
+                        <v-btn
+                            class="page-btn"
+                            :class="projectLanguage ? '' : 'page-btn-primary'"
+                            :color="projectLanguage ? undefined : 'primary'"
+                            :outlined="!!projectLanguage"
+                            :depressed="!projectLanguage"
+                            small
+                            :disabled="!canEdit || savingLanguage"
+                            :loading="savingLanguage"
+                            @click="openLanguageDialog('project')"
+                        >{{ projectLanguage ? $t('change_language') : $t('set_language') }}</v-btn>
+                    </div>
+                    <div v-if="!projectLanguage && !loading" class="schemas-note is-warning mt-3 mb-0">
+                        <v-icon small>mdi-alert-outline</v-icon>
+                        <div>{{ $t('project_language_required') }}</div>
+                    </div>
                 </v-card-text>
             </v-card>
 
-            <v-dialog v-model="languageDialog" max-width="480" scrollable>
-                <v-card>
-                    <v-card-title>{{ languageDialogTitle }}</v-card-title>
-                    <v-card-text class="pt-4">
+            <v-card class="page-card mb-4">
+                <div class="page-card-head">
+                    <div class="d-flex align-center" style="gap: 8px;">
+                        <h5 class="page-card-title">{{ $t('Translations') }}</h5>
+                        <span v-if="translations.length" class="page-group-count">{{ translations.length }}</span>
+                    </div>
+                    <div class="page-card-actions">
+                        <input
+                            ref="overlayFile"
+                            type="file"
+                            accept="application/json,.json"
+                            class="d-none"
+                            @change="importOverlay"
+                        >
+                        <v-btn
+                            icon
+                            small
+                            :color="showOverlayHelp ? 'primary' : ''"
+                            :title="$t('overlay_help')"
+                            @click="showOverlayHelp = !showOverlayHelp"
+                        >
+                            <v-icon small>mdi-information-outline</v-icon>
+                        </v-btn>
+                        <v-menu offset-y left>
+                            <template v-slot:activator="{ on, attrs }">
+                                <v-btn
+                                    class="page-btn"
+                                    small
+                                    outlined
+                                    :loading="importingOverlay"
+                                    v-bind="attrs"
+                                    v-on="on"
+                                >
+                                    <v-icon left small>mdi-layers-outline</v-icon>{{ $t('Overlay') }}
+                                </v-btn>
+                            </template>
+                            <v-list dense>
+                                <v-list-item @click="exportSourceOverlay">
+                                    <v-list-item-title>{{ $t('export_source_overlay') }}</v-list-item-title>
+                                </v-list-item>
+                                <v-list-item
+                                    v-if="canEdit && projectLanguage"
+                                    :disabled="importingOverlay"
+                                    :title="$t('overlay_import_help')"
+                                    @click="pickOverlayFile"
+                                >
+                                    <v-list-item-title>{{ $t('import_overlay') }}</v-list-item-title>
+                                </v-list-item>
+                            </v-list>
+                        </v-menu>
+                        <v-btn
+                            v-if="canEdit && projectLanguage"
+                            class="page-btn page-btn-primary"
+                            color="primary"
+                            depressed
+                            small
+                            :loading="adding"
+                            :disabled="adding"
+                            @click="openLanguageDialog('target')"
+                        >
+                            <v-icon left small>mdi-plus</v-icon>{{ $t('add_language') }}
+                        </v-btn>
+                    </div>
+                </div>
+
+                <div v-if="showOverlayHelp || addError" class="page-card-body pb-0">
+                    <div v-if="showOverlayHelp" class="schemas-note is-info">
+                        <v-icon small>mdi-information-outline</v-icon>
+                        <div>{{ $t('overlay_help') }}</div>
+                    </div>
+                    <div v-if="addError" class="schemas-note is-error">
+                        <v-icon small>mdi-alert-circle-outline</v-icon>
+                        <div>{{ addError }}</div>
+                    </div>
+                </div>
+
+                <div v-if="translations.length" class="projects-table-wrap">
+                    <table class="page-table">
+                        <thead>
+                            <tr>
+                                <th>{{ $t('language') }}</th>
+                                <th style="width: 140px;">{{ $t('translated') }}</th>
+                                <th style="width: 120px;">{{ $t('errors') }}</th>
+                                <th style="width: 120px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in translations" :key="row.language">
+                                <td>
+                                    <a href="#" class="page-table-link d-inline-flex align-center" @click.prevent="editLanguage(row)">
+                                        <span class="translation-lang-chip mr-2">{{ languageCodeBadge(row.language) }}</span>
+                                        {{ languageName(row.language) }}
+                                    </a>
+                                </td>
+                                <td class="schemas-mono">{{ row.fields_count }}</td>
+                                <td>
+                                    <span v-if="rowIssueCount(row)" class="templates-badge is-error">{{ rowIssueCount(row) }}</span>
+                                    <span v-else class="codelists-muted">0</span>
+                                </td>
+                                <td class="text-right text-nowrap">
+                                    <v-btn class="page-btn mr-1" small outlined @click="editLanguage(row)">{{ $t('Edit') }}</v-btn>
+                                    <v-menu offset-y left>
+                                        <template v-slot:activator="{ on, attrs }">
+                                            <v-btn icon small v-bind="attrs" v-on="on">
+                                                <v-icon small>mdi-dots-vertical</v-icon>
+                                            </v-btn>
+                                        </template>
+                                        <v-list dense>
+                                            <v-list-item @click="exportLanguage(row)">
+                                                <v-list-item-title>{{ $t('view_json') }}</v-list-item-title>
+                                            </v-list-item>
+                                            <v-list-item @click="exportOverlay(row)">
+                                                <v-list-item-title>{{ $t('export_overlay') }}</v-list-item-title>
+                                            </v-list-item>
+                                            <template v-if="canEdit">
+                                                <v-divider></v-divider>
+                                                <v-list-item class="fm-menu-danger" @click="deleteLanguage(row)">
+                                                    <v-list-item-title>{{ $t('delete') }}</v-list-item-title>
+                                                </v-list-item>
+                                            </template>
+                                        </v-list>
+                                    </v-menu>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <v-card-text v-else class="page-card-body">
+                    <div class="page-empty-state">
+                        <v-icon size="40">mdi-translate</v-icon>
+                        <div class="page-empty-title">{{ $t('no_translations') }}</div>
+                    </div>
+                </v-card-text>
+            </v-card>
+
+            <v-card v-if="translations.length" class="page-card">
+                <div class="page-card-head">
+                    <div class="d-flex align-center" style="gap: 8px;">
+                        <h5 class="page-card-title">{{ $t('translation_validation') }}</h5>
+                        <span v-if="validation" class="templates-badge" :class="hasValidationIssues ? 'is-error' : 'is-default'">
+                            {{ hasValidationIssues ? $t('failed') : $t('valid') }}
+                        </span>
+                    </div>
+                </div>
+                <v-card-text class="page-card-body" :class="{ 'pb-0': hasValidationIssues }">
+                    <div v-if="hasValidationIssues" class="schemas-note is-error">
+                        <v-icon small>mdi-alert-circle-outline</v-icon>
+                        <div>{{ $t('translation_validation_issues_found', { count: validationIssues.length }) }}</div>
+                    </div>
+                    <div v-else-if="validation" class="schemas-note is-success mb-0">
+                        <v-icon small>mdi-check-circle-outline</v-icon>
+                        <div>{{ $t('no_translation_validation_issues') }}</div>
+                    </div>
+                </v-card-text>
+                <div v-if="hasValidationIssues" class="projects-table-wrap">
+                    <table class="page-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 200px;">{{ $t('language') }}</th>
+                                <th>{{ $t('path') }}</th>
+                                <th>{{ $t('message') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(issue, index) in validationIssues" :key="index">
+                                <td>
+                                    <a href="#" class="page-table-link" @click.prevent="editLanguage({ language: issue.language })">
+                                        {{ languageLabel(issue.language) }} ({{ issue.language }})
+                                    </a>
+                                </td>
+                                <td><code class="schemas-code">{{ issue.path }}</code></td>
+                                <td>{{ translationIssueLabel(issue) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </v-card>
+
+            <v-dialog v-model="languageDialog" max-width="480" scrollable content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head flex-shrink-0">
+                        <h3 class="page-dialog-title">{{ languageDialogTitle }}</h3>
+                        <v-btn icon small class="page-dialog-close" :disabled="savingLanguage || adding" @click="languageDialog = false">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <div class="page-dialog-body">
                         <v-text-field
                             v-model="languageDialogQuery"
                             :placeholder="$t('search_languages')"
@@ -476,8 +516,8 @@ Vue.component('project-translations', {
                             hide-details
                             autofocus
                             clearable
-                            height="36"
-                            class="mb-3 translation-language-search"
+                            prepend-inner-icon="mdi-magnify"
+                            class="page-field mb-3"
                         ></v-text-field>
                         <v-list dense class="translation-language-list">
                             <v-list-item-group v-model="languageDialogSelected" color="primary">
@@ -500,17 +540,19 @@ Vue.component('project-translations', {
                                 </v-list-item>
                             </v-list-item-group>
                         </v-list>
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text @click="languageDialog = false">{{ $t('cancel') }}</v-btn>
+                    </div>
+                    <div class="page-dialog-actions flex-shrink-0">
+                        <v-btn class="page-btn" outlined small @click="languageDialog = false">{{ $t('cancel') }}</v-btn>
                         <v-btn
+                            class="page-btn page-btn-primary"
                             color="primary"
+                            depressed
+                            small
                             :disabled="!languageDialogCanConfirm"
                             :loading="savingLanguage || adding"
                             @click="confirmLanguageDialog"
                         >{{ languageDialogMode === 'target' ? $t('add_language') : $t('Save') }}</v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
         </div>
