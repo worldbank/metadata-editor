@@ -10953,7 +10953,9 @@ select.profile-input {
     text-align: right !important;
 }
 
-.tr-actions-cell a + a {
+.tr-actions-cell a + a,
+.tr-actions-cell button + a,
+.tr-actions-cell a + button {
     margin-left: 6px;
 }
 
@@ -11760,4 +11762,62 @@ label.users-role-option input[type="checkbox"] {
         grid-template-columns: minmax(0, 1fr);
         gap: 6px;
     }
+}
+
+/* Admin database migrations */
+.profile-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.mig-version-val {
+    font-size: 16px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.mig-version-code {
+    font-size: 14px;
+    padding: 3px 8px;
+}
+
+.mig-info-text {
+    margin: 0 0 6px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #3a4158;
+}
+
+.mig-code-inline {
+    margin-top: 8px;
+    background: rgba(255, 255, 255, 0.78);
+    border-color: rgba(217, 119, 6, 0.3);
+    color: #1b2440;
+}
+
+.mig-warn-strip {
+    padding: 12px 16px;
+    border-bottom: 1px solid #eef0f5;
+}
+
+.mig-file {
+    font-size: 12px;
+    color: #5c6378;
+    word-break: break-all;
+}
+
+.mig-cli .dash-pre {
+    margin-top: 4px;
+    max-height: none;
+}
+
+.mig-output {
+    border: 0;
+    border-radius: 0;
+    max-height: 600px;
+    padding: 14px 16px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.5;
 }
