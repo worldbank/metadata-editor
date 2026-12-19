@@ -33,7 +33,7 @@ Vue.component('vue-project-access-dialog', {
                 <div class="page-dialog-body" v-if="project_access">
                     <div class="page-dialog-section">
                         <div class="page-dialog-label">{{ $t('project_owner') }}</div>
-                        <div class="access-person" v-if="project_access.owner" :title="project_access.owner.email">
+                        <div class="access-person" v-if="project_access.owner" :title="project_access.owner.username || project_access.owner.display_name">
                             <span class="ov-avatar">{{ initials(project_access.owner) }}</span>
                             <span class="access-name">{{ project_access.owner.display_name }}</span>
                         </div>
@@ -43,7 +43,7 @@ Vue.component('vue-project-access-dialog', {
                     <div class="page-dialog-section">
                         <div class="page-dialog-label">{{ $t('collaborators') }} <span v-if="collaborators.length">({{ collaborators.length }})</span></div>
                         <div v-if="!collaborators.length" class="ov-empty">{{ $t('no_collaborators') }}</div>
-                        <div v-for="user in collaborators" :key="user.id" class="access-person" :title="user.email">
+                        <div v-for="user in collaborators" :key="user.id" class="access-person" :title="user.username || user.display_name">
                             <span class="ov-avatar">{{ initials(user) }}</span>
                             <span class="access-name">{{ user.display_name }}</span>
                             <span class="ov-role" :class="'is-' + user.permissions">{{ roleLabel(user.permissions) }}</span>
@@ -53,7 +53,7 @@ Vue.component('vue-project-access-dialog', {
                     <div class="page-dialog-section">
                         <div class="page-dialog-label">{{ $t('access_by_collections') }} <span v-if="collections.length">({{ collections.length }})</span></div>
                         <div v-if="!collections.length" class="ov-empty">{{ $t('none') }}</div>
-                        <div v-for="(user, index) in collections" :key="index" class="access-person" :title="user.email">
+                        <div v-for="(user, index) in collections" :key="index" class="access-person" :title="user.username || user.display_name">
                             <span class="ov-avatar">{{ initials(user) }}</span>
                             <span class="access-name">{{ user.display_name }} <span class="access-collection">{{ user.title }}</span></span>
                             <span class="ov-role" :class="'is-' + user.permissions">{{ roleLabel(user.permissions) }}</span>

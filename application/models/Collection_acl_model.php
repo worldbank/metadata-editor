@@ -48,7 +48,7 @@ class Collection_acl_model extends ci_model {
 
     function list_users($collection_id)
     {
-        $this->db->select('users.id as user_id,username,email,meta.first_name,meta.last_name, editor_collection_acl.permissions');
+        $this->db->select('users.id as user_id,username,meta.first_name,meta.last_name, editor_collection_acl.permissions');
         $this->db->join('meta','users.id=meta.user_id');
         $this->db->join('editor_collection_acl','users.id=editor_collection_acl.user_id');
         $this->db->where('editor_collection_acl.collection_id',$collection_id);
@@ -79,7 +79,7 @@ class Collection_acl_model extends ci_model {
         $members=array();
 
         if ($owner_id){
-            $owner=$this->db->select('id as user_id,username,email')->where('id',$owner_id)->get('users')->row_array();
+            $owner=$this->db->select('id as user_id,username')->where('id',$owner_id)->get('users')->row_array();
             if ($owner){
                 $members[$owner_id]=$this->new_member($owner,true);
             }
@@ -92,7 +92,7 @@ class Collection_acl_model extends ci_model {
 
         foreach($tables as $kind=>$table){
             //nearest collection first, so that it is the one shown when parents give the same role
-            $rows=$this->db->query('select a.user_id,a.permissions,a.collection_id,c.title,u.username,u.email
+            $rows=$this->db->query('select a.user_id,a.permissions,a.collection_id,c.title,u.username
                 from editor_collections_tree t
                 inner join '.$table.' a on a.collection_id=t.parent_id
                 inner join editor_collections c on c.id=a.collection_id
@@ -140,7 +140,6 @@ class Collection_acl_model extends ci_model {
         return array(
             'user_id'=>(int)$user['user_id'],
             'username'=>$user['username'],
-            'email'=>$user['email'],
             'is_owner'=>$is_owner,
             'collection'=>null,
             'projects'=>null,

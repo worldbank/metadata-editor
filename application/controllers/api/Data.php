@@ -695,6 +695,13 @@ class Data extends MY_REST_Controller
 	function generate_csv_job_status_get($sid,$file_id,$job_id)
 	{
 		try{
+			$exists=$this->Editor_model->check_id_exists($sid);
+
+			if(!$exists){
+				throw new Exception("Project not found");
+			}
+
+			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
 
 			//get the output of the job
 			$api_response=$this->datautils->get_job_status($job_id);

@@ -73,7 +73,7 @@ Vue.component('vue-summary-sharing-stats', {
             <div class="ov-card-body">
                 <div v-if="project_users.length==0" class="ov-empty">{{$t("no_collaborators")}}</div>
                 <div v-else class="ov-tags">
-                    <span v-for="user in sortedUsers" :key="user.user_id" class="ov-tag ov-person-tag" :title="user.email + ' · ' + roleLabel(user.permissions)">
+                    <span v-for="user in sortedUsers" :key="user.user_id" class="ov-tag ov-person-tag" :title="(user.username || user.display_name) + ' · ' + roleLabel(user.permissions)">
                         <span class="ov-avatar">{{initials(user)}}</span>
                         <span>{{user.display_name}}</span>
                         <span v-if="user.permissions=='admin' || user.permissions=='edit'" class="ov-role" :class="'is-' + user.permissions">{{roleLabel(user.permissions)}}</span>

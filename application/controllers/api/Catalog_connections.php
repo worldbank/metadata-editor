@@ -326,7 +326,8 @@ class Catalog_connections extends MY_REST_Controller
 			}
 
 			$this->load->model('Editor_owners_model');
-			$users = $this->Editor_owners_model->search_users($keywords);
+			// Official-catalog admins may see email when assigning curators
+			$users = $this->Editor_owners_model->search_users($keywords, true);
 
 			$this->set_response(array(
 				'status' => 'success',

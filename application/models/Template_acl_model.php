@@ -47,7 +47,7 @@ class Template_acl_model extends ci_model {
 
     function list_users($template_id)
     {
-        $this->db->select('users.id as user_id,username,email,meta.first_name,meta.last_name, editor_template_acl.permissions');
+        $this->db->select('users.id as user_id,username,meta.first_name,meta.last_name, editor_template_acl.permissions');
         $this->db->join('meta','users.id=meta.user_id');
         $this->db->join('editor_template_acl','users.id=editor_template_acl.user_id');
         $this->db->where('editor_template_acl.template_id',$template_id);

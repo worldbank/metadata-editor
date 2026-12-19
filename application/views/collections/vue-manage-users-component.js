@@ -227,7 +227,7 @@ Vue.component('vue-collection-access-manager', {
                                         <span class="members-avatar">{{ userInitials(member) }}</span>
                                         <div class="projects-item-text">
                                             <div class="members-name">{{ member.display_name }}<span v-if="member.user_id === user_id" class="members-you">{{ $t('you') }}</span></div>
-                                            <div class="members-email">{{ member.email }}</div>
+                                            <div v-if="member.username && member.display_name" class="members-email">{{ member.username }}</div>
                                         </div>
                                     </div>
                                 </td>

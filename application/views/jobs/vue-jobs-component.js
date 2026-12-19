@@ -443,7 +443,7 @@ Vue.component('vue-jobs-component', {
                     vm.users = data.users.map(function (user) {
                         return {
                             value: user.id,
-                            text: user.username || user.email || ('User #' + user.id)
+                            text: user.display_name || user.username || ('User #' + user.id)
                         };
                     });
                 }

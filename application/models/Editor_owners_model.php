@@ -31,7 +31,7 @@ class Editor_owners_model extends ci_model {
 	**/
 	function select_all($sid)
 	{        
-		$this->db->select('editor_project_owners.id,editor_project_owners.user_id,users.username,users.email,editor_project_owners.permissions');
+		$this->db->select('editor_project_owners.id,editor_project_owners.user_id,users.username,editor_project_owners.permissions');
         $this->db->join('users','users.id=editor_project_owners.user_id');
 		$this->db->where('sid',$sid);
 		$users=$this->db->get('editor_project_owners')->result_array();
@@ -146,17 +146,31 @@ class Editor_owners_model extends ci_model {
     }
 
 
-    function list_users()
+    /**
+     * Directory listing for pickers. Email is omitted unless $include_email is true (admin tools).
+     */
+    function list_users($include_email = false)
     {
-        $this->db->select('users.id,username,email,meta.first_name,meta.last_name');
+        $fields = 'users.id,username,meta.first_name,meta.last_name';
+        if ($include_email) {
+            $fields .= ',email';
+        }
+        $this->db->select($fields);
         $this->db->join('meta','users.id=meta.user_id');
+        $this->db->where('users.active', 1);
 		$this->db->order_by('username','ASC');
 		return $this->add_names_to_users($this->db->get('users')->result_array());
     }
 
-    function user_by_id($user_id)
+    /**
+     * @param bool $include_email When false (default), email is not returned — used by share pickers.
+     */
+    function user_by_id($user_id, $include_email = false)
     {
-        $this->db->select('id,id as user_id,username,email');
+        $fields = $include_email
+            ? 'id,id as user_id,username,email'
+            : 'id,id as user_id,username';
+        $this->db->select($fields);
         $this->db->where("id",$user_id);
 		$this->db->order_by('username','ASC');
 		return $this->db->get('users')->row_array();
@@ -264,26 +278,45 @@ class Editor_owners_model extends ci_model {
     }
 
 
-    function search_users($keywords)
+    /**
+     * Find users for collaborator pickers. Matches username, name, and email so typing
+     * an address still works, but email is omitted from the payload unless $include_email.
+     */
+    function search_users($keywords, $include_email = false)
     {
-        $this->db->select('users.id,username,email,meta.first_name,meta.last_name');
-        $this->db->join('meta','users.id=meta.user_id');
-
-        $keywords= $this->db->escape_str($keywords);
-        $keywords= trim($keywords);
-
-        if (strlen($keywords)>100){
+        $keywords = trim((string) $keywords);
+        if ($keywords === '' || strlen($keywords) < 2 || strlen($keywords) > 100) {
             return array();
         }
 
-        $this->db->where("username like '".$keywords."%'");
-        $this->db->or_where("email like '".$keywords."%'");
-        $this->db->or_where("meta.first_name like '".$keywords."%'");
-        $this->db->or_where("meta.last_name like '".$keywords."%'");
-        $this->db->or_where("concat(meta.first_name,' ',meta.last_name) like '".$keywords."%'");
+        $fields = 'users.id,username,meta.first_name,meta.last_name';
+        if ($include_email) {
+            $fields .= ',email';
+        }
+        $this->db->select($fields);
+        $this->db->join('meta', 'users.id=meta.user_id');
+        $this->db->where('users.active', 1);
 
-		$this->db->order_by('username','ASC');
-		return $this->add_names_to_users($this->db->get('users')->result_array());
+        if (strpos($keywords, '@') !== false) {
+            // Email-shaped query: exact match only (no prefix dump of the address book)
+            $this->db->group_start();
+            $this->db->where('email', $keywords);
+            $this->db->or_where('username', $keywords);
+            $this->db->group_end();
+        } else {
+            // CI escapes %/_ in like(); keep matching email so an address prefix still finds people
+            $this->db->group_start();
+            $this->db->like('username', $keywords, 'after');
+            $this->db->or_like('email', $keywords, 'after');
+            $this->db->or_like('meta.first_name', $keywords, 'after');
+            $this->db->or_like('meta.last_name', $keywords, 'after');
+            $this->db->or_like("concat(meta.first_name,' ',meta.last_name)", $keywords, 'after');
+            $this->db->group_end();
+        }
+
+        $this->db->order_by('username', 'ASC');
+        $this->db->limit(25);
+        return $this->add_names_to_users($this->db->get('users')->result_array());
     }
 
     //add `display_name` to user rows that have `first_name` and `last_name`

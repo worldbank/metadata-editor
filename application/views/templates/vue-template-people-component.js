@@ -192,7 +192,7 @@ Vue.component('vue-template-people', {
                     <template v-slot:item="data">
                         <v-list-item-content>
                             <v-list-item-title>{{ userLabel(data.item) }}</v-list-item-title>
-                            <v-list-item-subtitle>{{ data.item.email }}</v-list-item-subtitle>
+                            <v-list-item-subtitle v-if="data.item.username && data.item.display_name">{{ data.item.username }}</v-list-item-subtitle>
                         </v-list-item-content>
                     </template>
                 </v-autocomplete>
@@ -227,7 +227,7 @@ Vue.component('vue-template-people', {
                         <span class="share-avatar">{{ initials(user) }}</span>
                         <div class="share-person-main">
                             <div class="share-person-name">{{ user.display_name || user.username }}</div>
-                            <div class="share-person-email">{{ user.email }}</div>
+                            <div v-if="user.username && user.display_name" class="share-person-email">{{ user.username }}</div>
                         </div>
                         <v-select
                             :value="user.permissions"

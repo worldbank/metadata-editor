@@ -47,7 +47,7 @@ class Admin_metadata_acl_model extends ci_model {
 
     function list_users($template_id)
     {
-        $this->db->select('users.id as user_id,username,email,meta.first_name,meta.last_name, admin_metadata_acl.permissions');
+        $this->db->select('users.id as user_id,username,meta.first_name,meta.last_name, admin_metadata_acl.permissions');
         $this->db->join('meta','users.id=meta.user_id');
         $this->db->join('admin_metadata_acl','users.id=admin_metadata_acl.user_id');
         $this->db->where('admin_metadata_acl.template_id',$template_id);

@@ -46,7 +46,7 @@ class Collection_project_acl_model extends CI_Model {
      */
     function select_all($collection_id)
     {
-        $this->db->select('editor_collection_project_acl.*,users.username,users.email');
+        $this->db->select('editor_collection_project_acl.*,users.username');
         $this->db->join('users','users.id=editor_collection_project_acl.user_id');
         $this->db->where('collection_id',$collection_id);
         return $this->db->get('editor_collection_project_acl')->result_array();

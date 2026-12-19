@@ -75,10 +75,11 @@ Vue.component('vue-add-members', {
             const current = this.current[user.id];
             return !!current && !!current.locked;
         },
-        // under the name in the list of people: email, and the role they have now
+        // under the name: username when a display name is set, plus their current role
         userDetails: function(user) {
             const current = this.current[user.id];
-            return [user.email, current && (current.locked || this.$t('role_now', {role: this.roleName(this.kind, current.role)}))]
+            const subtitle = (user.display_name && user.username) ? user.username : '';
+            return [subtitle, current && (current.locked || this.$t('role_now', {role: this.roleName(this.kind, current.role)}))]
                 .filter(Boolean).join(' · ');
         },
         savedText: function(users) {

@@ -240,7 +240,7 @@ Vue.component('vue-project-share', {
                                     <template v-else>
                                         <v-list-item-content>
                                             <v-list-item-title>{{userLabel(data.item)}}</v-list-item-title>
-                                            <v-list-item-subtitle>{{data.item.email}}</v-list-item-subtitle>
+                                            <v-list-item-subtitle v-if="data.item.username && data.item.display_name">{{data.item.username}}</v-list-item-subtitle>
                                         </v-list-item-content>
                                     </template>
                                 </template>
@@ -267,16 +267,16 @@ Vue.component('vue-project-share', {
                                 <div v-if="project_owner" class="share-person">
                                     <span class="share-avatar">{{initials(project_owner)}}</span>
                                     <div class="share-person-main">
-                                        <div class="share-person-name">{{project_owner.display_name}}</div>
-                                        <div class="share-person-email">{{project_owner.email}}</div>
+                                        <div class="share-person-name">{{project_owner.display_name || project_owner.username}}</div>
+                                        <div v-if="project_owner.username && project_owner.display_name" class="share-person-email">{{project_owner.username}}</div>
                                     </div>
                                     <span class="share-owner">{{$t('owner')}}</span>
                                 </div>
                                 <div v-for="(user,index) in shared_users" :key="user.user_id" class="share-person">
                                     <span class="share-avatar">{{initials(user)}}</span>
                                     <div class="share-person-main">
-                                        <div class="share-person-name">{{user.display_name}}</div>
-                                        <div class="share-person-email">{{user.email}}</div>
+                                        <div class="share-person-name">{{user.display_name || user.username}}</div>
+                                        <div v-if="user.username && user.display_name" class="share-person-email">{{user.username}}</div>
                                     </div>
                                     <v-select
                                         v-model="user.permissions"

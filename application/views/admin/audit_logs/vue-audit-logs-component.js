@@ -155,7 +155,7 @@ Vue.component('vue-audit-logs-component', {
                     vm.filter_options.users = data.users.map(function (user) {
                         return {
                             value: String(user.id),
-                            text: user.username || user.email
+                            text: user.display_name || user.username || ('User #' + user.id)
                         };
                     });
                 }

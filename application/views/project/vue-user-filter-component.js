@@ -100,7 +100,7 @@ Vue.component('vue-user-filter', {
                         <template v-slot:item="data">
                             <v-list-item-content>
                                 <v-list-item-title>{{ userLabel(data.item) }}</v-list-item-title>
-                                    <v-list-item-subtitle>{{ data.item.email }}</v-list-item-subtitle>
+                                <v-list-item-subtitle v-if="data.item.username && data.item.display_name">{{ data.item.username }}</v-list-item-subtitle>
                             </v-list-item-content>
                         </template>
                     </v-autocomplete>
