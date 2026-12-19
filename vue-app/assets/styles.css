@@ -12912,61 +12912,61 @@ label.users-role-option input[type="checkbox"] {
     margin-right: 0;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field {
     margin: 0;
     padding: 0;
     font-size: 13px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field.v-text-field--outlined fieldset {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field.v-text-field--outlined fieldset {
     top: 0;
     border-color: #cfd5e3;
     border-radius: 8px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field.v-text-field--outlined fieldset legend {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field.v-text-field--outlined fieldset legend {
     display: none;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field.v-text-field--outlined.v-input--is-focused fieldset {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field.v-text-field--outlined.v-input--is-focused fieldset {
     border-width: 1px;
     border-color: #526bc7;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field:not(.v-textarea) > .v-input__control > .v-input__slot {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field:not(.v-textarea) > .v-input__control > .v-input__slot {
     min-height: 32px !important;
     padding: 0 8px 0 10px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field .v-select__selections {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field .v-select__selections {
     min-height: 30px;
     padding: 0 !important;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field input {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field input {
     max-height: 28px;
     padding: 4px 0;
     font-size: 13px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field textarea {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field textarea {
     margin: 0;
     padding: 7px 0;
     font-size: 13px;
     line-height: 1.45;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field.v-textarea > .v-input__control > .v-input__slot {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field.v-textarea > .v-input__control > .v-input__slot {
     padding: 0 10px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field .v-input__prepend-inner,
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field .v-input__append-inner {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field .v-input__prepend-inner,
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field .v-input__append-inner {
     align-self: center;
     margin-top: 0 !important;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field .v-input__icon .v-icon {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field .v-input__icon .v-icon {
     font-size: 18px;
     color: #6b7188;
 }
@@ -13203,4 +13203,54 @@ label.users-role-option input[type="checkbox"] {
     gap: 8px;
     font-size: 13.5px;
     color: #1b2440;
+}
+
+/* ------------------------------------------------------------------
+   External resources sub-pages (import, generate microdata)
+   ------------------------------------------------------------------ */
+#app .er-gen-table.v-data-table > .v-data-table__wrapper {
+    max-height: 360px;
+    overflow-y: auto;
+}
+
+#app .er-gen-table.v-data-table > .v-data-table__wrapper > table > tbody > tr > td {
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+
+.er-gen-select {
+    min-width: 170px;
+    max-width: 240px;
+    height: 30px;
+    padding: 3px 8px;
+    font-size: 12.5px;
+    color: #1b2440;
+    border: 1px solid #cfd5e3;
+    border-radius: 7px;
+    background: #fff;
+    box-shadow: none;
+}
+
+.er-gen-select:focus {
+    border-color: #526bc7;
+    outline: none;
+}
+
+.er-gen-warn {
+    font-size: 11.5px;
+    color: #8a5a00;
+}
+
+#app .er-gen-check .v-label {
+    font-size: 13px;
+    color: #1b2440;
+}
+
+.er-gen-running {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 36px 16px;
 }
