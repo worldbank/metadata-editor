@@ -13254,3 +13254,52 @@ label.users-role-option input[type="checkbox"] {
     text-align: center;
     padding: 36px 16px;
 }
+
+/* ------------------------------------------------------------------
+   Geospatial feature import
+   ------------------------------------------------------------------ */
+.geo-import-dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 28px 20px;
+    background: #fafbfd;
+    border: 2px dashed #cfd5e3;
+    border-radius: 10px;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.geo-import-dropzone:hover {
+    border-color: #526bc7;
+    background: #f4f6fc;
+}
+
+#app .geo-import-dropzone-icon {
+    color: #8a91a6;
+    margin-bottom: 6px;
+}
+
+.geo-import-dropzone-title {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: #1b2440;
+}
+
+.geo-import-meta {
+    padding: 14px 16px;
+    background: #fafbfd;
+    border: 1px solid #e3e6ef;
+    border-radius: 10px;
+}
+
+.geo-layer-list {
+    border: 1px solid #e3e6ef;
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+.geo-layer-list .v-list-item + .v-list-item {
+    border-top: 1px solid #eef0f5;
+}
