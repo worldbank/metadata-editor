@@ -565,8 +565,19 @@ CREATE TABLE `editor_projects` (
   UNIQUE KEY `unq_idno` (`idno`,`version_number`),
   KEY `idx_editor_projects_status` (`status`),
   KEY `idx_editor_projects_created` (`created`),
+  KEY `idx_editor_projects_created_by` (`created_by`),
   FULLTEXT KEY `ft_projects` (`title`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
+
+
+CREATE TABLE `project_storage` (
+  `sid` int NOT NULL,
+  `size_bytes` bigint unsigned NOT NULL DEFAULT '0',
+  `file_count` int unsigned NOT NULL DEFAULT '0',
+  `changed_at` int NOT NULL,
+  PRIMARY KEY (`sid`),
+  KEY `idx_project_storage_size` (`size_bytes`)
+) DEFAULT CHARSET=utf8mb4;
 
 
 

@@ -89,6 +89,7 @@ class Editor_files_model extends ci_model {
 		if (!unlink($full_path)) {
 			throw new Exception("Failed to delete file: " . $full_path);
 		}
+		$this->Editor_model->storage_changed($sid);
 
 		return true;
 	}

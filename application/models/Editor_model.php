@@ -227,6 +227,19 @@ class Editor_model extends CI_Model {
 
 
 	/**
+	 * Call when files are added to or removed from a project folder. The folder is counted at the
+	 * end of the request and its size saved, so this can be called before the files change.
+	 *
+	 * @param int $sid
+	 */
+	function storage_changed($sid)
+	{
+		$this->load->model('Project_storage_model');
+		$this->Project_storage_model->mark_changed($sid);
+	}
+
+
+	/**
 	 * Create folder for project.
 	 * 
 	 * Use a bucketed path (e.g. storage/10000/hash, storage/20000/hash) by project id
@@ -246,7 +259,9 @@ class Editor_model extends CI_Model {
 		$project_folder = $storage_root . '/' . $relative_dirpath;
 
 		// create bucket folder and project folder (recursive)
-		@mkdir($project_folder, 0777, true);
+		if (@mkdir($project_folder, 0777, true)) {
+			$this->storage_changed($sid);
+		}
 
 		if (!file_exists($project_folder)){
 			throw new Exception("EDITOR_STORAGE_FOLDER_NOT_CREATED:" . $storage_root);
@@ -2343,6 +2358,9 @@ class Editor_model extends CI_Model {
 		// Delete from all related tables
 		$this->db->where('id', $sid);
 		$this->db->delete("editor_projects");
+
+		$this->load->model('Project_storage_model');
+		$this->Project_storage_model->delete($sid);
 
 		$this->db->where('sid', $sid);
 		$this->db->delete("editor_data_files");

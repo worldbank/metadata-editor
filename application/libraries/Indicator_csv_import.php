@@ -56,6 +56,7 @@ class Indicator_csv_import
 			$this->assert_no_running_import($sid, $user_id);
 			$ready = $this->ci->Indicator_dsd_model->assert_ready_for_data_upload($sid, false, false);
 
+			$this->ci->Editor_model->storage_changed($sid);
 			$this->remove_staging_files($sid);
 
 			$relative = 'data/' . self::STAGING_PREFIX . bin2hex(random_bytes(8)) . '.csv';
@@ -383,6 +384,7 @@ class Indicator_csv_import
 			$result['data_notes'] = $notes_report;
 		}
 
+		$this->ci->Editor_model->storage_changed($sid);
 		$staging = $this->staging_realpath($sid, $state, false);
 		if ($staging) {
 			@unlink($staging);

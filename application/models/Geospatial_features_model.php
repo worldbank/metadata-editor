@@ -520,6 +520,7 @@ class Geospatial_features_model extends CI_Model {
         try {
             // Load Editor_model to get project folder
             $this->load->model('Editor_model');
+            $this->Editor_model->storage_changed($sid);
             $project_folder = $this->Editor_model->get_project_folder($sid);
             $geospatial_folder = $project_folder . '/geospatial';
             

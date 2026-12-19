@@ -73,13 +73,13 @@ class Dashboard_model extends CI_Model {
     {
         $this->load->driver('cache');
         $this->cache->delete('dashboard_stats');
-        $this->cache->delete('dashboard_storage_stats');
+        $this->cache->delete('dashboard_project_storage');
     }
 
     public function clear_storage_cache()
     {
         $this->load->driver('cache');
-        $this->cache->delete('dashboard_storage_stats');
+        $this->cache->delete('dashboard_project_storage');
     }
 
     /**
@@ -193,98 +193,65 @@ class Dashboard_model extends CI_Model {
     }
 
     /**
-     * Get storage usage statistics using OS-specific commands
+     * Storage used by project folders, from the saved project sizes (project_storage).
+     * Files outside project folders, e.g. temporary exports, are not included.
      */
     public function get_storage_stats()
     {
-        $storage_path = $this->Editor_model->get_storage_path();
-        
-        // Try to get cached storage stats first
+        $this->load->model('Project_storage_model');
+        if (!$this->Project_storage_model->table_exists()) {
+            return [
+                'available' => false,
+                'total_size_formatted' => 'N/A',
+                'file_count' => 0,
+                'not_counted' => 0,
+                'owners' => [],
+                'projects' => []
+            ];
+        }
+
         $cached_stats = $this->get_cached_storage_stats();
         if ($cached_stats !== false) {
             return $cached_stats;
         }
-        
-        // If no cache, calculate using OS-specific commands
-        $stats = $this->calculate_storage_stats($storage_path);
-        
-        // Cache the results for 15 minutes
-        $this->cache_storage_stats($stats);
-        
-        return $stats;
-    }
 
-    /**
-     * Calculate storage statistics using OS-specific commands
-     * Returns N/A if OS commands are unavailable
-     */
-    private function calculate_storage_stats($storage_path)
-    {
-        // Use OS-specific command to get directory size
-        $total_size = $this->get_directory_size_fast($storage_path);
-        
-        // If OS command failed, return N/A structure
-        if ($total_size === null) {
-            return $this->format_storage_stats_unavailable($storage_path);
-        }
-        
-        // Get file count (optional, may not be available on all systems)
-        $file_count = $this->count_files_in_directory($storage_path);
-        
-        return $this->format_storage_stats($total_size, $file_count, $storage_path, 'os_command');
-    }
+        $totals = $this->Project_storage_model->get_totals();
 
-    /**
-     * Format storage statistics with project type breakdown
-     */
-    private function format_storage_stats($total_size, $file_count, $storage_path, $calculation_method = 'os_command')
-    {
-        // Get storage by project type
-        $this->db->select('type, COUNT(*) as count');
-        $this->db->from('editor_projects');
-        $this->db->group_by('type');
-        $projects_by_type = $this->db->get()->result_array();
-
-        // Calculate storage per type (based on total projects)
-        $total_projects = array_sum(array_column($projects_by_type, 'count'));
-        $avg_size_per_project = $total_projects > 0 ? $total_size / $total_projects : 0;
-        $storage_by_type = [];
-        foreach ($projects_by_type as $type) {
-            $storage_by_type[] = [
-                'type' => $type['type'] ?: 'unknown',
-                'count' => (int)$type['count'],
-                'estimated_size' => round((int)$type['count'] * $avg_size_per_project)
+        $owners = [];
+        foreach ($this->Project_storage_model->get_owner_totals(5) as $row) {
+            $owners[] = [
+                'owner_id' => $row['owner_id'],
+                'owner' => $row['owner'],
+                'projects' => (int)$row['projects'],
+                'size_formatted' => $this->format_bytes($row['size_bytes'])
             ];
         }
 
-        return [
-            'total_size' => $total_size,
-            'total_size_formatted' => $this->format_bytes($total_size),
-            'file_count' => $file_count,
-            'by_type' => $storage_by_type,
-            'storage_path' => $storage_path,
-            'calculation_method' => $calculation_method,
-            'calculation_source' => 'exact',
-            'available' => true
-        ];
-    }
+        $projects = [];
+        foreach ($this->Project_storage_model->get_largest_projects(5) as $row) {
+            $projects[] = [
+                'id' => (int)$row['sid'],
+                'title' => $row['title'],
+                'version' => $row['version_number'],
+                'owner_id' => $row['owner_id'],
+                'owner' => $row['owner'],
+                'size_formatted' => $this->format_bytes($row['size_bytes'])
+            ];
+        }
 
-    /**
-     * Format storage statistics when calculation is unavailable
-     */
-    private function format_storage_stats_unavailable($storage_path)
-    {
-        return [
-            'total_size' => null,
-            'total_size_formatted' => 'N/A',
-            'file_count' => null,
-            'by_type' => [],
-            'storage_path' => $storage_path,
-            'calculation_method' => 'unavailable',
-            'calculation_source' => 'unavailable',
-            'available' => false,
-            'error' => 'Storage size calculation unavailable'
+        $stats = [
+            'available' => true,
+            'total_size' => (int)$totals['size_bytes'],
+            'total_size_formatted' => $this->format_bytes($totals['size_bytes']),
+            'file_count' => (int)$totals['file_count'],
+            'not_counted' => max(0, (int)$totals['projects'] - (int)$totals['counted']),
+            'owners' => $owners,
+            'projects' => $projects
         ];
+
+        $this->cache_storage_stats($stats);
+
+        return $stats;
     }
 
     /**
@@ -293,7 +260,7 @@ class Dashboard_model extends CI_Model {
     private function get_cached_storage_stats()
     {
         $this->load->driver('cache');
-        return $this->cache->get('dashboard_storage_stats');
+        return $this->cache->get('dashboard_project_storage');
     }
 
     /**
@@ -302,7 +269,7 @@ class Dashboard_model extends CI_Model {
     private function cache_storage_stats($stats)
     {
         $this->load->driver('cache');
-        $this->cache->save('dashboard_storage_stats', $stats, 900); // Cache for 15 minutes
+        $this->cache->save('dashboard_project_storage', $stats, 900); // Cache for 15 minutes
     }
 
     /**
@@ -373,48 +340,6 @@ class Dashboard_model extends CI_Model {
         });
 
         return array_slice($activity_items, 0, $limit);
-    }
-
-    /**
-     * Calculate directory size recursively
-     */
-    private function calculate_directory_size($directory)
-    {
-        if (!is_dir($directory)) {
-            return 0;
-        }
-
-        $size = 0;
-        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory));
-        
-        foreach ($iterator as $file) {
-            if ($file->isFile()) {
-                $size += $file->getSize();
-            }
-        }
-
-        return $size;
-    }
-
-    /**
-     * Count files in directory recursively
-     */
-    private function count_files_in_directory($directory)
-    {
-        if (!is_dir($directory)) {
-            return 0;
-        }
-
-        $count = 0;
-        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory));
-        
-        foreach ($iterator as $file) {
-            if ($file->isFile()) {
-                $count++;
-            }
-        }
-
-        return $count;
     }
 
     /**
@@ -840,121 +765,6 @@ class Dashboard_model extends CI_Model {
         }
 
         return 'Anonymous';
-    }
-
-    /**
-     * Get directory size using OS-specific utilities
-     * Returns null if OS commands are unavailable
-     */
-    private function get_directory_size_fast($path)
-    {
-        if (!is_dir($path)) {
-            return null;
-        }
-
-        $escaped_path = escapeshellarg($path);
-
-        // Detect OS type using PHP_OS_FAMILY for consistency
-        if (PHP_OS_FAMILY === 'Windows') {
-            // Windows - use PowerShell
-            return $this->get_directory_size_windows($escaped_path);
-        } elseif (PHP_OS_FAMILY === 'Linux') {
-            // Linux - use du -sb (bytes)
-            return $this->get_directory_size_linux($escaped_path);
-        } elseif (PHP_OS_FAMILY === 'Darwin') {
-            // macOS - try du -sb first, then fallback to du -sk
-            return $this->get_directory_size_macos($escaped_path);
-        } else {
-            // Other Unix-like systems - try du -sb, then du -sk
-            return $this->get_directory_size_unix($escaped_path);
-        }
-    }
-
-    /**
-     * Get directory size on Windows using PowerShell
-     */
-    private function get_directory_size_windows($escaped_path)
-    {
-        $command = 'powershell -NoProfile -Command "(Get-ChildItem -LiteralPath ' . $escaped_path . ' -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum"';
-        $output = @shell_exec($command);
-        if ($output === null) {
-            return null;
-        }
-        $size = trim($output);
-        return is_numeric($size) ? (int)$size : null;
-    }
-
-    /**
-     * Get directory size on Linux using du -sb
-     */
-    private function get_directory_size_linux($escaped_path)
-    {
-        $command = 'du -sb ' . $escaped_path . ' 2>/dev/null';
-        $output = @shell_exec($command);
-        if (!$output) {
-            return null;
-        }
-        $parts = preg_split('/\s+/', trim($output));
-        if (isset($parts[0]) && is_numeric($parts[0])) {
-            return (int)$parts[0];
-        }
-        return null;
-    }
-
-    /**
-     * Get directory size on macOS - try du -sb first, then fallback to du -sk
-     */
-    private function get_directory_size_macos($escaped_path)
-    {
-        // Try du -sb first (bytes, preferred)
-        $command = 'du -sb ' . $escaped_path . ' 2>/dev/null';
-        $output = @shell_exec($command);
-        if ($output) {
-            $parts = preg_split('/\s+/', trim($output));
-            if (isset($parts[0]) && is_numeric($parts[0])) {
-                return (int)$parts[0];
-            }
-        }
-        
-        // Fallback to du -sk (kilobytes)
-        $command = 'du -sk ' . $escaped_path . ' 2>/dev/null';
-        $output = @shell_exec($command);
-        if ($output) {
-            $parts = preg_split('/\s+/', trim($output));
-            if (isset($parts[0]) && is_numeric($parts[0])) {
-                return (int)$parts[0] * 1024;
-            }
-        }
-        
-        return null;
-    }
-
-    /**
-     * Get directory size on other Unix-like systems
-     */
-    private function get_directory_size_unix($escaped_path)
-    {
-        // Try du -sb first (bytes, preferred)
-        $command = 'du -sb ' . $escaped_path . ' 2>/dev/null';
-        $output = @shell_exec($command);
-        if ($output) {
-            $parts = preg_split('/\s+/', trim($output));
-            if (isset($parts[0]) && is_numeric($parts[0])) {
-                return (int)$parts[0];
-            }
-        }
-        
-        // Fallback to du -sk (kilobytes)
-        $command = 'du -sk ' . $escaped_path . ' 2>/dev/null';
-        $output = @shell_exec($command);
-        if ($output) {
-            $parts = preg_split('/\s+/', trim($output));
-            if (isset($parts[0]) && is_numeric($parts[0])) {
-                return (int)$parts[0] * 1024;
-            }
-        }
-        
-        return null;
     }
 
     private function get_system_info()

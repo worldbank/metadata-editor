@@ -49,6 +49,8 @@ class ImportPackage
             throw new Exception("ZIP file not found: " . $zip_path);
         }
 
+        $this->ci->Editor_model->storage_changed($sid);
+
         // Extract ZIP to project folder
         $project_path = $this->extract_zip($sid, $zip_path);
 

@@ -76,7 +76,10 @@
             <div class="dash-kpi-body">
                 <div class="dash-kpi-value">{{ stats.storage.total_size_formatted }}</div>
                 <div class="dash-kpi-label"><?php echo html_escape(t('Storage Used')); ?></div>
-                <div class="dash-kpi-sub">{{ stats.storage.file_count }} <?php echo html_escape(t('files')); ?></div>
+                <div class="dash-kpi-sub" v-if="stats.storage.available">{{ stats.storage.file_count }} <?php echo html_escape(t('files')); ?></div>
+                <div class="dash-kpi-sub" v-if="stats.storage.not_counted > 0">
+                    {{ stats.storage.not_counted }} <?php echo html_escape(t('projects not counted yet')); ?>
+                </div>
             </div>
         </v-card>
     </div>
@@ -551,6 +554,65 @@
     </div>
 </script>
 
+<script type="text/x-template" id="project-storage-section-template">
+    <div class="dash-grid-2">
+        <v-card class="page-card schemas-section">
+            <div class="page-card-head">
+                <h2 class="page-card-title"><?php echo html_escape(t('Storage by owner')); ?></h2>
+                <span class="dash-card-meta"><?php echo html_escape(t('Top 5')); ?></span>
+            </div>
+            <div v-if="storage.owners.length > 0" style="overflow: auto;">
+                <table class="page-table dash-table">
+                    <thead>
+                        <tr>
+                            <th><?php echo html_escape(t('Owner')); ?></th>
+                            <th class="is-num"><?php echo html_escape(t('Projects')); ?></th>
+                            <th class="is-num"><?php echo html_escape(t('Size')); ?></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="(owner, index) in storage.owners" :key="index">
+                            <td>{{ ownerName(owner) }}</td>
+                            <td class="is-num">{{ formatNumber(owner.projects) }}</td>
+                            <td class="is-num">{{ owner.size_formatted }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div v-else class="dash-empty"><?php echo html_escape(t('No data available')); ?></div>
+        </v-card>
+
+        <v-card class="page-card schemas-section">
+            <div class="page-card-head">
+                <h2 class="page-card-title"><?php echo html_escape(t('Largest projects')); ?></h2>
+                <span class="dash-card-meta"><?php echo html_escape(t('Top 5')); ?></span>
+            </div>
+            <div v-if="storage.projects.length > 0" style="overflow: auto;">
+                <table class="page-table dash-table">
+                    <thead>
+                        <tr>
+                            <th><?php echo html_escape(t('Project')); ?></th>
+                            <th><?php echo html_escape(t('Owner')); ?></th>
+                            <th class="is-num"><?php echo html_escape(t('Size')); ?></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="project in storage.projects" :key="project.id">
+                            <td>
+                                <a :href="projectUrl(project)">{{ project.title || project.id }}</a>
+                                <span v-if="project.version" class="dash-text-muted">v{{ project.version }}</span>
+                            </td>
+                            <td>{{ ownerName(project) }}</td>
+                            <td class="is-num">{{ project.size_formatted }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div v-else class="dash-empty"><?php echo html_escape(t('No data available')); ?></div>
+        </v-card>
+    </div>
+</script>
+
 <script type="text/x-template" id="dashboard-home-template">
     <div style="position: relative;">
         <div class="projects-head">
@@ -609,6 +671,11 @@
             :activity="stats.activity"
             :users="stats.users"
         ></activity-section>
+
+        <project-storage-section
+            v-if="stats.storage.available"
+            :storage="stats.storage"
+        ></project-storage-section>
 
         <system-status-section
             :system="safeSystem"
@@ -1289,11 +1356,34 @@ const SystemStatusSection = {
     }
 };
 
+const ProjectStorageSection = {
+    template: '#project-storage-section-template',
+    mixins: [formattingMixin],
+    props: {
+        storage: {
+            type: Object,
+            required: true
+        }
+    },
+    methods: {
+        ownerName(row) {
+            if (row.owner) {
+                return row.owner;
+            }
+            return row.owner_id ? '<?php echo t('Deleted user'); ?> ' + row.owner_id : '-';
+        },
+        projectUrl(project) {
+            return '<?php echo site_url('editor/edit'); ?>/' + project.id;
+        }
+    }
+};
+
 Vue.component('dashboard-overview', DashboardOverview);
 Vue.component('analytics-section', AnalyticsSection);
 Vue.component('api-logs-section', ApiLogsSection);
 Vue.component('activity-section', ActivitySection);
 Vue.component('system-status-section', SystemStatusSection);
+Vue.component('project-storage-section', ProjectStorageSection);
 
 const CatalogKeyAlert = {
     template: '#catalog-key-alert-template',
@@ -1369,11 +1459,13 @@ const DashboardHome = {
                     no_projects: 0 // Added for users without projects
                 },
                 storage: {
+                    available: false,
                     total_size: 0,
                     total_size_formatted: '0 B',
                     file_count: 0,
-                    by_type: [],
-                    storage_path: ''
+                    not_counted: 0,
+                    owners: [],
+                    projects: []
                 },
                 disk_space: {
                     total: 0,

@@ -41,6 +41,7 @@ class Storage_cleanup extends CI_Controller
 		$this->load->database();
 		$this->load->helper('hash');
 		$this->load->model('Editor_model');
+		$this->load->model('Project_storage_model');
 		$this->load->library('Project_temp_files');
 		$this->db->save_queries = false;
 	}
@@ -131,6 +132,10 @@ class Storage_cleanup extends CI_Controller
 			foreach ($projects as $project) {
 				$files = $this->project_temp_files->find_project_files($project);
 				$this->process_files($files, $project['id'], $clean, $delete);
+				if ($delete && in_array(true, array_column($files, 'delete'), true)) {
+					$this->Project_storage_model->mark_changed($project['id']);
+					$this->Project_storage_model->update_changed();
+				}
 				$last_id = (int) $project['id'];
 				$count++;
 				if ($count % 5000 === 0) {

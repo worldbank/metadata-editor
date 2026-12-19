@@ -135,6 +135,7 @@ class Editor_resource_model extends ci_model {
 	function upload_file($sid,$file_type='documentation',$file_field_name='file',$remove_spaces=true)
 	{
 		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
 
         $survey_folder=$this->Editor_model->get_project_folder($sid);
 
@@ -248,6 +249,7 @@ class Editor_resource_model extends ci_model {
 	function move_resumable_upload($sid, $file_type='documentation', $upload_id)
 	{
 		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
 
 		// Load resumable upload library
 		$this->load->library('Resumable_upload', null, 'uploader');
@@ -438,6 +440,7 @@ class Editor_resource_model extends ci_model {
 	function upload_thumbnail($sid,$file_field_name='file')
 	{
 		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
 
         $survey_folder=$this->Editor_model->get_project_folder($sid);
 
@@ -484,6 +487,7 @@ class Editor_resource_model extends ci_model {
 	function delete_thumbnail($sid)
 	{
 		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
 
 		$this->load->helper('file');
 		$thumbnail_path=$this->Editor_model->get_thumbnail_file($sid);
@@ -509,6 +513,7 @@ class Editor_resource_model extends ci_model {
 	function upload_data($sid,$file_id,$file_field_name='file', $append=false)
 	{
 		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
 
         $survey_folder=$this->Editor_model->get_project_folder($sid);
 
@@ -1390,6 +1395,7 @@ class Editor_resource_model extends ci_model {
 	function unzip_resource_file($sid,$resource_id)	
 	{
 		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
 
 		$resource=$this->select_single($sid,$resource_id);
 
@@ -1418,6 +1424,7 @@ class Editor_resource_model extends ci_model {
 	function unzip_file($sid,$file_name)
 	{
 		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
 
 		$file_name = ltrim((string) $file_name, '/\\');
 		if ($file_name === '' || strpos($file_name, '..') !== false) {

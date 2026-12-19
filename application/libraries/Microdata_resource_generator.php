@@ -179,6 +179,7 @@ class Microdata_resource_generator
 		}
 
 		$dest_path = rtrim($doc_folder, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $artifact_basename;
+		$this->ci->Editor_model->storage_changed($sid);
 		if (!@copy($source_tmp_path, $dest_path)) {
 			throw new Exception('Failed to copy artifact to documentation folder');
 		}

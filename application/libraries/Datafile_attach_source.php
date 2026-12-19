@@ -108,6 +108,7 @@ class Datafile_attach_source
 
 		$target_basename = $datafile['file_name'] . '.' . $file_ext;
 		$target_filepath = $data_folder . $target_basename;
+		$this->ci->Editor_model->storage_changed($sid);
 
 		// If an older source with a different extension exists, leave CSV alone;
 		// only replace the physical source path we are about to write.

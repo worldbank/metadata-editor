@@ -896,6 +896,7 @@ class Editor_datafile_model extends CI_Model {
 		if (!$csv_path || !file_exists($csv_path)) {
 			throw new Exception("CSV file not found for this data file.");
 		}
+		$this->Editor_model->storage_changed($sid);
 		$fp = fopen($csv_path, 'r');
 		if ($fp === false) {
 			throw new Exception("Could not open CSV file.");
@@ -1262,6 +1263,7 @@ class Editor_datafile_model extends CI_Model {
 
 					if (file_exists($item['path']) && is_file($item['path'])) {
 						unlink($item['path']);
+						$this->Editor_model->storage_changed($sid);
 						$output['deleted']++;
 						$output['files'][] = array(
 							'file_id' => $file['file_id'],
@@ -1324,6 +1326,7 @@ class Editor_datafile_model extends CI_Model {
 	function delete_physical_file($sid,$file_id)
 	{
 		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
 
 		$datafile = $this->data_file_by_id($sid, $file_id);
 		if (!$datafile) {
@@ -1549,6 +1552,7 @@ class Editor_datafile_model extends CI_Model {
 	function duplicate_datafile($sid, $source_file_id, $user_id = null)
 	{
 		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
 
 		$source = $this->data_file_by_id($sid, $source_file_id);
 		if (!$source) {

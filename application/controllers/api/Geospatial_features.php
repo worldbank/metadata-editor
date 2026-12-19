@@ -1265,6 +1265,7 @@ class Geospatial_features extends MY_REST_Controller
 			}
 
 			// Job is completed, CSV file should already be saved by FastAPI
+			$this->Editor_model->storage_changed($sid);
 			$info = $status_data['info'];
 			$layer_name = $info['layer_name_or_band_index'] ?? 'layer';
 			

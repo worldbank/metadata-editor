@@ -467,6 +467,7 @@ class Data extends MY_REST_Controller
 			// Summary stats is the last import step when data is not stored (no CSV export runs),
 			// so purge physical data here for store_data=0 (metadata-only)
 			$this->_cleanup_if_not_stored($sid, $file_id);
+			$this->Editor_model->storage_changed($sid);
 
 			$output = array(
 				'status' => 'success',
@@ -735,6 +736,9 @@ class Data extends MY_REST_Controller
 			}
 
 			$csv_file_path=$this->Editor_datafile_model->check_csv_exists($sid, $file_id);
+			if ($job_status === 'done' || $job_status === 'completed') {
+				$this->Editor_model->storage_changed($sid);
+			}
 
 			// Keep source file; only purge when store_data=0 (metadata-only)
 			$this->_cleanup_if_not_stored($sid, $file_id);
