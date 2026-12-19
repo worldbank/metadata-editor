@@ -13105,3 +13105,102 @@ label.users-role-option input[type="checkbox"] {
     padding-bottom: 10px;
     vertical-align: top;
 }
+
+/* ------------------------------------------------------------------
+   SDMX-CSV export & import report
+   ------------------------------------------------------------------ */
+#app .sdmx-params-table .form-control {
+    height: 32px;
+    padding: 4px 10px;
+    font-size: 13px;
+    color: #1b2440;
+    border: 1px solid #cfd5e3;
+    border-radius: 7px;
+    background: #fff;
+    box-shadow: none;
+}
+
+#app .sdmx-params-table .form-control:focus {
+    border-color: #526bc7;
+    outline: none;
+}
+
+.sdmx-required {
+    color: #b42318;
+    margin-left: 2px;
+}
+
+.ir-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 24px;
+}
+
+@media (max-width: 900px) {
+    .ir-meta-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .ir-meta-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.ir-meta-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #6b7188;
+    margin-bottom: 3px;
+}
+
+.ir-meta-value {
+    font-size: 13.5px;
+    color: #1b2440;
+    word-break: break-word;
+}
+
+.ir-meta-value .schemas-code {
+    display: inline-block;
+    max-width: 100%;
+    word-break: break-all;
+}
+
+.ir-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 10px;
+}
+
+.ir-stat {
+    padding: 10px 14px;
+    background: #fafbfd;
+    border: 1px solid #eef0f5;
+    border-radius: 8px;
+}
+
+.ir-stat-value {
+    font-size: 18px;
+    font-weight: 600;
+    color: #1b2440;
+    line-height: 1.3;
+}
+
+.ir-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+    color: #1b2440;
+    line-height: 1.55;
+}
+
+.ir-kv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13.5px;
+    color: #1b2440;
+}
