@@ -12912,61 +12912,61 @@ label.users-role-option input[type="checkbox"] {
     margin-right: 0;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field {
     margin: 0;
     padding: 0;
     font-size: 13px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field.v-text-field--outlined fieldset {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field.v-text-field--outlined fieldset {
     top: 0;
     border-color: #cfd5e3;
     border-radius: 8px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field.v-text-field--outlined fieldset legend {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field.v-text-field--outlined fieldset legend {
     display: none;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field.v-text-field--outlined.v-input--is-focused fieldset {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field.v-text-field--outlined.v-input--is-focused fieldset {
     border-width: 1px;
     border-color: #526bc7;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field:not(.v-textarea) > .v-input__control > .v-input__slot {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field:not(.v-textarea) > .v-input__control > .v-input__slot {
     min-height: 32px !important;
     padding: 0 8px 0 10px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field .v-select__selections {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field .v-select__selections {
     min-height: 30px;
     padding: 0 !important;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field input {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field input {
     max-height: 28px;
     padding: 4px 0;
     font-size: 13px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field textarea {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field textarea {
     margin: 0;
     padding: 7px 0;
     font-size: 13px;
     line-height: 1.45;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field.v-textarea > .v-input__control > .v-input__slot {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field.v-textarea > .v-input__control > .v-input__slot {
     padding: 0 10px;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field .v-input__prepend-inner,
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field .v-input__append-inner {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field .v-input__prepend-inner,
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field .v-input__append-inner {
     align-self: center;
     margin-top: 0 !important;
 }
 
-#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata) .page-field .v-input__icon .v-icon {
+#app :is(.project-issues, .issue-create-page, .issue-edit-page, .external-resources-import-component, .external-resources-generate-microdata, .pdf-component, .import-project-metadata, .datafile-import-component) .page-field .v-input__icon .v-icon {
     font-size: 18px;
     color: #6b7188;
 }
@@ -13302,4 +13302,192 @@ label.users-role-option input[type="checkbox"] {
 
 .geo-layer-list .v-list-item + .v-list-item {
     border-top: 1px solid #eef0f5;
+}
+
+/* ------------------------------------------------------------------
+   PDF documentation & thumbnail preview
+   ------------------------------------------------------------------ */
+#app .er-gen-check .v-messages__message {
+    font-size: 12px;
+    color: #6b7188;
+    line-height: 1.4;
+}
+
+.thumb-preview {
+    position: relative;
+    cursor: pointer;
+    background: #eef1f8;
+    border: 1px solid #e3e6ef;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+#app .thumb-preview-btn.v-btn {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    background: #fff;
+    border: 1px solid #d5d9e5;
+    color: #1b2440;
+}
+
+/* ------------------------------------------------------------------
+   Project page preview (scoped to #app so exported HTML is unchanged)
+   ------------------------------------------------------------------ */
+#app .vue-page-preview-component .v-form {
+    padding: 0 !important;
+    background: transparent !important;
+    color: #1b2440;
+}
+
+#app .vue-page-preview-component .form-section-container + .form-section-container {
+    margin-top: 24px;
+}
+
+#app .vue-page-preview-component .section-container-title {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1b2440;
+    background: #f4f6fa;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+    box-shadow: none;
+}
+
+#app .vue-page-preview-component .form-section {
+    margin-bottom: 16px;
+}
+
+#app .vue-page-preview-component .card-header-x {
+    margin: 0 0 10px !important;
+    padding: 0 0 6px;
+    border-bottom: 1px solid #eef0f5 !important;
+}
+
+#app .vue-page-preview-component .card-header-x h5 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+#app .vue-page-preview-component .card-body {
+    padding: 0 0 4px 12px;
+}
+
+#app .vue-page-preview-component .form-field {
+    margin-bottom: 12px;
+}
+
+#app .vue-page-preview-component .field-label,
+#app .vue-page-preview-component .form-field > label,
+#app .vue-page-preview-component .grid-component-preview > .table-title {
+    display: block;
+    margin: 0 0 3px;
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #6b7188;
+}
+
+#app .vue-page-preview-component .text-block {
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: #1b2440;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+#app .vue-page-preview-component .form-field ul {
+    margin: 2px 0 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: #1b2440;
+}
+
+#app .vue-page-preview-component .grid-component-preview {
+    margin-top: 4px;
+}
+
+#app .vue-page-preview-component .grid-component-preview .table {
+    margin-bottom: 0;
+    font-size: 13px;
+    color: #1b2440;
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+    overflow: hidden;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+#app .vue-page-preview-component .grid-component-preview .table thead th {
+    background: #fafbfd;
+    color: #5c6378;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-top: 0;
+    border-bottom: 1px solid #e3e6ef;
+    padding: 8px 12px;
+}
+
+#app .vue-page-preview-component .grid-component-preview .table tbody tr:nth-of-type(odd) {
+    background: #fff;
+}
+
+#app .vue-page-preview-component .grid-component-preview .table tbody tr:hover {
+    background: #f7f8fb;
+}
+
+#app .vue-page-preview-component .grid-component-preview .table tbody td {
+    border-top: 0;
+    border-bottom: 1px solid #eef0f5;
+    padding: 8px 12px;
+    vertical-align: top;
+}
+
+#app .vue-page-preview-component .grid-component-preview .table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+#app .vue-page-preview-component h4.field-title {
+    margin: 12px 0 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+/* ------------------------------------------------------------------
+   Datafile import report items
+   ------------------------------------------------------------------ */
+.dfi-report-item {
+    border: 1px solid #e3e6ef;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #fff;
+    font-size: 13px;
+    color: #1b2440;
+}
+
+.dfi-report-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #fafbfd;
+}
+
+.dfi-report-note {
+    display: flex;
+    align-items: flex-start;
+    padding: 7px 12px;
+    border-top: 1px solid #eef0f5;
+    font-size: 12.5px;
+    line-height: 1.45;
 }

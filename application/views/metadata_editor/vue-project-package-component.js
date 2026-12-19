@@ -143,22 +143,40 @@ Vue.component('project-package', {
         }
     },  
     template: `
-            <div class="import-options-component p-3 mt-5">
-            
-                <v-card>
-                    <v-card-title>
-                    {{$t("project_package")}}
-                    </v-card-title>
-                    <v-card-text>
-                        <div class="mb-3">{{$t("project_package_note")}}</div>
-                        <v-btn color="primary" :disabled="project_export_status!=''" @click="downloadZip()">{{$t("download_zip_package")}}</v-btn>
-                        <span v-if="project_export_status!=''"><i class="fas fa-circle-notch fa-spin"></i> {{project_export_status}}</span>
-                        <div v-if="project_export_error" class="error--text mt-2">{{project_export_error}}</div>
-                    </v-card-text>
-                </v-card>
-                
+        <div class="project-package-component import-options-component container-fluid pt-5 mt-5 mb-5 pb-5">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <h1 class="page-card-title">
+                        <v-icon class="page-card-title-icon">mdi-package-variant-closed</v-icon>
+                        {{$t("project_package")}}
+                    </h1>
+                </div>
 
-            </div>          
-            `    
+                <div class="pa-5">
+                    <div class="pissues-body-text mb-4">{{$t("project_package_note")}}</div>
+
+                    <div class="d-flex align-center flex-wrap" style="gap: 12px;">
+                        <v-btn
+                            color="primary"
+                            small
+                            depressed
+                            class="page-btn page-btn-primary"
+                            :disabled="project_export_status!=''"
+                            :loading="project_export_status!=''"
+                            @click="downloadZip()"
+                        >
+                            <v-icon left small>mdi-download</v-icon>
+                            {{$t("download_zip_package")}}
+                        </v-btn>
+                        <span v-if="project_export_status!=''" class="data-explorer-range">{{project_export_status}}</span>
+                    </div>
+
+                    <v-alert v-if="project_export_error" type="error" dense text class="mt-4 mb-0">
+                        {{project_export_error}}
+                    </v-alert>
+                </div>
+            </v-card>
+        </div>
+    `    
 });
 

@@ -65,74 +65,80 @@ Vue.component('project-export-json-component', {
         }        
     },     
     template: `
-            <div class="project-export-json-component">
+        <div class="project-export-json-component">
+            <v-dialog v-model="dialog" max-width="520" scrollable persistent content-class="page-dialog" style="z-index:5000">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{$t('export_project_json')}}</h2>
+                        <v-btn icon small class="page-dialog-close" @click="dialog=false">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-            <!-- dialog -->
-            <v-dialog v-model="dialog" max-width="600" scrollable persistent style="z-index:5000">
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        {{$t('export_project_json')}}
-                    </v-card-title>
-                    <v-card-subtitle>
-                        
-                    </v-card-subtitle>
-                    <v-card-text style="min-height: 100px;">
+                    <div class="page-dialog-body">
                         <v-radio-group
                             v-model="options.export_fields"
                             mandatory
-                            >
+                            dense
+                            hide-details
+                            class="mt-0 pt-0 mb-4 er-gen-check"
+                        >
                             <v-radio
                                 :label="$t('export_all_fields')"
                                 value="all"
-                                class="font-weigh-normal"
+                                color="primary"
+                                class="mb-2"
                             ></v-radio>
                             <v-radio
                                 :label="$t('exclude_private_fields')"
                                 value="public"
-                                class="font-weigh-normal"
+                                color="primary"
                             ></v-radio>
                         </v-radio-group>
 
-                        <div>                            
+                        <div class="pt-3" style="border-top: 1px solid #eef0f5;">
                             <v-checkbox
                                 v-model="options.include_external_resources"
                                 label="Include external resources"
-                                class="font-weigh-normal ma-1 pa-1" hide-details="true"
-                                style="margin-top: 0px; padding:0px;"
+                                color="primary"
+                                dense
+                                hide-details
+                                class="mt-0 mb-2 er-gen-check"
                             ></v-checkbox>
 
                             <v-checkbox
                                 v-model="options.include_admin_metadata"
                                 label="Include administrative metadata"
-                                class="font-weigh-normal ma-1 pa-1" hide-details="true"
-                                style="margin-top: 0px; padding:0px;"
+                                color="primary"
+                                dense
+                                hide-details
+                                class="mt-0 mb-2 er-gen-check"
                             ></v-checkbox>
 
                             <v-checkbox
                                 v-if="isIndicator"
                                 v-model="options.include_indicator_notes"
                                 label="Include data notes"
-                                class="font-weigh-normal ma-1 pa-1" hide-details="true"
-                                style="margin-top: 0px; padding:0px;"
+                                color="primary"
+                                dense
+                                hide-details
+                                class="mt-0 mb-0 er-gen-check"
                             ></v-checkbox>
                         </div>
+                    </div>
 
-                    </v-card-text>
-
-                    <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn color="primary" text @click="exportJson" >
-                        {{$t('export')}}
-                    </v-btn>
-                    <v-btn color="primary" text @click="dialog=false;" >
-                        {{$t('close')}}
-                    </v-btn>
-                    </v-card-actions>
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn" @click="dialog=false">
+                            {{$t('close')}}
+                        </v-btn>
+                        <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="exportJson">
+                            <v-icon left small>mdi-download</v-icon>
+                            {{$t('export')}}
+                        </v-btn>
+                    </div>
                 </v-card>
-                </v-dialog>
-            <!-- end dialog -->
-                    
-            </div>          
-            `    
+            </v-dialog>
+        </div>
+    `    
 });
 
