@@ -425,10 +425,7 @@
             echo $this->load->view("metadata_editor/vue-geospatial-feature-data-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-geospatial-feature-description-component.js",null,true);
 
-            echo $this->load->view("metadata_editor/vue-indicator-dsd-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-global-codelist-codes-grid-component.js",null,true);
-            echo $this->load->view("metadata_editor/vue-indicator-dsd-global-codelist-preview-component.js",null,true);
-            echo $this->load->view("metadata_editor/vue-indicator-dsd-edit-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-dsd-import-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-dsd-chart-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-dsd-overview-component.js",null,true);
@@ -522,7 +519,6 @@
         const GeoFeatureDescription ={template: '<div><geospatial-feature-description/></div>'}
         const PagePreview ={template: '<div><page-preview/></div>'}
         const GeoGallery ={template: '<div><geospatial-gallery/></div>'}
-        const IndicatorDsdImport ={template: '<div><indicator-dsd-import/></div>'}
         const IndicatorDsdChart ={template: '<div><indicator-dsd-chart/></div>'}
         const IndicatorDsdOverview ={template: '<div><indicator-dsd-overview/></div>'}
         const ProjectHistory ={template: '<div><project-history/></div>'}

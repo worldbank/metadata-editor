@@ -583,46 +583,58 @@ Vue.component('indicator-dsd-import', {
         }
     },
     template: `
-        <div class="indicator-dsd-import-component" :class="embedded ? 'pa-0' : 'pa-4'" :style="embedded ? '' : 'max-width: 720px; margin: 0 auto;'">
-            <template v-if="!embedded">
-                <h4 class="mb-2">{{ $t('import_indicator_data') || 'Import indicator data' }}</h4>
-                <p class="caption grey--text mb-4">
+        <div class="indicator-dsd-import-component" :class="embedded ? '' : 'container-fluid pt-5 mt-5 mb-5 pb-5'">
+            <div v-if="!embedded" class="mb-4">
+                <h5 class="page-card-title">{{ $t('import_indicator_data') || 'Import indicator data' }}</h5>
+                <div class="page-card-sub">
                     Upload a CSV whose headers match the bound data structure, then choose which indicator ID to import.
-                </p>
-            </template>
+                </div>
+            </div>
 
             <v-progress-linear v-if="bindingLoading" indeterminate color="primary" class="mb-4"></v-progress-linear>
 
-            <v-alert v-else-if="!canUpload" type="warning" dense outlined class="mb-4">
-                <div>Attach a data structure before importing data.</div>
-                <v-btn small color="primary" class="mt-2 mr-2" @click="goToDsd">Data structure overview</v-btn>
-                <v-btn small outlined class="mt-2" @click="goToDataStructures">Data structures registry</v-btn>
-            </v-alert>
+            <div v-else-if="!canUpload" class="schemas-note is-warning">
+                <v-icon small>mdi-alert-outline</v-icon>
+                <div>
+                    <div>Attach a data structure before importing data.</div>
+                    <div class="d-flex flex-wrap mt-2" style="gap: 8px;">
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="goToDsd">Data structure overview</v-btn>
+                        <v-btn class="page-btn" small outlined @click="goToDataStructures">Data structures registry</v-btn>
+                    </div>
+                </div>
+            </div>
 
-            <v-alert v-else-if="canUpload && !canEditProjectDsd" type="info" dense outlined class="mb-4">
-                You have view-only access to this project. Importing data requires edit permission.
-            </v-alert>
+            <div v-else-if="canUpload && !canEditProjectDsd" class="schemas-note is-info">
+                <v-icon small>mdi-information-outline</v-icon>
+                <div>You have view-only access to this project. Importing data requires edit permission.</div>
+            </div>
 
             <template v-else-if="canUpload && canEditProjectDsd">
-                <v-alert v-if="!embedded" type="info" dense outlined class="mb-4">
-                    Bound structure: <strong>{{ globalStructureLabel }}</strong>
-                    ({{ binding.column_count }} columns)
-                </v-alert>
+                <div v-if="!embedded" class="schemas-note is-info">
+                    <v-icon small>mdi-sitemap</v-icon>
+                    <div>
+                        Bound structure: <strong>{{ globalStructureLabel }}</strong>
+                        ({{ binding.column_count }} columns)
+                    </div>
+                </div>
 
-                <v-alert v-if="!structureReady" type="warning" dense outlined class="mb-4">
-                    <div class="subtitle-2 mb-1">Structure issues block import</div>
-                    <ul class="caption pl-4 mb-2">
-                        <li v-for="(r, i) in structureBlockedReasons" :key="'block-' + i">{{ r }}</li>
-                    </ul>
-                    <v-btn small color="primary" @click="goToDsd">Review structure</v-btn>
-                </v-alert>
+                <div v-if="!structureReady" class="schemas-note is-warning">
+                    <v-icon small>mdi-alert-outline</v-icon>
+                    <div>
+                        <div class="schemas-note-title mb-1">Structure issues block import</div>
+                        <ul class="ds-validation-list mb-2">
+                            <li v-for="(r, i) in structureBlockedReasons" :key="'block-' + i">{{ r }}</li>
+                        </ul>
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="goToDsd">Review structure</v-btn>
+                    </div>
+                </div>
 
-                <v-card v-if="structureReady && needsImpliedFreq" :outlined="!embedded" :flat="embedded" class="pa-4 mb-4">
-                    <div class="subtitle-2 mb-2">{{ $t('dsd_series_freq_import') || 'Series frequency (FREQ)' }}</div>
-                    <p class="caption grey--text mb-3">
+                <div v-if="structureReady && needsImpliedFreq" class="idsd-import-step">
+                    <div class="idsd-step-title">{{ $t('dsd_series_freq_import') || 'Series frequency (FREQ)' }}</div>
+                    <p class="idsd-step-sub">
                         {{ $t('dsd_series_freq_import_help') || 'This structure has no FREQ column. Choose the frequency code for TIME_PERIOD values in this CSV (e.g. A = annual, M = monthly), then validate the CSV.' }}
                     </p>
-                    <div class="caption font-weight-medium grey--text text--darken-2 mb-1">FREQ</div>
+                    <label class="page-dialog-label" style="display:block; margin-bottom:6px; font-size:12px; font-weight:600; color:#5c6378;">FREQ</label>
                     <v-select
                         v-model="impliedFreqCode"
                         :items="freqCodes"
@@ -631,6 +643,7 @@ Vue.component('indicator-dsd-import', {
                         outlined
                         dense
                         hide-details="auto"
+                        class="page-field"
                         style="max-width:320px;"
                         :disabled="loading || savingImpliedFreq"
                     >
@@ -641,18 +654,18 @@ Vue.component('indicator-dsd-import', {
                             {{ item ? item.label + ' (' + item.code + ')' : impliedFreqCode }}
                         </template>
                     </v-select>
-                    <div v-if="impliedFreqReady && savedImpliedFreqCode" class="caption green--text mt-2 mb-0">
+                    <div v-if="impliedFreqReady && savedImpliedFreqCode" class="caption mt-2 mb-0" style="color:#1e6b3c;">
                         Saved as series FREQ for this project.
                     </div>
-                </v-card>
+                </div>
 
-                <v-card v-if="structureReady" :outlined="!embedded" :flat="embedded" class="pa-4 mb-4">
-                    <div class="subtitle-2 mb-2">Upload CSV</div>
-                    <p class="caption grey--text mb-3">
+                <div v-if="structureReady" class="idsd-import-step">
+                    <div class="idsd-step-title">Upload CSV</div>
+                    <p class="idsd-step-sub">
                         The CSV must include all columns from the bound data structure.
                     </p>
-                    <v-row align="center" class="ma-0 indicator-dsd-upload-row">
-                        <v-col cols="12" sm class="py-0 pl-0 pr-sm-3">
+                    <div class="idsd-upload-row">
+                        <div class="idsd-upload-input">
                             <v-file-input
                                 accept=".csv,text/csv"
                                 :placeholder="$t('select_csv_file') || 'Select CSV file'"
@@ -662,40 +675,39 @@ Vue.component('indicator-dsd-import', {
                                 show-size
                                 hide-details
                                 prepend-icon=""
-                                prepend-inner-icon="mdi-file-delimited"
+                                prepend-inner-icon="mdi-file-delimited-outline"
                                 truncate-length="50"
-                                class="mt-0 pt-0 mb-0"
+                                class="page-field mt-0 pt-0 mb-0"
                                 :disabled="loading"
                                 :value="file"
                                 @change="onFileSelected"
                             ></v-file-input>
-                        </v-col>
-                        <v-col cols="12" sm="auto" class="py-0 px-0">
-                            <v-btn
-                                color="primary"
-                                height="40"
-                                :loading="loading && !csvValidated"
-                                :disabled="!canValidateCsv"
-                                @click="validateCsv"
-                            >
-                                {{ $t('upload_csv') || 'Upload CSV' }}
-                            </v-btn>
-                        </v-col>
-                    </v-row>
-                    <div v-if="validateCsvBlockedHint && file" class="caption grey--text mt-2">
+                        </div>
+                        <v-btn
+                            class="page-btn page-btn-primary idsd-upload-btn"
+                            color="primary"
+                            depressed
+                            :loading="loading && !csvValidated"
+                            :disabled="!canValidateCsv"
+                            @click="validateCsv"
+                        >
+                            <v-icon left small>mdi-upload</v-icon>{{ $t('upload_csv') || 'Upload CSV' }}
+                        </v-btn>
+                    </div>
+                    <div v-if="validateCsvBlockedHint && file" class="idsd-summary-meta mt-2">
                         {{ validateCsvBlockedHint }}
                     </div>
-                </v-card>
+                </div>
 
-                <v-card v-if="csvValidated" :outlined="!embedded" :flat="embedded" class="pa-4 mb-4">
-                    <v-card v-if="hasExtraCsvColumns" outlined class="mb-4 pa-3">
-                        <div class="subtitle-2 mb-1">
+                <div v-if="csvValidated" class="idsd-import-step">
+                    <div v-if="hasExtraCsvColumns" class="idsd-import-step is-subtle mb-4">
+                        <div class="idsd-step-title">
                             {{ ignoredColumns.length }} extra CSV column(s)
                         </div>
-                        <p class="caption grey--text mb-2">
-                            Not in the data structure: <code>{{ ignoredColumnsPreview }}</code>
+                        <p class="idsd-step-sub mb-2">
+                            Not in the data structure: <code class="schemas-code">{{ ignoredColumnsPreview }}</code>
                         </p>
-                        <p class="caption grey--text mb-2 mb-md-3">
+                        <p class="idsd-step-sub mb-2">
                             The uploaded file is kept on the server. Choose which columns to load into published data:
                         </p>
                         <v-radio-group
@@ -709,68 +721,84 @@ Vue.component('indicator-dsd-import', {
                             <v-radio :value="false" :label="$t('csv_extra_remove') || 'Do not import'"></v-radio>
                             <v-radio :value="true" :label="$t('csv_extra_keep') || 'Import into published data'"></v-radio>
                         </v-radio-group>
-                    </v-card>
+                    </div>
 
-                    <v-alert v-if="needsImpliedFreq && impliedFreqReady" type="info" dense outlined class="mb-4">
-                        Series FREQ: <strong>{{ impliedFreqCode }}</strong>
-                        <span v-if="savedImpliedFreqCode"> (saved on project)</span>
-                    </v-alert>
+                    <div v-if="needsImpliedFreq && impliedFreqReady" class="schemas-note is-info">
+                        <v-icon small>mdi-information-outline</v-icon>
+                        <div>
+                            Series FREQ: <strong>{{ impliedFreqCode }}</strong>
+                            <span v-if="savedImpliedFreqCode"> (saved on project)</span>
+                        </div>
+                    </div>
 
-                    <div class="subtitle-2 mb-2">Indicator ID for import</div>
-                    <p class="caption grey--text mb-3">
-                        Choose the value from column <code>{{ indicatorIdColumn }}</code>. Only rows with this ID will be imported.
+                    <div class="idsd-step-title">Indicator ID for import</div>
+                    <p class="idsd-step-sub">
+                        Choose the value from column <code class="schemas-code">{{ indicatorIdColumn }}</code>. Only rows with this ID will be imported.
                     </p>
 
-                    <v-alert v-if="seriesIdno && seriesIdnoInCsv" type="info" dense outlined class="mb-3">
-                        Series ID from metadata (<strong>{{ seriesIdno }}</strong>) was found in this CSV.
-                    </v-alert>
+                    <div v-if="seriesIdno && seriesIdnoInCsv" class="schemas-note is-info mb-3">
+                        <v-icon small>mdi-check-circle-outline</v-icon>
+                        <div>Series ID from metadata (<strong>{{ seriesIdno }}</strong>) was found in this CSV.</div>
+                    </div>
 
-                    <v-alert v-if="seriesIdno && !seriesIdnoInCsv && indicatorValues.length" type="warning" dense outlined class="mb-3">
-                        Series ID from metadata (<strong>{{ seriesIdno }}</strong>) was not found in this CSV. Pick a value from the list below.
-                    </v-alert>
+                    <div v-if="seriesIdno && !seriesIdnoInCsv && indicatorValues.length" class="schemas-note is-warning mb-3">
+                        <v-icon small>mdi-alert-outline</v-icon>
+                        <div>Series ID from metadata (<strong>{{ seriesIdno }}</strong>) was not found in this CSV. Pick a value from the list below.</div>
+                    </div>
 
-                    <v-alert v-if="!indicatorValues.length" type="warning" dense outlined class="mb-3">
-                        No indicator ID values were found in the CSV column.
-                    </v-alert>
+                    <div v-if="!indicatorValues.length" class="schemas-note is-warning mb-3">
+                        <v-icon small>mdi-alert-outline</v-icon>
+                        <div>No indicator ID values were found in the CSV column.</div>
+                    </div>
 
-                    <v-alert v-if="indicatorValuesTruncated" type="warning" dense outlined class="mb-3">
-                        More than {{ indicatorValuesLimit }} distinct indicator IDs were found. Only the first {{ indicatorValuesLimit }} are listed; you can type an ID manually below.
-                    </v-alert>
+                    <div v-if="indicatorValuesTruncated" class="schemas-note is-warning mb-3">
+                        <v-icon small>mdi-alert-outline</v-icon>
+                        <div>More than {{ indicatorValuesLimit }} distinct indicator IDs were found. Only the first {{ indicatorValuesLimit }} are listed; you can type an ID manually below.</div>
+                    </div>
 
+                    <label style="display:block; margin-bottom:6px; font-size:12px; font-weight:600; color:#5c6378;">Indicator ID</label>
                     <v-combobox
                         v-model="selectedIndicatorId"
                         :items="indicatorValueCodes"
                         :item-text="formatIndicatorItemLabel"
-                        label="Indicator ID"
+                        placeholder="Select from the CSV or type an indicator ID"
                         hint="Select from the CSV or type an indicator ID"
                         persistent-hint
                         outlined
                         dense
                         clearable
                         hide-details="auto"
+                        class="page-field"
                         style="max-width:480px;"
                         :disabled="loading || savingIndicatorId"
                     ></v-combobox>
 
-                    <v-btn
-                        color="primary"
-                        class="mt-4"
-                        :loading="loading"
-                        :disabled="!canImport"
-                        @click="importData"
-                    >
-                        Import data
-                    </v-btn>
-                    <div v-if="!selectedIndicatorIdTrimmed" class="caption grey--text mt-2">
-                        Choose an indicator ID before importing.
+                    <div class="mt-4 d-flex align-center flex-wrap" style="gap: 10px;">
+                        <v-btn
+                            class="page-btn page-btn-primary"
+                            color="primary"
+                            depressed
+                            small
+                            :loading="loading"
+                            :disabled="!canImport"
+                            @click="importData"
+                        >
+                            <v-icon left small>mdi-database-import-outline</v-icon>Import data
+                        </v-btn>
+                        <span v-if="!selectedIndicatorIdTrimmed" class="idsd-summary-meta mt-0">
+                            Choose an indicator ID before importing.
+                        </span>
+                        <span v-else-if="needsImpliedFreq && !impliedFreqReady" class="idsd-summary-meta mt-0">
+                            Choose series FREQ before importing.
+                        </span>
                     </div>
-                    <div v-if="needsImpliedFreq && !impliedFreqReady" class="caption grey--text mt-2">
-                        Choose series FREQ before importing.
-                    </div>
-                </v-card>
+                </div>
             </template>
 
-            <v-alert v-for="(e, i) in errors" :key="'err-' + i" type="error" dense outlined class="mb-2">{{ e }}</v-alert>
+            <div v-for="(e, i) in errors" :key="'err-' + i" class="schemas-note is-error mb-2">
+                <v-icon small>mdi-alert-circle-outline</v-icon>
+                <div>{{ e }}</div>
+            </div>
 
             <v-progress-linear
                 v-if="show_upload_chunk_progress"
@@ -784,7 +812,7 @@ Vue.component('indicator-dsd-import', {
                 color="primary"
                 class="mt-2"
             ></v-progress-linear>
-            <div v-if="importStatus" class="caption mt-1">{{ importStatus }}</div>
+            <div v-if="importStatus" class="idsd-summary-meta mt-1">{{ importStatus }}</div>
         </div>
     `
 });

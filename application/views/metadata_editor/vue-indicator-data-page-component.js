@@ -90,89 +90,93 @@ Vue.component('indicator-data-page', {
         }
     },
     template: `
-        <div class="pa-4 mt-5 indicator-data-page" style="max-width: 100%; background:#fff; margin:10px; border-radius:4px;">
-
-            <template v-if="showImport">
-                <div class="d-flex align-center mb-3" style="gap:8px;">
-                    <v-btn text small class="px-0" @click="showBrowseView">
-                        <v-icon left small>mdi-arrow-left</v-icon>
-                        {{ $t('back') || 'Back' }}
-                    </v-btn>
-                </div>
-                <h4 class="text-h6 font-weight-medium mb-1">{{ $t('import_indicator_data') || 'Import indicator data' }}</h4>
-                <p class="caption grey--text mb-4">
-                    Upload a CSV whose headers match the bound data structure, then choose which indicator ID to import.
-                </p>
-                <indicator-dsd-import
-                    embedded
-                    @imported="onImported"
-                ></indicator-dsd-import>
-            </template>
-
-            <template v-else>
-                <div class="d-flex flex-wrap align-start justify-space-between mb-4" style="gap:12px;">
-                    <div style="flex:1 1 200px; min-width:0;">
-                        <h4 class="text-h6 font-weight-medium mb-0">{{ $t('indicator_data') || 'Data' }}</h4>
+        <div class="container-fluid pt-5 mt-5 mb-5 pb-5 indicator-data-page">
+            <v-card class="page-card">
+                <template v-if="showImport">
+                    <div class="page-card-head">
+                        <div>
+                            <button type="button" class="idsd-back-link" @click="showBrowseView">
+                                <v-icon x-small>mdi-arrow-left</v-icon>
+                                {{ $t('back') || 'Back' }}
+                            </button>
+                            <h5 class="page-card-title">{{ $t('import_indicator_data') || 'Import indicator data' }}</h5>
+                            <div class="page-card-sub">
+                                Upload a CSV whose headers match the bound data structure, then choose which indicator ID to import.
+                            </div>
+                        </div>
                     </div>
-                    <div class="d-flex flex-wrap justify-end align-center flex-shrink-0" style="gap:8px;">
-                        <v-btn color="primary" small :disabled="bindingLoading" @click="showImportView">
-                            <v-icon left small>mdi-upload</v-icon>
-                            {{ $t('import_indicator_data') || 'Import data' }}
-                        </v-btn>
-                        <v-btn color="primary" outlined small :disabled="bindingLoading" to="/indicator-notes">
-                            <v-icon left small>mdi-note-text-outline</v-icon>
-                            {{ $t('indicator_notes') || 'Notes' }}
-                        </v-btn>
-                        <v-btn
-                            v-if="hasPublishedData"
-                            color="primary"
-                            outlined
-                            small
-                            :disabled="bindingLoading"
-                            @click="exportData"
-                        >
-                            <v-icon left small>mdi-download</v-icon>
-                            {{ $t('export_csv') || 'Download data' }}
-                        </v-btn>
-                        <v-btn
-                            v-if="hasPublishedData"
-                            color="error"
-                            outlined
-                            small
-                            :disabled="bindingLoading"
-                            @click="deleteData"
-                        >
-                            <v-icon left small>mdi-delete</v-icon>
-                            {{ $t('delete_data') || 'Delete data' }}
-                        </v-btn>
+                    <v-card-text class="page-card-body">
+                        <indicator-dsd-import
+                            embedded
+                            @imported="onImported"
+                        ></indicator-dsd-import>
+                    </v-card-text>
+                </template>
+
+                <template v-else>
+                    <div class="page-card-head">
+                        <div>
+                            <h5 class="page-card-title">
+                                <v-icon class="page-card-title-icon">mdi-table-large</v-icon>
+                                {{ $t('indicator_data') || 'Data' }}
+                            </h5>
+                        </div>
+                        <div class="page-card-actions">
+                            <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="bindingLoading" @click="showImportView">
+                                <v-icon left small>mdi-upload</v-icon>{{ $t('import_indicator_data') || 'Import data' }}
+                            </v-btn>
+                            <v-btn class="page-btn" small outlined :disabled="bindingLoading" to="/indicator-notes">
+                                <v-icon left small>mdi-note-text-outline</v-icon>{{ $t('indicator_notes') || 'Notes' }}
+                            </v-btn>
+                            <v-btn
+                                v-if="hasPublishedData"
+                                class="page-btn"
+                                small
+                                outlined
+                                :disabled="bindingLoading"
+                                @click="exportData"
+                            >
+                                <v-icon left small>mdi-download</v-icon>{{ $t('export_csv') || 'Download data' }}
+                            </v-btn>
+                            <v-btn
+                                v-if="hasPublishedData"
+                                class="page-btn page-btn-danger"
+                                small
+                                outlined
+                                :disabled="bindingLoading"
+                                @click="deleteData"
+                            >
+                                <v-icon left small>mdi-delete-outline</v-icon>{{ $t('delete_data') || 'Delete data' }}
+                            </v-btn>
+                        </div>
                     </div>
-                </div>
+                    <v-card-text class="page-card-body">
+                        <div v-if="dataImportNotes" class="mb-3" style="position:relative;">
+                            <indicator-notes-report
+                                :summary="dataImportNotes.from_data_csv"
+                                :checks="dataImportNotes.checks"
+                                :notes-count="typeof dataImportNotes.notes_count === 'number' ? dataImportNotes.notes_count : null"
+                                :warning="dataImportNotes.warning || ''"
+                                :generated="dataImportNotes.generated_ids || null"
+                                source="data_csv"
+                                dismissible
+                                @dismiss="dataImportNotes = null"
+                            ></indicator-notes-report>
+                        </div>
 
-                <div v-if="dataImportNotes" class="mb-3" style="position:relative;">
-                    <indicator-notes-report
-                        :summary="dataImportNotes.from_data_csv"
-                        :checks="dataImportNotes.checks"
-                        :notes-count="typeof dataImportNotes.notes_count === 'number' ? dataImportNotes.notes_count : null"
-                        :warning="dataImportNotes.warning || ''"
-                        :generated="dataImportNotes.generated_ids || null"
-                        source="data_csv"
-                    ></indicator-notes-report>
-                    <v-btn icon x-small style="position:absolute; top:6px; right:6px;" @click="dataImportNotes = null" title="Close">
-                        <v-icon x-small>mdi-close</v-icon>
-                    </v-btn>
-                </div>
-
-                <v-progress-linear v-if="bindingLoading" indeterminate color="primary" class="mb-3"></v-progress-linear>
-                <indicator-timeseries-data-explorer
-                    v-if="!bindingLoading"
-                    ref="explorer"
-                    :file_id="file_id"
-                    embedded
-                    hide-toolbar
-                    @data-state="onExplorerDataState"
-                    @go-import="showImportView"
-                ></indicator-timeseries-data-explorer>
-            </template>
+                        <v-progress-linear v-if="bindingLoading" indeterminate color="primary" class="mb-3"></v-progress-linear>
+                        <indicator-timeseries-data-explorer
+                            v-if="!bindingLoading"
+                            ref="explorer"
+                            :file_id="file_id"
+                            embedded
+                            hide-toolbar
+                            @data-state="onExplorerDataState"
+                            @go-import="showImportView"
+                        ></indicator-timeseries-data-explorer>
+                    </v-card-text>
+                </template>
+            </v-card>
         </div>
     `
 });
