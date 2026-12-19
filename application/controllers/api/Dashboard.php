@@ -13,6 +13,9 @@ class Dashboard extends MY_REST_Controller {
         $this->load->library('Editor_acl');
         $this->is_authenticated_or_die();
         $this->editor_acl->has_access_or_die($resource_='dashboard',$privilege='view');
+
+        // Nothing below writes to the session. Until it is closed, all other requests of this user wait.
+        session_write_close();
     }
 
     protected function _auth_override_check()
@@ -50,6 +53,18 @@ class Dashboard extends MY_REST_Controller {
                 'error' => 'Failed to fetch dashboard statistics: ' . $e->getMessage()
             ], REST_Controller::HTTP_INTERNAL_SERVER_ERROR);
         }
+    }
+
+    /**
+     * Today's traffic, for the refresh every minute
+     */
+    public function traffic_today_get()
+    {
+        $traffic = $this->Dashboard_model->get_traffic_today();
+        $this->set_response([
+            'success' => $traffic !== null,
+            'data' => $traffic
+        ], REST_Controller::HTTP_OK);
     }
 
     /**

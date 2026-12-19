@@ -13,6 +13,7 @@ class Dashboard_model extends CI_Model {
         $this->load->model('User_model');
         $this->load->model('Audit_log_model');
         $this->load->library('DataUtils');
+        $this->load->library('Dashboard_cache');
         $this->config->load('editor');
     }
 
@@ -29,6 +30,7 @@ class Dashboard_model extends CI_Model {
         
         // If no cache, calculate all stats
         $stats = [
+            'generated_at' => time(),
             'projects' => $this->get_project_stats(),
             'users' => $this->get_user_stats(),
             'disk_space' => $this->get_disk_space_stats(),
@@ -49,6 +51,18 @@ class Dashboard_model extends CI_Model {
      */
     private function add_current_status(array $stats)
     {
+        if (!empty($stats['analytics'])) {
+            $today = $this->get_traffic_today();
+            if ($today) {
+                $stats['analytics'] = array_merge($stats['analytics'], $today);
+                foreach ($stats['analytics']['traffic_chart'] as $i => $day) {
+                    if ($day['date'] === $today['date']) {
+                        $stats['analytics']['traffic_chart'][$i]['views'] = $today['page_views_today'];
+                    }
+                }
+            }
+        }
+
         $stats['fastapi'] = $this->get_fastapi_status();
         // Don't wait for a second timeout when the service is offline
         $stats['fastapi_jobs'] = $stats['fastapi']['status'] === 'online' ? $this->get_fastapi_jobs() : null;
@@ -64,8 +78,7 @@ class Dashboard_model extends CI_Model {
      */
     private function get_cached_dashboard_stats()
     {
-        $this->load->driver('cache');
-        return $this->cache->get('dashboard_overview_stats');
+        return $this->dashboard_cache->get('dashboard_overview_stats');
     }
 
     /**
@@ -73,8 +86,7 @@ class Dashboard_model extends CI_Model {
      */
     private function cache_dashboard_stats($stats)
     {
-        $this->load->driver('cache');
-        $this->cache->save('dashboard_overview_stats', $stats, 900); // Cache for 15 minutes
+        $this->dashboard_cache->save('dashboard_overview_stats', $stats, 900); // Cache for 15 minutes
     }
 
     /**
@@ -82,15 +94,13 @@ class Dashboard_model extends CI_Model {
      */
     public function clear_dashboard_cache()
     {
-        $this->load->driver('cache');
-        $this->cache->delete('dashboard_overview_stats');
-        $this->cache->delete('dashboard_project_storage');
+        $this->dashboard_cache->delete('dashboard_overview_stats');
+        $this->dashboard_cache->delete('dashboard_project_storage');
     }
 
     public function clear_storage_cache()
     {
-        $this->load->driver('cache');
-        $this->cache->delete('dashboard_project_storage');
+        $this->dashboard_cache->delete('dashboard_project_storage');
     }
 
     /**
@@ -275,8 +285,7 @@ class Dashboard_model extends CI_Model {
      */
     private function get_cached_storage_stats()
     {
-        $this->load->driver('cache');
-        return $this->cache->get('dashboard_project_storage');
+        return $this->dashboard_cache->get('dashboard_project_storage');
     }
 
     /**
@@ -284,8 +293,7 @@ class Dashboard_model extends CI_Model {
      */
     private function cache_storage_stats($stats)
     {
-        $this->load->driver('cache');
-        $this->cache->save('dashboard_project_storage', $stats, 900); // Cache for 15 minutes
+        $this->dashboard_cache->save('dashboard_project_storage', $stats, 900); // Cache for 15 minutes
     }
 
     /**
@@ -493,7 +501,85 @@ class Dashboard_model extends CI_Model {
     }
 
     /**
-     * Get analytics summary for dashboard
+     * Today's traffic. Never cached: the dashboard reloads it every minute.
+     *
+     * Events are selected by a range of created_at, which uses the index; DATE(created_at) does not.
+     *
+     * @return array|null
+     */
+    public function get_traffic_today()
+    {
+        if (!$this->db->table_exists('analytics_events')) {
+            return null;
+        }
+
+        try {
+            // Events have database time, which can differ from PHP time
+            $today = $this->db->query('SELECT CURDATE() AS today')->row()->today;
+            $start = $today . ' 00:00:00';
+
+            $hourly_traffic = $this->db
+                ->select('HOUR(created_at) as hour, COUNT(*) as views')
+                ->where('event_type', 'page_view')
+                ->where('created_at >=', $start)
+                ->group_by('HOUR(created_at)')
+                ->order_by('hour', 'ASC')
+                ->get('analytics_events')
+                ->result_array();
+
+            $active_users = $this->db
+                ->select('COUNT(DISTINCT user_id) as count')
+                ->where('created_at >= NOW() - INTERVAL 1 HOUR', null, false)
+                ->where('user_id IS NOT NULL')
+                ->get('analytics_events')
+                ->row()->count;
+
+            // Without the harmless message for clicking a link to the current page
+            $errors_today = $this->db
+                ->where('event_type', 'error')
+                ->where('created_at >=', $start)
+                ->where("(data IS NULL OR data NOT LIKE '%Avoided redundant navigation%')", null, false)
+                ->count_all_results('analytics_events');
+
+            $top_pages = $this->db
+                ->select('page, COUNT(*) as views')
+                ->where('event_type', 'page_view')
+                ->where('created_at >=', $start)
+                ->group_by('page')
+                ->order_by('views', 'DESC')
+                ->limit(10)
+                ->get('analytics_events')
+                ->result_array();
+
+            $top_users = $this->db
+                ->select('u.id as user_id, u.username, u.email, COUNT(*) as page_views')
+                ->from('analytics_events e')
+                ->join('users u', 'u.id = e.user_id')
+                ->where('e.event_type', 'page_view')
+                ->where('e.created_at >=', $start)
+                ->group_by('u.id, u.username, u.email')
+                ->order_by('page_views', 'DESC')
+                ->limit(10)
+                ->get()
+                ->result_array();
+
+            return [
+                'date' => $today,
+                'page_views_today' => (int)array_sum(array_column($hourly_traffic, 'views')),
+                'active_users' => (int)$active_users,
+                'errors_today' => (int)$errors_today,
+                'top_pages' => $top_pages,
+                'hourly_traffic' => $hourly_traffic,
+                'top_users' => $top_users
+            ];
+        } catch (Throwable $e) {
+            log_message('error', 'Dashboard, traffic today: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Traffic of the last 30 days; today's numbers are added by add_current_status()
      */
     private function get_analytics_summary()
     {
@@ -509,7 +595,6 @@ class Dashboard_model extends CI_Model {
             // Get current date from database to avoid timezone issues
             $today_result = $this->db->query('SELECT CURDATE() as today')->row();
             $today_from_db = $today_result ? $today_result->today : date('Y-m-d');
-            $today_start = $today_from_db . ' 00:00:00';
 
             $today_date = new DateTime($today_from_db);
             $start_30d = (clone $today_date)->modify('-29 days');
@@ -530,20 +615,6 @@ class Dashboard_model extends CI_Model {
                 $aggregated_totals_map[$row['stat_date']] = $row;
             }
 
-            // Page views today: always counted, the day is not over
-            $page_views_today = $this->db
-                ->where('event_type', 'page_view')
-                ->where('created_at >=', $today_start)
-                ->count_all_results('analytics_events');
-            
-            // Active users (last hour); created_at is in database time, which can differ from PHP time
-            $active_users = $this->db
-                ->select('COUNT(DISTINCT user_id) as count')
-                ->where('created_at >= NOW() - INTERVAL 1 HOUR', null, false)
-                ->where('user_id IS NOT NULL')
-                ->get('analytics_events')
-                ->row()->count ?? 0;
-            
             // Sessions (30 days) - prefer aggregated unique sessions sum
             if (!empty($aggregated_totals_rows)) {
                 $sessions_30d = array_sum(array_map(function($row) {
@@ -557,37 +628,6 @@ class Dashboard_model extends CI_Model {
                     ->row()->count ?? 0;
             }
             
-            // Errors today, without the harmless message for clicking a link to the current page
-            $errors_today = $this->db
-                ->where('event_type', 'error')
-                ->where('created_at >=', $today_start)
-                ->where("(data IS NULL OR data NOT LIKE '%Avoided redundant navigation%')", null, false)
-                ->count_all_results('analytics_events');
-            
-            // Top pages (today only, limit 10) - prefer aggregated page stats
-            $top_pages_query = $this->db
-                ->select('page, SUM(total_views) as views')
-                ->from('analytics_daily')
-                ->where('stat_date', $today_from_db)
-                ->where('page !=', Analytics_model::DAILY_TOTAL_KEY)
-                ->group_by('page')
-                ->order_by('views', 'DESC')
-                ->limit(10)
-                ->get();
-            $top_pages = $top_pages_query ? $top_pages_query->result_array() : [];
-
-            if (empty($top_pages)) {
-                $top_pages = $this->db
-                    ->select('page, COUNT(*) as views')
-                    ->where('event_type', 'page_view')
-                    ->where('DATE(created_at) =', $today_from_db)
-                    ->group_by('page')
-                    ->order_by('views', 'DESC')
-                    ->limit(10)
-                    ->get('analytics_events')
-                    ->result_array();
-            }
-            
             // Top user agents (browser-os-device)
             $top_user_agents = $this->db
                 ->select('user_agent, COUNT(*) as count')
@@ -599,74 +639,34 @@ class Dashboard_model extends CI_Model {
                 ->get('analytics_events')
                 ->result_array();
             
-            // Traffic chart data (last 30 days, daily counts) - prefer aggregated totals
-            $traffic_chart = [];
-            $chart_iter = clone $start_30d;
-            while ($chart_iter <= $today_date) {
-                $date_key = $chart_iter->format('Y-m-d');
-                $views = isset($aggregated_totals_map[$date_key]) ? (int)$aggregated_totals_map[$date_key]['total_views'] : null;
-                if ($views === null) {
-                    $views = (int)$this->db
-                        ->select('COUNT(*) as cnt')
-                        ->where('event_type', 'page_view')
-                        ->where('DATE(created_at) =', $date_key)
-                        ->get('analytics_events')
-                        ->row()->cnt ?? 0;
+            // Traffic chart (last 30 days): daily summaries, and one query for the days without one
+            $views_by_date = [];
+            $first_missing = null;
+            for ($day = clone $start_30d; $day <= $today_date; $day->modify('+1 day')) {
+                $date_key = $day->format('Y-m-d');
+                if (isset($aggregated_totals_map[$date_key])) {
+                    $views_by_date[$date_key] = (int)$aggregated_totals_map[$date_key]['total_views'];
+                } else {
+                    $views_by_date[$date_key] = null;
+                    $first_missing = $first_missing ?: $date_key;
                 }
-                $traffic_chart[] = [
-                    'date' => $date_key,
-                    'views' => $views
-                ];
-                $chart_iter->modify('+1 day');
             }
-            
-            // Today's hourly traffic data (use DATE() for timezone-safe comparison)
-            $hourly_traffic = $this->db
-                ->select('HOUR(created_at) as hour, COUNT(*) as views')
-                ->where('event_type', 'page_view')
-                ->where('DATE(created_at) =', $today_from_db)
-                ->group_by('HOUR(created_at)')
-                ->order_by('hour', 'ASC')
-                ->get('analytics_events')
-                ->result_array();
-            
-            // Top users (today only, logged-in users only)
-            $top_users = array();
-            try {
-                $top_users_data = $this->db
-                    ->select('user_id, COUNT(*) as page_views')
+            if ($first_missing) {
+                $counted = $this->db
+                    ->select('DATE(created_at) as stat_date, COUNT(*) as views')
                     ->where('event_type', 'page_view')
-                    ->where('user_id IS NOT NULL')
-                    ->where('DATE(created_at) =', $today_from_db)
-                    ->group_by('user_id')
-                    ->order_by('page_views', 'DESC')
-                    ->limit(10)
+                    ->where('created_at >=', $first_missing . ' 00:00:00')
+                    ->group_by('DATE(created_at)')
                     ->get('analytics_events')
                     ->result_array();
-                
-                // Enrich with user details
-                if (!empty($top_users_data)) {
-                    // Get user details from users table directly
-                    foreach ($top_users_data as $user_data) {
-                        $user = $this->db
-                            ->select('id, username, email')
-                            ->where('id', $user_data['user_id'])
-                            ->get('users')
-                            ->row_array();
-                        
-                        if ($user) {
-                            $top_users[] = array(
-                                'user_id' => $user_data['user_id'],
-                                'username' => $user['username'],
-                                'email' => $user['email'],
-                                'page_views' => (int)$user_data['page_views']
-                            );
-                        }
-                    }
-                }
-            } catch (Exception $e) {
-                // If top users query fails, just use empty array (don't break analytics)
-                $top_users = array();
+                $counted = array_column($counted, 'views', 'stat_date');
+            }
+            $traffic_chart = [];
+            foreach ($views_by_date as $date_key => $views) {
+                $traffic_chart[] = [
+                    'date' => $date_key,
+                    'views' => $views !== null ? $views : (int)($counted[$date_key] ?? 0)
+                ];
             }
             
             // Performance analytics (last 30 days)
@@ -679,15 +679,9 @@ class Dashboard_model extends CI_Model {
             }
             
             return array(
-                'page_views_today' => (int)$page_views_today,
-                'active_users' => (int)$active_users,
                 'sessions_30d' => (int)$sessions_30d,
-                'errors_today' => (int)$errors_today,
-                'top_pages' => $top_pages,
                 'top_user_agents' => $top_user_agents,
                 'traffic_chart' => $traffic_chart,
-                'hourly_traffic' => $hourly_traffic,
-                'top_users' => $top_users,
                 'performance' => $performance
             );
             

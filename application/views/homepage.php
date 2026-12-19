@@ -87,7 +87,7 @@
             <div class="page-card-head">
               <div class="d-flex align-center flex-wrap" style="gap: 10px;">
                 <h1 class="page-card-title mb-0">Metadata Editor</h1>
-                <span class="templates-badge"><?php echo html_escape(APP_VERSION); ?></span>
+                <span class="templates-badge">v<?php echo html_escape(APP_VERSION); ?></span>
               </div>
             </div>
             <div class="pa-5">

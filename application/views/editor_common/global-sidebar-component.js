@@ -56,7 +56,11 @@ Vue.component('global-sidebar', {
         active: { type: String, default: '' }
     },
     data: function () {
-        return { state: GlobalSidebar, smallScreen: GlobalSidebar.isSmallScreen() };
+        return {
+            state: GlobalSidebar,
+            smallScreen: GlobalSidebar.isSmallScreen(),
+            version: <?php echo json_encode(defined('APP_VERSION') ? 'v' . APP_VERSION : '', JSON_HEX_TAG); ?>
+        };
     },
     computed: {
         // labels are hidden only when collapsed on wide screens; small screens slide the full menu over the page
@@ -166,8 +170,8 @@ Vue.component('global-sidebar', {
                         <span>{{item.title}}</span>
                     </v-tooltip>
                 </div>
-                <div v-if="!smallScreen" class="gs-footer">
-                    <v-tooltip right :disabled="!showTooltips" open-delay="150">
+                <div class="gs-footer">
+                    <v-tooltip v-if="!smallScreen" right :disabled="!showTooltips" open-delay="150">
                         <template v-slot:activator="{ on, attrs }">
                             <button
                                 v-bind="attrs"
@@ -185,6 +189,7 @@ Vue.component('global-sidebar', {
                         </template>
                         <span>{{ label('expand_menu', 'Expand menu') }}</span>
                     </v-tooltip>
+                    <div v-if="version" class="gs-version" :title="'Metadata Editor ' + version">{{version}}</div>
                 </div>
             </nav>
         </div>

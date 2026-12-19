@@ -1722,15 +1722,16 @@ const DashboardHome = {
     },
     methods: {
         async loadDashboardStats(refresh = false) {
+            this.loading = true;
+            const storage = this.loadStorageStats(refresh);
             try {
-                this.loading = true;
                 const url = '<?php echo site_url('api/dashboard/stats'); ?>' + (refresh ? '?refresh=1' : '');
                 const response = await axios.get(url);
                 if (response.data.success) {
                     const incoming = response.data.data || {};
                     this.stats = Object.assign({}, this.stats, incoming);
                     this.loadError = false;
-                    this.updateLastUpdatedTime();
+                    this.updateLastUpdatedTime(incoming.generated_at);
                 } else {
                     this.loadError = true;
                     console.error('Failed to load dashboard stats:', response.data.error);
@@ -1739,7 +1740,7 @@ const DashboardHome = {
                 this.loadError = true;
                 console.error('Error loading dashboard stats:', error);
             }
-            await this.loadStorageStats(refresh);
+            await storage;
             this.loading = false;
         },
         async loadStorageStats(refresh = false) {
@@ -1763,8 +1764,9 @@ const DashboardHome = {
                 this.refreshing = false;
             }
         },
-        updateLastUpdatedTime() {
-            const now = new Date();
+        updateLastUpdatedTime(timestamp) {
+            // The numbers can be up to 15 minutes old
+            const now = timestamp ? new Date(timestamp * 1000) : new Date();
             const hours = now.getHours().toString().padStart(2, '0');
             const minutes = now.getMinutes().toString().padStart(2, '0');
             const seconds = now.getSeconds().toString().padStart(2, '0');
@@ -1773,7 +1775,7 @@ const DashboardHome = {
         startLiveRefresh() {
             if (!this.liveRefreshEnabled) return;
             this.liveRefreshInterval = setInterval(() => {
-                this.updateHourlyChartLive();
+                this.updateTrafficToday();
             }, 60000); // 60 seconds
         },
         
@@ -1784,15 +1786,19 @@ const DashboardHome = {
             }
         },
         
-        async updateHourlyChartLive() {
+        async updateTrafficToday() {
+            // Not while loading, or when nobody sees the page
+            if (this.loading || document.hidden || !this.stats.analytics) return;
             try {
-                const url = '<?php echo site_url('api/dashboard/stats'); ?>';
-                const response = await axios.get(url);
-                if (response.data.success && response.data.data.analytics) {
-                    this.stats.analytics = response.data.data.analytics;
-                }
+                const response = await axios.get('<?php echo site_url('api/dashboard/traffic_today'); ?>');
+                const today = response.data.data;
+                if (!response.data.success || !this.stats.analytics) return;
+                this.stats.analytics = Object.assign({}, this.stats.analytics, today, {
+                    traffic_chart: (this.stats.analytics.traffic_chart || []).map(day =>
+                        day.date === today.date ? { date: day.date, views: today.page_views_today } : day)
+                });
             } catch (error) {
-                console.error('Error updating hourly chart:', error);
+                console.error('Error updating today\'s traffic:', error);
             }
         }
     }

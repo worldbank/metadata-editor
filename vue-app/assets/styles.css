@@ -5192,7 +5192,7 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
     text-overflow: ellipsis;
 }
 
-/* collapse button: pinned to the bottom of the menu */
+/* collapse button and version: pinned to the bottom of the menu */
 .gs-footer {
     position: sticky;
     bottom: 0;
@@ -5209,6 +5209,16 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
     font-size: 13px;
     color: #6b7188;
     cursor: pointer;
+}
+
+.gs-version {
+    overflow: hidden;
+    padding: 4px 10px 0;
+    font-size: 11px;
+    line-height: 1.5;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #6b7188;
 }
 
 .global-sidebar-scrim {
@@ -5231,6 +5241,12 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
     .global-sidebar-collapsed .gs-group-title span,
     .global-sidebar-collapsed .gs-label {
         display: none;
+    }
+
+    .global-sidebar-collapsed .gs-version {
+        padding-right: 0;
+        padding-left: 0;
+        text-align: center;
     }
 }
 
