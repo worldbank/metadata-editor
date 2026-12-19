@@ -222,14 +222,6 @@ class MY_Controller extends CI_Controller
 			show_error("Access denied");
     	}*/
 	}
-
-	//get public site menu
-	function _menu()
-	{
-		$data['menus']= $this->Menu_model->select_all();		
-		$content=$this->load->view('default_menu', $data,true);
-		return $content;
-	}
 	
  	/**
 	* Test if app is properly installed and can connect to db

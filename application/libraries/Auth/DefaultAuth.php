@@ -627,16 +627,6 @@ class DefaultAuth implements AuthInterface
 	}
 
 
-	//get public site menu
-	function _menu()
-	{
-		$this->ci->load->model('menu_model');
-		$data['menus']= $this->ci->menu_model->select_all();
-		$content=$this->ci->load->view('default_menu', $data,true);
-		return $content;
-	}
-
-
 	function _remap($method)
 	{
         if (in_array(strtolower($method), array_map('strtolower', get_class_methods($this))))

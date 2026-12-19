@@ -629,95 +629,93 @@ Vue.component('geospatial-features', {
             </div>
 
             <!-- Dialog -->
-            <v-dialog v-model="dialog.show" width="500" height="300" persistent>
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        {{dialog.title}}
-                    </v-card-title>
+            <v-dialog v-model="dialog.show" max-width="460" persistent content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{dialog.title}}</h2>
+                        <v-btn v-if="dialog.is_loading==false" icon small class="page-dialog-close" @click="dialog.show=false">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-                    <v-card-text>
-                        <div>
-                            <div v-if="dialog.is_loading">{{dialog.loading_message}}</div>
-                            <v-app>
-                                <v-progress-linear v-if="dialog.is_loading"
-                                    indeterminate
-                                    color="green">
-                                </v-progress-linear>
-                            </v-app>
+                    <div class="page-dialog-body">
+                        <template v-if="dialog.is_loading">
+                            <div class="text-body-2 mb-2">{{dialog.loading_message}}</div>
+                            <v-progress-linear indeterminate color="primary" height="4" rounded></v-progress-linear>
+                        </template>
 
-                            <div class="alert alert-success" v-if="dialog.message_success" type="success">
-                                {{dialog.message_success}}
-                            </div>
+                        <v-alert v-if="dialog.message_success" type="success" dense text class="mb-0">
+                            {{dialog.message_success}}
+                        </v-alert>
 
-                            <div class="alert alert-danger" v-if="dialog.message_error" type="error">
-                                {{dialog.message_error}}
-                            </div>
-                        </div>
-                    </v-card-text>
+                        <v-alert v-if="dialog.message_error" type="error" dense text class="mb-0">
+                            {{dialog.message_error}}
+                        </v-alert>
+                    </div>
 
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn color="primary" text @click="dialog.show=false" v-if="dialog.is_loading==false">
+                    <div class="page-dialog-actions" v-if="dialog.is_loading==false">
+                        <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="dialog.show=false">
                             {{$t("close")}}
                         </v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
 
             <!-- Refresh Metadata Dialog -->
-            <v-dialog v-model="refresh_dialog.show" width="600" persistent>
-                <v-card>
-                    <v-card-title class="text-h5 blue lighten-4">
-                        <v-icon left color="blue">mdi-refresh</v-icon>
-                        {{$t("refresh_metadata")}}
-                    </v-card-title>
+            <v-dialog v-model="refresh_dialog.show" max-width="560" persistent content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">
+                            <v-icon small color="primary" class="mr-1">mdi-refresh</v-icon>
+                            {{$t("refresh_metadata")}}
+                        </h2>
+                        <v-btn icon small class="page-dialog-close" :disabled="refresh_dialog.is_refreshing" @click="closeRefreshDialog">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-                    <v-card-text class="pt-4">
-                        <div>
-                            <div class="mb-3">
-                                <strong>{{$t("feature")}}:</strong> {{refresh_dialog.feature_name}}
-                            </div>
-                            
-                            <!-- Loading State -->
-                            <div v-if="refresh_dialog.is_refreshing" class="text-center py-4">
-                                <v-progress-circular indeterminate color="blue" size="64"></v-progress-circular>
-                                <div class="mt-3 text-body-1">{{refresh_dialog.status_message}}</div>
-                            </div>
-                            
-                            <!-- Success State -->
-                            <v-alert v-if="!refresh_dialog.is_refreshing && !refresh_dialog.error_message && refresh_dialog.status_message" 
-                                   type="success" 
-                                   outlined 
-                                   class="mt-3">
-                                <div class="d-flex align-center">                                    
-                                    <div>{{refresh_dialog.status_message}}</div>
-                                </div>
-                            </v-alert>
-                            
-                            <!-- Error State -->
-                            <v-alert v-if="refresh_dialog.error_message" 
-                                   type="error" 
-                                   outlined 
-                                   class="mt-3">
-                                <div class="d-flex align-center">                                    
-                                    <div>
-                                        <div class="text-h6">{{$t("error")}}</div>
-                                        <div class="mt-2">{{refresh_dialog.error_message}}</div>
-                                    </div>
-                                </div>
-                            </v-alert>
+                    <div class="page-dialog-body">
+                        <div class="geo-import-meta mb-3">
+                            <span class="pissues-field-label mb-0">{{$t("feature")}}:</span>
+                            <span class="font-weight-medium ml-1">{{refresh_dialog.feature_name}}</span>
                         </div>
-                    </v-card-text>
 
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn color="primary" 
-                               text 
-                               @click="closeRefreshDialog" 
-                               :disabled="refresh_dialog.is_refreshing">
+                        <!-- Loading State -->
+                        <div v-if="refresh_dialog.is_refreshing" class="idsd-loading justify-center py-4">
+                            <v-progress-circular indeterminate color="primary" size="22" width="2"></v-progress-circular>
+                            <span>{{refresh_dialog.status_message}}</span>
+                        </div>
+
+                        <!-- Success State -->
+                        <v-alert v-if="!refresh_dialog.is_refreshing && !refresh_dialog.error_message && refresh_dialog.status_message"
+                            type="success"
+                            dense
+                            text
+                            class="mb-0">
+                            {{refresh_dialog.status_message}}
+                        </v-alert>
+
+                        <!-- Error State -->
+                        <v-alert v-if="refresh_dialog.error_message"
+                            type="error"
+                            dense
+                            text
+                            class="mb-0">
+                            <div class="font-weight-medium">{{$t("error")}}</div>
+                            <div class="mt-1">{{refresh_dialog.error_message}}</div>
+                        </v-alert>
+                    </div>
+
+                    <div class="page-dialog-actions">
+                        <v-btn color="primary"
+                            small
+                            depressed
+                            class="page-btn page-btn-primary"
+                            @click="closeRefreshDialog"
+                            :disabled="refresh_dialog.is_refreshing">
                             {{$t("close")}}
                         </v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
         </div>
