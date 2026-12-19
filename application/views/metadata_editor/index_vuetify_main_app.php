@@ -376,7 +376,6 @@
             echo $this->load->view("metadata_editor/vue-dialog-weight-variable-selection-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-dialog-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-dialog-datafile-replace-component.js",null,true);
-            echo $this->load->view("metadata_editor/vue-geospatial-feature-component.js",null,true);
 
             echo $this->load->view("metadata_editor/vue-page-preview-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-geospatial-gallery-component.js",null,true);
@@ -406,7 +405,6 @@
             echo $this->load->view("metadata_editor/vue-project-history-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-admin-metadata-history-component.js",null,true);
 
-            echo $this->load->view("metadata_editor/vue-metadata-type-edit-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-metadata-types-component.js",null,true);
 
             echo $this->load->view("metadata_editor/vue-schema-array-field-component.js",null,true);

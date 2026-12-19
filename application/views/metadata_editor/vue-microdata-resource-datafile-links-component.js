@@ -45,49 +45,49 @@ Vue.component('microdata-resource-datafile-links', {
     },
     template: `
         <div class="microdata-resource-datafile-links">
-            <div class="text-body-2 font-weight-medium mb-2">
-                {{ $t('microdata_related_data_files') || 'Related data files' }}
-                <span v-if="dataFiles.length > 0" class="text-caption text--secondary ml-2">
-                    ({{ selectedIds.length }} / {{ dataFiles.length }} {{ $t('selected') || 'selected' }})
+            <div class="d-flex align-center mb-2" style="gap: 8px;">
+                <span class="pissues-field-label mb-0">{{ $t('microdata_related_data_files') || 'Related data files' }}</span>
+                <span v-if="dataFiles.length > 0" class="templates-badge">
+                    {{ selectedIds.length }} / {{ dataFiles.length }} {{ $t('selected') || 'selected' }}
                 </span>
             </div>
-            <div v-if="dataFiles.length === 0" class="text-caption text--secondary">
+            <div v-if="dataFiles.length === 0" class="page-empty-state">
                 {{ $t('microdata_no_data_files') || 'No data files in this project.' }}
             </div>
-            <div v-else class="border rounded" style="max-height: 240px; overflow-y: auto;">
-                <table class="table table-sm table-striped mb-0">
-                    <thead class="bg-light" style="position: sticky; top: 0; z-index: 1;">
-                        <tr>
-                            <th style="width: 48px;">
-                                <v-checkbox
-                                    :value="allFilesSelected"
-                                    :indeterminate="someFilesSelected"
-                                    @change="toggleSelectAllFiles"
-                                    :disabled="selectionDisabled"
-                                    hide-details dense class="mt-0"
-                                ></v-checkbox>
-                            </th>
-                            <th>{{ $t('file') || 'File' }}</th>
-                            <th>{{ $t('id') || 'ID' }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="file in dataFiles" :key="file.file_id">
-                            <td>
-                                <v-checkbox
-                                    v-model="selectedIds"
-                                    :value="file.file_id"
-                                    :disabled="selectionDisabled"
-                                    hide-details dense class="mt-0"
-                                ></v-checkbox>
-                            </td>
-                            <td>{{ file.file_name || file.file_id }}</td>
-                            <td class="text-muted">{{ file.file_id }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-            <div class="text-caption text--secondary mt-1">
+            <v-simple-table v-else fixed-header dense class="idsd-data-table pub-res-table">
+                <thead>
+                    <tr>
+                        <th style="width: 44px;">
+                            <v-checkbox
+                                :value="allFilesSelected"
+                                :indeterminate="someFilesSelected"
+                                @change="toggleSelectAllFiles"
+                                :disabled="selectionDisabled"
+                                color="primary"
+                                hide-details dense class="mt-0 pt-0"
+                            ></v-checkbox>
+                        </th>
+                        <th>{{ $t('file') || 'File' }}</th>
+                        <th>{{ $t('id') || 'ID' }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="file in dataFiles" :key="file.file_id">
+                        <td>
+                            <v-checkbox
+                                v-model="selectedIds"
+                                :value="file.file_id"
+                                :disabled="selectionDisabled"
+                                color="primary"
+                                hide-details dense class="mt-0 pt-0"
+                            ></v-checkbox>
+                        </td>
+                        <td class="font-weight-medium">{{ file.file_name || file.file_id }}</td>
+                        <td><span class="schemas-code">{{ file.file_id }}</span></td>
+                    </tr>
+                </tbody>
+            </v-simple-table>
+            <div class="page-card-sub mt-2">
                 {{ $t('microdata_related_data_files_hint') || 'Optional. Links this resource to editor data files for publish status tracking.' }}
             </div>
         </div>

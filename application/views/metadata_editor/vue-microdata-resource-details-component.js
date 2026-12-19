@@ -232,24 +232,24 @@ Vue.component('microdata-resource-details', {
         }
     },
     template: `
-        <v-card class="microdata-resource-details mt-2">
-            <v-card-title class="d-flex justify-space-between align-center pb-1">
-                <div class="text-subtitle-1" style="font-weight: normal;">{{ panelTitle }}</div>
-                <v-chip x-small outlined>{{ sourceTypeLabel }}</v-chip>
+        <v-card outlined class="microdata-resource-details sub-card mt-4">
+            <v-card-title class="sub-card-title d-flex justify-space-between align-center">
+                <span>{{ panelTitle }}</span>
+                <span class="templates-badge">{{ sourceTypeLabel }}</span>
             </v-card-title>
-            <v-card-text>
-                <div v-if="loading" class="text-caption text--secondary py-2">
-                    <v-progress-circular indeterminate size="18" width="2" class="mr-2"></v-progress-circular>
-                    {{ $t('loading') }}...
+            <v-card-text class="pt-4">
+                <div v-if="loading" class="idsd-loading">
+                    <v-progress-circular indeterminate size="18" width="2" color="primary"></v-progress-circular>
+                    <span>{{ $t('loading') }}...</span>
                 </div>
-                <v-alert v-else-if="load_error" type="error" dense>{{ load_error }}</v-alert>
+                <v-alert v-else-if="load_error" type="error" dense text class="mb-0">{{ load_error }}</v-alert>
                 <template v-else>
                     <div class="d-flex flex-wrap align-center mb-4" style="gap: 8px;">
-                        <v-chip v-if="export_format" small outlined>{{ $t('batch_export_format') || 'Format' }}: {{ formatLabel }}</v-chip>
-                        <v-chip v-if="detail_bundle_type || bundleType" small outlined>{{ $t('bundle_type') || 'Bundle' }}: {{ bundleTypeLabel }}</v-chip>
+                        <span v-if="export_format" class="templates-badge">{{ $t('batch_export_format') || 'Format' }}: {{ formatLabel }}</span>
+                        <span v-if="detail_bundle_type || bundleType" class="templates-badge">{{ $t('bundle_type') || 'Bundle' }}: {{ bundleTypeLabel }}</span>
                         <v-chip
                             v-if="stalenessChip"
-                            small
+                            x-small
                             :color="stalenessChip.color"
                             text-color="white"
                         >{{ stalenessChip.text }}</v-chip>
@@ -259,23 +259,23 @@ Vue.component('microdata-resource-details', {
                     </div>
 
                     <div v-if="isGenerated" class="mb-4">
-                        <div class="text-body-2 font-weight-medium mb-2">{{ $t('microdata_publishable_file') || 'Publishable file' }}</div>
-                        <div class="border rounded pa-3 bg-light">
+                        <div class="pissues-field-label mb-2">{{ $t('microdata_publishable_file') || 'Publishable file' }}</div>
+                        <div class="geo-import-meta">
                             <div class="d-flex align-center flex-wrap" style="gap: 8px;">
                                 <v-icon
                                     v-if="filename && file_exists === true"
                                     small color="success"
-                                >mdi-check-circle</v-icon>
+                                >mdi-check-circle-outline</v-icon>
                                 <v-icon
                                     v-if="filename && file_exists === false"
                                     small color="error"
-                                >mdi-alert-circle</v-icon>
-                                <span>{{ filename || ($t('no_file_attached') || 'No file attached') }}</span>
+                                >mdi-alert-circle-outline</v-icon>
+                                <span class="font-weight-medium">{{ filename || ($t('no_file_attached') || 'No file attached') }}</span>
                                 <v-btn
                                     v-if="downloadUrl && file_exists"
                                     small
-                                    color="primary"
                                     outlined
+                                    class="page-btn ml-auto"
                                     :href="downloadUrl"
                                     target="_blank"
                                 >
@@ -289,11 +289,11 @@ Vue.component('microdata-resource-details', {
                         </div>
                     </div>
 
-                    <div class="mb-3">
-                        <div v-if="!editableLinks" class="text-body-2 font-weight-medium mb-2">
+                    <div :class="isGenerated && canEdit ? 'mb-3' : ''">
+                        <div v-if="!editableLinks" class="pissues-field-label mb-2">
                             {{ isGenerated ? ($t('microdata_included_data_files') || 'Data files included') : ($t('microdata_related_data_files') || 'Related data files') }}
                         </div>
-                        <div v-if="editableLinks" class="mb-3">
+                        <div v-if="editableLinks">
                             <microdata-resource-datafile-links
                                 :value="localSelectedFileIds"
                                 @input="localSelectedFileIds = $event"
@@ -301,38 +301,36 @@ Vue.component('microdata-resource-details', {
                             ></microdata-resource-datafile-links>
                         </div>
                         <template v-else>
-                            <div v-if="links.length === 0" class="text-caption text--secondary border rounded pa-3">
+                            <div v-if="links.length === 0" class="page-empty-state">
                                 {{ $t('microdata_no_linked_files') || 'No related data files are linked to this resource.' }}
                             </div>
-                            <div v-else class="border rounded" style="max-height: 240px; overflow-y: auto;">
-                                <table class="table table-sm table-striped mb-0">
-                                    <thead class="bg-light" style="position: sticky; top: 0; z-index: 1;">
-                                        <tr>
-                                            <th>{{ $t('microdata_data_files') || 'Data file' }}</th>
-                                            <th>{{ $t('id') || 'ID' }}</th>
-                                            <th v-if="isGenerated">{{ $t('batch_export_format') || 'Format' }}</th>
-                                            <th v-if="isGenerated">{{ $t('version') || 'Version' }}</th>
-                                            <th v-if="isGenerated">{{ $t('microdata_link_source') || 'Source' }}</th>
-                                            <th v-if="isGenerated">{{ $t('zip_entry') || 'ZIP entry' }}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="link in links" :key="link.id || link.file_id">
-                                            <td>{{ dataFileLabel(link) }}</td>
-                                            <td class="text-muted">{{ link.file_id }}</td>
-                                            <td v-if="isGenerated">{{ formatLinkFormat(link) }}</td>
-                                            <td v-if="isGenerated">{{ formatLinkVersion(link) }}</td>
-                                            <td v-if="isGenerated">{{ formatLinkSource(link) }}</td>
-                                            <td v-if="isGenerated" class="text-muted">{{ link.zip_entry_name || '—' }}</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
+                            <v-simple-table v-else fixed-header dense class="idsd-data-table pub-res-table">
+                                <thead>
+                                    <tr>
+                                        <th>{{ $t('microdata_data_files') || 'Data file' }}</th>
+                                        <th>{{ $t('id') || 'ID' }}</th>
+                                        <th v-if="isGenerated">{{ $t('batch_export_format') || 'Format' }}</th>
+                                        <th v-if="isGenerated">{{ $t('version') || 'Version' }}</th>
+                                        <th v-if="isGenerated">{{ $t('microdata_link_source') || 'Source' }}</th>
+                                        <th v-if="isGenerated">{{ $t('zip_entry') || 'ZIP entry' }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="link in links" :key="link.id || link.file_id">
+                                        <td class="font-weight-medium">{{ dataFileLabel(link) }}</td>
+                                        <td><span class="schemas-code">{{ link.file_id }}</span></td>
+                                        <td v-if="isGenerated">{{ formatLinkFormat(link) }}</td>
+                                        <td v-if="isGenerated">{{ formatLinkVersion(link) }}</td>
+                                        <td v-if="isGenerated">{{ formatLinkSource(link) }}</td>
+                                        <td v-if="isGenerated" class="text--secondary">{{ link.zip_entry_name || '—' }}</td>
+                                    </tr>
+                                </tbody>
+                            </v-simple-table>
                         </template>
                     </div>
 
-                    <div v-if="isGenerated && canEdit" class="pt-2 border-top">
-                        <v-btn color="primary" small @click="goRegenerate">
+                    <div v-if="isGenerated && canEdit" class="pt-3" style="border-top: 1px solid #eef0f5;">
+                        <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="goRegenerate">
                             <v-icon small left>mdi-refresh</v-icon>{{ $t('regenerate') }}
                         </v-btn>
                     </div>
