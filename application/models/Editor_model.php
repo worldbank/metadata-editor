@@ -249,6 +249,19 @@ class Editor_model extends CI_Model {
 
 
 	/**
+	 * Call when files are added to or removed from a project folder. The folder is counted at the
+	 * end of the request and its size saved, so this can be called before the files change.
+	 *
+	 * @param int $sid
+	 */
+	function storage_changed($sid)
+	{
+		$this->load->model('Project_storage_model');
+		$this->Project_storage_model->mark_changed($sid);
+	}
+
+
+	/**
 	 * Create folder for project.
 	 * 
 	 * Use a bucketed path (e.g. storage/10000/hash, storage/20000/hash) by project id
@@ -268,7 +281,9 @@ class Editor_model extends CI_Model {
 		$project_folder = $storage_root . '/' . $relative_dirpath;
 
 		// create bucket folder and project folder (recursive)
-		@mkdir($project_folder, 0777, true);
+		if (@mkdir($project_folder, 0777, true)) {
+			$this->storage_changed($sid);
+		}
 
 		if (!file_exists($project_folder)){
 			throw new Exception("EDITOR_STORAGE_FOLDER_NOT_CREATED:" . $storage_root);
@@ -474,6 +489,11 @@ class Editor_model extends CI_Model {
 		if ($survey && isset($survey['type']) && $survey['type'] === 'geospatial' && !empty($survey['metadata']) && is_array($survey['metadata'])) {
 			$this->load->library('Metadata_helper');
 			$survey['metadata'] = $this->metadata_helper->prepare_geospatial_metadata_for_editor($survey['metadata']);
+		}
+
+		if (in_array($survey['type'], array('microdata', 'survey'), true)) {
+			$this->load->library('Metadata_helper');
+			$survey['metadata'] = $this->metadata_helper->move_misplaced_analysis_info($survey['metadata']);
 		}
 
 		if (!is_array($survey['metadata']) || empty($survey['metadata'])){
@@ -867,6 +887,11 @@ class Editor_model extends CI_Model {
 			$this->update_project_template($id,$type,$options['template_uid']);
 		}
 
+		if (in_array($type, array('microdata', 'survey'), true)) {
+			$this->load->library('Metadata_helper');
+			$options = $this->metadata_helper->move_misplaced_analysis_info($options);
+		}
+
 		if ($validate){
 			if ($type === 'geospatial') {
 				$this->load->library('Metadata_helper');
@@ -1006,8 +1031,13 @@ class Editor_model extends CI_Model {
 		}
 
 		//idno
-		if (isset($options['idno']) && $this->idno_exists($options['idno'], $sid)){
-			throw new Exception("IDNO_EXISTS: ". $options['idno']);
+		if (array_key_exists('idno', $options)){
+			$options['idno'] = trim((string) $options['idno']);
+			$this->validate_idno_format($options['idno']);
+
+			if ($this->idno_exists($options['idno'], $sid)){
+				throw new Exception("IDNO_EXISTS: ". $options['idno']);
+			}
 		}
 
 		$this->db->where('id',$sid);
@@ -1286,7 +1316,83 @@ class Editor_model extends CI_Model {
 			$paths[] = $default_path;
 		}
 
-		return array_values(array_unique(array_filter($paths, 'is_string')));
+		// Same field in JSON pointer and dot notation counts once
+		$unique = array();
+		foreach ($paths as $path) {
+			if (!is_string($path) || $path === '') {
+				continue;
+			}
+			$key = str_replace('/', '.', trim($path, '/'));
+			if (!isset($unique[$key])) {
+				$unique[$key] = $path;
+			}
+		}
+
+		return array_values($unique);
+	}
+
+	/**
+	 * Paths the save path reads for each project column, in the order tried.
+	 * Each path is tagged 'schema' (registry mapping) or 'builtin' (editor code).
+	 * Mapped country/years replace the built-in rule, mapped idno/title keep the
+	 * built-in path as a fallback, mapped attributes add to the built-in ones.
+	 */
+	public function get_core_field_mappings($type)
+	{
+		$type = $this->resolve_canonical_type($type) ?: $type;
+		$builtin_sources = $this->metadata_helper->get_builtin_field_sources($type);
+
+		$fields = array();
+
+		foreach (array('idno', 'title') as $field) {
+			$mapped = $this->get_schema_core_field_paths($type, $field);
+			$mapped = ($mapped === false) ? array() : (array)$mapped;
+
+			$fields[$field] = array();
+			foreach ($this->get_effective_core_field_paths($type, $field) as $path) {
+				$fields[$field][] = array(
+					'path' => $path,
+					'source' => in_array($path, $mapped, true) ? 'schema' : 'builtin'
+				);
+			}
+		}
+
+		foreach (array('country', 'year_start', 'year_end') as $field) {
+			$mapped = $this->get_schema_core_field_paths($type, $field);
+			$source = ($mapped !== false && !empty($mapped)) ? 'schema' : 'builtin';
+			$paths = ($source === 'schema')
+				? (array)$mapped
+				: (isset($builtin_sources[$field]) ? $builtin_sources[$field] : array());
+
+			$fields[$field] = array();
+			foreach (array_filter($paths, 'is_string') as $path) {
+				$fields[$field][] = array('path' => $path, 'source' => $source);
+			}
+		}
+
+		$builtin_attributes = isset($builtin_sources['attributes']) ? $builtin_sources['attributes'] : array();
+		$mapped_attributes = $this->get_schema_core_field_paths($type, 'attributes');
+		$mapped_attributes = is_array($mapped_attributes) ? $mapped_attributes : array();
+
+		$attributes = array();
+		foreach ($builtin_attributes as $key => $paths) {
+			$attributes[] = array('key' => $key, 'paths' => $paths, 'source' => 'builtin');
+		}
+		foreach ($mapped_attributes as $key => $path) {
+			if (isset($builtin_attributes[$key])) {
+				continue;
+			}
+			$attributes[] = array(
+				'key' => (string)$key,
+				'paths' => array_values(array_filter((array)$path, 'is_string')),
+				'source' => 'schema'
+			);
+		}
+
+		return array(
+			'fields' => $fields,
+			'attributes' => $attributes
+		);
 	}
 
 	/**
@@ -1349,6 +1455,16 @@ class Editor_model extends CI_Model {
 				'title'=>$image_title_field
 			),
 		);
+
+		// Schema UIDs for the types still keyed by their legacy names above
+		$legacy_types = array(
+			'microdata' => 'survey',
+			'indicator' => 'timeseries',
+			'indicator-db' => 'timeseries-db'
+		);
+		if (isset($legacy_types[$type])) {
+			$type = $legacy_types[$type];
+		}
 
 		if(!array_key_exists($type,$core_fields)){
 			return false;
@@ -1559,6 +1675,11 @@ class Editor_model extends CI_Model {
 			return false;
 		}
 		
+		// Mapped attributes add to the built-in ones; built-in keys always win
+		$builtin = $this->metadata_helper->extract_attributes($type, $data);
+		$builtin = is_array($builtin) ? $builtin : array();
+		$schema_field_paths = array_diff_key($schema_field_paths, $builtin);
+
 		$attributes = array();
 		
 		// Process each attribute mapping
@@ -1577,6 +1698,8 @@ class Editor_model extends CI_Model {
 				}
 			}
 		}
+
+		$attributes = array_merge($attributes, $builtin);
 		
 		if (!empty($attributes)) {
 			return json_encode($attributes);
@@ -2315,10 +2438,17 @@ class Editor_model extends CI_Model {
 		if ($storage_root !== $project_folder && file_exists($project_folder)) {
 			remove_folder($project_folder);
 		}
+
+		// Exported files and packages
+		$this->load->library('Export_storage');
+		$this->export_storage->delete_project_exports($sid);
 		
 		// Delete from all related tables
 		$this->db->where('id', $sid);
 		$this->db->delete("editor_projects");
+
+		$this->load->model('Project_storage_model');
+		$this->Project_storage_model->delete($sid);
 
 		$this->db->where('sid', $sid);
 		$this->db->delete("editor_data_files");
@@ -2344,6 +2474,19 @@ class Editor_model extends CI_Model {
 		// Delete project owners
 		$this->db->where('sid', $sid);
 		$this->db->delete("editor_project_owners");
+
+		// Delete geospatial features and their characteristics
+		$this->db->where('sid', $sid);
+		$this->db->delete('geospatial_feature_chars');
+
+		$this->db->where('sid', $sid);
+		$this->db->delete('geospatial_features');
+
+		// Indicator data notes (also removed by the foreign key cascade)
+		if ($this->db->table_exists('indicator_notes')) {
+			$this->db->where('sid', $sid);
+			$this->db->delete("indicator_notes");
+		}
 	}
 
 
@@ -2500,26 +2643,37 @@ class Editor_model extends CI_Model {
 
 
 	/**
-	 * 
+	 *
 	 * Transfer project ownership
-	 * 
+	 *
+	 * Ownership is a property of the main project; version rows (pid = main id)
+	 * are updated too so the owner shown in listings stays consistent.
+	 * Last-modified info (changed, changed_by) is left untouched: a transfer is
+	 * not a content edit and is recorded in the audit log instead.
+	 *
+	 * @param int $sid - Main project ID
+	 * @param int $new_owner_id
 	 */
 	function transfer_ownership($sid,$new_owner_id)
 	{
-		$project=$this->get_row($sid);
+		$sid=(int)$sid;
+		$new_owner_id=(int)$new_owner_id;
 
-		if (!$project){
-			throw new Exception("Project not found");
+		if ($new_owner_id<=0){
+			throw new Exception("Invalid owner");
 		}
 
-		$options=array(
-			'changed'=>date("U"),
-			'changed_by'=>$new_owner_id,
-			'created_by'=>$new_owner_id
-		);
-
+		$this->db->select('id');
 		$this->db->where('id',$sid);
-		return $this->db->update('editor_projects',$options);
+		if (!$this->db->get('editor_projects')->row_array()){
+			throw new Exception("Project not found: ".$sid);
+		}
+
+		$this->db->group_start();
+		$this->db->where('id',$sid);
+		$this->db->or_where('pid',$sid);
+		$this->db->group_end();
+		return $this->db->update('editor_projects',array('created_by'=>$new_owner_id));
 	}
 		
 	

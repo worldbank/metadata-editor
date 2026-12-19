@@ -1,0 +1,168 @@
+/**
+ * Metadata page preview (Vue preview + exported HTML).
+ */
+.vue-page-preview-component,
+.project-preview-metadata {
+    font-size: 14px;
+    line-height: 1.5;
+    color: #212529;
+}
+
+.vue-page-preview-component .section-container-title,
+.project-preview-metadata .section-container-title,
+.project-preview-metadata h1.field-section-container {
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.3;
+    margin: 1.25rem 0 0.75rem;
+    padding: 0;
+    color: #212529;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+.vue-page-preview-component h2.field-section,
+.project-preview-metadata h2.field-section {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-top: 1.25rem;
+    margin-bottom: 0.75rem;
+}
+
+.vue-page-preview-component h4.field-title,
+.project-preview-metadata h4.field-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+}
+
+.vue-page-preview-component h5.field-subsection-title,
+.project-preview-metadata h5.field-subsection-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-top: 0.75rem;
+    margin-bottom: 0.5rem;
+    color: #343a40;
+}
+
+.vue-page-preview-component h5.field-instance-title,
+.project-preview-metadata h5.field-instance-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin-top: 0.5rem;
+    margin-bottom: 0.35rem;
+    color: #495057;
+}
+
+.vue-page-preview-component .field-label,
+.project-preview-metadata .field-label,
+.vue-page-preview-component label.field-label {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #6c757d;
+    margin-bottom: 0.15rem;
+    text-transform: none;
+}
+
+.vue-page-preview-component .preview-field,
+.project-preview-metadata .preview-field,
+.vue-page-preview-component .field.preview-field,
+.project-preview-metadata .field.preview-field {
+    margin: 0;
+    padding: 0;
+}
+
+.vue-page-preview-component .section-item,
+.project-preview-metadata .section-item {
+    margin: 0;
+    padding: 0;
+}
+
+.vue-page-preview-component .field-value,
+.project-preview-metadata .field-value {
+    font-size: 0.9375rem;
+    margin: 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.vue-page-preview-component .text-block,
+.project-preview-metadata .text-block {
+    font-size: 0.9375rem;
+    margin: 0;
+    padding: 0;
+    white-space: normal;
+}
+
+/* Coordinate lists and similar: keep line breaks, collapse stray spaces from HTML source */
+.vue-page-preview-component .text-block--multiline,
+.project-preview-metadata .text-block--multiline {
+    white-space: pre-line;
+}
+
+.vue-page-preview-component .field-value ul,
+.project-preview-metadata .field-value ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.vue-page-preview-component .field-value li,
+.project-preview-metadata .field-value li {
+    margin: 0;
+    padding: 0;
+}
+
+.vue-page-preview-component .form-group.form-field,
+.project-preview-metadata .form-group.form-field {
+    margin: 0 0 0.35rem 0;
+    padding: 0;
+}
+
+.vue-page-preview-component .preview-bbox-coords,
+.project-preview-metadata .preview-bbox-coords {
+    display: grid;
+    grid-template-columns: minmax(10rem, 14rem) 1fr;
+    gap: 0.35rem 1rem;
+    margin: 0.5rem 0 1rem;
+    padding: 0.75rem 1rem;
+    background: #f8f9fa;
+    border: 1px solid #e9ecef;
+    border-radius: 4px;
+    max-width: 36rem;
+}
+
+.vue-page-preview-component .preview-bbox-coords dt,
+.project-preview-metadata .preview-bbox-coords dt {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #6c757d;
+    margin: 0;
+}
+
+.vue-page-preview-component .preview-bbox-coords dd,
+.project-preview-metadata .preview-bbox-coords dd {
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+    margin: 0;
+}
+
+.vue-page-preview-component .field-section-wrapper,
+.project-preview-metadata .field-section-wrapper {
+    margin-bottom: 0.5rem;
+}
+
+.vue-page-preview-component .nested-array-row,
+.project-preview-metadata .nested-array-row {
+    padding-left: 0;
+}
+
+.vue-page-preview-component .form-section .card-header-x h5,
+.project-preview-metadata .form-section h5 {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+}

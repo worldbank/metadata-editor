@@ -74,8 +74,16 @@ class Collection_model extends CI_Model {
     }
 
 
+    /**
+     * 
+     * Delete a collection and everything under it, with their project links and access.
+     * The projects are not deleted.
+     * 
+     */
     function delete_nested($id)
     {
+        $this->db->trans_start();
+
         //get all children of this collection
         $items=$this->Collection_tree_model->select_collection_children_nodes($id);
 
@@ -84,8 +92,19 @@ class Collection_model extends CI_Model {
 
         //remove collection + children
         if (is_array($items) && count($items)>0){
+            foreach(array('editor_collection_projects','editor_collection_acl','editor_collection_project_acl') as $table){
+                $this->db->where_in('collection_id',$items);
+                $this->db->delete($table);
+            }
+
             $this->db->where_in('id',$items);
             $this->db->delete('editor_collections');
+        }
+
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status()===false){
+            throw new Exception('Collection could not be deleted');
         }
     }
 
@@ -93,7 +112,8 @@ class Collection_model extends CI_Model {
     {
         $data=array_intersect_key($data,array_flip($this->fields));
 
-        if (!isset($data['pid'])){
+        //the top level is always null, never 0
+        if (empty($data['pid'])){
             $data['pid']=null;
         }
 
@@ -605,6 +625,9 @@ class Collection_model extends CI_Model {
             $collection['users']=isset($collection_users_count[$collection['id']]) ? $collection_users_count[$collection['id']] : 0;
         }
 
+        unset($collection);
+        $this->add_changed_by_names($collections);
+
         $tree=$this->build_collection_tree($collections);
 
         if ($id){
@@ -629,13 +652,15 @@ class Collection_model extends CI_Model {
     {
         // Get all collections
         $collections=$this->select_all();
-        $collection_projects_count=$this->get_projects_count_all();
+        $collection_projects_count=$this->get_projects_count_by_user_access($user_id);
         $collection_users_count=$this->get_users_count_all();
 
         foreach($collections as &$collection){
             $collection['projects']=isset($collection_projects_count[$collection['id']]) ? $collection_projects_count[$collection['id']] : 0;
             $collection['users']=isset($collection_users_count[$collection['id']]) ? $collection_users_count[$collection['id']] : 0;
         }
+
+        unset($collection); //or the loop below overwrites the last collection
 
         // Direct ACL + ownership, expanded to all descendants (inherited access)
         $this->load->model('Collection_acl_model');
@@ -656,6 +681,8 @@ class Collection_model extends CI_Model {
                 $filtered_collections[] = $collection;
             }
         }
+
+        $this->add_changed_by_names($filtered_collections);
 
         // Build tree from filtered collections
         $tree=$this->build_collection_tree($filtered_collections);
@@ -689,9 +716,11 @@ class Collection_model extends CI_Model {
         // For each accessible collection, walk up to find all parents
         foreach ($collection_ids as $cid) {
             $current_id = $cid;
+            $visited = array();
             
-            // Walk up the parent chain
-            while (isset($collection_lookup[$current_id])) {
+            // Walk up the parent chain (stops if collections are inside each other)
+            while (isset($collection_lookup[$current_id]) && !isset($visited[$current_id])) {
+                $visited[$current_id] = true;
                 $current = $collection_lookup[$current_id];
                 
                 // Add current collection to the list
@@ -709,6 +738,23 @@ class Collection_model extends CI_Model {
         }
 
         return $ids_to_include;
+    }
+
+
+    /**
+     * 
+     * Add the name of the user who last changed each collection (one query)
+     * 
+     */
+    private function add_changed_by_names(&$collections)
+    {
+        $this->load->model('Editor_owners_model');
+        $names=$this->Editor_owners_model->get_display_names(array_column($collections,'changed_by'));
+
+        foreach($collections as $key=>$collection){
+            $user_id=(int)$collection['changed_by'];
+            $collections[$key]['changed_by_name']=isset($names[$user_id]) ? $names[$user_id] : null;
+        }
     }
 
 
@@ -754,6 +800,8 @@ class Collection_model extends CI_Model {
      *  - projects
      * - users + permissions
      * 
+     * Projects and users that the target already has are left as they are
+     * 
      */
     function copy($source_id,$target_id)
     {
@@ -768,13 +816,32 @@ class Collection_model extends CI_Model {
             throw new Exception('Target collection not found');
         }
 
+        if ($source_id==$target_id){
+            throw new Exception('Source and target collection cannot be the same');
+        }
+
+        $source_id=(int)$source_id;
+        $target_id=(int)$target_id;
+
+        $this->db->trans_start();
+
         //copy projects from source to target
-        $this->db->query('insert into editor_collection_projects (collection_id, sid) '.
-            'select '.$target_id.' as collection_id,sid from editor_collection_projects where collection_id='.$source_id);
+        $this->db->query('insert into editor_collection_projects (collection_id, sid)
+            select distinct '.$target_id.', s.sid from editor_collection_projects s
+            left join editor_collection_projects t on t.collection_id='.$target_id.' and t.sid=s.sid
+            where s.collection_id='.$source_id.' and t.id is null');
 
         //copy users from source to target
-        		$this->db->query('insert into editor_collection_project_acl (collection_id, user_id, permissions) '.
-		'select '.$target_id.' as collection_id,user_id,permissions from editor_collection_project_acl where collection_id='.$source_id);
+        $this->db->query('insert into editor_collection_project_acl (collection_id, user_id, permissions)
+            select '.$target_id.', s.user_id, s.permissions from editor_collection_project_acl s
+            left join editor_collection_project_acl t on t.collection_id='.$target_id.' and t.user_id=s.user_id
+            where s.collection_id='.$source_id.' and t.id is null');
+
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status()===false){
+            throw new Exception('Collection could not be copied');
+        }
 
         return true;
     }
@@ -785,23 +852,28 @@ class Collection_model extends CI_Model {
      * move collection
      *  
      * - set the PID for source to target
+     * - an empty target moves the collection to the top level (pid=null)
      * 
      */
     function move($source_id,$target_id)
     {
+        $target_id=empty($target_id) ? null : $target_id;
         $source=$this->select_single($source_id);
-        $target=$this->select_single($target_id);
 
         if (!$source){
             throw new Exception('Source collection not found');
         }
 
-        if ($target_id>0 && !$target){
+        if ($target_id && !$this->select_single($target_id)){
             throw new Exception('Target collection not found');
         }
 
         if ($source_id==$target_id){
             throw new Exception('Source and target collection cannot be the same');
+        }
+
+        if ($target_id && $this->is_inside($target_id,$source_id)){
+            throw new Exception('A collection cannot be moved into one of its own sub-collections');
         }
 
         //check if title + pid is unique
@@ -816,6 +888,29 @@ class Collection_model extends CI_Model {
         //rebuild tree
         $this->Collection_tree_model->rebuild_tree();
         return true;
+    }
+
+    /**
+     * 
+     * Is the collection somewhere under the ancestor?
+     * 
+     * Follows the parent ids, not the closure table, which can be out of date
+     * 
+     */
+    private function is_inside($collection_id,$ancestor_id)
+    {
+        $visited=array();
+        $pid=$this->get_pid($collection_id);
+
+        while ($pid && !isset($visited[$pid])){
+            if ($pid==$ancestor_id){
+                return true;
+            }
+            $visited[$pid]=true;
+            $pid=$this->get_pid($pid);
+        }
+
+        return false;
     }
 
     /**

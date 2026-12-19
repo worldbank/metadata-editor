@@ -275,8 +275,11 @@
         <?php
             echo $this->load->view("vue/vue-global-eventbus.js",null,true);
             echo $this->load->view("vue/vue-alert-dialog-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-page-confirm-component.js",null,true);
             echo $this->load->view("editor_common/global-site-header-component.js", null, true);
+            echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
             echo $this->load->view("metadata_editor/vue-project-export-json-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-validation-layers-util.js",null,true);
             echo $this->load->view("metadata_editor/vue-template-validation-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-field-validation-rules-util.js",null,true);
             echo $this->load->view("metadata_editor/vue-template-defaults-util.js",null,true);
@@ -303,6 +306,7 @@
             echo $this->load->view("metadata_editor/vue-resumable-chunk-uploader.js",null,true);
             echo $this->load->view("metadata_editor/vue-nada-publish-uploader.js",null,true);
             echo $this->load->view("metadata_editor/vue-resumable-file-upload-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-resource-attachment-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-external-resources-create-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-datafiles-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-datafile-edit-component.js",null,true);
@@ -345,6 +349,7 @@
             echo $this->load->view("metadata_editor/vue-global-registry-scalar-field-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-table-grid-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-form-input-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-field-help-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-nested-array-component.js",null,true);
 
             echo $this->load->view("metadata_editor/vue-simple-array-component.js",null,true);
@@ -374,7 +379,6 @@
             echo $this->load->view("metadata_editor/vue-dialog-weight-variable-selection-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-dialog-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-dialog-datafile-replace-component.js",null,true);
-            echo $this->load->view("metadata_editor/vue-geospatial-feature-component.js",null,true);
 
             echo $this->load->view("metadata_editor/vue-page-preview-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-geospatial-gallery-component.js",null,true);
@@ -394,7 +398,9 @@
             echo $this->load->view("metadata_editor/vue-project-translations-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-project-translation-edit-component.js",null,true);
 
+            echo $this->load->view("project/user-initials.js", null, true);
             echo $this->load->view("project/vue-project-share-component.js", null, true);
+            echo $this->load->view("project/collection-tree-search.js", null, true);
             echo $this->load->view("project/vue-collection-share-component.js", null, true);
             echo $this->load->view("metadata_editor/vue-summary-collections-component.js", null, true);
             echo $this->load->view("metadata_editor/vue-project-tags-component.js", null, true);
@@ -402,7 +408,6 @@
             echo $this->load->view("metadata_editor/vue-project-history-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-admin-metadata-history-component.js",null,true);
 
-            echo $this->load->view("metadata_editor/vue-metadata-type-edit-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-metadata-types-component.js",null,true);
 
             echo $this->load->view("metadata_editor/vue-schema-array-field-component.js",null,true);
@@ -421,14 +426,12 @@
             echo $this->load->view("metadata_editor/vue-geospatial-feature-data-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-geospatial-feature-description-component.js",null,true);
 
-            echo $this->load->view("metadata_editor/vue-indicator-dsd-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-global-codelist-codes-grid-component.js",null,true);
-            echo $this->load->view("metadata_editor/vue-indicator-dsd-global-codelist-preview-component.js",null,true);
-            echo $this->load->view("metadata_editor/vue-indicator-dsd-edit-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-dsd-import-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-dsd-chart-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-dsd-overview-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-notes-import-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-indicator-notes-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-indicator-data-page-component.js",null,true);
         ?>
 
@@ -448,6 +451,8 @@
         let project_idno='<?php echo isset($idno) ? $idno : '';?>';
         let project_type='<?php echo isset($type) ? $type : '';?>';
         let user_has_edit_access=<?php echo $user_has_edit_access ? 'true' : 'false';?>;
+        let user_has_edit_permission=<?php echo !empty($user_has_edit_permission) ? 'true' : 'false';?>;
+
         function editorTemplateHasItems(ft) {
             return !!(ft && ft.template && Array.isArray(ft.template.items));
         }
@@ -491,13 +496,31 @@
         const ResourcesGenerateMicrodataComp = VueExternalResourcesGenerateMicrodata;
         const GeoFeatures ={props: ['index'],template: '<div><geospatial-features/></div>'}
         const GeoFeaturesImport ={props: ['index'],template: '<div><geospatial-feature-import/></div>'}
-        const GeoFeature ={props: ['id'],template: '<div><geospatial-feature-edit :feature_id="id"/></div>'}
+        const GeoFeature ={
+            props: ['id'],
+            template: '<div><geospatial-feature-edit ref="featureEdit" :feature_id="id"/></div>',
+            beforeRouteLeave: function (to, from, next) {
+                this.confirmLeave(next);
+            },
+            beforeRouteUpdate: function (to, from, next) {
+                this.confirmLeave(next);
+            },
+            methods: {
+                confirmLeave: function (next) {
+                    var child = this.$refs.featureEdit;
+                    if (!child || typeof child.showUnsavedMessage !== 'function') {
+                        next();
+                        return;
+                    }
+                    child.showUnsavedMessage().then(next);
+                }
+            }
+        }
         const GeoFeatureCharacteristics ={props: ['feature_id'],template: '<div><geospatial-feature-characteristics :feature_id="feature_id"/></div>'}
         const GeoFeatureData ={props: ['feature_id'],template: '<div><geospatial-feature-data :feature_id="feature_id"/></div>'}
         const GeoFeatureDescription ={template: '<div><geospatial-feature-description/></div>'}
         const PagePreview ={template: '<div><page-preview/></div>'}
         const GeoGallery ={template: '<div><geospatial-gallery/></div>'}
-        const IndicatorDsdImport ={template: '<div><indicator-dsd-import/></div>'}
         const IndicatorDsdChart ={template: '<div><indicator-dsd-chart/></div>'}
         const IndicatorDsdOverview ={template: '<div><indicator-dsd-overview/></div>'}
         const ProjectHistory ={template: '<div><project-history/></div>'}
@@ -557,6 +580,7 @@
             { path: '/indicator-dsd-import', redirect: { path: '/data-explorer/INDICATOR_DATA', query: { tab: 'import' } } },
             { path: '/indicator-dsd-chart', component: IndicatorDsdChart, name: 'indicator-dsd-chart', props: true },
             { path: '/indicator-dsd-overview', component: IndicatorDsdOverview, name: 'indicator-dsd-overview', props: true },
+            { path: '/indicator-notes', component: { template: '<div><indicator-notes/></div>' }, name: 'indicator-notes' },
             { path: '/translations', component: { template: '<project-translations/>' }, name: 'project-translations', beforeEnter: translationsRouteGuard },
             { path: '/translations/:language', component: { props: ['language'], template: '<project-translation-edit :language="language"/>' }, props: true, name: 'project-translation-edit', beforeEnter: translationsRouteGuard },
             { path: '/issues', component: { template: '<project-issues :project-id="$root.dataset_id" :can-edit="$root.UserHasEditAccess"/>' }, name: 'issues' },
@@ -578,6 +602,13 @@
         })
 
 
+        // Pages that need indicator data, which versions do not have
+        function isIndicatorDataRoute(path) {
+            return ['/indicator-dsd', '/indicator-notes', '/data-explorer'].some(function (prefix) {
+                return path.startsWith(prefix);
+            });
+        }
+
         router.beforeEach((to, from, next)=>{
             route_path=to.path.replace('/study/','');
 
@@ -590,6 +621,11 @@
             }
 
             if (!store.state.template_structure_valid && to.path !== '/' && to.path !== '/page-preview' && to.path !== '/import-report' && to.path !== '/publications' && to.path !== '/publish' && to.path !== '/publish-ready' && to.path !== '/publish-request') {
+                next({ path: '/', replace: true });
+                return;
+            }
+
+            if (store.getters.getIsIndicatorVersion && isIndicatorDataRoute(to.path)) {
                 next({ path: '/', replace: true });
                 return;
             }
@@ -617,7 +653,8 @@
 
         var store = new Vuex.Store({
             state: {
-                user_has_edit_access:user_has_edit_access,
+                user_has_edit_access:user_has_edit_access, //false when the project is locked
+                user_has_edit_permission:user_has_edit_permission, //ignores the lock
                 active_section: "not set",
                 project_type:project_type,
                 idno:project_idno, //project unique ID
@@ -711,6 +748,11 @@
                 },
                 getProjectIsLocked(state){
                     return state.project_is_locked;
+                },
+                // Indicator versions hold metadata and documentation only
+                getIsIndicatorVersion(state){
+                    return (state.project_type === 'indicator' || state.project_type === 'timeseries')
+                        && !!(state.project_version_info && state.project_version_info.pid);
                 },
                 getProjectVersionInfo(state){
                     return state.project_version_info;
@@ -960,6 +1002,7 @@
                                 store.state.project_data_version_required = parseInt(p.project_data_version_required, 10) || 2;
 
                                 store.state.project_version_info={
+                                    pid:response.data.project.pid,
                                     version_number:response.data.project.version_number,
                                     version_created:response.data.project.version_created,
                                     version_notes:response.data.project.version_notes,
@@ -1114,6 +1157,7 @@
                     let body = { filenames: options.filenames || [] };
                     if (options.zip_filename) body.zip_filename = options.zip_filename;
                     if (options.stata_version != null) body.stata_version = options.stata_version;
+                    if (options.remove_files) body.remove_files = true;
                     let resp = await axios.post(url, body);
                     return resp;
                 },

@@ -118,108 +118,93 @@ Vue.component('import-options', {
         }
     },  
     template: `
-            <div class="import-options-component import-project-metadata p-3 mt-5">
-            
-                <v-card>
-                    <v-card-title>
+        <div class="import-options-component import-project-metadata container-fluid pt-5 mt-5 mb-5 pb-5">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <h1 class="page-card-title">
+                        <v-icon class="page-card-title-icon">mdi-file-import-outline</v-icon>
                         {{$t("import_project_metadata")}}
-                    </v-card-title>
-                    <v-card-text>
+                    </h1>
+                </div>
 
-                
+                <div class="pa-5">
+                    <div class="pissues-field-group" style="max-width: 560px;">
+                        <label class="pissues-field-label">
+                            <span v-if="ProjectType=='microdata'">{{$t("choose_ddi_xml_or_json_file")}}</span>
+                            <span v-if="ProjectType!='microdata'">{{$t("choose_json_file")}}</span>
+                        </label>
+                        <v-file-input
+                            v-model="file"
+                            label=""
+                            accept=".xml,.json"
+                            prepend-icon=""
+                            prepend-inner-icon="mdi-file-upload-outline"
+                            truncate-length="50"
+                            @change="handleFileUpload"
+                            outlined
+                            dense
+                            hide-details
+                            class="page-field"
+                        ></v-file-input>
+                    </div>
 
-                    <div class="form-container-x" >
+                    <div v-if="ProjectType=='microdata'" class="pt-3" style="border-top: 1px solid #eef0f5;">
+                        <div class="pissues-body-title mb-3" style="font-size: 14px;">{{$t("import_options")}}</div>
 
-                        <div class="file-group mb-3" style="max-width:600px;">
-                            <label class="form-label mb-2">
-                                <span v-if="ProjectType=='microdata'">{{$t("choose_ddi_xml_or_json_file")}}</span>
-                                <span v-if="ProjectType!='microdata'">{{$t("choose_json_file")}}</span>
-                            </label>
-                            <v-file-input
-                                v-model="file"
-                                label=""
-                                accept=".xml,.json"                                
-                                append-icon="mdi-file-upload"
-                                @change="handleFileUpload"
-                                outlined
-                                dense
-                            ></v-file-input>
-                        </div>
-
-                        <div v-if="ProjectType=='microdata'">
-
-                            <strong>{{$t("import_options")}}</strong>
-
-                            <div class="mt-3">
-                                <div v-for="(group, groupKey) in currentImportOptions" :key="groupKey" class="mb-4">
-                                    <h6 class="mb-2">{{$t(group.title)}}</h6>
-                                    <p v-if="group.description" class="text-muted small mb-2 ml-3">{{$t(group.description)}}</p>
-                                    <ul class="list-unstyled ml-3">
-                                        <li class="form-group form-check mb-2" v-for="(opt, opt_key) in group.options" :key="opt_key">
-                                            <input type="checkbox" class="form-check-input" :id="opt_key" :value="opt_key" v-model="import_options_selected">
-                                            <label class="form-check-label" :for="opt_key">
-                                                {{$t(opt)}}
-                                            </label>
-                                        </li>
-                                    </ul>
-                                </div>
+                        <div class="ir-meta-grid">
+                            <div v-for="(group, groupKey) in currentImportOptions" :key="groupKey">
+                                <div class="pissues-field-label mb-2">{{$t(group.title)}}</div>
+                                <div v-if="group.description" class="page-card-sub mb-2">{{$t(group.description)}}</div>
+                                <v-checkbox
+                                    v-for="(opt, opt_key) in group.options"
+                                    :key="opt_key"
+                                    :id="opt_key"
+                                    :value="opt_key"
+                                    v-model="import_options_selected"
+                                    :label="$t(opt)"
+                                    color="primary"
+                                    dense
+                                    hide-details
+                                    class="mt-0 mb-2 er-gen-check"
+                                ></v-checkbox>
                             </div>
-                        
                         </div>
-                        
-                        <div v-if="!is_processing" class="mt-5 d-flex" >
-                            <v-btn
-                                color="primary"
-                                :disabled="!file"
-                                @click="importDDI"
-                                small
-                                class="mr-3"
-                            >
-                                {{$t("import_file")}}
-                            </v-btn>
-                            <v-btn
-                                color="error"
-                                :disabled="!file"
-                                @click="onCancel"
-                                small
-                                outlined
-                            >
-                                {{$t("cancel")}}
-                            </v-btn>
-                        </div>
-
                     </div>
 
-                    <div v-if="errors" class="p-3 mt-3 border" style="color:red">
-                        <div><strong>{{$t("errors")}}</strong></div>
-                        {{errors}}
-                        <div v-if="errors.response">{{errors.response.data.message}}</div>
+                    <v-alert v-if="errors" type="error" dense text class="mt-4 mb-0">
+                        <div class="font-weight-medium mb-1">{{$t("errors")}}</div>
+                        <div>{{ errors.response && errors.response.data && errors.response.data.message ? errors.response.data.message : errors }}</div>
+                    </v-alert>
+
+                    <v-alert v-if="update_status=='completed' && errors==''" type="success" dense text class="mt-4 mb-0">
+                        {{$t("update_completed")}},
+                        <router-link :to="'/study/study_description/'" class="page-table-link">{{$t("view_documentation")}}</router-link>
+                    </v-alert>
+
+                    <div v-if="is_processing" class="idsd-loading pb-0 pt-4">
+                        <v-progress-circular indeterminate width="2" :size="20" color="primary"></v-progress-circular>
+                        <span>{{$t("processing_please_wait")}}</span>
                     </div>
+                </div>
 
-                    <v-row class="mt-3 text-center" v-if="update_status=='completed' && errors==''">
-                        <v-col class="text-center" >
-                            <i class="far fa-check-circle" style="font-size:24px;color:green;"></i> {{$t("update_completed")}},
-                            <router-link :to="'/study/study_description/'">{{$t("view_documentation")}}</router-link>
-                        </v-col>
-                    </v-row>
-            
-
-                    <div class="mt-5" v-if="is_processing">
-                    
-                        <v-progress-circular
-                            indeterminate
-                            width="4"
-                            :size="20"
-                            color="primary"
-                            ></v-progress-circular>
-                            {{$t("processing_please_wait")}} 
-
-                    </div>
-
-                </v-card-text>
+                <div v-if="!is_processing" class="pissues-form-actions">
+                    <v-btn outlined small class="page-btn" @click="onCancel">
+                        {{$t("cancel")}}
+                    </v-btn>
+                    <v-btn
+                        color="primary"
+                        small
+                        depressed
+                        class="page-btn page-btn-primary"
+                        :disabled="!file"
+                        @click="importDDI"
+                    >
+                        <v-icon left small>mdi-upload</v-icon>
+                        {{$t("import_file")}}
+                    </v-btn>
+                </div>
             </v-card>
-
-            </div>          
-            `    
+        </div>
+    `    
 });
 

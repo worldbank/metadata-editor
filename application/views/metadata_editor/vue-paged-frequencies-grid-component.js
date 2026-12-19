@@ -319,7 +319,7 @@ Vue.component('paged-frequencies-grid', {
         <div class="paged-frequencies-grid mb-3">
             <div class="categories-grid-shell border">
                 <div v-if="loading && !rows.length" class="p-3 text-center text-secondary">{{$t('loading')}}...</div>
-                <table v-else class="table table-sm variable-frequencies mb-0">
+                <table v-else class="table table-sm variable-frequencies variable-freq-table mb-0">
                     <thead class="thead-light">
                         <tr>
                             <th role="button" style="cursor:pointer;user-select:none" @click="sortByValueHeader">{{$t('value')}}<v-icon v-if="valueSortIcon" x-small class="ml-1">{{valueSortIcon}}</v-icon></th>
@@ -338,13 +338,13 @@ Vue.component('paged-frequencies-grid', {
                             <td style="min-width:80px;">
                                 <div v-if="rowIsMissing(row)">{{$t('missing')}}</div>
                                 <div v-else>
-                                    <div class="progress" v-if="!isWeighted || !showWeighted">
-                                        <div class="progress-bar progress-bar bg-warning" role="progressbar" :style="'width: ' + rowPercent(row) + '%'" :aria-valuenow="rowPercent(row)" aria-valuemin="0" aria-valuemax="100"></div>
-                                        <span class="progress-text">{{rowPercent(row)}}%</span>
+                                    <div class="variable-freq-bar" v-if="!isWeighted || !showWeighted">
+                                        <span class="variable-freq-track" role="progressbar" :aria-valuenow="rowPercent(row)" aria-valuemin="0" aria-valuemax="100"><span class="variable-freq-fill" :style="'width: ' + rowPercent(row) + '%'"></span></span>
+                                        <span class="variable-freq-pct">{{rowPercent(row)}}%</span>
                                     </div>
-                                    <div class="progress" v-if="isWeighted && showWeighted">
-                                        <div class="progress-bar progress-bar bg-warning" role="progressbar" :style="'width: ' + rowPercentWeighted(row) + '%'" :aria-valuenow="rowPercentWeighted(row)" aria-valuemin="0" aria-valuemax="100"></div>
-                                        <span class="progress-text">{{rowPercentWeighted(row)}}%</span>
+                                    <div class="variable-freq-bar" v-if="isWeighted && showWeighted">
+                                        <span class="variable-freq-track" role="progressbar" :aria-valuenow="rowPercentWeighted(row)" aria-valuemin="0" aria-valuemax="100"><span class="variable-freq-fill" :style="'width: ' + rowPercentWeighted(row) + '%'"></span></span>
+                                        <span class="variable-freq-pct">{{rowPercentWeighted(row)}}%</span>
                                     </div>
                                 </div>
                             </td>

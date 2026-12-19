@@ -544,364 +544,341 @@ const VueIssueEdit = Vue.component('issue-edit', {
         }
     },
     template: `
-        <div class="issue-edit-page">
-            <v-container fluid v-if="loading" style="max-width: 100% !important;">
-                <v-row>
-                    <v-col cols="12" class="text-center py-12">
-                        <v-progress-circular indeterminate color="primary"></v-progress-circular>
-                        <div class="mt-4">{{ $t('loading_issue') }}</div>
-                    </v-col>
-                </v-row>
-            </v-container>
+        <div class="container-fluid pt-5 mt-5 mb-5 pb-5 issue-edit-page">
+            <v-card v-if="loading" class="page-card">
+                <v-card-text class="page-card-body">
+                    <div class="idsd-loading">
+                        <v-progress-circular indeterminate color="primary" size="20" width="2"></v-progress-circular>
+                        <span>{{ $t('loading_issue') }}</span>
+                    </div>
+                </v-card-text>
+            </v-card>
 
-            <v-container fluid v-else-if="issue" style="max-width: 100% !important;" class="mt-4">
-
+            <template v-else-if="issue">
                 <!-- Page Header -->
-                <v-row>
-                    <v-col cols="12">
-                        <div class="d-flex align-center mb-4">
-                            <v-btn icon @click="cancel" class="mr-3">
-                                <v-icon>mdi-arrow-left</v-icon>
-                            </v-btn>
-                            <h2 class="text-h5">#{{ issue.id }} &mdash; {{ issue.title }}</h2>
-                            <v-spacer></v-spacer>
+                <v-card class="page-card idsd-chart-head-card mb-4">
+                    <div class="page-card-head">
+                        <div style="min-width: 0;">
+                            <button type="button" class="idsd-back-link" @click="cancel">
+                                <v-icon x-small>mdi-arrow-left</v-icon>{{ $t('issues') }}
+                            </button>
+                            <h5 class="page-card-title">
+                                <span class="schemas-mono codelists-muted">#{{ issue.id }}</span>
+                                <span>{{ issue.title }}</span>
+                            </h5>
+                        </div>
+                        <div class="page-card-actions">
                             <v-btn
                                 v-if="!editMode && UserHasEditAccess && isEditable"
-                                color="primary"
+                                class="page-btn"
                                 outlined
+                                small
                                 @click="toggleEditMode"
-                                class="mr-2"
                             >
-                                <v-icon left>mdi-pencil</v-icon>
-                                {{ $t('action_edit') }}
+                                <v-icon left small>mdi-pencil-outline</v-icon>{{ $t('action_edit') }}
                             </v-btn>
+                            <v-btn v-if="editMode" class="page-btn" outlined small @click="cancel">{{ $t('action_cancel') }}</v-btn>
                             <v-btn
                                 v-if="editMode"
+                                class="page-btn page-btn-primary"
                                 color="primary"
+                                depressed
+                                small
                                 @click="saveChanges"
                                 :loading="saving"
-                                class="mr-2"
                             >
-                                <v-icon left>mdi-content-save</v-icon>
-                                {{ $t('action_save') }}
+                                <v-icon left small>mdi-content-save-outline</v-icon>{{ $t('action_save') }}
                             </v-btn>
-                            <v-btn v-if="editMode" text @click="cancel" class="mr-2">{{ $t('action_cancel') }}</v-btn>
-                            <v-btn v-if="UserHasEditAccess && !editMode" icon @click="deleteIssue">
-                                <v-icon color="error">mdi-delete</v-icon>
+                            <v-btn
+                                v-if="UserHasEditAccess && !editMode"
+                                class="page-btn page-btn-danger page-btn-icon"
+                                outlined
+                                small
+                                :title="$t('action_delete')"
+                                @click="deleteIssue"
+                            >
+                                <v-icon small>mdi-delete-outline</v-icon>
                             </v-btn>
                         </div>
-                    </v-col>
-                </v-row>
+                    </div>
+                </v-card>
 
-                <!-- Two-column layout -->
-                <v-row>
-
+                <!-- Two-column layout (matches global issues detail) -->
+                <div class="schemas-detail-grid">
                     <!-- Main content -->
-                    <v-col cols="12" md="8">
-
+                    <div>
                         <!-- Content card -->
-                        <v-card class="mb-4">
-                            <v-card-text class="pa-6">
-
+                        <v-card class="page-card mb-4">
+                            <v-card-text class="page-card-body">
                                 <!-- Title -->
-                                <div class="body-2 mb-1">{{ $t('issue_title') }} <span v-if="editMode" class="error--text">*</span></div>
-                                <v-text-field
-                                    v-if="editMode"
-                                    v-model="editedIssue.title"
-                                    outlined
-                                    dense
-                                    hide-details="auto"
-                                    class="mb-4"
-                                ></v-text-field>
-                                <div v-else class="body-1 mb-4">{{ issue.title }}</div>
+                                <div class="pissues-field-group">
+                                    <label class="pissues-field-label">{{ $t('issue_title') }} <span v-if="editMode" class="error--text">*</span></label>
+                                    <v-text-field
+                                        v-if="editMode"
+                                        v-model="editedIssue.title"
+                                        outlined
+                                        dense
+                                        hide-details="auto"
+                                        class="page-field"
+                                    ></v-text-field>
+                                    <div v-else class="pissues-body-title">{{ issue.title }}</div>
+                                </div>
 
                                 <!-- Description -->
-                                <div class="body-2 mb-1">{{ $t('issue_description') }}</div>
-                                <v-textarea
-                                    v-if="editMode"
-                                    v-model="editedIssue.description"
-                                    outlined
-                                    rows="4"
-                                    hide-details="auto"
-                                    class="mb-4"
-                                ></v-textarea>
-                                <div v-else class="body-2 mb-4" style="white-space: pre-wrap;">{{ issue.description }}</div>
+                                <div class="pissues-field-group" :class="{ 'mb-0': !(issue.field_path || hasAnyMetadata || editMode) }">
+                                    <label class="pissues-field-label">{{ $t('issue_description') }}</label>
+                                    <v-textarea
+                                        v-if="editMode"
+                                        v-model="editedIssue.description"
+                                        outlined
+                                        rows="4"
+                                        hide-details="auto"
+                                        class="page-field"
+                                    ></v-textarea>
+                                    <div v-else class="pissues-body-text">{{ issue.description }}</div>
+                                </div>
 
                                 <!-- Field Reference -->
                                 <template v-if="issue.field_path || hasAnyMetadata || editMode">
-                                    <v-divider class="mb-4"></v-divider>
-                                    <v-expansion-panels v-model="advancedPanel" elevation-1>
+                                    <v-expansion-panels v-model="advancedPanel" flat class="pissues-panel mt-4">
                                         <v-expansion-panel>
                                             <v-expansion-panel-header>
-                                                <div>
-                                                    <v-icon left small>mdi-code-tags</v-icon>
-                                                    <span class="text-subtitle-2">{{ $t('issue_field_reference') }}</span>
-                                                    <code v-if="issue.field_path && !editMode" class="ml-2 text-caption">{{ issue.field_path }}</code>
+                                                <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                                    <v-icon small color="primary">mdi-code-tags</v-icon>
+                                                    <span class="pissues-panel-title">{{ $t('issue_field_reference') }}</span>
+                                                    <code v-if="issue.field_path && !editMode" class="schemas-code">{{ issue.field_path }}</code>
                                                 </div>
                                             </v-expansion-panel-header>
                                             <v-expansion-panel-content>
                                                 <!-- Field Path -->
-                                                <v-row dense v-if="issue.field_path || editMode" class="mt-2">
-                                                    <v-col cols="12">
-                                                        <v-autocomplete
-                                                            v-if="editMode"
-                                                            v-model="editedIssue.field_path"
-                                                            :items="fieldPathOptions"
-                                                            item-text="text"
-                                                            item-value="value"
-                                                            :label="$t('issue_field_path')"
-                                                            outlined
-                                                            dense
-                                                            clearable
-                                                            :placeholder="$t('placeholder_select_field')"
-                                                            :hint="$t('hint_field_path')"
-                                                            persistent-hint
-                                                        >
-                                                            <template v-slot:item="{ item }">
-                                                                <v-list-item-content>
-                                                                    <v-list-item-title>
-                                                                        <code style="font-size: 12px;">{{ item.value }}</code>
-                                                                    </v-list-item-title>
-                                                                </v-list-item-content>
-                                                            </template>
-                                                        </v-autocomplete>
-                                                        <div v-else>
-                                                            <div class="text-caption text--secondary mb-1">{{ $t('issue_field_path') }}</div>
-                                                            <code>{{ issue.field_path }}</code>
-                                                        </div>
-                                                    </v-col>
-                                                </v-row>
+                                                <div v-if="issue.field_path || editMode" class="pissues-field-group mt-2">
+                                                    <label class="pissues-field-label">{{ $t('issue_field_path') }}</label>
+                                                    <v-autocomplete
+                                                        v-if="editMode"
+                                                        v-model="editedIssue.field_path"
+                                                        :items="fieldPathOptions"
+                                                        item-text="text"
+                                                        item-value="value"
+                                                        outlined
+                                                        dense
+                                                        clearable
+                                                        class="page-field"
+                                                        :placeholder="$t('placeholder_select_field')"
+                                                        :hint="$t('hint_field_path')"
+                                                        persistent-hint
+                                                    >
+                                                        <template v-slot:item="{ item }">
+                                                            <v-list-item-content>
+                                                                <v-list-item-title>
+                                                                    <code class="schemas-code">{{ item.value }}</code>
+                                                                </v-list-item-title>
+                                                            </v-list-item-content>
+                                                        </template>
+                                                    </v-autocomplete>
+                                                    <code v-else class="schemas-code">{{ issue.field_path }}</code>
+                                                </div>
 
                                                 <!-- Current / Suggested -->
-                                                <v-row v-if="hasAnyMetadata || editMode" class="mt-3">
+                                                <v-row v-if="hasAnyMetadata || editMode" dense class="mt-2">
                                                     <v-col cols="12" md="6">
-                                                        <div class="text-subtitle-2 mb-2">
-                                                            <v-icon left small>mdi-file-document-outline</v-icon>
-                                                            {{ $t('issue_current_value') }}
-                                                        </div>
+                                                        <label class="pissues-field-label">{{ $t('issue_current_value') }}</label>
                                                         <v-textarea
                                                             v-if="editMode"
                                                             v-model="currentMetadataText"
                                                             outlined
                                                             rows="8"
+                                                            class="page-field"
                                                             :error-messages="errors.current_metadata"
-                                                            style="max-height: 250px; overflow-y: auto;"
                                                         ></v-textarea>
-                                                        <pre v-else style="background-color: #f5f5f5; padding: 12px; border-radius: 4px; overflow: auto; font-size: 12px; line-height: 1.5; max-height: 250px;">{{ formatMetadata(issue.current_metadata) }}</pre>
+                                                        <pre v-else class="pissues-pre">{{ formatMetadata(issue.current_metadata) }}</pre>
                                                     </v-col>
                                                     <v-col cols="12" md="6">
-                                                        <div class="text-subtitle-2 mb-2">
-                                                            <v-icon left small color="primary">mdi-file-document-edit-outline</v-icon>
-                                                            {{ $t('issue_suggested_value') }}
-                                                        </div>
+                                                        <label class="pissues-field-label">{{ $t('issue_suggested_value') }}</label>
                                                         <v-textarea
                                                             v-if="editMode"
                                                             v-model="suggestedMetadataText"
                                                             outlined
                                                             rows="8"
+                                                            class="page-field"
                                                             :error-messages="errors.suggested_metadata"
-                                                            style="max-height: 250px; overflow-y: auto;"
                                                         ></v-textarea>
-                                                        <pre v-else style="background-color: #f5f5f5; padding: 12px; border-radius: 4px; overflow: auto; font-size: 12px; line-height: 1.5; max-height: 250px;">{{ formatMetadata(issue.suggested_metadata) }}</pre>
+                                                        <pre v-else class="pissues-pre">{{ formatMetadata(issue.suggested_metadata) }}</pre>
                                                     </v-col>
                                                 </v-row>
 
                                                 <!-- Diff -->
-                                                <v-row v-if="hasAnyMetadata || editMode" class="mt-3">
-                                                    <v-col cols="12">
-                                                        <div class="text-subtitle-2 mb-2">
-                                                            <v-icon left small>mdi-compare</v-icon>
-                                                            {{ $t('issue_diff') }}
-                                                        </div>
-                                                        <div ref="metadataDiffContainer" style="min-height: 120px; max-height: 400px; overflow: auto; background-color: #fafafa; border-radius: 4px; padding: 8px;"></div>
-                                                    </v-col>
-                                                </v-row>
+                                                <div v-if="hasAnyMetadata || editMode" class="mt-3">
+                                                    <label class="pissues-field-label">{{ $t('issue_diff') }}</label>
+                                                    <div ref="metadataDiffContainer" class="pissues-diff"></div>
+                                                </div>
                                             </v-expansion-panel-content>
                                         </v-expansion-panel>
                                     </v-expansion-panels>
                                 </template>
-
                             </v-card-text>
                         </v-card>
 
                         <!-- Resolution -->
-                        <v-card v-if="!editMode && UserHasEditAccess">
-                            <v-card-title class="text-subtitle-1">{{ $t('issue_resolution') }}</v-card-title>
-                            <v-card-text>
-                                <div class="body-2 mb-1">{{ $t('issue_notes') }}</div>
-                                <v-textarea
-                                    v-model="resolutionNotes"
-                                    outlined
-                                    rows="2"
-                                    :placeholder="$t('placeholder_notes')"
-                                    hide-details
-                                    class="mb-4"
-                                ></v-textarea>
-
-                                <!-- Open -->
-                                <template v-if="issue.status === 'open'">
-                                    <v-btn v-if="canApply" color="success" class="mr-2 mb-2" @click="applyToForm">
-                                        <v-icon left small>mdi-check-circle</v-icon>
-                                        {{ $t('action_apply_to_field') }}
-                                    </v-btn>
-                                    <v-btn outlined color="success" class="mr-2 mb-2" @click="resolve('accepted')" :loading="saving">
-                                        <v-icon left small>mdi-check</v-icon>
-                                        {{ $t('action_accept') }}
-                                    </v-btn>
-                                    <v-btn outlined color="success" class="mr-2 mb-2" @click="resolve('fixed')" :loading="saving">
-                                        <v-icon left small>mdi-wrench</v-icon>
-                                        {{ $t('action_mark_fixed') }}
-                                    </v-btn>
-                                    <v-btn outlined color="error" class="mr-2 mb-2" @click="resolve('rejected')" :loading="saving">
-                                        <v-icon left small>mdi-close</v-icon>
-                                        {{ $t('action_reject') }}
-                                    </v-btn>
-                                    <v-btn outlined class="mr-2 mb-2" @click="resolve('dismissed')" :loading="saving">
-                                        <v-icon left small>mdi-minus-circle</v-icon>
-                                        {{ $t('action_dismiss') }}
-                                    </v-btn>
-                                    <v-btn outlined class="mr-2 mb-2" @click="resolve('false_positive')" :loading="saving">
-                                        <v-icon left small>mdi-alert-remove</v-icon>
-                                        {{ $t('action_false_positive') }}
-                                    </v-btn>
-                                </template>
-
-                                <!-- Accepted -->
-                                <template v-else-if="issue.status === 'accepted'">
-                                    <v-btn v-if="canApply" color="success" class="mr-2 mb-2" @click="applyToForm">
-                                        <v-icon left small>mdi-check-circle</v-icon>
-                                        {{ $t('action_apply_to_field') }}
-                                    </v-btn>
-                                    <v-btn outlined color="success" class="mr-2 mb-2" @click="resolve('fixed')" :loading="saving">
-                                        <v-icon left small>mdi-wrench</v-icon>
-                                        {{ $t('action_mark_fixed') }}
-                                    </v-btn>
-                                    <v-btn outlined color="error" class="mr-2 mb-2" @click="resolve('rejected')" :loading="saving">
-                                        <v-icon left small>mdi-close</v-icon>
-                                        {{ $t('action_reject') }}
-                                    </v-btn>
-                                    <v-btn outlined class="mr-2 mb-2" @click="resolve('dismissed')" :loading="saving">
-                                        <v-icon left small>mdi-minus-circle</v-icon>
-                                        {{ $t('action_dismiss') }}
-                                    </v-btn>
-                                    <v-btn outlined class="mr-2 mb-2" @click="resolve('open')" :loading="saving">
-                                        <v-icon left small>mdi-refresh</v-icon>
-                                        {{ $t('action_reopen') }}
-                                    </v-btn>
-                                </template>
-
-                                <!-- Closed -->
-                                <template v-else>
-                                    <v-btn outlined class="mr-2 mb-2" @click="resolve('open')" :loading="saving">
-                                        <v-icon left small>mdi-refresh</v-icon>
-                                        {{ $t('action_reopen') }}
-                                    </v-btn>
-                                </template>
-                            </v-card-text>
-                        </v-card>
-
-                    </v-col>
-
-                    <!-- Sidebar -->
-                    <v-col cols="12" md="4">
-                        <v-card>
-                            <v-card-text class="pa-4">
-
-                                <!-- Status -->
-                                <div class="text-caption text--secondary mb-1">{{ $t('issue_status') }}</div>
-                                <div class="mb-4">
-                                    <v-select
-                                        v-if="editMode"
-                                        v-model="editedIssue.status"
-                                        :items="statusOptions"
-                                        outlined
-                                        dense
-                                        hide-details
-                                    ></v-select>
-                                    <issue-status-badge v-else :status="issue.status"></issue-status-badge>
-                                </div>
-
-                                <v-divider class="mb-4"></v-divider>
-
-                                <!-- Severity -->
-                                <div class="text-caption text--secondary mb-1">{{ $t('issue_severity') }}</div>
-                                <div class="mb-4">
-                                    <v-select
-                                        v-if="editMode"
-                                        v-model="editedIssue.severity"
-                                        :items="severityOptions"
-                                        outlined
-                                        dense
-                                        hide-details
-                                        clearable
-                                    ></v-select>
-                                    <div v-else>
-                                        <v-chip v-if="issue.severity" small :color="issue.severity === 'critical' ? 'error' : issue.severity === 'high' ? 'warning' : 'default'">
-                                            {{ getSeverityLabel(issue.severity) }}
-                                        </v-chip>
-                                        <span v-else class="text--secondary text-caption">—</span>
-                                    </div>
-                                </div>
-
-                                <v-divider class="mb-4"></v-divider>
-
-                                <!-- Category -->
-                                <div class="text-caption text--secondary mb-1">{{ $t('issue_category') }}</div>
-                                <div class="mb-4">
-                                    <v-select
-                                        v-if="editMode"
-                                        v-model="editedIssue.category"
-                                        :items="categoryOptions"
-                                        item-text="text"
-                                        item-value="value"
-                                        outlined
-                                        dense
-                                        hide-details
-                                        clearable
-                                    ></v-select>
-                                    <span v-else class="body-2">{{ getCategoryLabel(issue.category) || '—' }}</span>
-                                </div>
-
-                                <v-divider class="mb-4"></v-divider>
-
-                                <!-- Notes -->
-                                <div class="text-caption text--secondary mb-1">{{ $t('issue_notes') }}</div>
-                                <div class="mb-4">
+                        <v-card v-if="!editMode && UserHasEditAccess" class="page-card">
+                            <div class="page-card-head">
+                                <h5 class="page-card-title">{{ $t('issue_resolution') }}</h5>
+                            </div>
+                            <v-card-text class="page-card-body">
+                                <div class="pissues-field-group">
+                                    <label class="pissues-field-label">{{ $t('issue_notes') }}</label>
                                     <v-textarea
-                                        v-if="editMode"
-                                        v-model="editedIssue.notes"
+                                        v-model="resolutionNotes"
                                         outlined
-                                        rows="3"
+                                        rows="2"
+                                        class="page-field"
+                                        :placeholder="$t('placeholder_notes')"
                                         hide-details
                                     ></v-textarea>
-                                    <div v-else-if="issue.notes" class="body-2" style="white-space: pre-wrap;">{{ issue.notes }}</div>
-                                    <span v-else class="text--secondary text-caption">—</span>
                                 </div>
 
-                                <v-divider class="mb-3"></v-divider>
+                                <div class="d-flex flex-wrap" style="gap: 8px;">
+                                    <!-- Open -->
+                                    <template v-if="issue.status === 'open'">
+                                        <v-btn v-if="canApply" class="page-btn page-btn-primary" color="primary" depressed small @click="applyToForm">
+                                            <v-icon left small>mdi-check-circle-outline</v-icon>{{ $t('action_apply_to_field') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn pissues-btn-success" outlined small @click="resolve('accepted')" :loading="saving">
+                                            <v-icon left small>mdi-check</v-icon>{{ $t('action_accept') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn pissues-btn-success" outlined small @click="resolve('fixed')" :loading="saving">
+                                            <v-icon left small>mdi-wrench-outline</v-icon>{{ $t('action_mark_fixed') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn page-btn-danger" outlined small @click="resolve('rejected')" :loading="saving">
+                                            <v-icon left small>mdi-close</v-icon>{{ $t('action_reject') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small @click="resolve('dismissed')" :loading="saving">
+                                            <v-icon left small>mdi-minus-circle-outline</v-icon>{{ $t('action_dismiss') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small @click="resolve('false_positive')" :loading="saving">
+                                            <v-icon left small>mdi-alert-remove-outline</v-icon>{{ $t('action_false_positive') }}
+                                        </v-btn>
+                                    </template>
 
-                                <!-- Activity -->
-                                <div class="text-caption text--secondary">
-                                    <div v-if="issue.created" class="mb-1">
-                                        Created {{ formatDate(issue.created) }}<span v-if="issue.created_by_username"> by {{ issue.created_by_username }}</span>
-                                    </div>
-                                    <div v-if="issue.assigned_to_username" class="mb-1">
-                                        Assigned to {{ issue.assigned_to_username }}
-                                    </div>
-                                    <div v-if="issue.resolved" class="mb-1">
-                                        Resolved {{ formatDate(issue.resolved) }}<span v-if="issue.resolved_by_username"> by {{ issue.resolved_by_username }}</span>
-                                    </div>
-                                    <div v-if="issue.applied_on" class="mb-1">
-                                        Applied {{ formatDate(issue.applied_on) }}<span v-if="issue.applied_by_username"> by {{ issue.applied_by_username }}</span>
-                                    </div>
+                                    <!-- Accepted -->
+                                    <template v-else-if="issue.status === 'accepted'">
+                                        <v-btn v-if="canApply" class="page-btn page-btn-primary" color="primary" depressed small @click="applyToForm">
+                                            <v-icon left small>mdi-check-circle-outline</v-icon>{{ $t('action_apply_to_field') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn pissues-btn-success" outlined small @click="resolve('fixed')" :loading="saving">
+                                            <v-icon left small>mdi-wrench-outline</v-icon>{{ $t('action_mark_fixed') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn page-btn-danger" outlined small @click="resolve('rejected')" :loading="saving">
+                                            <v-icon left small>mdi-close</v-icon>{{ $t('action_reject') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small @click="resolve('dismissed')" :loading="saving">
+                                            <v-icon left small>mdi-minus-circle-outline</v-icon>{{ $t('action_dismiss') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small @click="resolve('open')" :loading="saving">
+                                            <v-icon left small>mdi-refresh</v-icon>{{ $t('action_reopen') }}
+                                        </v-btn>
+                                    </template>
+
+                                    <!-- Closed -->
+                                    <template v-else>
+                                        <v-btn class="page-btn" outlined small @click="resolve('open')" :loading="saving">
+                                            <v-icon left small>mdi-refresh</v-icon>{{ $t('action_reopen') }}
+                                        </v-btn>
+                                    </template>
                                 </div>
-
                             </v-card-text>
                         </v-card>
-                    </v-col>
+                    </div>
 
-                </v-row>
-            </v-container>
+                    <!-- Sidebar -->
+                    <v-card class="page-card schemas-detail-side">
+                        <!-- Status -->
+                        <div class="pissues-side-group">
+                            <label class="pissues-field-label">{{ $t('issue_status') }}</label>
+                            <v-select
+                                v-if="editMode"
+                                v-model="editedIssue.status"
+                                :items="statusOptions"
+                                outlined
+                                dense
+                                hide-details
+                                class="page-field"
+                            ></v-select>
+                            <issue-status-badge v-else :status="issue.status"></issue-status-badge>
+                        </div>
+
+                        <!-- Severity -->
+                        <div class="pissues-side-group">
+                            <label class="pissues-field-label">{{ $t('issue_severity') }}</label>
+                            <v-select
+                                v-if="editMode"
+                                v-model="editedIssue.severity"
+                                :items="severityOptions"
+                                outlined
+                                dense
+                                hide-details
+                                clearable
+                                class="page-field"
+                            ></v-select>
+                            <div v-else>
+                                <span v-if="issue.severity" class="templates-badge" :class="issue.severity === 'critical' ? 'is-error' : issue.severity === 'high' ? 'is-draft' : ''">
+                                    {{ getSeverityLabel(issue.severity) }}
+                                </span>
+                                <span v-else class="codelists-muted">—</span>
+                            </div>
+                        </div>
+
+                        <!-- Category -->
+                        <div class="pissues-side-group">
+                            <label class="pissues-field-label">{{ $t('issue_category') }}</label>
+                            <v-select
+                                v-if="editMode"
+                                v-model="editedIssue.category"
+                                :items="categoryOptions"
+                                item-text="text"
+                                item-value="value"
+                                outlined
+                                dense
+                                hide-details
+                                clearable
+                                class="page-field"
+                            ></v-select>
+                            <span v-else-if="getCategoryLabel(issue.category)" class="issues-category-chip">{{ getCategoryLabel(issue.category) }}</span>
+                            <span v-else class="codelists-muted">—</span>
+                        </div>
+
+                        <!-- Notes -->
+                        <div class="pissues-side-group">
+                            <label class="pissues-field-label">{{ $t('issue_notes') }}</label>
+                            <v-textarea
+                                v-if="editMode"
+                                v-model="editedIssue.notes"
+                                outlined
+                                rows="3"
+                                hide-details
+                                class="page-field"
+                            ></v-textarea>
+                            <div v-else-if="issue.notes" class="pissues-body-text">{{ issue.notes }}</div>
+                            <span v-else class="codelists-muted">—</span>
+                        </div>
+
+                        <!-- Activity -->
+                        <div class="pissues-activity">
+                            <div v-if="issue.created">
+                                Created {{ formatDate(issue.created) }}<span v-if="issue.created_by_username"> by {{ issue.created_by_username }}</span>
+                            </div>
+                            <div v-if="issue.assigned_to_username">
+                                Assigned to {{ issue.assigned_to_username }}
+                            </div>
+                            <div v-if="issue.resolved">
+                                Resolved {{ formatDate(issue.resolved) }}<span v-if="issue.resolved_by_username"> by {{ issue.resolved_by_username }}</span>
+                            </div>
+                            <div v-if="issue.applied_on">
+                                Applied {{ formatDate(issue.applied_on) }}<span v-if="issue.applied_by_username"> by {{ issue.applied_by_username }}</span>
+                            </div>
+                        </div>
+                    </v-card>
+                </div>
+            </template>
         </div>
     `
 });

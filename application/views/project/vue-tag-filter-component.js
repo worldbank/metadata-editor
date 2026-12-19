@@ -11,8 +11,6 @@ Vue.component('vue-tag-filter', {
     watch: {
         search(val) {
             if (val === null || val === undefined) return
-            if (this.is_loading) return
-            this.is_loading = true
             this.searchTags();
         }
     },
@@ -24,6 +22,7 @@ Vue.component('vue-tag-filter', {
                 vm.is_loading = false;
                 return;
             }
+            vm.is_loading = true;
             axios.get(CI.site_url + '/api/tags?search=' + encodeURIComponent(keywords) + '&limit=50&offset=0')
             .then(response => {
                 vm.tags = response.data.tags || [];
@@ -62,22 +61,28 @@ Vue.component('vue-tag-filter', {
         }
     },
     template: `
-        <v-dialog v-model="dialog" max-width="600px" scrollable>
-            <v-card>
-                <v-card-title class="text-h6 grey lighten-2">
-                    {{$t('filter_by_tag')}}
-                </v-card-title>
-                <v-card-text class="mt-3">
+        <v-dialog v-model="dialog" max-width="560" scrollable content-class="page-dialog">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div class="page-dialog-title">{{ $t('filter_by_tag') }}</div>
+                    <v-btn icon small @click="cancel" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                </div>
+                <div class="page-dialog-body">
                     <v-autocomplete
                         v-model="selected_tags"
+                        class="page-field"
+                        :menu-props="{ offsetY: true, closeOnContentClick: true, contentClass: 'page-field-menu' }"
                         :loading="is_loading"
                         :search-input.sync="search"
                         @change="search=''"
                         :items="tags"
-                        solo
-                        chips
-                        color="primary"
-                        :label="$t('search_tag')"
+                        outlined
+                        dense
+                        hide-details
+                        small-chips
+                        :placeholder="$t('search_tag')"
+                        persistent-placeholder
+                        prepend-inner-icon="mdi-magnify"
                         item-text="tag"
                         item-value="id"
                         multiple
@@ -88,13 +93,11 @@ Vue.component('vue-tag-filter', {
                             <v-chip
                                 v-bind="data.attrs"
                                 :input-value="data.selected"
+                                small
                                 close
                                 @click="data.select"
                                 @click:close="removeSelectionItem(data.item)"
-                                small
-                            >
-                                {{ data.item.tag }}
-                            </v-chip>
+                            >{{ data.item.tag }}</v-chip>
                         </template>
                         <template v-slot:item="data">
                             <v-list-item-content>
@@ -102,13 +105,11 @@ Vue.component('vue-tag-filter', {
                             </v-list-item-content>
                         </template>
                     </v-autocomplete>
-                </v-card-text>
-                <v-divider></v-divider>
-                <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn text @click="cancel">{{$t('cancel')}}</v-btn>
-                    <v-btn color="primary" @click="applyFilter">{{$t('apply')}}</v-btn>
-                </v-card-actions>
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn class="page-btn" outlined small @click="cancel">{{ $t('cancel') }}</v-btn>
+                    <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="applyFilter">{{ $t('apply') }}</v-btn>
+                </div>
             </v-card>
         </v-dialog>
     `

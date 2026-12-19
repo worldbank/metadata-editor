@@ -2661,9 +2661,9 @@
                                 },
                                 {
                                     "key": "variable.var_derivation",
-                                    "title": "Derivation",
+                                    "title": "Derivation description",
                                     "type": "string",
-                                    "help_text": "Used only in the case of a derived variable, this element provides both a description of how the derivation was performed and the command used to generate the derived variable, as well as a specification of the other variables in the study used to generate the derivation. The Derivation element is used to provide a brief description of this process. As full transparency in derivation processes is critical to build trust and ensure replicability or reproducibility, the information captured in this element will often not be sufficient. A reference to a document and/or computer program can in such case be provided in this element, and the document/scripts provided as external resources. ",
+                                    "help_text": "A description of how the variable was derived, used only in the case of a derived variable. As full transparency in derivation processes is critical to build trust and ensure replicability or reproducibility, a brief description will often not be sufficient. A reference to a document and\/or computer program can in such case be provided here, and the documents\/scripts provided as external resources.",
                                     "enum": [],
                                     "display_type": "textarea"
                                 }

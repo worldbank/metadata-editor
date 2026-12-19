@@ -3265,7 +3265,8 @@ class Variable_service
 		return array(
 			'info' => array('labl'),
 			'documentation' => array(
-				'var_txt', 'var_notes', 'var_universe', 'var_resp_unit', 'var_imputation', 'var_codinstr',
+				'var_txt', 'var_notes', 'var_universe', 'var_respunit', 'var_concept', 'var_imputation',
+				'var_derivation', 'var_security', 'var_codinstr', 'var_forward', 'var_backward',
 			),
 			'question' => array(
 				'var_qstn_preqtxt', 'var_qstn_qstnlit', 'var_qstn_postqtxt', 'var_qstn_ivulnstr',

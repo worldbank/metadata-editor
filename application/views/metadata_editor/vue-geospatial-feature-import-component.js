@@ -11,6 +11,7 @@ Vue.component('geospatial-feature-import', {
             has_partial_success: false,
             dialog_process: false,
             upload_report: [],
+            skipped_files: [],
             //supported_formats: ['geojson', 'shp', 'tiff', 'geotiff', 'tif', 'kml', 'kmz', 'gpx', 'csv', 'json', 'zip', 'gpkg', 'nc', 'hdf', 'hdf5', 'grib', 'grb', 'jpg', 'jpeg', 'png', 'img', 'ecw', 'sid', 'jp2', 'asc', 'dem', 'bil', 'bip', 'bsq', 'dt0', 'dt1', 'dt2'],
             supported_formats: ['geojson', 'shp', 'tiff', 'geotiff', 'tif', 'kml', 'kmz', 'zip', 'gpkg', 'nc', 'hdf', 'hdf5'],
             project_id: null,
@@ -22,6 +23,7 @@ Vue.component('geospatial-feature-import', {
             pollJobStatusInProgress: false,
             timeoutIds: [],
             is_cancelled: false,
+            uploaded_paths: [], // source files on the server, see deleteUploadedFiles
             featureCreationProgress: { current: 0, total: 0 }
         }
     },
@@ -43,6 +45,15 @@ Vue.component('geospatial-feature-import', {
         
         // Cancel any ongoing operations
         this.is_cancelled = true;
+        this.deleteUploadedFiles();
+    },
+    watch: {
+        // Finished, failed or cancelled
+        is_processing: function(is_processing) {
+            if (!is_processing) {
+                this.deleteUploadedFiles();
+            }
+        }
     },
     methods: {
         addFile: function(event) {
@@ -78,7 +89,8 @@ Vue.component('geospatial-feature-import', {
         
         isRasterFile: function(filename) {
             const extension = this.getFileExtension(filename);
-            const rasterExtensions = ['tif', 'tiff', 'jpg', 'jpeg', 'png', 'img', 'hdf', 'nc', 'grib', 'grb', 'ecw', 'sid', 'jp2', 'asc', 'dem', 'bil', 'bip', 'bsq', 'dt0', 'dt1', 'dt2'];
+            // Keep in sync with Geospatial_processor::$raster_extensions
+            const rasterExtensions = ['tif', 'tiff', 'geotiff', 'jpg', 'jpeg', 'png', 'jp2', 'img', 'ecw', 'sid', 'nc', 'nc4', 'hdf', 'hdf5', 'h5', 'he5', 'grib', 'grb', 'asc', 'dem', 'bil', 'bip', 'bsq', 'dt0', 'dt1', 'dt2', 'vrt'];
             return rasterExtensions.includes(extension);
         },
         
@@ -173,6 +185,7 @@ Vue.component('geospatial-feature-import', {
             this.is_processing = true;
             this.dialog_process = true;
             this.upload_report = [];
+            this.skipped_files = [];
             this.has_errors = false;
             this.has_partial_success = false;
             this.is_cancelled = false; // Reset cancellation flag
@@ -195,13 +208,18 @@ Vue.component('geospatial-feature-import', {
             const uploadPromises = this.files.map((fileData, index) => {
                 return this.uploadFile(fileData.file)
                     .then(uploadResult => {
+                        this.uploaded_paths.push(...(uploadResult.files || []).map(file => file.path));
                         if (this.is_cancelled) {
+                            this.deleteUploadedFiles();
                             throw new Error('Upload cancelled by user');
                         }
                         
                         if (uploadResult.status === 'success') {
                             fileData.status = 'uploaded';
                             fileData.uploadedFiles = uploadResult.files || [];
+                            (uploadResult.skipped_files || []).forEach(skipped => {
+                                this.skipped_files.push(skipped.original_zip + ': ' + skipped.file);
+                            });
                             return { success: true, fileData, uploadResult };
                         } else {
                             fileData.status = 'failed';
@@ -782,6 +800,63 @@ Vue.component('geospatial-feature-import', {
             console.log('Layer selection cancelled');
         },
         
+        // Uploaded files are only needed while they are processed
+        deleteUploadedFiles: function() {
+            const files = [...new Set(this.uploaded_paths.map(path => path.split('/').pop()))];
+            this.uploaded_paths = [];
+            if (files.length === 0) return;
+
+            axios.post(CI.base_url + '/api/geospatial_features/cleanup_files/' + this.project_id, { files: files })
+            .catch(error => {
+                console.error('Failed to delete uploaded files:', error);
+            });
+        },
+
+        // Import metadata extracted outside the editor
+        importMetadataFile: function(event) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+
+            this.is_processing = true;
+            this.dialog_process = true;
+            this.is_cancelled = false;
+            this.upload_report = [];
+            this.skipped_files = [];
+            this.errors = '';
+            this.has_errors = false;
+            this.has_partial_success = false;
+            this.featureCreationProgress = { current: 0, total: 0 };
+            this.update_status = this.$t('importing_metadata_file');
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            axios.post(CI.base_url + '/api/geospatial_features/import_metadata_file/' + this.project_id, formData)
+            .then(response => {
+                const result = response.data;
+                this.upload_report = result.layers.map(layer => ({
+                    file_name: result.file_name,
+                    layer_name: layer.layer_name,
+                    status: layer.status === 'failed' ? 'failed' : 'success',
+                    feature_id: layer.feature_id,
+                    error: layer.message
+                }));
+                this.has_errors = result.failed > 0;
+                this.has_partial_success = result.failed > 0 && result.created + result.updated > 0;
+                this.update_status = this.has_errors ? this.$t('layers_not_imported') + ': ' + result.failed : 'completed';
+                this.$store.dispatch('loadGeospatialFeatures', { dataset_id: this.project_id });
+            })
+            .catch(error => {
+                this.has_errors = true;
+                this.update_status = '';
+                this.errors = error.response?.data?.message || error.message;
+            })
+            .finally(() => {
+                this.is_processing = false;
+            });
+        },
+
         createFeaturesFromAllLayers: async function(layers) {
             if (!layers || layers.length === 0) {
                 this.update_status = 'No layers to import';
@@ -1138,7 +1213,7 @@ Vue.component('geospatial-feature-import', {
                         return;
                     }
                     
-                    const url = CI.base_url + '/api/geospatial_features/metadata_import/' + this.project_id + '?job_id=' + jobId;
+                    const url = CI.base_url + '/api/geospatial_features/metadata_import/' + this.project_id + '?keep_file=1&job_id=' + jobId;
                     console.log(`Import polling URL: ${url}`);
                     
                     axios.get(url)
@@ -1212,292 +1287,289 @@ Vue.component('geospatial-feature-import', {
     template: `
         <div class="geospatial-feature-import-component">
             <div class="container-fluid pt-5 mt-5 mb-5 pb-5">
-                <v-card>
-                    <v-card-title class="d-flex justify-space-between">
-                        <div>{{$t("import_geospatial_files")}}</div>
-                        <v-btn @click="$router.push('/geospatial-features')" outlined small>
-                            <v-icon left>mdi-arrow-left</v-icon>
-                            {{$t("back_to_features")}}
-                        </v-btn>
-                    </v-card-title>
-                    <v-card-text>
-                        <div class="form-container-x">
-                            <p>{{$t("upload_files_to_create_features")}}</p>
-                            <p class="text-muted small">{{$t("supported_formats")}}: {{supported_formats.join(', ').toUpperCase()}}</p>
-                            
-                            <v-card @drop.prevent="addFile" @dragover.prevent class="elevation-2 border p-2 mb-2 bg-light text-center">
-                                <div class="p-2">
-                                    <v-icon x-large>mdi-upload</v-icon>
-                                    <strong>{{$t("drag_drop_files_here")}}</strong>
-                                </div>
-                                
-                                <div class="custom-file" style="max-width:300px;">
-                                    <input type="file" class="custom-file-input" id="customFile" multiple @change="addFile($event)">
-                                    <label class="custom-file-label" for="customFile">{{$t("choose_files")}}</label>
-                                </div>
-                            </v-card>
-                            
-                            <v-card class="files-container mt-3 mb-3 elevation-2" v-if="files.length>0">
-                                <v-card-title class="d-flex justify-space-between">
-                                    <div>{{files.length}} {{$t("selected")}}</div>
-                                    <v-btn @click="clearFiles" text small color="error">
-                                        <v-icon left>mdi-delete</v-icon>
-                                        {{$t("clear_all")}}
-                                    </v-btn>
-                                </v-card-title>
-                                <v-simple-table class="table-striped">
-                                    <template v-slot:default>
-                                        <thead>
-                                            <tr>
-                                                <th class="text-left">{{$t("file")}}</th>
-                                                <th class="text-left">{{$t("type")}}</th>
-                                                <th class="text-left">{{$t("size")}}</th>
-                                                <th class="text-left">{{$t("status")}}</th>
-                                                <th class="text-left">{{$t("actions")}}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr v-for="(file, file_index) in files" :key="file.name">
-                                                <td>
-                                                    <div class="d-flex align-center">
-                                                        <v-icon :color="getFileTypeColor(file.type)" class="mr-2">
-                                                            {{getFileTypeIcon(file.type)}}
-                                                        </v-icon>
-                                                        {{file.name}}
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    <v-chip :color="getFileTypeColor(file.type)" small outlined>
-                                                        {{file.type.toUpperCase()}}
-                                                    </v-chip>
-                                                </td>
-                                                <td>{{formatFileSize(file.size)}}</td>
-                                                <td>
-                                                    <v-chip v-if="file.status === 'pending'" color="grey" dark small>
-                                                        <v-icon left small>mdi-clock-outline</v-icon>
-                                                        {{$t("pending")}}
-                                                    </v-chip>
-                                                    <v-chip v-else-if="file.status === 'processing'" color="info" dark small>
-                                                        <v-icon left small>mdi-sync</v-icon>
-                                                        {{$t("processing")}}
-                                                    </v-chip>
-                                                    <v-chip v-else-if="file.status === 'completed'" color="success" dark small>
-                                                        <v-icon left small>mdi-check-circle</v-icon>
-                                                        {{$t("completed")}}
-                                                    </v-chip>
-                                                    <v-chip v-else-if="file.status === 'failed'" color="error" dark small>
-                                                        <v-icon left small>mdi-alert-circle</v-icon>
-                                                        {{$t("failed")}}
-                                                    </v-chip>
-                                                </td>
-                                                <td>
-                                                    <v-btn icon small @click="removeFile(file_index)" color="error">
-                                                        <v-icon>mdi-delete</v-icon>
-                                                    </v-btn>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </template>
-                                </v-simple-table>
-                            </v-card>
-                            
-                            <div class="d-flex justify-space-between">
-                                <v-btn @click="$router.push('/geospatial-features')" outlined>
-                                    {{$t("cancel")}}
-                                </v-btn>
-                                <v-btn 
-                                    color="primary" 
-                                    :disabled="!canProcess" 
-                                    @click="processImport"
-                                    :loading="is_processing">
-                                    <v-icon left>mdi-upload</v-icon>
-                                    {{$t("import_files")}}
-                                </v-btn>
+                <v-card class="page-card">
+                    <div class="page-card-head">
+                        <div class="d-flex align-center" style="gap: 10px; min-width: 0;">
+                            <v-btn outlined small class="page-btn page-btn-icon" @click="$router.push('/geospatial-features')" :title="$t('back_to_features')">
+                                <v-icon small>mdi-arrow-left</v-icon>
+                            </v-btn>
+                            <div style="min-width: 0;">
+                                <h1 class="page-card-title">{{$t("import_geospatial_files")}}</h1>
+                                <div class="page-card-sub">{{$t("upload_files_to_create_features")}}</div>
                             </div>
                         </div>
-                    </v-card-text>
+                    </div>
+
+                    <div class="pa-5">
+                        <div class="page-card-sub mb-3">
+                            <strong>{{$t("supported_formats")}}:</strong> {{supported_formats.join(', ').toUpperCase()}}
+                        </div>
+
+                        <div @drop.prevent="addFile" @dragover.prevent class="geo-import-dropzone">
+                            <v-icon size="32" class="geo-import-dropzone-icon">mdi-cloud-upload-outline</v-icon>
+                            <div class="geo-import-dropzone-title">{{$t("drag_drop_files_here")}}</div>
+                            <input type="file" ref="geoFileInput" id="customFile" multiple style="display:none" @change="addFile($event)">
+                            <v-btn outlined small class="page-btn mt-2" :disabled="is_processing" @click="$refs.geoFileInput.click()">
+                                <v-icon left small>mdi-folder-open-outline</v-icon>
+                                {{$t("choose_files")}}
+                            </v-btn>
+                        </div>
+
+                        <div v-if="files.length > 0" class="files-container mt-4">
+                            <div class="d-flex align-center justify-space-between mb-2">
+                                <label class="pissues-field-label mb-0">{{files.length}} {{$t("selected")}}</label>
+                                <v-btn outlined small class="page-btn page-btn-danger" @click="clearFiles">
+                                    <v-icon left small>mdi-delete</v-icon>
+                                    {{$t("clear_all")}}
+                                </v-btn>
+                            </div>
+                            <v-simple-table class="idsd-data-table">
+                                <template v-slot:default>
+                                    <thead>
+                                        <tr>
+                                            <th class="text-left">{{$t("file")}}</th>
+                                            <th class="text-left" style="width: 110px;">{{$t("type")}}</th>
+                                            <th class="text-left" style="width: 110px;">{{$t("size")}}</th>
+                                            <th class="text-left" style="width: 140px;">{{$t("status")}}</th>
+                                            <th class="text-right" style="width: 70px;">{{$t("actions")}}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="(file, file_index) in files" :key="file.name">
+                                            <td>
+                                                <div class="d-flex align-center">
+                                                    <v-icon :color="getFileTypeColor(file.type)" small class="mr-2">
+                                                        {{getFileTypeIcon(file.type)}}
+                                                    </v-icon>
+                                                    <span>{{file.name}}</span>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span class="templates-badge">{{file.type.toUpperCase()}}</span>
+                                            </td>
+                                            <td class="text-no-wrap">{{formatFileSize(file.size)}}</td>
+                                            <td>
+                                                <span v-if="file.status === 'pending'" class="templates-badge">{{$t("pending")}}</span>
+                                                <span v-else-if="file.status === 'processing'" class="templates-badge is-info">{{$t("processing")}}</span>
+                                                <span v-else-if="file.status === 'completed'" class="templates-badge is-default">{{$t("completed")}}</span>
+                                                <span v-else-if="file.status === 'failed'" class="templates-badge is-error">{{$t("failed")}}</span>
+                                                <span v-else class="templates-badge is-info">{{file.status}}</span>
+                                            </td>
+                                            <td class="text-right">
+                                                <v-btn icon small @click="removeFile(file_index)" color="error">
+                                                    <v-icon small>mdi-delete-outline</v-icon>
+                                                </v-btn>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </template>
+                            </v-simple-table>
+                        </div>
+
+                        <div class="geo-import-meta mt-4">
+                            <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 12px;">
+                                <div>
+                                    <div class="pissues-body-title" style="font-size: 13.5px;">{{$t("import_metadata_file")}}</div>
+                                    <i18n path="import_metadata_file_hint" tag="div" class="page-card-sub">
+                                        <template v-slot:tool><a href="https://github.com/worldbank/geometadatatools" target="_blank" rel="noopener">geometadatatools</a></template>
+                                    </i18n>
+                                </div>
+                                <div>
+                                    <input type="file" ref="metadataFile" accept=".json" style="display:none" @change="importMetadataFile($event)">
+                                    <v-btn outlined small class="page-btn" :disabled="is_processing" @click="$refs.metadataFile.click()">
+                                        <v-icon left small>mdi-code-json</v-icon>
+                                        {{$t("choose_metadata_file")}}
+                                    </v-btn>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pissues-form-actions">
+                        <v-btn outlined small class="page-btn" @click="$router.push('/geospatial-features')">
+                            {{$t("cancel")}}
+                        </v-btn>
+                        <v-btn
+                            color="primary"
+                            small
+                            depressed
+                            class="page-btn page-btn-primary"
+                            :disabled="!canProcess"
+                            @click="processImport"
+                            :loading="is_processing"
+                        >
+                            <v-icon left small>mdi-upload</v-icon>
+                            {{$t("import_files")}}
+                        </v-btn>
+                    </div>
                 </v-card>
             </div>
 
             <!-- Processing Dialog -->
-            <v-dialog v-model="dialog_process" width="800" height="700" persistent style="z-index:5000">
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        {{$t("import_geospatial_files")}}
-                    </v-card-title>
+            <v-dialog v-model="dialog_process" max-width="800" persistent scrollable content-class="page-dialog" style="z-index:5000">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{$t("import_geospatial_files")}}</h2>
+                        <v-btn v-if="!is_processing" icon small class="page-dialog-close" @click="dialogClose">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-                    <v-card-text>
-                        <div>
-                            <!-- Success State -->
-                            <v-row class="mt-3 text-center" v-if="update_status=='completed' && !has_errors">
-                                <v-col class="text-center">
-                                    <v-icon large color="green">mdi-check-circle</v-icon>
-                                    <div class="mt-2">{{$t("import_completed")}}</div>
-                                </v-col>
-                            </v-row>
-                            
-                            <!-- Error State -->
-                            <v-alert :type="has_partial_success ? 'warning' : 'error'" v-if="has_errors" class="mt-3">
-                                <div class="text-h6">{{has_partial_success ? $t("import_partially_completed") : $t("import_failed")}}</div>
-                                <div class="mt-2">{{update_status}}</div>
-                                <div v-if="errors" class="mt-2" style="white-space: pre-wrap;">{{errors}}</div>
-                            </v-alert>
-                            
-                            <!-- Processing State -->
-                            <v-container v-if="is_processing">
-                                <div class="text-center">
-                                    <v-progress-circular indeterminate color="primary" size="64"></v-progress-circular>
-                                    <div class="mt-3 text-h6">{{update_status}}</div>
-                                    <div v-if="featureCreationProgress.total > 0" class="mt-2">
-                                        <v-progress-linear 
-                                            :value="(featureCreationProgress.current / featureCreationProgress.total) * 100"
-                                            color="primary"
-                                            height="20"
-                                            rounded
-                                        ></v-progress-linear>
-                                        <div class="mt-1 text-caption">
-                                            {{featureCreationProgress.current}} / {{featureCreationProgress.total}} layers
-                                        </div>
-                                    </div>
-                                    <div class="mt-4">
-                                        <v-btn 
-                                            color="error" 
-                                            outlined 
-                                            @click="cancelImport">
-                                            <v-icon left>mdi-cancel</v-icon>
-                                            {{$t("cancel_import")}}
-                                        </v-btn>
-                                    </div>
+                    <div class="page-dialog-body">
+                        <!-- Success State -->
+                        <v-alert v-if="update_status=='completed' && !has_errors" type="success" dense text class="mb-3">
+                            {{$t("import_completed")}}
+                        </v-alert>
+
+                        <!-- Error State -->
+                        <v-alert :type="has_partial_success ? 'warning' : 'error'" dense text v-if="has_errors" class="mb-3">
+                            <div class="font-weight-medium">{{has_partial_success ? $t("import_partially_completed") : $t("import_failed")}}</div>
+                            <div class="mt-1">{{update_status}}</div>
+                            <div v-if="errors" class="mt-1" style="white-space: pre-wrap;">{{errors}}</div>
+                        </v-alert>
+
+                        <!-- Files ignored inside uploaded archives -->
+                        <v-alert type="info" dense text v-if="skipped_files.length > 0" class="mb-3">
+                            <div class="font-weight-medium">{{$t("unsupported_files_ignored")}} ({{skipped_files.length}})</div>
+                            <div class="mt-1 text-caption" v-for="(skipped, idx) in skipped_files" :key="'skipped-' + idx">{{skipped}}</div>
+                        </v-alert>
+
+                        <!-- Processing State -->
+                        <div v-if="is_processing" class="er-gen-running">
+                            <v-progress-circular indeterminate color="primary" size="40" width="3" class="mb-3"></v-progress-circular>
+                            <div class="pissues-body-title">{{update_status}}</div>
+                            <div v-if="featureCreationProgress.total > 0" class="mt-3" style="width: 100%; max-width: 360px;">
+                                <v-progress-linear
+                                    :value="(featureCreationProgress.current / featureCreationProgress.total) * 100"
+                                    color="primary"
+                                    height="8"
+                                    rounded
+                                ></v-progress-linear>
+                                <div class="page-card-sub mt-1">
+                                    {{featureCreationProgress.current}} / {{featureCreationProgress.total}} layers
                                 </div>
-                            </v-container>
-
-                            <div v-if="upload_report.length > 0" class="mt-3">
-                                <h6>{{$t("processing_report")}}</h6>
-                                <v-simple-table dense>
-                                    <template v-slot:default>
-                                        <thead>
-                                            <tr>
-                                                <th class="text-left">{{$t("file_layer")}}</th>
-                                                <th class="text-left">{{$t("status")}}</th>
-                                                <th class="text-left">{{$t("details")}}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr v-for="report in upload_report" :key="report.file_name + (report.layer_name || '')">
-                                                <td>
-                                                    <div class="d-flex align-center">
-                                                        <v-icon :color="report.status === 'success' ? 'success' : 'error'" small class="mr-2">
-                                                            {{report.status === 'success' ? 'mdi-check-circle' : 'mdi-alert-circle'}}
-                                                        </v-icon>
-                                                        <div>
-                                                            <div class="font-weight-medium">{{report.file_name}}</div>
-                                                            <div v-if="report.layer_name" class="text-caption text-grey">                                                                
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    <v-chip :color="report.status === 'success' ? 'success' : 'error'" dark small>
-                                                        {{report.status}}
-                                                    </v-chip>
-                                                </td>
-                                                <td>
-                                                    <div v-if="report.status === 'success'">
-                                                        <div class="text-body-2">
-                                                            {{$t("feature_created")}}: {{report.feature_id}}
-                                                        </div>
-                                                        <div v-if="report.type === 'extracted'" class="text-caption text-grey">
-                                                            {{$t("extracted_from")}}: {{report.original_zip}}
-                                                        </div>
-                                                    </div>
-                                                    <div v-else-if="report.error" class="text-error">
-                                                        <div class="font-weight-medium">{{report.context || 'Error'}}:</div>
-                                                        <div class="text-body-2">{{report.error}}</div>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </template>
-                                </v-simple-table>
                             </div>
+                            <v-btn outlined small class="page-btn page-btn-danger mt-4" @click="cancelImport">
+                                <v-icon left small>mdi-cancel</v-icon>
+                                {{$t("cancel_import")}}
+                            </v-btn>
                         </div>
-                    </v-card-text>
 
-                    <v-divider></v-divider>
+                        <div v-if="upload_report.length > 0" class="mt-3">
+                            <label class="pissues-field-label">{{$t("processing_report")}}</label>
+                            <v-simple-table dense class="idsd-data-table">
+                                <template v-slot:default>
+                                    <thead>
+                                        <tr>
+                                            <th class="text-left">{{$t("file_layer")}}</th>
+                                            <th class="text-left" style="width: 110px;">{{$t("status")}}</th>
+                                            <th class="text-left">{{$t("details")}}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="report in upload_report" :key="report.file_name + (report.layer_name || '')">
+                                            <td class="font-weight-medium">{{report.file_name}}</td>
+                                            <td>
+                                                <span class="templates-badge text-capitalize" :class="report.status === 'success' ? 'is-default' : 'is-error'">
+                                                    {{report.status}}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <div v-if="report.status === 'success'">
+                                                    <div>{{$t("feature_created")}}: <code class="schemas-code">{{report.feature_id}}</code></div>
+                                                    <div v-if="report.type === 'extracted'" class="text-caption text--secondary">
+                                                        {{$t("extracted_from")}}: {{report.original_zip}}
+                                                    </div>
+                                                </div>
+                                                <div v-else-if="report.error" class="admin-meta-json-error mt-0">
+                                                    <span class="font-weight-medium">{{report.context || 'Error'}}:</span> {{report.error}}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </template>
+                            </v-simple-table>
+                        </div>
+                    </div>
 
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn color="primary" text @click="dialogClose">
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn" @click="dialogClose">
                             {{$t("close")}}
                         </v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
 
             <!-- Layer Selection Dialog -->
-            <v-dialog v-model="show_layer_dialog" max-width="800px" persistent>
-                <v-card>
-                    <v-card-title>
-                        <div class="d-flex justify-space-between align-center">
-                            <div>{{$t("select_layers_to_import")}}</div>                            
-                        </div>
-                    </v-card-title>
+            <v-dialog v-model="show_layer_dialog" max-width="760" persistent scrollable content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{$t("select_layers_to_import")}}</h2>
+                        <v-btn icon small class="page-dialog-close" @click="cancelLayerSelection">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-                    <v-card-text>
+                    <div class="page-dialog-body">
                         <div v-if="pendingLayerData && pendingLayerData.layers">
-                            <div class="mb-3">
-                                <v-btn small @click="selectAllLayers" class="mr-2">
+                            <div class="d-flex align-center mb-3" style="gap: 8px;">
+                                <v-btn outlined small class="page-btn" @click="selectAllLayers">
                                     {{$t("select_all")}}
                                 </v-btn>
-                                <v-btn small @click="deselectAllLayers">
+                                <v-btn outlined small class="page-btn" @click="deselectAllLayers">
                                     {{$t("deselect_all")}}
                                 </v-btn>
                             </div>
 
-                            <v-list>
-                                <v-list-item-group v-model="selectedLayers" multiple>
-                                    <v-list-item 
-                                        v-for="layer in pendingLayerData.layers" 
-                                        :key="layer.id || layer.name"
-                                        :value="layer.id || layer.name"
-                                    >
-                                        <template v-slot:default="{ active }">
-                                            <v-list-item-action>
-                                                <v-checkbox :input-value="active"></v-checkbox>
-                                            </v-list-item-action>
+                            <div class="geo-layer-list">
+                                <v-list dense class="py-0">
+                                    <v-list-item-group v-model="selectedLayers" multiple>
+                                        <v-list-item
+                                            v-for="layer in pendingLayerData.layers"
+                                            :key="layer.id || layer.name"
+                                            :value="layer.id || layer.name"
+                                        >
+                                            <template v-slot:default="{ active }">
+                                                <v-list-item-action class="my-1 mr-3">
+                                                    <v-checkbox :input-value="active" color="primary" dense hide-details class="ma-0 pa-0"></v-checkbox>
+                                                </v-list-item-action>
 
-                                            <v-list-item-content>
-                                                <v-list-item-title>{{layer.name || layer.layer_name}}</v-list-item-title>
-                                                <v-list-item-subtitle>
-                                                    <div class="text-caption">
+                                                <v-list-item-content>
+                                                    <v-list-item-title class="font-weight-medium">{{layer.name || layer.layer_name}}</v-list-item-title>
+                                                    <v-list-item-subtitle class="text-caption">
                                                         <strong>{{$t("file")}}:</strong> {{layer.file_path ? layer.file_path.split('/').pop() : 'Unknown'}}
                                                         <span v-if="layer.file_info && layer.file_info.file_size">
-                                                            | <strong>{{$t("file_size")}}:</strong> {{layer.file_info.file_size.size.toFixed(2)}} {{layer.file_info.file_size.unit}}
+                                                            · <strong>{{$t("file_size")}}:</strong> {{layer.file_info.file_size.size.toFixed(2)}} {{layer.file_info.file_size.unit}}
                                                         </span>
                                                         <span v-else>
-                                                            | <strong>{{$t("status")}}:</strong> {{$t("metadata_will_be_loaded_after_selection")}}
+                                                            · <strong>{{$t("status")}}:</strong> {{$t("metadata_will_be_loaded_after_selection")}}
                                                         </span>
-                                                    </div>
-                                                </v-list-item-subtitle>
-                                            </v-list-item-content>
-                                        </template>
-                                    </v-list-item>
-                                </v-list-item-group>
-                            </v-list>                           
+                                                    </v-list-item-subtitle>
+                                                </v-list-item-content>
+                                            </template>
+                                        </v-list-item>
+                                    </v-list-item-group>
+                                </v-list>
+                            </div>
                         </div>
-                    </v-card-text>
+                    </div>
 
-                    <v-divider></v-divider>
-
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text @click="cancelLayerSelection">
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn" @click="cancelLayerSelection">
                             {{is_processing ? $t("cancel_processing") : $t("cancel")}}
                         </v-btn>
-                        <v-btn color="primary" @click="confirmLayerSelection" :disabled="selectedLayers.length === 0 || is_processing" :loading="is_processing">
+                        <v-btn
+                            color="primary"
+                            small
+                            depressed
+                            class="page-btn page-btn-primary"
+                            @click="confirmLayerSelection"
+                            :disabled="selectedLayers.length === 0 || is_processing"
+                            :loading="is_processing"
+                        >
                             {{$t("import_selected_layers")}} ({{selectedLayers.length}})
                         </v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
         </div>

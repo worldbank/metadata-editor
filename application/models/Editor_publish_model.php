@@ -618,6 +618,7 @@ class Editor_publish_model extends ci_model {
 			'local' => $local,
 			'nada_dsd' => null,
 			'nada_data' => null,
+			'nada_notes' => null,
 		);
 
 		if (!$local['bound'] || empty($local['data_structure_reference'])) {
@@ -625,7 +626,14 @@ class Editor_publish_model extends ci_model {
 		}
 
 		$conn_info = $this->Catalog_connections_model->get_connection($user_id, $catalog_connection_id);
-		if (!$conn_info || empty($conn_info['api_key'])) {
+		if (!$conn_info || empty($conn_info['has_credential'])) {
+			return $out;
+		}
+
+		try {
+			$conn_info = $this->Catalog_connections_model->require_connection($user_id, $catalog_connection_id);
+		} catch (Exception $e) {
+			$out['prefetch_error'] = $e->getMessage();
 			return $out;
 		}
 
@@ -641,6 +649,10 @@ class Editor_publish_model extends ci_model {
 					$client,
 					$local['study_idno']
 				);
+				$out['nada_notes'] = $this->editor_nada_indicator_publish->get_nada_notes_count(
+					$client,
+					$local['study_idno']
+				);
 			}
 		} catch (Exception $e) {
 			$out['prefetch_error'] = $e->getMessage();
@@ -650,12 +662,12 @@ class Editor_publish_model extends ci_model {
 	}
 
 	/**
-	 * Publish indicator DSD and/or DuckDB data to NADA.
+	 * Publish indicator DSD, DuckDB data and/or data notes to NADA.
 	 *
 	 * @param int $sid
 	 * @param int $user_id
 	 * @param int $catalog_connection_id
-	 * @param array $options publish_dsd, dsd_overwrite, publish_indicator_data
+	 * @param array $options publish_dsd, dsd_overwrite, publish_indicator_data, publish_indicator_notes
 	 * @return array
 	 */
 	public function publish_indicator_extras($sid, $user_id, $catalog_connection_id, $options = array())
@@ -667,6 +679,9 @@ class Editor_publish_model extends ci_model {
 		}
 		if (!$this->editor_nada_indicator_publish->is_indicator_project_type($project['type'])) {
 			throw new Exception('Indicator publish options apply only to indicator/timeseries projects');
+		}
+		if (!empty($project['pid'])) {
+			throw new Exception('Data, notes and the data structure cannot be published from a project version. Publish them from the main project.');
 		}
 
 		return $this->editor_nada_indicator_publish->publish_indicator_extras(

@@ -204,18 +204,20 @@ Vue.component('dialog-variable-selection', {
     template: `
         <div class="vue-dialog-component">
 
-            <v-dialog v-model="dialog" width="700" persistent>
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2 py-2">
-                        {{$t("variable_selection")}}
-                    </v-card-title>
+            <v-dialog v-model="dialog" max-width="720" persistent content-class="page-dialog variable-selection-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{$t("variable_selection")}}</div>
+                        <v-btn icon small @click="cancelDialog" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                    </div>
 
-                    <v-card-text class="pt-3 pb-0">
-                    <div>
-                        <div class="d-flex align-center mb-2" style="gap:12px;">
+                    <div class="page-dialog-body">
+                        <div class="vsel-toolbar">
                             <v-text-field
                                 v-model="search"
-                                :label="$t('search')"
+                                class="vsel-search"
+                                :placeholder="$t('search')"
+                                outlined
                                 dense
                                 hide-details
                                 clearable
@@ -223,52 +225,44 @@ Vue.component('dialog-variable-selection', {
                             ></v-text-field>
                             <v-select
                                 v-model="file_filter"
+                                class="vsel-file"
                                 :items="FileFilterItems"
                                 item-text="file_name"
                                 item-value="file_id"
-                                :label="$t('data_files')"
+                                outlined
                                 dense
                                 hide-details
-                                style="max-width:240px;"
                             ></v-select>
-                            <v-btn text small class="flex-shrink-0" :disabled="rows.length==0" @click="selectAllVisible">
-                                {{$t("select_all")}}
-                            </v-btn>
+                            <v-btn class="page-btn" outlined small :disabled="rows.length==0" @click="selectAllVisible">{{$t("select_all")}}</v-btn>
                         </div>
-                        <div class="d-flex text-caption text-muted mb-1">
-                            <span class="flex-grow-1">{{$t("variable_selection_hint")}}</span>
-                            <span v-if="total>0">{{$t("showing")}} {{rows.length}} {{$t("of")}} {{total}}</span>
+                        <div class="d-flex align-center">
+                            <p class="page-dialog-help vsel-hint flex-grow-1">{{$t("variable_selection_hint")}}</p>
+                            <span v-if="total>0" class="page-dialog-count">{{$t("showing")}} {{rows.length}} {{$t("of")}} {{total}}</span>
                         </div>
 
-                        <div class="border" style="height:400px; overflow-y:auto;" @scroll="onListScroll">
-                            <div v-if="load_error" class="text-center text-danger pa-4">{{load_error}}</div>
-                            <div v-else-if="!is_loading && rows.length==0" class="text-center text-muted pa-4">
-                                {{$t("no_matching_variables")}}
+                        <div class="vsel-list" @scroll="onListScroll">
+                            <div v-if="load_error" class="vsel-empty error--text">{{load_error}}
                             </div>
+                            <div v-else-if="!is_loading && rows.length==0" class="vsel-empty">{{$t("no_matching_variables")}}</div>
                             <div
                                 v-for="(item,index) in rows"
                                 :key="item.uid"
-                                class="d-flex align-center px-2"
-                                style="border-bottom:1px solid #e0e0e0; height:28px;"
-                                :style="{
-                                    cursor: isItemIncluded(item.uid) ? 'default' : 'pointer',
-                                    background: (isSelected(item.uid) || isItemIncluded(item.uid)) ? '#f5f5f5' : 'transparent',
-                                    opacity: isItemIncluded(item.uid) ? 0.6 : 1
-                                }"
+                                class="vsel-row"
+                                :class="{ 'is-selected': isSelected(item.uid), 'is-included': isItemIncluded(item.uid) }"
                                 @click="toggleRow(item, index, $event)"
                             >
                                 <input
                                     type="checkbox"
-                                    class="mr-2"
                                     :checked="isSelected(item.uid) || isItemIncluded(item.uid)"
                                     :disabled="isItemIncluded(item.uid)"
                                     :id="'vg-var-'+item.uid"
                                     @click.stop="toggleRow(item, index, $event)"
                                 />
-                                <label :for="'vg-var-'+item.uid" class="text-normal mb-0 flex-grow-1 text-truncate" style="cursor:inherit;" @click.prevent>
-                                    {{item.name}} — {{item.labl}}
+                                <label :for="'vg-var-'+item.uid" class="vsel-text" @click.prevent>
+                                    <span class="vsel-name">{{item.name}}</span>
+                                    <span class="vsel-label">{{item.labl}}</span>
                                 </label>
-                                <span class="text-muted ml-2">{{item.fid}}</span>
+                                <span class="vsel-fid">{{item.fid}}</span>
                             </div>
                             <div v-if="is_loading" class="d-flex align-center justify-center pa-3">
                                 <v-progress-circular indeterminate color="primary" size="20" class="mr-2"></v-progress-circular>
@@ -278,23 +272,16 @@ Vue.component('dialog-variable-selection', {
                                 <v-btn text small @click="loadMore">{{$t("load_more")}}</v-btn>
                             </div>
                         </div>
-
                     </div>
-                    </v-card-text>
 
-                    <v-card-actions>
-                    <span v-if="selection.length" class="text-caption text-muted ml-2">{{selection.length}} {{$t("selected")}}</span>
-                    <v-spacer></v-spacer>
-                    <v-btn text @click="cancelDialog">
-                        {{$t("cancel")}}
-                    </v-btn>
-                    <v-btn color="primary" text @click="applySelection">
-                        {{$t("select")}}
-                    </v-btn>
-                    </v-card-actions>
+                    <div class="page-dialog-actions">
+                        <span class="page-dialog-actions-start vsel-count" v-if="selection.length">{{$tc('variables_selected_count', selection.length, {count: selection.length})}}</span>
+                        <v-btn class="page-btn" outlined small @click="cancelDialog">{{$t("cancel")}}</v-btn>
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="!selection.length" @click="applySelection">{{$t("select")}}</v-btn>
+                    </div>
                 </v-card>
-                </v-dialog>
-
+            </v-dialog>
+        
         </div>
     `
 });

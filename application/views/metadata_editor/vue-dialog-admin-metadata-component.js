@@ -74,50 +74,50 @@ Vue.component('vue-dialog-admin-metadata-component', {
     },
     template: `
         <div class="vue-dialog-component">
+            <v-dialog v-model="dialog" max-width="520" persistent scrollable content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{$t("administrative_metadata_templates")}}</h2>
+                        <v-btn icon small class="page-dialog-close" @click="dialogClose">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-            <!-- dialog -->
-            <v-dialog v-model="dialog" width="500" height="300" persistent scrollable>
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        {{$t("administrative_metadata_templates")}}
-                    </v-card-title>
-
-                    <v-card-text>
-
-                        <div v-if="AdminMetadataTemplates.length==0">
-                            
-                            <div class="text-start">
-                                {{$t("No metadata templates available")}}
-                            </div>
+                    <div class="page-dialog-body">
+                        <div v-if="AdminMetadataTemplates.length==0" class="page-empty-state">
+                            {{$t("No metadata templates available")}}
                         </div>
 
-                        <v-simple-table>
+                        <v-simple-table v-else class="idsd-data-table admin-meta-dialog-table">
                             <template v-slot:default>
                                 <tbody>
-                                    <tr v-for="template in AdminMetadataTemplates">
-                                        <td>
-                                            <v-checkbox @click="toggleMetadata(template)" color="blue" v-model="template.is_active" :disabled="template.has_data"></v-checkbox>
+                                    <tr v-for="template in AdminMetadataTemplates" :key="template.uid">
+                                        <td style="width:44px">
+                                            <v-checkbox
+                                                @click="toggleMetadata(template)"
+                                                color="primary"
+                                                v-model="template.is_active"
+                                                :disabled="template.has_data"
+                                                dense
+                                                hide-details
+                                                class="ma-0 pa-0"
+                                            ></v-checkbox>
                                         </td>
                                         <td>
-                                            <div>{{template.name}}</div>
-                                            <div class="text-muted">{{template.description}}</div>
+                                            <div class="font-weight-medium">{{template.name}}</div>
+                                            <div v-if="template.description" class="text-caption text--secondary">{{template.description}}</div>
                                         </td>
                                     </tr>
                                 </tbody>
                             </template>
                         </v-simple-table>
-                    </v-card-text>
+                    </div>
 
-                    <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn color="primary" text @click="dialogClose">
-                        Close
-                    </v-btn>
-                    </v-card-actions>
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn" @click="dialogClose">Close</v-btn>
+                    </div>
                 </v-card>
-                </v-dialog>
-            <!-- end dialog -->
-        
+            </v-dialog>
         </div>
     `
 });

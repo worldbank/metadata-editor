@@ -34,9 +34,22 @@ $config['resumable_upload_expiry_hours'] = 1;
 | Microdata ZIP import
 |--------------------------------------------------------------------------
 |
-| microdata_zip_max_entries - Maximum total entries in a ZIP (files + folders)
 | microdata_upload_allowed_types - Allowed extensions for resumable data uploads
 |
 */
-$config['microdata_zip_max_entries'] = 100;
 $config['microdata_upload_allowed_types'] = 'dta,sav,csv,zip';
+
+/*
+|--------------------------------------------------------------------------
+| ZIP extraction limits and free disk space
+|--------------------------------------------------------------------------
+|
+| zip_max_uncompressed_size - Maximum total size of a ZIP when extracted, in bytes (0 = unlimited)
+| zip_max_files - Maximum number of files in a ZIP, not counting folders (0 = unlimited)
+| storage_min_free_space - Disk space in bytes that must stay free after extracting a ZIP,
+|   creating a project version or duplicating a project
+|
+*/
+$config['zip_max_uncompressed_size'] = 21474836480; // 20GB
+$config['zip_max_files'] = 200;
+$config['storage_min_free_space'] = 10737418240; // 10GB

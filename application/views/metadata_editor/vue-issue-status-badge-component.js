@@ -22,16 +22,16 @@ Vue.component('issue-status-badge', {
         }
     },
     computed: {
-        badgeColor() {
-            const colors = {
-                'open': 'primary',
-                'accepted': 'success',
-                'rejected': 'error',
-                'fixed': 'success',
-                'dismissed': 'grey',
-                'false_positive': 'warning'
+        badgeClass() {
+            const classes = {
+                'open': 'is-info',
+                'accepted': 'is-default',
+                'rejected': 'is-error',
+                'fixed': 'is-default',
+                'dismissed': '',
+                'false_positive': 'is-draft'
             };
-            return colors[this.status] || 'grey';
+            return classes[this.status] || '';
         },
         badgeText() {
             const key = 'status_' + this.status;
@@ -50,14 +50,9 @@ Vue.component('issue-status-badge', {
         }
     },
     template: `
-        <v-chip 
-            :color="badgeColor" 
-            :small="small"
-            outlined
-            :class="{'text-capitalize': true}"
-        >
-            <v-icon v-if="badgeIcon" left :small="small">{{ badgeIcon }}</v-icon>
+        <span class="templates-badge text-capitalize" :class="badgeClass">
+            <v-icon v-if="badgeIcon" x-small>{{ badgeIcon }}</v-icon>
             {{ badgeText }}
-        </v-chip>
+        </span>
     `
 });

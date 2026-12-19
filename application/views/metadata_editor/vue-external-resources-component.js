@@ -41,22 +41,29 @@ const VueExternalResources = Vue.component('external-resources', {
             router.push('/external-resources/import');
         },
         deleteResource: function(id) {
-            if (!confirm(this.$t("confirm_delete"))) {
-                return;
-            }
-
             const vm = this;
-            const url = CI.base_url + '/api/resources/delete/' + this.ProjectID + '/' + id;
+            const resource = (vm.ExternalResources || []).find(function(r) { return String(r.id) === String(id); });
 
-            axios.post(url)
-                .then(function(response) {
-                    vm.$store.dispatch('loadExternalResources', {dataset_id: vm.ProjectID});
-                    vm.loadProjectFiles(); // Reload files after deletion
-                })
-                .catch(function(response) {
-                    vm.errors = response;
-                    alert(vm.$t("failed_operation") + ": " + vm.errorMessageToText(response));
-                });
+            PageConfirm.ask({
+                title: vm.$t('delete_resource'),
+                message: vm.$t('confirm_delete_resource', { title: (resource && resource.title) || vm.$t('untitled') }),
+                confirmLabel: vm.$t('delete'),
+                danger: true
+            }).then(function(ok) {
+                if (!ok) {
+                    return;
+                }
+                const url = CI.base_url + '/api/resources/delete/' + vm.ProjectID + '/' + id;
+                axios.post(url)
+                    .then(function(response) {
+                        vm.$store.dispatch('loadExternalResources', {dataset_id: vm.ProjectID});
+                        vm.loadProjectFiles(); // Reload files after deletion
+                    })
+                    .catch(function(response) {
+                        vm.errors = response;
+                        alert(vm.$t("failed_operation") + ": " + vm.errorMessageToText(response));
+                    });
+            });
         },
         errorMessageToText: function(error) {
             let error_text = '';
@@ -129,13 +136,19 @@ const VueExternalResources = Vue.component('external-resources', {
                 return;
             }
 
-            const resourceCount = this.selectedResources.length;
-            const confirmMessage = this.$t("confirm_bulk_delete", { count: resourceCount });
-            
-            if (!confirm(confirmMessage)) {
-                return;
-            }
-
+            const vm = this;
+            PageConfirm.ask({
+                title: vm.$t('delete_resources'),
+                message: vm.$t('confirm_bulk_delete', { count: vm.selectedResources.length }),
+                confirmLabel: vm.$t('delete'),
+                danger: true
+            }).then(function(ok) {
+                if (ok) {
+                    vm.deleteSelectedResources();
+                }
+            });
+        },
+        deleteSelectedResources: function() {
             this.isDeleting = true;
             const vm = this;
             const idsToDelete = this.selectedResources.slice();
@@ -262,6 +275,19 @@ const VueExternalResources = Vue.component('external-resources', {
 
             return found !== undefined;
         },
+        // "Photo [pic]" -> "Photo"
+        resourceTypeLabel: function(dctype) {
+            return String(dctype || '').replace(/\s*\[[^\]]*\]\s*$/, '');
+        },
+        resourceTypeIcon: function(dctype) {
+            const m = String(dctype || '').match(/\[([^\]]+)\]\s*$/);
+            const code = (m ? m[1] : String(dctype || '')).toLowerCase();
+            const icons = { pic: 'mdi-image-outline', web: 'mdi-link-variant', dat: 'mdi-database-outline',
+                vid: 'mdi-video-outline', aud: 'mdi-volume-high', prg: 'mdi-code-braces', map: 'mdi-map-outline',
+                tbl: 'mdi-table', ques: 'mdi-clipboard-text-outline' };
+            for (const k in icons) { if (code.indexOf(k) === 0) { return icons[k]; } }
+            return 'mdi-file-document-outline';
+        },
         isMicrodataDctype: function(dctype) {
             return dctype && String(dctype).indexOf('dat/micro') !== -1;
         },
@@ -367,12 +393,20 @@ const VueExternalResources = Vue.component('external-resources', {
             return this.ExternalResources.map((resource, index) => ({ resource, index }));
         },
         microdataResourceRows() {
+            // Only microdata projects get a separate microdata section;
+            // elsewhere dat/micro resources are listed with the rest.
+            if (!this.isMicrodataProject) {
+                return [];
+            }
             const vm = this;
             return this.resourceRows.filter(function(row) {
                 return vm.isMicrodataDctype(row.resource.dctype);
             });
         },
         otherResourceRows() {
+            if (!this.isMicrodataProject) {
+                return this.resourceRows;
+            }
             const vm = this;
             return this.resourceRows.filter(function(row) {
                 return !vm.isMicrodataDctype(row.resource.dctype);
@@ -385,77 +419,65 @@ const VueExternalResources = Vue.component('external-resources', {
     template: `
         <div class="external-resources container-fluid pt-5 mt-5">
 
-            <v-card>
-                <v-card-title>
-                    {{$t("external_resources")}} 
-                    <v-chip small color="primary" class="ml-2">{{ExternalResources.length}}</v-chip>
-                </v-card-title>
-                <v-card-subtitle>
-                    <v-row>
-                        <v-col md="4">
-                            <v-btn v-if="showBulkActions" color="error" small outlined @click="bulkDeleteResources" :disabled="isDeleting">
-                                <i class="fas fa-trash-alt"></i> 
-                                {{isDeleting ? $t("deleting") : $t("delete_selected") + ' (' + selectedResources.length + ')'}}
-                            </v-btn>
-                        </v-col>
-                        <v-col md="8" class="mb-2">
-                            <div class="float-right d-flex align-center">
-                                <v-btn color="primary" outlined small @click="addResource" class="mr-1">
-                                    <v-icon small left>mdi-plus</v-icon>{{$t("create_resource")}}
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div>
+                        <h5 class="page-card-title">{{$t("external_resources")}}</h5>
+                        <div class="page-card-sub">{{ExternalResources.length}} {{ExternalResources.length === 1 ? 'resource' : 'resources'}}</div>
+                    </div>
+                    <div class="page-card-actions">
+                        <v-btn v-if="showBulkActions" class="page-btn page-btn-danger" small outlined @click="bulkDeleteResources" :disabled="isDeleting">
+                            <v-icon small left>mdi-delete-outline</v-icon>
+                            {{isDeleting ? $t("deleting") : $t("delete_selected") + ' (' + selectedResources.length + ')'}}
+                        </v-btn>
+                        <v-btn class="page-btn" outlined small @click="addResource">
+                            <v-icon small left>mdi-plus</v-icon>{{$t("create_resource")}}
+                        </v-btn>
+                        <v-menu offset-y left>
+                            <template v-slot:activator="{ on, attrs }">
+                                <v-btn class="page-btn page-btn-icon" outlined small v-bind="attrs" v-on="on" :aria-label="$t('more_options')">
+                                    <v-icon small>mdi-dots-horizontal</v-icon>
                                 </v-btn>
-                                <v-menu offset-y left>
-                                    <template v-slot:activator="{ on, attrs }">
-                                        <v-btn color="primary" outlined small icon v-bind="attrs" v-on="on">
-                                            <v-icon small>mdi-dots-vertical</v-icon>
-                                        </v-btn>
-                                    </template>
-                                    <v-list dense>
-                                        <v-list-item v-if="canGenerateMicrodata" @click="goGenerateMicrodata()">
-                                            <v-list-item-icon><v-icon small>mdi-database-export</v-icon></v-list-item-icon>
-                                            <v-list-item-title>{{$t("generate_microdata_resource")}}</v-list-item-title>
-                                        </v-list-item>
-                                        <v-list-item @click="importResource">
-                                            <v-list-item-icon><v-icon small>mdi-file-upload</v-icon></v-list-item-icon>
-                                            <v-list-item-title>{{$t("import_resources")}}</v-list-item-title>
-                                        </v-list-item>
-                                        <v-list-item :to="'/files'">
-                                            <v-list-item-icon><v-icon small>mdi-folder-open</v-icon></v-list-item-icon>
-                                            <v-list-item-title>{{$t("file_manager")}}</v-list-item-title>
-                                        </v-list-item>
-                                    </v-list>
-                                </v-menu>
-                            </div>
-                        </v-col>
-                    </v-row>
-                </v-card-subtitle>
-            <v-card-text>
+                            </template>
+                            <v-list dense>
+                                <v-list-item v-if="canGenerateMicrodata" @click="goGenerateMicrodata()">
+                                    <v-list-item-icon><v-icon small>mdi-database-export</v-icon></v-list-item-icon>
+                                    <v-list-item-title>{{$t("generate_microdata_resource")}}</v-list-item-title>
+                                </v-list-item>
+                                <v-list-item @click="importResource">
+                                    <v-list-item-icon><v-icon small>mdi-file-upload</v-icon></v-list-item-icon>
+                                    <v-list-item-title>{{$t("import_resources")}}</v-list-item-title>
+                                </v-list-item>
+                            </v-list>
+                        </v-menu>
+                    </div>
+                </div>
+            <v-card-text class="page-card-body">
                 <external-resources-edit v-if="ActiveResourceIndex" :index="ActiveResourceIndex"/>
                 <div v-else>
                     <div v-if="isMicrodataProject && (microdataResourceRows.length > 0 || DataFiles.length > 0)" class="mb-4">
-                        <div class="d-flex align-center mb-2">
-                            <strong>{{$t("microdata_resources")}}</strong>
-                            <v-chip x-small class="ml-2">{{ microdataResourceRows.length }}</v-chip>
+                        <div class="page-group-title">
+                            {{$t("microdata_resources")}} <span class="page-group-count">{{ microdataResourceRows.length }}</span>
                         </div>
                         <div
                             v-if="microdataResourceRows.length === 0 && DataFiles.length > 0"
-                            class="grey lighten-4 border rounded pa-4 mb-6 d-flex align-start"
+                            class="page-hint"
                         >
-                            <v-icon color="primary" class="mr-3 mt-1">mdi-database-export</v-icon>
+                            <v-icon class="page-hint-icon">mdi-database-export</v-icon>
                             <div>
-                                <div class="text-body-1">{{ $t('microdata_resources_empty_hint') }}</div>
+                                <div>{{ $t('microdata_resources_empty_hint') }}</div>
                                 <v-btn
                                     v-if="canGenerateMicrodata"
-                                    color="primary"
+                                    class="page-btn mt-2"
                                     outlined
                                     small
-                                    class="mt-3"
                                     @click="goGenerateMicrodata()"
                                 >
                                     {{ $t('generate_microdata_resource') }}
                                 </v-btn>
                             </div>
                         </div>
-                        <table v-if="microdataResourceRows.length > 0" class="table table-striped mb-4">
+                        <table v-if="microdataResourceRows.length > 0" class="table page-table mb-4">
                             <thead>
                                 <tr>
                                     <th width="50">
@@ -482,8 +504,8 @@ const VueExternalResources = Vue.component('external-resources', {
                                         ></v-checkbox>
                                     </td>
                                     <td>
-                                        <i class="fas fa-file-alt"></i>
-                                        <router-link class="nav-item" :to="'/external-resources/' + row.resource.id">{{row.resource.title}}</router-link>
+                                        <v-icon small class="page-table-icon mr-1">{{resourceTypeIcon(row.resource.dctype)}}</v-icon>
+                                        <router-link class="page-table-link" :to="'/external-resources/' + row.resource.id">{{row.resource.title}}</router-link>
                                         <v-chip v-if="isGeneratedResource(row.resource)" x-small class="ml-1">{{ $t('generated') || 'Generated' }}</v-chip>
                                         <v-chip
                                             v-if="stalenessLabel(row.resource.id)"
@@ -492,7 +514,7 @@ const VueExternalResources = Vue.component('external-resources', {
                                             text-color="white"
                                             class="ml-1"
                                         >{{ stalenessLabel(row.resource.id).text }}</v-chip>
-                                        <div class="text-small text-secondary">
+                                        <div class="page-table-sub">
                                             <v-icon
                                                 v-if="!isValidUrl(row.resource.filename) && row.resource.filename && fileExists(row.resource.filename) === true"
                                                 x-small color="success" style="margin-right:4px;">mdi-check-circle</v-icon>
@@ -502,12 +524,12 @@ const VueExternalResources = Vue.component('external-resources', {
                                             <span>{{row.resource.filename}}</span>
                                         </div>
                                     </td>
-                                    <td>{{row.resource.dctype}}</td>
+                                    <td :title="row.resource.dctype">{{resourceTypeLabel(row.resource.dctype)}}</td>
                                     <td>{{momentDateUnix(row.resource.changed)}}</td>
                                     <td>
                                         <v-menu offset-y>
                                             <template v-slot:activator="{ on, attrs }">
-                                                <v-btn small icon v-on="on" v-bind="attrs" :title="$t('more_options')" color="primary">
+                                                <v-btn small icon v-on="on" v-bind="attrs" :title="$t('more_options')">
                                                     <v-icon>mdi-dots-vertical</v-icon>
                                                 </v-btn>
                                             </template>
@@ -538,18 +560,17 @@ const VueExternalResources = Vue.component('external-resources', {
                     </div>
 
                     <div>
-                        <div class="d-flex align-center mb-2">
-                            <strong>{{ $t('external_resources') }}</strong>
-                            <v-chip x-small class="ml-2">{{ otherResourceRows.length }}</v-chip>
+                        <div class="page-group-title" v-if="isMicrodataProject && (microdataResourceRows.length > 0 || DataFiles.length > 0)">
+                            {{ $t('external_resources') }} <span class="page-group-count">{{ otherResourceRows.length }}</span>
                         </div>
                         <div
                             v-if="otherResourceRows.length === 0"
-                            class="grey lighten-4 border rounded pa-4 mb-6 d-flex align-start"
+                            class="page-empty-state"
                         >
-                            <v-icon color="grey" class="mr-3 mt-1">mdi-file-document-outline</v-icon>
-                            <div class="text-body-1">{{ $t('no_external_resources_found') }}</div>
+                            <v-icon size="40">mdi-file-document-multiple-outline</v-icon>
+                            <div>{{ $t('no_external_resources_found') }}</div>
                         </div>
-                        <table v-if="otherResourceRows.length > 0" class="table table-striped">
+                        <table v-if="otherResourceRows.length > 0" class="table page-table">
                             <thead>
                                 <tr>
                                     <th width="50">
@@ -576,9 +597,9 @@ const VueExternalResources = Vue.component('external-resources', {
                                         ></v-checkbox>
                                     </td>
                                     <td>
-                                        <i class="fas fa-file-alt"></i>
-                                        <router-link class="nav-item" :to="'/external-resources/' + row.resource.id">{{row.resource.title}}</router-link>
-                                        <div class="text-small text-secondary">
+                                        <v-icon small class="page-table-icon mr-1">{{resourceTypeIcon(row.resource.dctype)}}</v-icon>
+                                        <router-link class="page-table-link" :to="'/external-resources/' + row.resource.id">{{row.resource.title}}</router-link>
+                                        <div class="page-table-sub">
                                             <v-icon
                                                 v-if="!isValidUrl(row.resource.filename) && row.resource.filename && fileExists(row.resource.filename) === true"
                                                 x-small color="success" style="margin-right:4px;">mdi-check-circle</v-icon>
@@ -588,12 +609,12 @@ const VueExternalResources = Vue.component('external-resources', {
                                             <span>{{row.resource.filename}}</span>
                                         </div>
                                     </td>
-                                    <td>{{row.resource.dctype}}</td>
+                                    <td :title="row.resource.dctype">{{resourceTypeLabel(row.resource.dctype)}}</td>
                                     <td>{{momentDateUnix(row.resource.changed)}}</td>
                                     <td>
                                         <v-menu offset-y>
                                             <template v-slot:activator="{ on, attrs }">
-                                                <v-btn small icon v-on="on" v-bind="attrs" :title="$t('more_options')" color="primary">
+                                                <v-btn small icon v-on="on" v-bind="attrs" :title="$t('more_options')">
                                                     <v-icon>mdi-dots-vertical</v-icon>
                                                 </v-btn>
                                             </template>

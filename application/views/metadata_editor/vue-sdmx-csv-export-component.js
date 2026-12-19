@@ -179,89 +179,100 @@ Vue.component('sdmx-csv-export-options', {
         }
     },
     template: `
-        <div class="import-options-component mt-5 p-3">
-            <v-card>
-                <v-card-title>
-                    <v-icon left>mdi-file-document-arrow-right-outline</v-icon>
-                    {{$t("Export SDMX CSV")}}
-                </v-card-title>
-                <v-card-subtitle>{{$t("sdmx_csv_export_note")}}</v-card-subtitle>
-            
-                <v-card-text>
-                
-                <v-expansion-panels multiple v-model="panels">
-                    <v-expansion-panel>
-                        <v-expansion-panel-header>
-                            {{$t("SDMX Parameters")}}
-                        </v-expansion-panel-header>
-                        <v-expansion-panel-content>
-                            <div class="mb-4">
-                                <table class="table table-sm table-bordered table-hover table-striped mb-0 pb-0" style="font-size:small;">
-                                    <tr>
-                                        <th>{{$t("option")}}</th>
-                                        <th>{{$t("value")}}</th>
-                                    </tr>
-                                    <template v-for="(kv,kv_key) in export_options">                                            
-                                    <tr>
-                                        <td>
-                                            {{kv.title}}
-                                            <span v-if="kv.required" class="required-label"> * </span>
-                                        </td>
-                                        <td>
-                                            <input v-if="kv.type === 'text'" 
-                                                   type="text" 
-                                                   class="form-control" 
-                                                   v-model="kv.value"
-                                                   :placeholder="kv.title"
-                                                   :required="kv.required"/>
-                                            <select v-if="kv.type === 'dropdown'" 
-                                                    class="form-control" 
-                                                    v-model="kv.value"
-                                                    :required="kv.required">
-                                                <option v-for="(enum_val,enum_key) in kv.enum" v-bind:value="enum_key">
-                                                    {{ enum_val }}
-                                                </option>
-                                            </select>
-                                        </td>
-                                    </tr>                                            
-                                    </template>
-                                </table>
-                                
-                                <div class="mt-4">
-                                    <label class="form-label">{{$t("dimensions")}}</label>
-                                    <div class="text-muted small mb-2">{{$t("sdmx_dimensions_description")}}</div>
-                                    <table-grid-component 
-                                        v-model="dimensions" 
-                                        :columns="dimensionColumns"
-                                        class="border elevation-1"
-                                    >
-                                    </table-grid-component>
-                                </div>
-                            </div>
-                        </v-expansion-panel-content>
-                    </v-expansion-panel>
-                </v-expansion-panels>
-
-                <div class="mb-3 mt-4">
-                    <v-checkbox
-                        v-model="inline_export"
-                        :label="$t('Export as inline display')"
-                        color="primary"
-                    ></v-checkbox>
+        <div class="import-options-component sdmx-csv-export-page container-fluid pt-5 mt-5 mb-5 pb-5">
+            <v-card class="page-card section-form">
+                <div class="page-card-head">
+                    <div>
+                        <h1 class="page-card-title">
+                            <v-icon class="page-card-title-icon">mdi-file-document-arrow-right-outline</v-icon>
+                            {{$t("Export SDMX CSV")}}
+                        </h1>
+                        <div v-if="$t('sdmx_csv_export_note')" class="page-card-sub">{{$t("sdmx_csv_export_note")}}</div>
+                    </div>
                 </div>
 
-                <v-btn color="primary" @click="onExportOptions()">
-                    <v-icon left>mdi-download</v-icon>
-                    {{$t("export_csv")}}
-                </v-btn>
-                
-                <v-btn color="secondary" @click="resetExportOptions()" class="ml-2">
-                    <v-icon left>mdi-refresh</v-icon>
-                    {{$t("reset_options")}}
-                </v-btn>
+                <div class="pa-5">
+                    <v-expansion-panels multiple v-model="panels" flat>
+                        <v-expansion-panel>
+                            <v-expansion-panel-header>
+                                <span class="pissues-panel-title">{{$t("SDMX Parameters")}}</span>
+                            </v-expansion-panel-header>
+                            <v-expansion-panel-content>
+                                <v-simple-table class="idsd-data-table sdmx-params-table">
+                                    <template v-slot:default>
+                                        <thead>
+                                            <tr>
+                                                <th class="text-left" style="width: 240px;">{{$t("option")}}</th>
+                                                <th class="text-left">{{$t("value")}}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="(kv, kv_key) in export_options" :key="kv_key">
+                                                <td class="font-weight-medium">
+                                                    {{kv.title}}
+                                                    <span v-if="kv.required" class="sdmx-required">*</span>
+                                                </td>
+                                                <td>
+                                                    <input
+                                                        v-if="kv.type === 'text'"
+                                                        type="text"
+                                                        class="form-control"
+                                                        v-model="kv.value"
+                                                        :placeholder="kv.title"
+                                                        :required="kv.required"
+                                                    />
+                                                    <select
+                                                        v-if="kv.type === 'dropdown'"
+                                                        class="form-control"
+                                                        v-model="kv.value"
+                                                        :required="kv.required"
+                                                    >
+                                                        <option v-for="(enum_val, enum_key) in kv.enum" :key="enum_key" v-bind:value="enum_key">
+                                                            {{ enum_val }}
+                                                        </option>
+                                                    </select>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </template>
+                                </v-simple-table>
 
-                </v-card-text>
+                                <div class="mt-4">
+                                    <label class="pissues-field-label">{{$t("dimensions")}}</label>
+                                    <div class="page-card-sub mb-2">{{$t("sdmx_dimensions_description")}}</div>
+                                    <table-grid-component
+                                        v-model="dimensions"
+                                        :columns="dimensionColumns"
+                                        class="elevation-1"
+                                    ></table-grid-component>
+                                </div>
+                            </v-expansion-panel-content>
+                        </v-expansion-panel>
+                    </v-expansion-panels>
+
+                    <div class="mt-4">
+                        <v-checkbox
+                            v-model="inline_export"
+                            :label="$t('Export as inline display')"
+                            color="primary"
+                            dense
+                            hide-details
+                            class="ma-0 pa-0"
+                        ></v-checkbox>
+                    </div>
+                </div>
+
+                <div class="pissues-form-actions">
+                    <v-btn outlined small class="page-btn" @click="resetExportOptions()">
+                        <v-icon left small>mdi-refresh</v-icon>
+                        {{$t("reset_options")}}
+                    </v-btn>
+                    <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="onExportOptions()">
+                        <v-icon left small>mdi-download</v-icon>
+                        {{$t("export_csv")}}
+                    </v-btn>
+                </div>
             </v-card>
-        </div>          
+        </div>
     `    
 });

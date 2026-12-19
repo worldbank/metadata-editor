@@ -214,38 +214,39 @@ Vue.component('variable-edit-documentation', {
                     <v-navigation-drawer
                         v-model="drawer"
                         :mini-variant.sync="drawer_mini" permanent bottom>
-                        <v-list-item class="px-2">
-                            <v-app-bar-nav-icon></v-app-bar-nav-icon>
-                                <v-list-item-title>{{$t('settings')}}</v-list-item-title>                            
-                                <v-btn icon @click.stop="drawer_mini = !drawer_mini">
-                                    <v-icon>mdi-chevron-left</v-icon>
-                                </v-btn>
-                        </v-list-item>                            
-                        <v-divider></v-divider>                            
-                        <v-list dense v-if="!drawer_mini">
-                        <v-list-item
-                            v-for="section in VariableTemplate.items" :key="section.key" link>
-                            <v-list-item-content>
-                             <template v-if="section.type=='section'">
-                                <v-list-item-title>{{ section.title }}</v-list-item-title>
-                            
-                                <div v-for="subitem in section.items" :key="subitem.key">
-                                    <input type="checkbox" :checked="isItemEnabled(subitem.key)" @change="toggleItem(subitem.key)"/> {{subitem.title}}
-                                </div>
-                            </template>
+                        <div class="variable-doc-fields-head">
+                            <v-icon small v-if="drawer_mini">mdi-tune-variant</v-icon>
                             <template v-else>
-                                <div>
-                                <input type="checkbox" :checked="isItemEnabled(section.key)" @change="toggleItem(section.key)"/> {{section.title}}
-                                </div>
+                                <span class="variable-doc-fields-title">{{$t('documentation_fields')}}</span>
+                                <v-btn icon x-small @click.stop="drawer_mini = !drawer_mini" :aria-label="$t('collapse')">
+                                    <v-icon small>mdi-chevron-left</v-icon>
+                                </v-btn>
                             </template>
-                            </v-list-item-content>
-                        </v-list-item>
-                        </v-list>                        
+                        </div>
+                        <div class="variable-doc-fields" v-if="!drawer_mini">
+                            <template v-for="section in VariableTemplate.items">
+                                <template v-if="section.type=='section'">
+                                    <div class="variable-doc-fields-group" :key="'g-' + section.key">{{ section.title }}</div>
+                                    <label class="variable-doc-field" v-for="subitem in section.items" :key="subitem.key">
+                                        <input type="checkbox" :checked="isItemEnabled(subitem.key)" @change="toggleItem(subitem.key)"/>
+                                        <span>{{subitem.title}}</span>
+                                    </label>
+                                </template>
+                                <label v-else class="variable-doc-field" :key="section.key">
+                                    <input type="checkbox" :checked="isItemEnabled(section.key)" @change="toggleItem(section.key)"/>
+                                    <span>{{section.title}}</span>
+                                </label>
+                            </template>
+                        </div>
                     </v-navigation-drawer>                        
                 </template>
                 </div>
 
-                <div class="col">
+                <div class="col section-form">
+
+                    <div class="variable-doc-toolbar">
+                        <field-help-toggle></field-help-toggle>
+                    </div>
 
                     <div v-for="(column,idx_col) in variable_template_enabled.items" scope="row" :key="column.key" >
                         <template v-if="column.type=='section'">

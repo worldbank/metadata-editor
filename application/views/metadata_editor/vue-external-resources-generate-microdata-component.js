@@ -437,40 +437,41 @@ const VueExternalResourcesGenerateMicrodata = Vue.component('external-resources-
         }
     },
     template: `
-        <div class="external-resources-generate-microdata container-fluid pt-5 mt-5">
-            <v-card>
-                <v-card-title class="d-flex justify-space-between align-center pb-0">
-                    <div>{{ pageTitle }}</div>
-                    <div>
-                        <v-btn v-if="state !== 'running'" small text @click="cancel">{{ $t('cancel') }}</v-btn>
+        <div class="external-resources-generate-microdata container-fluid pt-5 mt-5 mb-5 pb-5">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div class="d-flex align-center" style="gap: 10px; min-width: 0;">
+                        <v-btn v-if="state !== 'running'" outlined small class="page-btn page-btn-icon" @click="cancel" :title="$t('Back')">
+                            <v-icon small>mdi-arrow-left</v-icon>
+                        </v-btn>
+                        <div style="min-width: 0;">
+                            <h1 class="page-card-title">{{ pageTitle }}</h1>
+                            <div class="page-card-sub">{{ $t('microdata_generate_page_description') }}</div>
+                        </div>
                     </div>
-                </v-card-title>
-                <v-card-subtitle class="pt-3 pb-4" style="line-height: 1.5;">
-                    {{ $t('microdata_generate_page_description') }}
-                </v-card-subtitle>
+                </div>
 
-                <v-card-text>
-                    <v-alert v-if="dataFiles.length === 0" type="warning" dense outlined>
+                <div class="pa-5">
+                    <v-alert v-if="dataFiles.length === 0" type="warning" dense text class="mb-0">
                         {{ $t('microdata_no_data_files') || 'No data files in this project.' }}
                     </v-alert>
 
                     <template v-if="state === 'config' && dataFiles.length > 0">
-                        <v-alert v-if="info_message" type="info" dense outlined class="mb-4">
+                        <v-alert v-if="info_message" type="info" dense text class="mb-4">
                             <div>{{ info_message }}</div>
                             <v-btn
                                 v-if="exists_resource && exists_resource.id"
+                                outlined
                                 small
-                                text
-                                color="primary"
-                                class="mt-2 px-0"
+                                class="page-btn mt-2"
                                 @click="goToExistingResource"
                             >{{ $t('view_existing_resource') || 'View existing resource' }}</v-btn>
                         </v-alert>
-                        <v-alert v-if="error_message" type="error" dense class="mb-4">{{ error_message }}</v-alert>
+                        <v-alert v-if="error_message" type="error" dense text class="mb-4">{{ error_message }}</v-alert>
 
-                        <div class="mb-4 d-flex flex-wrap align-center" style="gap: 16px;">
-                            <div style="min-width: 200px; flex: 1; max-width: 320px;">
-                                <label class="text-body-2 font-weight-medium d-block mb-1">{{ $t('microdata_output_format') || 'Output format' }}</label>
+                        <div class="d-flex flex-wrap align-start" style="gap: 16px;">
+                            <div style="min-width: 200px; flex: 1; max-width: 300px;">
+                                <label class="pissues-field-label">{{ $t('microdata_output_format') || 'Output format' }}</label>
                                 <v-select
                                     v-model="export_format"
                                     :items="available_formats"
@@ -480,10 +481,11 @@ const VueExternalResourcesGenerateMicrodata = Vue.component('external-resources-
                                     outlined
                                     dense
                                     hide-details
+                                    class="page-field"
                                 ></v-select>
                             </div>
                             <div v-if="export_format === 'dta'" style="min-width: 140px; max-width: 180px;">
-                                <label class="text-body-2 font-weight-medium d-block mb-1">{{ $t('stata_version') || 'Stata version' }}</label>
+                                <label class="pissues-field-label">{{ $t('stata_version') || 'Stata version' }}</label>
                                 <v-select
                                     v-model="stata_version"
                                     :items="stata_version_options"
@@ -493,62 +495,67 @@ const VueExternalResourcesGenerateMicrodata = Vue.component('external-resources-
                                     outlined
                                     dense
                                     hide-details
+                                    class="page-field"
                                 ></v-select>
                             </div>
                         </div>
-                        <div class="text-caption text--secondary mb-4">
+                        <div class="page-card-sub mt-2 mb-4">
                             {{ $t('microdata_output_format_hint') }}
                         </div>
 
-                        <div class="mb-2">
-                            <label class="text-body-1 font-weight-medium mb-0">
+                        <div class="d-flex align-center mb-2">
+                            <label class="pissues-field-label mb-0">
                                 {{ $t('microdata_data_files') || 'Data files' }}
-                                <span class="text-caption text--secondary ml-2">({{ selected_file_ids.length }} / {{ dataFiles.length }} {{ $t('selected') || 'selected' }})</span>
                             </label>
+                            <span class="data-explorer-range ml-2">
+                                ({{ selected_file_ids.length }} / {{ dataFiles.length }} {{ $t('selected') || 'selected' }})
+                            </span>
                         </div>
-                        <div class="border rounded mb-4" style="max-height: 360px; overflow-y: auto;">
-                            <table class="table table-sm table-striped mb-0">
-                                <thead class="bg-light" style="position: sticky; top: 0; z-index: 1;">
+
+                        <v-simple-table fixed-header class="idsd-data-table er-gen-table mb-4">
+                            <template v-slot:default>
+                                <thead>
                                     <tr>
-                                        <th>{{ $t('id') || 'ID' }}</th>
-                                        <th style="width: 48px;">
+                                        <th class="text-left" style="width: 90px;">{{ $t('id') || 'ID' }}</th>
+                                        <th class="text-left" style="width: 44px;">
                                             <v-checkbox
                                                 :value="allFilesSelected"
                                                 :indeterminate="someFilesSelected"
                                                 @change="toggleSelectAllFiles"
                                                 :disabled="!isProjectEditable"
-                                                hide-details dense class="mt-0"
+                                                color="primary"
+                                                hide-details dense class="ma-0 pa-0"
                                             ></v-checkbox>
                                         </th>
-                                        <th>{{ $t('file') || 'File' }}</th>
-                                        <th>{{ $t('microdata_original_column') || 'Original' }}</th>
-                                        <th>{{ $t('microdata_options') || 'Options' }}</th>
+                                        <th class="text-left">{{ $t('file') || 'File' }}</th>
+                                        <th class="text-left">{{ $t('microdata_original_column') || 'Original' }}</th>
+                                        <th class="text-left">{{ $t('microdata_options') || 'Options' }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <tr v-for="file in dataFiles" :key="file.file_id">
-                                        <td class="text-nowrap">{{ file.file_id }}</td>
+                                        <td class="text-no-wrap"><code class="schemas-code">{{ file.file_id }}</code></td>
                                         <td>
                                             <v-checkbox
                                                 v-model="selected_file_ids"
                                                 :value="file.file_id"
                                                 :disabled="!isProjectEditable"
-                                                hide-details dense class="mt-0"
+                                                color="primary"
+                                                hide-details dense class="ma-0 pa-0"
                                             ></v-checkbox>
                                         </td>
                                         <td>{{ file.file_name || file.file_id }}</td>
-                                        <td class="text-nowrap">
+                                        <td class="text-no-wrap">
                                             <div>{{ originalFormatLabel(file) }}</div>
                                             <div v-if="originalSizeLabel(file)" class="text-caption text--secondary">{{ originalSizeLabel(file) }}</div>
                                         </td>
-                                        <td style="min-width: 180px;">
+                                        <td style="min-width: 190px;">
                                             <template v-if="selected_file_ids.indexOf(file.file_id) === -1">
-                                                <span class="text-caption text--secondary">—</span>
+                                                <span class="text--secondary">—</span>
                                             </template>
                                             <template v-else-if="canUseOriginal(file) && !generateOnlyFormat">
                                                 <select
-                                                    class="form-control form-control-sm form-field-dropdown"
-                                                    style="min-width: 160px; max-width: 220px;"
+                                                    class="form-control er-gen-select"
                                                     :value="file_modes[file.file_id] || 'generate'"
                                                     @change="setFileMode(file.file_id, $event.target.value)"
                                                     :disabled="!isProjectEditable"
@@ -559,22 +566,23 @@ const VueExternalResourcesGenerateMicrodata = Vue.component('external-resources-
                                                         :value="opt.value"
                                                     >{{ opt.label }}</option>
                                                 </select>
-                                                <div v-if="versionMismatch(file) && file_modes[file.file_id] === 'original'" class="text-caption warning--text mt-1">
+                                                <div v-if="versionMismatch(file) && file_modes[file.file_id] === 'original'" class="er-gen-warn mt-1">
                                                     {{ $t('microdata_version_mismatch') }}
                                                 </div>
                                             </template>
                                         </td>
                                     </tr>
                                 </tbody>
-                            </table>
-                        </div>
+                            </template>
+                        </v-simple-table>
 
                         <v-checkbox
                             v-if="showZipOption"
                             v-model="zip_option"
                             :label="zipCheckboxLabel"
                             :disabled="!isProjectEditable || zipRequired"
-                            hide-details dense class="mt-0 mb-2 v-font-weight-normal"
+                            color="primary"
+                            hide-details dense class="mt-0 mb-2 er-gen-check"
                         ></v-checkbox>
 
                         <v-checkbox
@@ -582,7 +590,8 @@ const VueExternalResourcesGenerateMicrodata = Vue.component('external-resources-
                             v-model="overwrite"
                             :label="$t('microdata_overwrite_existing') || 'Replace existing resource for this format'"
                             :disabled="!isProjectEditable"
-                            hide-details dense class="mt-0 mb-2 v-font-weight-normal"
+                            color="primary"
+                            hide-details dense class="mt-0 mb-2 er-gen-check"
                         ></v-checkbox>
 
                         <v-checkbox
@@ -590,43 +599,52 @@ const VueExternalResourcesGenerateMicrodata = Vue.component('external-resources-
                             v-model="refresh_description"
                             :label="$t('microdata_refresh_description') || 'Refresh description from data files'"
                             :disabled="!isProjectEditable"
-                            hide-details dense class="mt-0 mb-2 v-font-weight-normal"
+                            color="primary"
+                            hide-details dense class="mt-0 mb-0 er-gen-check"
                         ></v-checkbox>
-
-                        <div class="mt-4">
-                            <v-btn
-                                color="primary"
-                                :disabled="!isProjectEditable || dataFiles.length === 0"
-                                @click="startGenerate"
-                            >
-                                {{ isRegenerate ? ($t('regenerate') || 'Regenerate') : ($t('generate') || 'Generate') }}
-                            </v-btn>
-                            <v-btn class="ml-2" text @click="cancel">{{ $t('cancel') }}</v-btn>
-                        </div>
                     </template>
 
                     <template v-if="state === 'running'">
-                        <div class="text-center py-8">
-                            <v-progress-circular indeterminate color="primary" size="48" class="mb-4"></v-progress-circular>
-                            <div class="text-body-1">{{ progress_message }}</div>
-                            <div class="text-caption text--secondary mt-2">{{ $t('microdata_generate_wait') || 'This may take several minutes.' }}</div>
+                        <div class="er-gen-running">
+                            <v-progress-circular indeterminate color="primary" size="40" width="3" class="mb-3"></v-progress-circular>
+                            <div class="pissues-body-title">{{ progress_message }}</div>
+                            <div class="page-card-sub mt-1">{{ $t('microdata_generate_wait') || 'This may take several minutes.' }}</div>
                         </div>
                     </template>
 
                     <template v-if="state === 'done'">
-                        <v-alert :type="result && result.status === 'exists' ? 'info' : 'success'" dense class="mb-4">
+                        <v-alert :type="result && result.status === 'exists' ? 'info' : 'success'" dense text class="mb-4">
                             {{ progress_message }}
                         </v-alert>
-                        <div v-if="result && result.resource" class="text-body-1 mb-4">
-                            <strong>{{ result.resource.title }}</strong>
-                            <div class="text-caption text--secondary">{{ result.resource.filename }}</div>
+                        <div v-if="result && result.resource" class="ir-stat">
+                            <div class="ir-meta-value font-weight-medium">{{ result.resource.title }}</div>
+                            <div v-if="result.resource.filename" class="mt-1">
+                                <code class="schemas-code">{{ result.resource.filename }}</code>
+                            </div>
                         </div>
-                        <v-btn color="primary" @click="goToResource">
-                            {{ $t('view_resource') || 'View resource' }}
-                        </v-btn>
-                        <v-btn class="ml-2" text @click="cancel">{{ $t('back_to_list') || 'Back to list' }}</v-btn>
                     </template>
-                </v-card-text>
+                </div>
+
+                <div v-if="state === 'config' && dataFiles.length > 0" class="pissues-form-actions">
+                    <v-btn outlined small class="page-btn" @click="cancel">{{ $t('cancel') }}</v-btn>
+                    <v-btn
+                        color="primary"
+                        small
+                        depressed
+                        class="page-btn page-btn-primary"
+                        :disabled="!isProjectEditable || dataFiles.length === 0"
+                        @click="startGenerate"
+                    >
+                        {{ isRegenerate ? ($t('regenerate') || 'Regenerate') : ($t('generate') || 'Generate') }}
+                    </v-btn>
+                </div>
+
+                <div v-if="state === 'done'" class="pissues-form-actions">
+                    <v-btn outlined small class="page-btn" @click="cancel">{{ $t('back_to_list') || 'Back to list' }}</v-btn>
+                    <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="goToResource">
+                        {{ $t('view_resource') || 'View resource' }}
+                    </v-btn>
+                </div>
             </v-card>
         </div>
     `

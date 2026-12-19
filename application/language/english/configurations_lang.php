@@ -122,7 +122,7 @@ $lang['analytics_config_file_note']="These settings are read-only and configured
 $lang['yes']="Yes";
 $lang['no']="No";
 
-$lang['support_and_updates']="Support &amp; Updates";
+$lang['support_and_updates']="Support & Updates";
 $lang['installed_version']="Installed version";
 $lang['latest_version']="Latest version";
 $lang['check_for_updates']="Check for updates";
@@ -131,7 +131,7 @@ $lang['view_release']="View release";
 $lang['up_to_date']="You are running the latest version";
 $lang['update_check_failed']="Could not check for updates (network error or API rate limit)";
 $lang['support']="Support";
-$lang['github_releases']="GitHub releases &amp; changelog";
+$lang['github_releases']="GitHub releases & changelog";
 
 
 /* End of file configurations_lang.php */

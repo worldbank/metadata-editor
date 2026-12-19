@@ -12,6 +12,8 @@ class ProjectPackage
 
 	const INDICATOR_DATA_FILENAME = 'indicator_data.csv';
 
+	const INDICATOR_NOTES_FILENAME = 'indicator_notes.csv';
+
 	const LEGACY_INDICATOR_UPLOAD_FILENAME = 'indicator_staging_upload.csv';
 
 	const INDICATOR_FILE_ID = 'INDICATOR_DATA';
@@ -81,10 +83,17 @@ class ProjectPackage
 			} catch (Exception $e) {
 				log_message('error', 'ProjectPackage: ensure indicator_data.csv failed for sid ' . $sid . ': ' . $e->getMessage());
 			}
+
+			try {
+				$this->write_indicator_notes_csv($sid, $project_folder);
+			} catch (Throwable $e) {
+				log_message('error', 'ProjectPackage: writing indicator_notes.csv failed for sid ' . $sid . ': ' . $e->getMessage());
+			}
 		}
 
 		$basename = $this->package_basename($project);
-		$zip_path = $project_folder . '/' . $basename . '.zip';
+		$this->ci->load->library('Export_storage');
+		$zip_path = $this->ci->export_storage->get_write_folder($sid) . '/' . $basename . '.zip';
 		$zip_tmp_path = $zip_path . '.part';
 
 		if (file_exists($zip_tmp_path)) {
@@ -202,6 +211,7 @@ class ProjectPackage
 		$this->append_existing_paths($paths, $this->resolve_thumbnail_path($sid, $project_folder));
 		$this->append_existing_paths($paths, $this->resolve_microdata_paths($sid, $project, $project_folder));
 		$this->append_existing_paths($paths, $this->resolve_indicator_data_path($project, $project_folder));
+		$this->append_existing_paths($paths, $this->resolve_indicator_notes_path($project, $project_folder));
 		$this->append_existing_paths($paths, $this->resolve_resource_attachment_paths($sid, $project_folder));
 		$this->append_existing_paths($paths, $this->resolve_geospatial_paths($sid, $project_folder));
 
@@ -251,6 +261,11 @@ class ProjectPackage
 			$info['indicator_data_file'] = null;
 			$info['indicator_data_imported'] = false;
 		}
+
+		$indicator_notes_path = $this->resolve_indicator_notes_path($project, $project_folder);
+		$info['indicator_notes_file'] = !empty($indicator_notes_path) && isset($file_set[$indicator_notes_path[0]])
+			? $indicator_notes_path[0]
+			: null;
 
 		file_put_contents(
 			$project_folder . '/info.json',
@@ -445,6 +460,53 @@ class ProjectPackage
 	}
 
 
+	/**
+	 * Write the indicator's notes to data/indicator_notes.csv (same format as the Notes page export).
+	 * Removes a stale file when the indicator has no notes.
+	 *
+	 * @param int    $sid
+	 * @param string $project_folder
+	 */
+	private function write_indicator_notes_csv($sid, $project_folder)
+	{
+		$path = $project_folder . '/data/' . self::INDICATOR_NOTES_FILENAME;
+
+		$this->ci->load->model('Indicator_notes_model');
+		$notes = $this->ci->Indicator_notes_model->get_all($sid);
+
+		if (empty($notes)) {
+			if (is_file($path)) {
+				unlink($path);
+			}
+			return;
+		}
+
+		$this->ci->load->library('Indicator_notes_service', null, 'indicator_notes_service');
+		$csv = Indicator_notes_service::notes_to_csv(
+			$notes,
+			$this->ci->indicator_notes_service->key_columns($sid, false)
+		);
+
+		if (!is_dir(dirname($path))) {
+			mkdir(dirname($path), 0777, true);
+		}
+		if (file_put_contents($path, "\xEF\xBB\xBF" . $csv) === false) {
+			throw new Exception('Could not write ' . $path);
+		}
+	}
+
+
+	private function resolve_indicator_notes_path($project, $project_folder)
+	{
+		if (!$this->is_indicator_type($project['type'])) {
+			return array();
+		}
+
+		$relative_path = 'data/' . self::INDICATOR_NOTES_FILENAME;
+		return is_file($project_folder . '/' . $relative_path) ? array($relative_path) : array();
+	}
+
+
 	private function resolve_resource_attachment_paths($sid, $project_folder)
 	{
 		$this->ci->load->helper('file');
@@ -565,6 +627,13 @@ class ProjectPackage
 
 		$basename_only = basename($path);
 		if ($basename_only === 'indicator_staging_import.csv') {
+			return true;
+		}
+
+		// Indicator import working files: per-upload staging CSVs and import state.
+		if (preg_match('/^indicator_staging_[0-9a-f]+\.csv$/', $basename_only)
+			|| $basename_only === 'indicator_import_state.json'
+			|| $basename_only === 'indicator_import_state.lock') {
 			return true;
 		}
 

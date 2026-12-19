@@ -255,6 +255,12 @@ $lang['publishing_indicator_data_to_nada']="Publishing indicator data to NADA";
 $lang['dsd_published_successfully']="Data structure published to NADA successfully";
 $lang['dsd_skipped_already_exists']="DSD already exists on NADA — skipped (enable overwrite to replace)";
 $lang['indicator_data_published_successfully']="Indicator data published to NADA successfully";
+$lang['publish_indicator_notes_to_nada']="Publish data notes";
+$lang['publish_indicator_notes_hint']="Replaces all data notes of the study on NADA. Editor: {local} notes; NADA: {nada}.";
+$lang['indicator_notes_require_metadata']="Publish the metadata first: the study must exist on NADA before its data notes can be published.";
+$lang['publishing_indicator_notes_to_nada']="Publishing data notes to NADA";
+$lang['indicator_notes_published_successfully']="{count} data notes published to NADA";
+$lang['indicator_notes_cleared_on_nada']="The project has no data notes: data notes on NADA were removed";
 $lang['publishing_via_background_job']="Publishing via background job";
 $lang['background_job_failed']="Background publish job failed";
 $lang['study_idno']="Study IDNO";
@@ -400,6 +406,9 @@ $lang['download_file']="Download file";
 $lang['no_projects_found']="No projects found";
 $lang['transfer_ownership']="Transfer ownership";
 $lang['select_user_to_transfer_ownership']="Select user to transfer ownership";
+$lang['transfer_ownership_selected_count']="{count} project(s) selected";
+$lang['transfer_ownership_done']="Ownership transferred for {count} project(s).";
+$lang['transfer_ownership_skipped']="{count} project(s) skipped, already owned by this user.";
 $lang['type_user_name_or_email']="Type user name or email to search for a user";
 $lang['search_user']="Search user";
 $lang['no_permissions_to_share']="You do not have permissions to share this project";
@@ -612,7 +621,7 @@ $lang['collection_copied_successfully']="Collection copied successfully";
 $lang['collection_moved_successfully']="Collection moved successfully";
 
 // Additional missing translations
-$lang['manage_collection_access_control_description']="Control who can access this collection. Users need an Edit or Admin role to add or remove projects.";
+$lang['manage_collection_access_control_description']="Control who can access this collection. Users need to be a Collection editor or Collection owner to add or remove projects.";
 $lang['manage_project_access_description']="Control which users can access projects within this collection";
 $lang['select_source_and_target_collections_to_move_collection']="Select the source and target collections to move the collection";
 
@@ -811,7 +820,7 @@ $lang['no_variables'] = "No variables";
 
 // Missing translations for project home page
 $lang['search'] = "Search...";
-$lang['compare_projects'] = "Compare Projects";
+$lang['compare_projects'] = "Compare projects";
 $lang['more'] = "more";
 $lang['versions'] = "Versions";
 $lang['select'] = "Select";
@@ -875,7 +884,7 @@ $lang['type_match'] = "Type match";
 $lang['spread_metadata_options'] = "Spread metadata options";
 $lang['variable_label'] = "Variable label";
 $lang['variable_documentation'] = "Variable documentation";
-$lang['variable_documentation_tooltip'] = "Fields: description, notes, universe, response unit, imputation, coding instructions";
+$lang['variable_documentation_tooltip'] = "Fields: description, notes, universe, response unit, concepts, imputation, derivation, security, coding instructions, forward and backward references";
 $lang['categories_tooltip'] = "Category values, labels";
 $lang['question_and_instructions'] = "Question and instructions";
 $lang['question_and_instructions_tooltip'] = "Fields: pre-question text, question literal, post-question text, interviewer instructions";

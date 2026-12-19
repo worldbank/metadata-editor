@@ -11,16 +11,7 @@ Vue.component('datafile-data-explorer', {
             file:null,
             rows_limit:50,
             data_loading_dialog:false,
-            delete_confirm_dialog: false,
             delete_in_progress: false,
-            dialog:{
-                show:false,
-                title:'',
-                loading_message:'',
-                message_success:'',
-                message_error:'',
-                is_loading:false
-            },
             export_dialog:{
                 show:false,
                 file_id:null,
@@ -129,8 +120,16 @@ Vue.component('datafile-data-explorer', {
             var url = CI.base_url + '/api/variables/export_documentation_csv/' + this.ProjectID + '/' + encodeURIComponent(this.fid) + '?download=1&profile=full';
             window.location.href = url;
         },
-        confirmDeleteData: function(){
-            this.delete_confirm_dialog = true;
+        confirmDeleteData: async function(){
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('delete_data') || 'Delete data',
+                message: this.$t('confirm_delete_data_files'),
+                confirmLabel: this.$t('delete') || 'Delete',
+                danger: true
+            });
+            if (confirmed) {
+                this.deleteData();
+            }
         },
         deleteData: async function(){
             if (!this.ProjectID || !this.fid) return;
@@ -142,7 +141,6 @@ Vue.component('datafile-data-explorer', {
             try {
                 const res = await axios.post(url);
                 if (res.data && res.data.status === 'success') {
-                    vm.delete_confirm_dialog = false;
                     if (vm.$store && vm.$store.dispatch) {
                         await vm.$store.dispatch('loadDataFiles', { dataset_id: vm.ProjectID });
                     }
@@ -167,181 +165,88 @@ Vue.component('datafile-data-explorer', {
         },
     },  
     template: `
-            <div class="datafile-component mt-5 pt-3 m-3">
-            <template v-if="activeDataFile">
-            <v-card>
-                <v-card-title>
-                    {{$t('Data')}}
-                </v-card-title>
-                <v-card-text style="min-height:200px;">
-
-                    <div class="float-right d-flex align-center" style="gap: 8px;">
-                        <v-btn v-if="activeDataFile" color="primary" outlined small @click="exportDictionaryCsv">
-                            <v-icon>mdi-book-open-variant</v-icon> {{$t("export_data_dictionary")}}
-                        </v-btn>
-                        <v-btn v-if="activeDataFile" color="primary" outlined small @click="exportVariableDocumentationCsv">
-                            <v-icon>mdi-file-document-outline</v-icon> {{$t("export_variable_documentation")}}
-                        </v-btn>
-                        <template v-if="variable_data.records">
-                            <v-btn color="primary" outlined small @click="exportFile">
-                                <v-icon>mdi-export</v-icon> {{$t("export")}}
-                            </v-btn>
-                        </template>
-                        <v-btn color="error" outlined small @click="confirmDeleteData" :disabled="delete_in_progress">
-                            <v-icon small>mdi-delete</v-icon> {{$t("delete_data") || "Delete data"}}
-                        </v-btn>
-                    </div>
-                    <br/>
-
-                    <template>
-                        <div v-if="data_loading_dialog==true">
-                            <div class="pt-4 ">    
-                                <div>{{$t('loading_please_wait')}}</div>
-                                <v-progress-linear
-                                    indeterminate
-                                    color="teal"
-                                ></v-progress-linear>
-                            </div>
-                        </div>                
-                    </template>
-
-                    
-                    <div v-if="!variable_data.records" class="text-center m-3 p-3" >                        
-                        <v-alert
-                        text
-                        outlined
-                        color="deep-orange"
-                        icon="mdi-fire"
-                        >
-                        {{$t('no_data_available')}}
-                        </v-alert>
-                    </div>
-
-                    <template v-if="variable_data.records" >
-
-                    <div class="row mt-2" >
-                        <div class="col-md-3">
-                            <div class="mt-2">{{$t('showing_records_range', {start: PageOffset+1, end: PageOffset+variable_data.records.length, total: PaginationTotalRecords})}}</div>
+            <div class="datafile-component data-explorer-page container-fluid pt-5 mt-5">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div>
+                        <h5 class="page-card-title">
+                            <v-icon class="page-card-title-icon">mdi-table-eye</v-icon>
+                            {{ activeDataFile ? activeDataFile.file_name : $t('Data') }}
+                        </h5>
+                        <div v-if="activeDataFile" class="page-card-sub">
+                            {{$t('Data')}} · {{activeDataFile.file_id}}<template v-if="variable_data.records"> · {{ $tc('rows_count', Number(PaginationTotalRecords), {count: PaginationTotalRecords}) }}</template>
                         </div>
-                        <div class="col-md-9">
-                        <template>                
-                            <div class="float-right">
+                    </div>
+                    <div v-if="activeDataFile" class="page-card-actions">
+                        <v-btn class="page-btn" outlined small @click="exportDictionaryCsv">
+                            <v-icon small left>mdi-book-open-variant</v-icon>{{$t("export_data_dictionary")}}
+                        </v-btn>
+                        <v-btn class="page-btn" outlined small @click="exportVariableDocumentationCsv">
+                            <v-icon small left>mdi-file-document-outline</v-icon>{{$t("export_variable_documentation")}}
+                        </v-btn>
+                        <v-btn v-if="variable_data.records" class="page-btn" outlined small @click="exportFile">
+                            <v-icon small left>mdi-export</v-icon>{{$t("export")}}
+                        </v-btn>
+                        <v-btn class="page-btn page-btn-danger" outlined small @click="confirmDeleteData" :loading="delete_in_progress" :disabled="delete_in_progress">
+                            <v-icon small left>mdi-delete-outline</v-icon>{{$t("delete_data") || "Delete data"}}
+                        </v-btn>
+                    </div>
+                </div>
+                <v-progress-linear v-if="data_loading_dialog" indeterminate color="primary" height="2"></v-progress-linear>
+
+                <v-card-text class="page-card-body">
+                    <div v-if="!activeDataFile" class="page-empty-state">
+                        <v-icon size="40">mdi-database-off-outline</v-icon>
+                        <div>{{$t('no_data_file') || 'No data file found.'}}</div>
+                    </div>
+
+                    <template v-else>
+                        <div v-if="!data_loading_dialog && !variable_data.records" class="page-empty-state">
+                            <v-icon size="40">mdi-table-off</v-icon>
+                            <div>{{$t('no_data_available')}}</div>
+                        </div>
+
+                        <template v-if="variable_data.records">
+                            <div class="data-explorer-scroll">
+                                <table class="table page-table data-explorer-table">
+                                    <thead>
+                                    <tr v-for="row_first in variable_data.records.slice(0,1)">
+                                        <th>#</th>
+                                        <th v-for="(column_key,column_value) in row_first">{{column_value}}</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    <tr v-for="(row,index) in variable_data.records">
+                                        <td class="data-explorer-rownum">{{PageOffset + index +1}}</td>
+                                        <td v-for="(column_key,column_value) in row">
+                                            <span class="d-inline-block text-truncate" style="max-width: 150px;">{{column_key}}</span>
+                                        </td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="data-explorer-footer">
+                                <div class="data-explorer-range">{{$t('showing_records_range', {start: PageOffset+1, end: PageOffset+variable_data.records.length, total: PaginationTotalRecords})}}</div>
                                 <v-pagination
                                     v-model="CurrentPage"
                                     :length="PaginationPages"
                                     :total-visible="8"
                                     @input="navigatePage"
-                                ></v-pagination>                    
+                                ></v-pagination>
                             </div>
                         </template>
-                        </div>
-                    </div>
-                    
-
-
-                    <div class="table-responsive bg-white" style="font-size:smaller;">
-                        <table class="table table-hover table-sm table-striped" >
-                            <thead>
-                            <tr v-for="row_first in variable_data.records.slice(0,1)">
-                                <th>#</th>
-                                <th v-for="(column_key,column_value)  in row_first">{{column_value}}</th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            <tr v-for="(row,index) in variable_data.records">
-                                <td>{{PageOffset + index +1}}</td>
-                                <td v-for="(column_key,column_value)  in row">
-                                <span class="d-inline-block text-truncate" style="max-width: 150px;">
-                                {{column_key}}
-                                </span>
-                                </td>
-                            </tr>
-                            </tbody>
-                        </table>
-                    </div>
                     </template>
-                    
-
-                    <div v-if="!data_loading_dialog && !variable_data" class="row mt-2" >
-                        {{$t('no_data_available')}}
-                    </div>
-
                 </v-card-text>
             </v-card>
 
-
-                        <!-- dialog -->
-                    <v-dialog v-model="dialog.show" width="500" height="300" persistent>
-                        <v-card>
-                            <v-card-title class="text-h5 grey lighten-2">
-                                {{dialog.title}}
-                            </v-card-title>
-
-                            <v-card-text>
-                            <div>
-                                <!-- card text -->
-                                <div v-if="dialog.is_loading">{{dialog.loading_message}}</div>
-                                <v-app>
-                                <v-progress-linear v-if="dialog.is_loading"
-                                    indeterminate
-                                    color="green"
-                                    ></v-progress-linear>
-                                </v-app>
-
-                                <div class="alert alert-success" v-if="dialog.message_success" type="success">
-                                    {{dialog.message_success}}
-                                </div>
-
-                                <div class="alert alert-danger" v-if="dialog.message_error" type="error">
-                                    {{dialog.message_error}}
-                                </div>
-
-                                <!-- end card text -->
-                            </div>
-                            </v-card-text>
-
-                            <v-card-actions>
-                            <v-spacer></v-spacer>
-                            <v-btn color="primary" text @click="dialog.show=false" v-if="dialog.is_loading==false">
-                                {{$t('close')}}
-                            </v-btn>
-                            </v-card-actions>
-                        </v-card>
-                        </v-dialog>
-                    <!-- end dialog -->
-
-            <!-- Export Dialog -->
-            <dialog-datafile-export 
-                v-model="export_dialog.show" 
+            <dialog-datafile-export
+                v-if="activeDataFile"
+                v-model="export_dialog.show"
                 :file_id="export_dialog.file_id"
                 :file_name="export_dialog.file_name"
                 :file_physical_name="export_dialog.file_physical_name || ''">
             </dialog-datafile-export>
-            </template>
-            <v-card v-else class="mt-5 pt-3 m-3">
-                <v-card-title>{{$t('Data')}}</v-card-title>
-                <v-card-text class="text-center py-8">
-                    <v-icon size="64" color="grey lighten-1">mdi-database-off</v-icon>
-                    <p class="mt-3 mb-0">{{$t('no_data_file') || 'No data file found.'}}</p>                    
-                </v-card-text>
-            </v-card>
-
-            <!-- Delete data confirmation -->
-            <v-dialog v-model="delete_confirm_dialog" max-width="400" persistent>
-                <v-card>
-                    <v-card-title class="text-subtitle-1">{{ $t("delete_data") || "Delete data" }}</v-card-title>
-                    <v-card-text>
-                        {{ $t("confirm_delete_data_files") }}
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text @click="delete_confirm_dialog = false" :disabled="delete_in_progress">{{ $t("cancel") || "Cancel" }}</v-btn>
-                        <v-btn color="error" text @click="deleteData" :loading="delete_in_progress">{{ $t("delete") || "Delete" }}</v-btn>
-                    </v-card-actions>
-                </v-card>
-            </v-dialog>
-            
-            </div>          
-            `    
+            </div>
+            `
 });
-

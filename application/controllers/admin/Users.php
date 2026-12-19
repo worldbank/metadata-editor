@@ -15,12 +15,19 @@ class Users extends MY_Controller {
 		//language files
 		$this->lang->load('general');
 		$this->lang->load('users');
+		$this->lang->load('site_menu');
 		
 		//set template to admin
 		$this->template->set_template('admin5');
 		
 		//$this->output->enable_profiler(TRUE);
 		$this->disable_page_cache();
+	}
+
+	private function _render_view($view, $data = array())
+	{
+		$data['translations'] = $this->lang->language;
+		echo $this->load->view($view, $data, true);
 	}
 	
 	//expire page immediately
@@ -51,11 +58,9 @@ class Users extends MY_Controller {
 		//get available roles for filter dropdown
 		$this->load->library('Acl_manager');
 		$result['roles'] = $this->acl_manager->get_roles();
+		$result['page_title'] = t('title_user_management');
 
-		$content=$this->load->view('users/index', $result,true);
-		$this->template->write('content', $content,true);
-		$this->template->write('title', t('title_user_management'),true);
-	  	$this->template->render();	
+		$this->_render_view('users/index', $result);
 	}
 	
 	/**
@@ -237,50 +242,52 @@ class Users extends MY_Controller {
 		                                              'id'      => 'first_name',
 		                                              'type'    => 'text',
 		                                              'value'   => $this->form_validation->set_value('first_name'),
-													  'class'	=> 'form-control'
+													  'class'	=> 'profile-input'
 		                                             );
             $this->data['last_name']           = array('name'   => 'last_name',
 		                                              'id'      => 'last_name',
 		                                              'type'    => 'text',
 		                                              'value'   => $this->form_validation->set_value('last_name'),
-													  'class'	=> 'form-control'
+													  'class'	=> 'profile-input'
 		                                             );
             $this->data['email']              = array('name'    => 'email',
 		                                              'id'      => 'email',
-		                                              'type'    => 'text',
+		                                              'type'    => 'email',
 		                                              'value'   => $this->form_validation->set_value('email'),
-													  'class'	=> 'form-control'
+													  'class'	=> 'profile-input'
 		                                             );
             $this->data['username']           = array('name'    => 'username',
 		                                              'id'      => 'username',
 		                                              'type'    => 'text',
 		                                              'value'   => $this->form_validation->set_value('username'),
-													  'class'	=> 'form-control'
+													  'class'	=> 'profile-input'
 		                                             );
 
             $this->data['company']            = array('name'    => 'company',
 		                                              'id'      => 'company',
 		                                              'type'    => 'text',
 		                                              'value'   => $this->form_validation->set_value('company'),
-													  'class'	=> 'form-control'
+													  'class'	=> 'profile-input'
 		                                             );
             $this->data['phone1']             = array('name'    => 'phone1',
 		                                              'id'      => 'phone1',
 		                                              'type'    => 'text',
 		                                              'value'   => $this->form_validation->set_value('phone1'),
-													  'class'	=> 'form-control'
+													  'class'	=> 'profile-input'
 		                                             );
 		    $this->data['password']           = array('name'    => 'password',
 		                                              'id'      => 'password',
 		                                              'type'    => 'password',
-		                                              'value'   => $this->form_validation->set_value('password'),
-													  'class'	=> 'form-control'
+		                                              'value'   => '',
+													  'class'	=> 'profile-input',
+													  'autocomplete' => 'new-password'
 		                                             );
             $this->data['password_confirm']   = array('name'    => 'password_confirm',
                                                       'id'      => 'password_confirm',
                                                       'type'    => 'password',
-                                                      'value'   => $this->form_validation->set_value('password_confirm'),
-													  'class'	=> 'form-control'
+                                                      'value'   => '',
+													  'class'	=> 'profile-input',
+													  'autocomplete' => 'new-password'
                                                      );
             $this->data['active']=$this->form_validation->set_value('active',1);
 			
@@ -300,10 +307,7 @@ class Users extends MY_Controller {
 			
 			$this->data['options_country']= $this->ion_auth_model->get_all_countries();
 			
-            $content=$this->load->view('users/create', $this->data,TRUE);
-			$this->template->write('content', $content,true);
-			$this->template->write('title', $this->data['page_title'],true);
-			$this->template->render();	
+            $this->_render_view('users/create', $this->data);
 		}
     }	
 	
@@ -371,6 +375,7 @@ class Users extends MY_Controller {
 			//set the flash data error message if there is one
 	        $this->data['message'] = (validation_errors()) ? validation_errors() : $this->session->flashdata('message');
 			
+			$this->data['user_id'] = (int) $id;
 			$this->data['id']          			= array('name'   => 'id',
 		                                              'id'      => 'id',
 		                                              'type'    => 'hidden',
@@ -381,50 +386,52 @@ class Users extends MY_Controller {
 		                                              'id'      => 'first_name',
 		                                              'type'    => 'text',
 													  'value'   => $this->form_validation->set_value('first_name',$db_data->first_name),
-													  'class'	=> 'form-control'
+													  'class'	=> 'profile-input'
 		                                             );
             $this->data['last_name']           = array('name'   => 'last_name',
 		                                              'id'      => 'last_name',
 		                                              'type'    => 'text',
 		                                              'value'   => $this->form_validation->set_value('last_name',$db_data->last_name),
-													  'class'	=> 'form-control'
+													  'class'	=> 'profile-input'
 													);
             $this->data['email']              = array('name'    => 'email',
 		                                              'id'      => 'email',
-		                                              'type'    => 'text',
+		                                              'type'    => 'email',
 													  'value'   => $this->form_validation->set_value('email',$db_data->email),
-													  'class'	=> 'form-control'													  
+													  'class'	=> 'profile-input'													  
 		                                             );
             $this->data['username']           = array('name'    => 'username',
 		                                              'id'      => 'username',
 		                                              'type'    => 'text',
 													  'value'   => $this->form_validation->set_value('username',$db_data->username),
-													  'class'	=> 'form-control'													  
+													  'class'	=> 'profile-input'													  
 		                                             );
 
             $this->data['company']            = array('name'    => 'company',
 		                                              'id'      => 'company',
 		                                              'type'    => 'text',
 													  'value'   => $this->form_validation->set_value('company',$db_data->company),
-													  'class'	=> 'form-control'													  
+													  'class'	=> 'profile-input'													  
 		                                             );
             $this->data['phone1']             = array('name'    => 'phone1',
 		                                              'id'      => 'phone1',
 		                                              'type'    => 'text',
 													  'value'   => $this->form_validation->set_value('phone1',$db_data->phone),
-													  'class'	=> 'form-control'													  
+													  'class'	=> 'profile-input'													  
 		                                             );
 		    $this->data['password']           = array('name'    => 'password',
 		                                              'id'      => 'password',
 		                                              'type'    => 'password',
-													  'value'   => $this->form_validation->set_value('password'),
-													  'class'	=> 'form-control'													  
+													  'value'   => '',
+													  'class'	=> 'profile-input',
+													  'autocomplete' => 'new-password'
 		                                             );
             $this->data['password_confirm']   = array('name'    => 'password_confirm',
                                                       'id'      => 'password_confirm',
                                                       'type'    => 'password',
-													  'value'   => $this->form_validation->set_value('password_confirm'),
-													  'class'	=> 'form-control'													  
+													  'value'   => '',
+													  'class'	=> 'profile-input',
+													  'autocomplete' => 'new-password'
                                                      );
 			$this->data['country']=$db_data->country;
 			
@@ -446,10 +453,7 @@ class Users extends MY_Controller {
 			$this->data['roles']= $this->acl_manager->roles_for_assigner();
 			$this->data['options_country']= $this->ion_auth_model->get_all_countries();
 
-			$content=$this->load->view('users/edit', $this->data,TRUE);						
-			$this->template->write('content', $content,true);
-			$this->template->write('title', $this->data['page_title'],true);
-			$this->template->render();	
+			$this->_render_view('users/edit', $this->data);
 		}
     }	
 	
@@ -715,11 +719,20 @@ class Users extends MY_Controller {
 		}
 		else
 		{
-			//ask for confirmation
-			$content=$this->load->view('resources/delete', NULL,true);
-			
-			$this->template->write('content', $content,true);
-	  		$this->template->render();
+			$deleted_items = array();
+			foreach ($delete_arr as $item)
+			{
+				$u = $this->User_model->getSingle($item);
+				if ($u && $u->num_rows() > 0)
+				{
+					$row = $u->row();
+					$deleted_items[] = $row->username . (!empty($row->email) ? ' (' . $row->email . ')' : '');
+				}
+			}
+			$this->_render_view('users/delete', array(
+				'page_title' => t('confirm_delete'),
+				'deleted_items' => $deleted_items,
+			));
 		}		
 	}
 	
@@ -736,9 +749,9 @@ class Users extends MY_Controller {
 			$this->_do_batch_import($this->input->post("csv"));
 		}
 		
-		$content=$this->load->view("users/batch_import",NULL,TRUE);		
-		$this->template->write('content', $content,true);
-		$this->template->render();		
+		$this->_render_view('users/batch_import', array(
+			'page_title' => t('batch_import_users'),
+		));
 	}
 	
 	/**
@@ -872,11 +885,8 @@ class Users extends MY_Controller {
 			return;
 		}
 		
-		// For non-AJAX requests, render full page (fallback)
-		$content = $this->load->view('users/bulk_assign_roles_page', $data, true);
-		$this->template->write('content', $content, true);
-		$this->template->write('title', 'Bulk Assign Roles', true);
-		$this->template->render();
+		// For non-AJAX requests, redirect to users list
+		redirect('admin/users');
 	}
 	
 	/**
@@ -990,11 +1000,8 @@ class Users extends MY_Controller {
 			return;
 		}
 		
-		// For non-AJAX requests, render full page (fallback)
-		$content = $this->load->view('users/bulk_remove_roles_page', $data, true);
-		$this->template->write('content', $content, true);
-		$this->template->write('title', 'Bulk Remove Roles', true);
-		$this->template->render();
+		// For non-AJAX requests, redirect to users list
+		redirect('admin/users');
 	}
 	
 	/**
@@ -1217,11 +1224,9 @@ class Users extends MY_Controller {
 		
 		$result['rows']=$rows;
 		$result['total']=$total;
+		$result['page_title'] = t('pending_activation');
 		
-		$content=$this->load->view('users/pending_activation', $result, true);
-		$this->template->write('content', $content, true);
-		$this->template->write('title', t('pending_activation'), true);
-		$this->template->render();
+		$this->_render_view('users/pending_activation', $result);
 	}
 	
 	/**

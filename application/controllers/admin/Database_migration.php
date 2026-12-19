@@ -7,6 +7,7 @@ class Database_migration extends MY_Controller {
         parent::__construct();
         $this->template->set_template('admin5');
         $this->lang->load('general');
+        $this->lang->load('site_menu');
         
         $is_admin = $this->acl_manager->user_is_admin();
         
@@ -15,6 +16,12 @@ class Database_migration extends MY_Controller {
         }
         
         $this->load->database();
+    }
+
+    private function _render_view($view, $data = array())
+    {
+        $data['translations'] = $this->lang->language;
+        echo $this->load->view($view, $data, true);
     }
   
     function index()
@@ -28,11 +35,7 @@ class Database_migration extends MY_Controller {
         $data['available_migrations'] = $this->get_available_migrations();
         $data['db_debug_enabled'] = $this->db->db_debug === TRUE;
         
-        $content = $this->load->view('admin/database_migration/index', $data, TRUE);
-        
-        $this->template->write('title', $data['page_title'], TRUE);
-        $this->template->write('content', $content, TRUE);
-        $this->template->render();
+        $this->_render_view('admin/database_migration/index', $data);
     }
     
     function run($version = null)
@@ -123,12 +126,7 @@ class Database_migration extends MY_Controller {
         $data['after_version'] = $after_version;
         $data['db_debug_was_enabled'] = $db_debug_was_enabled;
         
-        // Load view instead of redirecting
-        $content = $this->load->view('admin/database_migration/run_output', $data, TRUE);
-        
-        $this->template->write('title', $data['page_title'], TRUE);
-        $this->template->write('content', $content, TRUE);
-        $this->template->render();
+        $this->_render_view('admin/database_migration/run_output', $data);
     }
     
     /**

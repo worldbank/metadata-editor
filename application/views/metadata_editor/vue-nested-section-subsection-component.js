@@ -26,6 +26,10 @@ Vue.component('nested-section-subsection', {
         }
     },
     methods:{
+        // keyed per component instance so each repeated entry opens only its own help
+        helpKey: function(column) {
+            return 'subsection-' + this._uid + '.' + column.key;
+        },
         countRows: function(){
             return this.field_data.length;
         },
@@ -128,9 +132,8 @@ Vue.component('nested-section-subsection', {
                                     <div v-if="fieldDisplayType(column)=='array'">                                           
                                             
                                                 <div class="form-group form-field form-field-table">
-                                                    <label :for="'field-' + path">{{column.title}}</label>
-                                                    <span class="small" v-if="column.help_text" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(column.key)" ><i class="far fa-question-circle"></i></span>
-                                                    <small :id="'field-toggle-' + normalizeClassID(column.key)" class="collapse help-text form-text text-muted">{{column.help_text}}</small>
+                                                    <label :for="'field-' + path">{{column.title}} <field-help-btn :field-key="helpKey(column)" :text="column.help_text"></field-help-btn></label>
+                                                    <field-help :field-key="helpKey(column)" :text="column.help_text"></field-help>
                                                     
                                                     <table-grid-component 
                                                         :value=" localValue(column.key)"
@@ -147,9 +150,8 @@ Vue.component('nested-section-subsection', {
                                     <div v-if="fieldDisplayType(column)=='nested_array'">                                           
                                             
                                                 <div class="form-group form-field form-field-table">
-                                                    <label :for="'field-' + path">{{column.title}}</label>
-                                                    <span class="small" v-if="column.help_text" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(column.key)" ><i class="far fa-question-circle"></i></span>
-                                                    <small :id="'field-toggle-' + normalizeClassID(column.key)" class="collapse help-text form-text text-muted">{{column.help_text}}</small>
+                                                    <label :for="'field-' + path">{{column.title}} <field-help-btn :field-key="helpKey(column)" :text="column.help_text"></field-help-btn></label>
+                                                    <field-help :field-key="helpKey(column)" :text="column.help_text"></field-help>
                                                     
                                                     <nested-array
                                                         :key="column.key" 

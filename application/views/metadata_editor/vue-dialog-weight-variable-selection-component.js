@@ -100,68 +100,64 @@ Vue.component('dialog-weight-variable-selection', {
     template: `
         <div class="vue-dialog-component">
 
-            <v-dialog v-model="dialog" max-width="520" persistent>
-                <v-card style="height:420px; display:flex; flex-direction:column;" @keydown.esc.prevent="onEscape">
-                    <v-card-title class="text-h6 grey lighten-2 py-2 flex-shrink-0">
-                        {{$t("select_weight_variable")}}
-                    </v-card-title>
+            <v-dialog v-model="dialog" max-width="580" persistent scrollable content-class="page-dialog">
+                <v-card class="page-card" @keydown.esc.prevent="onEscape">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{$t("select_weight_variable")}}</h2>
+                        <v-btn icon small class="page-dialog-close" @click="cancelDialog" :aria-label="$t('close')">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-                    <v-card-text class="pt-3 pb-0 flex-shrink-0">
-                    <div v-if="loading" class="border d-flex align-center justify-center" style="height:280px;">
-                        <v-progress-circular indeterminate color="primary" size="32"></v-progress-circular>
-                        <span class="ml-2">{{$t('loading')}}...</span>
+                    <div class="page-dialog-body">
+                        <div v-if="loading" class="page-empty-state">
+                            <v-progress-circular indeterminate color="primary" size="32"></v-progress-circular>
+                            <div>{{$t('loading')}}...</div>
+                        </div>
+                        <div v-else-if="Variables.length > 0" class="dfi-report-item" style="max-height:360px; overflow-y:auto;">
+                            <table class="page-dialog-table" style="table-layout:fixed; width:100%;">
+                                <thead>
+                                    <tr>
+                                        <th style="width:40px;"></th>
+                                        <th style="width:140px;">{{$t('name')}}</th>
+                                        <th>{{$t('label')}}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr
+                                        v-for="item in Variables"
+                                        :key="item.uid"
+                                        style="cursor:pointer;"
+                                        @click="selectRow(item.uid)"
+                                    >
+                                        <td>
+                                            <input
+                                                type="radio"
+                                                name="weight-variable-selected"
+                                                :value="item.uid"
+                                                v-model="selection"
+                                                :id="'wgt-'+item.uid"
+                                                @click.stop
+                                            />
+                                        </td>
+                                        <td class="text-truncate">
+                                            <label :for="'wgt-'+item.uid" class="mb-0 text-truncate d-block font-weight-medium" style="cursor:pointer;">{{ item.name }}</label>
+                                        </td>
+                                        <td class="text-truncate">{{ item.labl }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div v-else class="page-empty-state">{{ emptyHelp }}</div>
                     </div>
-                    <div v-else-if="Variables.length > 0" class="border" style="height:280px; overflow-y:auto;">
-                        <table class="table table-sm table-hover mb-0" style="table-layout:fixed; width:100%;">
-                            <thead>
-                                <tr>
-                                    <th style="width:40px; position:sticky; top:0; background:#f8f9fa; z-index:1;"></th>
-                                    <th style="width:140px; position:sticky; top:0; background:#f8f9fa; z-index:1;">{{$t('name')}}</th>
-                                    <th style="position:sticky; top:0; background:#f8f9fa; z-index:1;">{{$t('label')}}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr
-                                    v-for="item in Variables"
-                                    :key="item.uid"
-                                    style="cursor:pointer;"
-                                    :class="{'table-active': Number(selection) === Number(item.uid)}"
-                                    @click="selectRow(item.uid)"
-                                >
-                                    <td>
-                                        <input
-                                            type="radio"
-                                            name="weight-variable-selected"
-                                            :value="item.uid"
-                                            v-model="selection"
-                                            :id="'wgt-'+item.uid"
-                                            @click.stop
-                                        />
-                                    </td>
-                                    <td class="text-truncate">
-                                        <label :for="'wgt-'+item.uid" class="mb-0 text-truncate d-block" style="cursor:pointer;">{{ item.name }}</label>
-                                    </td>
-                                    <td class="text-truncate">{{ item.labl }}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                    <div v-else class="border d-flex align-center justify-center p-3 text-center" style="height:280px;">
-                        <p class="mb-0">{{ emptyHelp }}</p>
-                    </div>
-                    </v-card-text>
 
-                    <v-card-actions class="flex-shrink-0 mt-auto">
-                    <v-spacer></v-spacer>
-                    <v-btn text @click="cancelDialog">
-                        {{$t("cancel")}}
-                    </v-btn>
-                    <v-btn color="primary" text :disabled="!canApply || loading" @click="applySelection">
-                        {{$t("apply")}}
-                    </v-btn>
-                    </v-card-actions>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small @click="cancelDialog">{{$t("cancel")}}</v-btn>
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="!canApply || loading" @click="applySelection">{{$t("apply")}}</v-btn>
+                    </div>
                 </v-card>
-                </v-dialog>
+            </v-dialog>
+            <!-- end dialog -->
 
         </div>
     `

@@ -301,228 +301,192 @@ Vue.component('indicator-dsd-overview', {
     },
 
     template: `
-<div class="pa-4 indicator-dsd-overview" style="max-width: 100%; background:#fff; margin:10px; border-radius:4px;">
+<div class="container-fluid pt-5 mt-5 mb-5 pb-5 indicator-dsd-overview">
 
-    <h4 class="text-h6 font-weight-medium mb-1">{{ $t('data_structure_definition') || 'Data structure definition' }}</h4>
-    <p class="caption grey--text mb-4">
-        Attach a data structure for this project. Import and browse indicator data from the <strong>Data</strong> item in the sidebar.
-    </p>
-
-    <div v-if="loading" class="d-flex align-center" style="gap:10px; min-height:120px;">
-        <v-progress-circular indeterminate color="primary" size="24" width="2"></v-progress-circular>
-        <span class="body-2 grey--text">Loading data structure…</span>
-    </div>
-
-    <v-alert v-else-if="error" type="error" dense outlined class="mb-4">{{ error }}</v-alert>
-
-    <template v-else-if="!loading && totalColumns === 0">
-        <div class="text-center py-8">
-            <v-icon size="48" color="grey lighten-1">mdi-table-off</v-icon>
-            <div class="subtitle-1 grey--text mt-3">No data structure attached</div>
-            <div class="caption grey--text mt-1 mb-4">
-                Attach a data structure from the registry. You can import indicator data later from <strong>Data</strong> in the sidebar.
+    <v-card class="page-card mb-4">
+        <div class="page-card-head">
+            <div>
+                <h5 class="page-card-title">
+                    <v-icon class="page-card-title-icon">mdi-sitemap</v-icon>
+                    {{ $t('data_structure_definition') || 'Data structure definition' }}
+                </h5>
+                <div class="page-card-sub">
+                    Attach a data structure for this project. Import and browse indicator data from <strong>Data</strong> in the sidebar.
+                </div>
             </div>
-            <v-btn v-if="canEditProjectDsd" small color="primary" @click="openBindGlobalDialog">
-                <v-icon left small>mdi-sitemap</v-icon> Attach data structure
-            </v-btn>
+            <div v-if="!loading && !error && totalColumns > 0" class="page-card-actions">
+                <v-btn
+                    v-if="globalStructureDetailUrl"
+                    class="page-btn"
+                    small
+                    outlined
+                    :href="globalStructureDetailUrl"
+                    target="_blank"
+                    rel="noopener"
+                >
+                    <v-icon left small>mdi-open-in-new</v-icon>View in registry
+                </v-btn>
+                <v-btn v-if="canEditProjectDsd" class="page-btn" small outlined @click="openBindGlobalDialog">
+                    <v-icon left small>mdi-swap-horizontal</v-icon>Change structure
+                </v-btn>
+                <v-btn v-if="canRemoveStructure" class="page-btn page-btn-danger" small outlined @click="removeDialog = true">
+                    <v-icon left small>mdi-link-off</v-icon>Remove structure
+                </v-btn>
+            </div>
         </div>
-    </template>
 
-    <template v-else>
+        <v-card-text class="page-card-body">
+            <div v-if="loading" class="idsd-loading">
+                <v-progress-circular indeterminate color="primary" size="20" width="2"></v-progress-circular>
+                <span>Loading data structure…</span>
+            </div>
 
-        <v-card outlined class="mb-4">
-            <v-card-text class="pa-4">
-                <div class="d-flex align-start justify-space-between flex-wrap" style="gap:12px;">
-                    <div>
-                        <div class="text-subtitle-1 font-weight-medium">{{ globalStructureTitle }}</div>
-                        <div v-if="globalStructure" class="caption grey--text mt-1">
-                            <span v-if="globalStructure.agency">{{ globalStructure.agency }}</span>
-                            <span v-if="globalStructure.name"> · {{ globalStructure.name }}</span>
-                            <span v-if="globalStructure.version"> · v{{ globalStructure.version }}</span>
-                        </div>
-                        <div class="d-flex align-center flex-wrap mt-2" style="gap:8px;">
-                            <span class="body-2">
-                                <strong>{{ totalColumns }}</strong>
-                                <span class="grey--text">{{ totalColumns === 1 ? ' component' : ' components' }}</span>
-                            </span>
-                            <v-chip v-if="overallValid === true && !hasValidationIssues" small color="success" text-color="white" label>
-                                <v-icon left x-small>mdi-check-circle</v-icon> Valid
-                            </v-chip>
-                            <v-chip v-else-if="overallValid === false" small color="error" text-color="white" label>
-                                <v-icon left x-small>mdi-alert-circle</v-icon>
-                                {{ (report && report.errors ? report.errors.length : structureErrors.length) }}
-                                {{ (report && report.errors && report.errors.length === 1) ? 'error' : 'errors' }}
-                            </v-chip>
-                            <v-chip v-if="hasPublishedData && binding.published_row_count != null" small outlined label class="ml-1">
-                                {{ formatNumber(binding.published_row_count) }} {{ $t('rows') || 'rows' }}
-                            </v-chip>
-                        </div>
+            <div v-else-if="error" class="schemas-note is-error mb-0">
+                <v-icon small>mdi-alert-circle-outline</v-icon>
+                <div>{{ error }}</div>
+            </div>
+
+            <div v-else-if="totalColumns === 0" class="page-empty-state">
+                <v-icon size="40">mdi-table-off</v-icon>
+                <div class="page-empty-title">No data structure attached</div>
+                <div>
+                    Attach a data structure from the registry. You can import indicator data later from <strong>Data</strong> in the sidebar.
+                </div>
+                <v-btn v-if="canEditProjectDsd" class="page-btn page-btn-primary mt-3" color="primary" depressed small @click="openBindGlobalDialog">
+                    <v-icon left small>mdi-sitemap</v-icon>Attach data structure
+                </v-btn>
+            </div>
+
+            <div v-else class="idsd-summary-grid">
+                <div>
+                    <div class="idsd-summary-name" dir="auto">{{ globalStructureTitle }}</div>
+                    <div v-if="globalStructure" class="idsd-summary-meta">
+                        <span v-if="globalStructure.agency">{{ globalStructure.agency }}</span>
+                        <span v-if="globalStructure.name"> · <span class="schemas-mono">{{ globalStructure.name }}</span></span>
+                        <span v-if="globalStructure.version"> · v{{ globalStructure.version }}</span>
                     </div>
-                    <div class="d-flex flex-wrap" style="gap:8px;">
-                        <v-btn
-                            v-if="globalStructureDetailUrl"
-                            small
-                            outlined
-                            color="primary"
-                            :href="globalStructureDetailUrl"
-                            target="_blank"
-                            rel="noopener"
-                        >
-                            <v-icon left small>mdi-open-in-new</v-icon> View in registry
-                        </v-btn>
-                        <v-btn v-if="canEditProjectDsd" small outlined @click="openBindGlobalDialog">
-                            <v-icon left small>mdi-swap-horizontal</v-icon> Change structure
-                        </v-btn>
-                        <v-btn
-                            v-if="canRemoveStructure"
-                            small
-                            outlined
-                            color="error"
-                            @click="removeDialog = true"
-                        >
-                            <v-icon left small>mdi-link-off</v-icon> Remove structure
-                        </v-btn>
+                    <div class="idsd-summary-stats">
+                        <span class="idsd-summary-count">
+                            <strong>{{ totalColumns }}</strong>
+                            {{ totalColumns === 1 ? 'component' : 'components' }}
+                        </span>
+                        <span v-if="overallValid === true && !hasValidationIssues" class="templates-badge is-default">
+                            <v-icon x-small>mdi-check-circle-outline</v-icon>Valid
+                        </span>
+                        <span v-else-if="overallValid === false" class="templates-badge is-error">
+                            <v-icon x-small>mdi-alert-circle-outline</v-icon>
+                            {{ (report && report.errors ? report.errors.length : structureErrors.length) }}
+                            {{ (report && report.errors && report.errors.length === 1) ? 'error' : 'errors' }}
+                        </span>
+                        <span v-if="hasPublishedData && binding.published_row_count != null" class="templates-badge">
+                            {{ formatNumber(binding.published_row_count) }} {{ $t('rows') || 'rows' }}
+                        </span>
                     </div>
                 </div>
-            </v-card-text>
-        </v-card>
+            </div>
+        </v-card-text>
+    </v-card>
 
-        <v-expansion-panels v-if="structureErrors.length > 0" flat class="mb-4">
-            <v-expansion-panel style="border:1px solid #ffccbc; border-radius:4px;">
-                <v-expansion-panel-header class="body-2 error--text py-2 px-3" style="min-height:40px;">
-                    <span>
-                        <v-icon small color="error" class="mr-1">mdi-alert-circle</v-icon>
-                        {{ structureErrors.length }} structure {{ structureErrors.length === 1 ? 'issue' : 'issues' }}
+    <template v-if="!loading && !error && totalColumns > 0">
+
+        <details v-if="structureErrors.length > 0" class="idsd-issue-box is-error">
+            <summary class="idsd-issue-summary">
+                <v-icon small color="error">mdi-alert-circle-outline</v-icon>
+                <span>{{ structureErrors.length }} structure {{ structureErrors.length === 1 ? 'issue' : 'issues' }}</span>
+                <v-icon small class="idsd-issue-chevron">mdi-chevron-down</v-icon>
+            </summary>
+            <ul class="idsd-issue-list">
+                <li v-for="(e, i) in structureErrors" :key="i">{{ e }}</li>
+            </ul>
+        </details>
+
+        <details v-if="structureWarnings.length > 0" class="idsd-issue-box is-warning">
+            <summary class="idsd-issue-summary">
+                <v-icon small color="warning">mdi-alert-outline</v-icon>
+                <span>{{ structureWarnings.length }} {{ structureWarnings.length === 1 ? 'warning' : 'warnings' }}</span>
+                <v-icon small class="idsd-issue-chevron">mdi-chevron-down</v-icon>
+            </summary>
+            <ul class="idsd-issue-list">
+                <li v-for="(w, i) in structureWarnings" :key="'w' + i">{{ w }}</li>
+            </ul>
+        </details>
+
+        <v-card v-if="hasPublishedData && dataValidation" class="page-card mb-4">
+            <div class="page-card-head">
+                <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                    <h5 class="page-card-title">
+                        <v-icon class="page-card-title-icon">mdi-database-check-outline</v-icon>
+                        {{ $t('dsd_validation_section_data') || 'Data validation' }}
+                    </h5>
+                    <span v-if="dataValidation.skipped" class="templates-badge">
+                        <v-icon x-small>mdi-minus-circle-outline</v-icon>
+                        {{ $t('skipped') || 'Skipped' }}
                     </span>
-                </v-expansion-panel-header>
-                <v-expansion-panel-content>
-                    <ul class="caption pl-4 my-1">
-                        <li v-for="(e, i) in structureErrors" :key="i" class="mb-1">{{ e }}</li>
-                    </ul>
-                </v-expansion-panel-content>
-            </v-expansion-panel>
-        </v-expansion-panels>
-
-        <v-expansion-panels v-if="structureWarnings.length > 0" flat class="mb-4">
-            <v-expansion-panel style="border:1px solid #ffe0b2; border-radius:4px;">
-                <v-expansion-panel-header class="body-2 orange--text text--darken-2 py-2 px-3" style="min-height:40px;">
-                    <span>
-                        <v-icon small color="warning" class="mr-1">mdi-alert-outline</v-icon>
-                        {{ structureWarnings.length }} {{ structureWarnings.length === 1 ? 'warning' : 'warnings' }}
+                    <span v-else class="templates-badge" :class="dataValidation.valid ? 'is-default' : 'is-error'">
+                        <v-icon x-small>{{ dataValidation.valid ? 'mdi-check-circle-outline' : 'mdi-close-circle-outline' }}</v-icon>
+                        {{ dataValidation.valid ? ($t('validation_passed') || 'Passed') : ($t('validation_failed') || 'Failed') }}
                     </span>
-                </v-expansion-panel-header>
-                <v-expansion-panel-content>
-                    <ul class="caption pl-4 my-1">
-                        <li v-for="(w, i) in structureWarnings" :key="'w' + i" class="mb-1">{{ w }}</li>
-                    </ul>
-                </v-expansion-panel-content>
-            </v-expansion-panel>
-        </v-expansion-panels>
-
-        <v-card v-if="hasPublishedData && dataValidation" outlined class="mb-4">
-            <v-card-title class="text-subtitle-1 py-3 d-flex align-center flex-wrap" style="gap: 8px;">
-                <v-icon color="primary" class="mr-1">mdi-database-check-outline</v-icon>
-                {{ $t('dsd_validation_section_data') || 'Data validation' }}
-                <v-spacer></v-spacer>
-                <v-chip
-                    v-if="dataValidation.skipped"
-                    small
-                    label
-                    color="grey"
-                    text-color="white"
-                >
-                    <v-icon left x-small>mdi-minus-circle-outline</v-icon>
-                    {{ $t('skipped') || 'Skipped' }}
-                </v-chip>
-                <v-chip
-                    v-else
-                    small
-                    label
-                    :color="dataValidation.valid ? 'success' : 'error'"
-                    text-color="white"
-                >
-                    <v-icon left x-small>{{ dataValidation.valid ? 'mdi-check-circle' : 'mdi-close-circle' }}</v-icon>
-                    {{ dataValidation.valid ? ($t('validation_passed') || 'Passed') : ($t('validation_failed') || 'Failed') }}
-                </v-chip>
-                <v-btn
-                    small
-                    text
-                    color="primary"
-                    :loading="isValidating"
-                    @click="refreshValidation"
-                >
-                    <v-icon left small>mdi-refresh</v-icon>
-                    {{ $t('validate') || 'Re-run' }}
-                </v-btn>
-            </v-card-title>
-            <v-card-text class="pt-0 pb-3">
-                <div v-if="dataValidation.skipped" class="text-body-2 text--secondary">
+                </div>
+                <div class="page-card-actions">
+                    <v-btn class="page-btn" small outlined :loading="isValidating" @click="refreshValidation">
+                        <v-icon left small>mdi-refresh</v-icon>{{ $t('validate') || 'Re-run' }}
+                    </v-btn>
+                </div>
+            </div>
+            <v-card-text class="page-card-body">
+                <div v-if="dataValidation.skipped" class="idsd-summary-meta mt-0">
                     {{ dataValidation.reason }}
                 </div>
                 <template v-else>
-                    <div v-if="dataValidation.source || dataValidation.row_count != null" class="text-caption text--secondary mb-3">
-                        <span v-if="dataValidation.source">{{ $t('source') || 'Source' }}: <strong class="text--primary">{{ dataValidation.source }}</strong></span>
+                    <div v-if="dataValidation.source || dataValidation.row_count != null" class="idsd-summary-meta mt-0 mb-3">
+                        <span v-if="dataValidation.source">{{ $t('source') || 'Source' }}: <strong class="schemas-mono">{{ dataValidation.source }}</strong></span>
                         <span v-if="dataValidation.row_count != null">
                             <span v-if="dataValidation.source"> · </span>{{ formatNumber(dataValidation.row_count) }} {{ $t('rows') || 'rows' }}
                         </span>
                     </div>
 
-                    <div
-                        v-if="dataValidation.observation_key"
-                        class="pa-3 mb-3 rounded"
-                        style="background: rgba(0,0,0,.03); border: 1px solid rgba(0,0,0,.06);"
-                    >
-                        <div v-if="dataValidation.observation_key.skipped" class="text-body-2 text--secondary">
+                    <div v-if="dataValidation.observation_key" class="idsd-obs-key">
+                        <div v-if="dataValidation.observation_key.skipped" class="idsd-obs-key-label">
                             {{ dataValidation.observation_key.reason }}
                         </div>
                         <template v-else>
-                            <div v-if="dataValidation.observation_key.key_columns && dataValidation.observation_key.key_columns.length" class="text-body-2 mb-2">
-                                <span class="text--secondary">{{ $t('key') || 'Key' }}: </span>
+                            <div v-if="dataValidation.observation_key.key_columns && dataValidation.observation_key.key_columns.length" class="idsd-obs-key-row">
+                                <span class="idsd-obs-key-label">{{ $t('key') || 'Key' }}: </span>
                                 <span class="text-wrap">{{ formatObservationKeyColumns(dataValidation.observation_key.key_columns) }}</span>
                             </div>
-                            <div v-if="dataValidation.observation_key.value_column" class="text-body-2 mb-2">
-                                <span class="text--secondary">{{ $t('value') || 'Value' }}: </span>
-                                {{ dataValidation.observation_key.value_column.dsd_name }}
-                                <span class="text--secondary"> — {{ dataValidation.observation_key.value_column.physical_name }}</span>
+                            <div v-if="dataValidation.observation_key.value_column" class="idsd-obs-key-row">
+                                <span class="idsd-obs-key-label">{{ $t('value') || 'Value' }}: </span>
+                                <span class="schemas-mono">{{ dataValidation.observation_key.value_column.dsd_name }}</span>
+                                <span class="idsd-obs-key-label"> — {{ dataValidation.observation_key.value_column.physical_name }}</span>
                             </div>
-                            <div class="text-body-2">
+                            <div class="idsd-obs-key-row">
                                 <span v-if="dataValidation.observation_key.rows_with_observation_value != null">
                                     {{ $t('dsd_validation_rows_with_value') || 'Rows with value' }}: <strong>{{ dataValidation.observation_key.rows_with_observation_value }}</strong>
                                 </span>
                                 <span v-if="dataValidation.observation_key.unique_observation_count != null" class="ml-2">
                                     · {{ $t('dsd_validation_unique_observations') || 'Unique keys' }}: <strong>{{ dataValidation.observation_key.unique_observation_count }}</strong>
                                 </span>
-                                <span v-if="dataValidation.observation_key.table_rows_read != null" class="ml-2 text--secondary">
+                                <span v-if="dataValidation.observation_key.table_rows_read != null" class="ml-2 idsd-obs-key-label">
                                     · {{ $t('dsd_validation_rows_scanned') || 'Counted' }}: {{ dataValidation.observation_key.table_rows_read }}
                                 </span>
                             </div>
-                            <div v-if="dataValidation.observation_key.scan_truncated" class="text-caption warning--text mt-2">
+                            <div v-if="dataValidation.observation_key.scan_truncated" class="caption warning--text mt-2">
                                 {{ $t('dsd_validation_observation_key_truncated') || 'Counts may be incomplete (scan truncated).' }}
                             </div>
                         </template>
                     </div>
 
                     <template v-if="dataValidation.errors && dataValidation.errors.length">
-                        <div class="text-overline text--secondary mb-2">{{ $t('data_errors') || 'Data errors' }}</div>
-                        <div
-                            v-for="(error, idx) in dataValidation.errors"
-                            :key="'vde-' + idx"
-                            class="d-flex align-start text-body-2 error--text mb-2"
-                            style="gap: 8px;"
-                        >
-                            <v-icon color="error" small class="flex-shrink-0 mt-1">mdi-close-circle</v-icon>
-                            <span class="text-wrap" style="min-width: 0;">{{ error }}</span>
+                        <div class="idsd-val-group-title">{{ $t('data_errors') || 'Data errors' }}</div>
+                        <div v-for="(err, idx) in dataValidation.errors" :key="'vde-' + idx" class="idsd-val-item is-error">
+                            <v-icon color="error" small class="flex-shrink-0" style="margin-top:2px;">mdi-close-circle-outline</v-icon>
+                            <span class="text-wrap" style="min-width: 0;">{{ err }}</span>
                         </div>
                     </template>
                     <template v-if="dataValidation.warnings && dataValidation.warnings.length">
-                        <div class="text-overline text--secondary mb-2 mt-3">{{ $t('data_warnings') || 'Data warnings' }}</div>
-                        <div
-                            v-for="(warning, idx) in dataValidation.warnings"
-                            :key="'vdw-' + idx"
-                            class="d-flex align-start text-body-2 warning--text mb-2"
-                            style="gap: 8px;"
-                        >
-                            <v-icon color="warning" small class="flex-shrink-0 mt-1">mdi-alert</v-icon>
+                        <div class="idsd-val-group-title">{{ $t('data_warnings') || 'Data warnings' }}</div>
+                        <div v-for="(warning, idx) in dataValidation.warnings" :key="'vdw-' + idx" class="idsd-val-item is-warning">
+                            <v-icon color="warning" small class="flex-shrink-0" style="margin-top:2px;">mdi-alert-outline</v-icon>
                             <span class="text-wrap" style="min-width: 0;">{{ warning }}</span>
                         </div>
                     </template>
@@ -530,65 +494,107 @@ Vue.component('indicator-dsd-overview', {
             </v-card-text>
         </v-card>
 
-        <v-card outlined class="mb-4">
-            <v-card-title class="text-subtitle-1 py-3">
-                Components
-                <v-progress-circular v-if="componentsLoading" indeterminate size="16" width="2" class="ml-2"></v-progress-circular>
-            </v-card-title>
-            <v-data-table
-                :headers="compHeaders"
-                :items="components"
-                :items-per-page="50"
-                dense
-                class="elevation-0"
-                :loading="componentsLoading"
-                loading-text="Loading components…"
-                no-data-text="No components found"
-            ></v-data-table>
+        <v-card class="page-card">
+            <div class="page-card-head">
+                <div class="d-flex align-center" style="gap: 8px;">
+                    <h5 class="page-card-title">{{ $t('dsd_components') || 'Components' }}</h5>
+                    <span class="page-group-count">{{ components.length }}</span>
+                    <v-progress-circular v-if="componentsLoading" indeterminate size="14" width="2" color="primary"></v-progress-circular>
+                </div>
+            </div>
+            <div v-if="componentsLoading && !components.length" class="page-card-body">
+                <div class="idsd-loading py-2">
+                    <span>Loading components…</span>
+                </div>
+            </div>
+            <div v-else-if="components.length" class="projects-table-wrap">
+                <table class="page-table codelists-view-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 72px;">Order</th>
+                            <th style="width: 170px;">Name</th>
+                            <th>Label</th>
+                            <th style="width: 130px;">Column type</th>
+                            <th style="width: 110px;">Data type</th>
+                            <th>Codelist</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="(comp, ci) in components" :key="comp.id || comp.name || ci">
+                            <td class="schemas-mono codelists-muted">{{ comp.sort_order != null ? comp.sort_order : '—' }}</td>
+                            <td class="schemas-mono codelists-code-cell">{{ comp.name || '—' }}</td>
+                            <td dir="auto">{{ comp.label || '—' }}</td>
+                            <td>
+                                <span v-if="comp.column_type" class="codelists-lang-tag">{{ comp.column_type }}</span>
+                                <span v-else class="codelists-muted">—</span>
+                            </td>
+                            <td class="schemas-mono codelists-muted">{{ comp.data_type || '—' }}</td>
+                            <td>
+                                <span v-if="comp.codelist_ref" class="schemas-mono">{{ comp.codelist_ref }}</span>
+                                <span v-else class="codelists-muted">—</span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div v-else class="page-card-body">
+                <div class="idsd-summary-meta mt-0">No components found.</div>
+            </div>
         </v-card>
 
     </template>
 
-    <v-dialog v-model="bindGlobalDialog" max-width="560" persistent>
-        <v-card>
-            <v-card-title>{{ isBound ? 'Change data structure' : 'Attach data structure' }}</v-card-title>
-            <v-card-text>
-                <p class="text-body-2 grey--text text--darken-1">
+    <v-dialog v-model="bindGlobalDialog" max-width="560" persistent content-class="page-dialog">
+        <v-card class="page-card">
+            <div class="page-dialog-head">
+                <h3 class="page-dialog-title">{{ isBound ? 'Change data structure' : 'Attach data structure' }}</h3>
+                <v-btn icon small class="page-dialog-close" :disabled="bindingGlobal" @click="bindGlobalDialog = false">
+                    <v-icon small>mdi-close</v-icon>
+                </v-btn>
+            </div>
+            <div class="page-dialog-body">
+                <p class="page-dialog-help">
                     Link this project to a data structure from the registry.
                 </p>
+                <label class="page-dialog-label">Data structure</label>
                 <v-select
                     v-model="bindStructureId"
                     :items="globalStructuresList"
                     :item-text="globalStructureLabel"
                     item-value="id"
-                    label="Data structure"
+                    placeholder="Select a data structure"
                     outlined
                     dense
+                    hide-details
+                    class="page-field"
                     :loading="globalStructuresLoading"
                     clearable
                 ></v-select>
-            </v-card-text>
-            <v-card-actions>
-                <v-spacer></v-spacer>
-                <v-btn text :disabled="bindingGlobal" @click="bindGlobalDialog = false">Cancel</v-btn>
-                <v-btn color="primary" :loading="bindingGlobal" :disabled="!bindStructureId" @click="submitBindGlobal">
+            </div>
+            <div class="page-dialog-actions">
+                <v-btn class="page-btn" outlined small :disabled="bindingGlobal" @click="bindGlobalDialog = false">Cancel</v-btn>
+                <v-btn class="page-btn page-btn-primary" color="primary" depressed small :loading="bindingGlobal" :disabled="!bindStructureId" @click="submitBindGlobal">
                     {{ isBound ? 'Replace' : 'Attach' }}
                 </v-btn>
-            </v-card-actions>
+            </div>
         </v-card>
     </v-dialog>
 
-    <v-dialog v-model="removeDialog" max-width="480" persistent>
-        <v-card>
-            <v-card-title class="error--text">Remove data structure</v-card-title>
-            <v-card-text>
-                <p class="text-body-2">{{ removeConfirmMessage }}</p>
-            </v-card-text>
-            <v-card-actions>
-                <v-spacer></v-spacer>
-                <v-btn text :disabled="removing" @click="removeDialog = false">Cancel</v-btn>
-                <v-btn color="error" dark depressed :loading="removing" @click="submitRemoveStructure">Remove</v-btn>
-            </v-card-actions>
+    <v-dialog v-model="removeDialog" max-width="460" persistent content-class="page-dialog">
+        <v-card class="page-card">
+            <div class="page-dialog-head">
+                <h3 class="page-dialog-title">Remove data structure</h3>
+                <v-btn icon small class="page-dialog-close" :disabled="removing" @click="removeDialog = false">
+                    <v-icon small>mdi-close</v-icon>
+                </v-btn>
+            </div>
+            <div class="page-dialog-body">
+                <p class="mb-0">{{ removeConfirmMessage }}</p>
+            </div>
+            <div class="page-dialog-actions">
+                <v-btn class="page-btn" outlined small :disabled="removing" @click="removeDialog = false">Cancel</v-btn>
+                <v-btn class="page-btn fm-btn-danger" depressed small :loading="removing" @click="submitRemoveStructure">Remove</v-btn>
+            </div>
         </v-card>
     </v-dialog>
 

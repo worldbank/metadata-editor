@@ -110,11 +110,14 @@ class SdmxCodelistImporter
 		if (!is_string($xml) || trim($xml) === '') {
 			return $this->_error('Empty XML string');
 		}
+		if (preg_match('/<!\s*(?:DOCTYPE|ENTITY)\b/i', $xml)) {
+			return $this->_error('XML DOCTYPE and ENTITY declarations are not allowed');
+		}
 
 		$prev = libxml_use_internal_errors(true);
 		$doc = new DOMDocument();
 		$doc->preserveWhiteSpace = false;
-		$loaded = $doc->loadXML($xml, LIBXML_NONET);
+		$loaded = $doc->loadXML($xml, LIBXML_NONET | LIBXML_PARSEHUGE);
 		$errors = libxml_get_errors();
 		libxml_clear_errors();
 		libxml_use_internal_errors($prev);

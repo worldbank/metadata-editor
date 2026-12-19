@@ -84,10 +84,9 @@ class Jobs extends MY_REST_Controller
 				$project_id_filter = null;
 			}
 			
-			// Limit maximum results per request
-			if ($limit > 100) {
-				$limit = 100;
-			}
+			// Clamp pagination bounds
+			$limit = max(1, min(100, $limit));
+			$offset = max(0, $offset);
 			
 			// Non-admin users can only see their own jobs
 			$is_admin = $this->is_admin();

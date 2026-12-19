@@ -12,7 +12,8 @@ CREATE TABLE `meta` (
   `company` varchar(100) DEFAULT NULL,
   `phone` varchar(20) DEFAULT NULL,
   `country` varchar(100) DEFAULT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_meta_user` (`user_id`)
 ) DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -233,15 +234,24 @@ UNLOCK TABLES;
 --
 CREATE TABLE `api_keys` (
   `id` int NOT NULL AUTO_INCREMENT,
-  `api_key` varchar(40) NOT NULL,
+  `api_key` varchar(40) DEFAULT NULL,
+  `key_hash` varchar(64) DEFAULT NULL,
+  `key_prefix` varchar(12) DEFAULT NULL,
   `level` int(2) NOT NULL,
   `ignore_limits` tinyint(1) NOT NULL DEFAULT '0',
   `ip_addresses` text,
   `date_created` int NOT NULL,
   `user_id` int DEFAULT NULL,
   `is_private_key` int NOT NULL,
+  `name` varchar(100) DEFAULT NULL,
+  `expires_at` int DEFAULT NULL,
+  `last_used_at` int DEFAULT NULL,
+  `revoked_at` int DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `key_UNIQUE` (`api_key`)
+  UNIQUE KEY `key_UNIQUE` (`api_key`),
+  UNIQUE KEY `unq_api_keys_key_prefix` (`key_prefix`),
+  KEY `idx_api_keys_user_revoked` (`user_id`, `revoked_at`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 
 --
@@ -421,7 +431,9 @@ CREATE TABLE `editor_catalog_credentials` (
   `id` int NOT NULL AUTO_INCREMENT,
   `catalog_id` int NOT NULL,
   `user_id` int NOT NULL,
-  `api_key` varchar(200) NOT NULL,
+  `api_key_enc` text DEFAULT NULL,
+  `key_fingerprint` varchar(16) DEFAULT NULL,
+  `key_last4` varchar(4) DEFAULT NULL,
   `created` int DEFAULT NULL,
   `changed` int DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -555,8 +567,20 @@ CREATE TABLE `editor_projects` (
   UNIQUE KEY `unq_idno` (`idno`,`version_number`),
   KEY `idx_editor_projects_status` (`status`),
   KEY `idx_editor_projects_data_version` (`data_version`),
+  KEY `idx_editor_projects_created` (`created`),
+  KEY `idx_editor_projects_created_by` (`created_by`),
   FULLTEXT KEY `ft_projects` (`title`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
+
+
+CREATE TABLE `project_storage` (
+  `sid` int NOT NULL,
+  `size_bytes` bigint unsigned NOT NULL DEFAULT '0',
+  `file_count` int unsigned NOT NULL DEFAULT '0',
+  `changed_at` int NOT NULL,
+  PRIMARY KEY (`sid`),
+  KEY `idx_project_storage_size` (`size_bytes`)
+) DEFAULT CHARSET=utf8mb4;
 
 
 
@@ -812,7 +836,8 @@ create table editor_project_owners (
   sid int not null,
   user_id int not null,
   created int,
-  primary key (id)
+  primary key (id),
+  key idx_epo_sid_user (sid, user_id)
 ) DEFAULT CHARSET=utf8mb4;
 
 
@@ -884,7 +909,8 @@ CREATE TABLE `audit_logs` (
   `created` datetime NOT NULL,
   `metadata` json DEFAULT NULL,
   `obj_ref_id` int DEFAULT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_audit_logs_created` (`created`)
 ) AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 
 
@@ -1012,7 +1038,7 @@ VALUES
   ('microdata','Microdata (DDI 2.5)','IHSN','Microdata schema based on DDI CodeBook 2.5',
    1,'active','', 'survey-schema.json',
    '["ddi-schema.json", "datacite-schema.json", "provenance-schema.json", "datafile-schema.json", "variable-schema.json", "variable-group-schema.json"]',
-   '{"core_fields":{"idno":"study_desc.title_statement.idno","title":"study_desc.title_statement.title"},"derived_fields":{"countries":"study_desc.study_info.nation[*].name","year_start":"study_desc.study_info.coll_dates[0].start","year_end":"study_desc.study_info.coll_dates[0].end"}}',
+   '{"core_fields":{"idno":"study_desc.title_statement.idno","title":"study_desc.title_statement.title"}}',
    'survey',
    UNIX_TIMESTAMP()),
   ('document','Document','IHSN','Document schema based on Dublin Core',
@@ -1042,7 +1068,7 @@ VALUES
   ('indicator','Indicator','IHSN','Indicator schema',
    1,'active','', 'timeseries-schema.json',
    '["datacite-schema.json","provenance-schema.json"]',
-   '{"core_fields":{"idno":"series_description.idno","title":"series_description.name"},"derived_fields":{"year_start":"series_description.time_periods[0].start","year_end":"series_description.time_periods[0].end"}}',
+   '{"core_fields":{"idno":"series_description.idno","title":"series_description.name"}}',
    'timeseries',
    UNIX_TIMESTAMP()),
   ('indicator-db','Indicator Database','IHSN','Indicator database schema',
@@ -1318,6 +1344,32 @@ CREATE TABLE `editor_project_dsd` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+-- Indicator data notes (replaces project metadata data_notes; migration 20261129000001_indicator_notes)
+-- dims NULL = attached through the data footnote column (note_idno); '{}' = dataset note; else column => codes.
+CREATE TABLE `indicator_notes` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `sid` int NOT NULL COMMENT 'editor_projects.id',
+  `note_idno` varchar(50) DEFAULT NULL COMMENT 'Value used in the data footnote column; only for notes attached through the data',
+  `type` varchar(50) DEFAULT NULL COMMENT 'Note type code (CL_NOTE_TYPE); empty = GENERAL',
+  `note` text NOT NULL,
+  `dims` text DEFAULT NULL COMMENT 'JSON {column: [codes]}; NULL = attached through the data',
+  `time_from` varchar(30) DEFAULT NULL COMMENT 'Period as entered, e.g. 2020 or 2020-Q3',
+  `time_to` varchar(30) DEFAULT NULL,
+  `time_start` date DEFAULT NULL COMMENT 'First day of time_from',
+  `time_end` date DEFAULT NULL COMMENT 'Last day of time_to',
+  `source` varchar(20) NOT NULL DEFAULT 'manual' COMMENT 'manual or data_import',
+  `sort_order` int NOT NULL DEFAULT 0,
+  `created` int DEFAULT NULL,
+  `changed` int DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `changed_by` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_indicator_notes_idno` (`sid`, `note_idno`),
+  KEY `idx_indicator_notes_sid` (`sid`, `sort_order`),
+  CONSTRAINT `fk_indicator_notes_project` FOREIGN KEY (`sid`) REFERENCES `editor_projects` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- Project metadata issues (upgrades: install/schema.mysql-update-1.3.sql)
 CREATE TABLE `project_issues` (
   `id` int NOT NULL AUTO_INCREMENT,
@@ -1389,4 +1441,4 @@ CREATE TABLE `migrations` (
   PRIMARY KEY (`version`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO `migrations` (`version`) VALUES (20261118000007);
+INSERT INTO `migrations` (`version`) VALUES (20261219100007);

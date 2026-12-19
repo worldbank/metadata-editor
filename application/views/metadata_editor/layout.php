@@ -1,10 +1,15 @@
-<v-app style="position:relative;height: 100vh">
+<v-app class="global-sidebar-app" style="position:relative;height: 100vh">
 
     <!--header-->
     <vue-global-site-header></vue-global-site-header>
+    <global-sidebar active="projects"></global-sidebar>
     <!--end-header-->
 
     <alert-dialog></alert-dialog>
+    <page-confirm-dialog></page-confirm-dialog>
+
+    <!-- project header: full width above the tree and the form -->
+    <?php echo $this->load->view('metadata_editor/header', array(), true); ?>
 
     <?php /* <div class="row no-gutters">
         <div class="col-md-3 col-xl-2 col-xs-4 "> */?>
@@ -15,35 +20,48 @@
             <div class="container-fluid-x  pt-2 pb-3 editor-sidebar editor-sidebar-container" v-cloak>
 
 
-            <div class="editor-sidebar-header pa-5 pt-0">
-            <div class="editor-sidebar-header-icons d-flex justify-center align-center mb-5">
-                
-                <div class="text-center pa-2" >
-                    <v-btn text outlined title="Show mandatory fields" :class="{ active: show_fields_mandatory }" @click="toggleFields('mandatory')">
-                        <v-icon class="icon">mdi-check-circle</v-icon>
-                    </v-btn>
-                    <div class="text-capitalize"><small>{{$t('required')}}</small></div>
+            <!-- search with field filters: stays at the top while the tree scrolls -->
+            <div class="sidebar-search">
+                <v-text-field outlined clearable dense hide-details label="" v-model:value="tree_search" :placeholder="$t('search_fields')" :aria-label="$t('search_fields')" prepend-inner-icon="mdi-magnify" >
+                    <template v-slot:append>
+                        <v-menu offset-y left :close-on-content-click="false" min-width="240">
+                            <template v-slot:activator="{ on, attrs }">
+                                <button
+                                    type="button"
+                                    class="sidebar-filter-btn"
+                                    :class="{ 'is-active': TreeFilters.length > 0 }"
+                                    v-bind="attrs"
+                                    v-on="on"
+                                    :title="tLabel('filter_fields', 'Filter fields')"
+                                    :aria-label="tLabel('filter_fields', 'Filter fields') + (TreeFilters.length ? ' (' + TreeFilters.length + ')' : '')"
+                                >
+                                    <v-icon>mdi-filter-variant</v-icon>
+                                    <span v-if="TreeFilters.length" class="sidebar-filter-count">{{TreeFilters.length}}</span>
+                                </button>
+                            </template>
+                            <v-card class="sidebar-filter-menu">
+                                <div class="sidebar-filter-menu-title">{{tLabel('show_only', 'Show only')}}</div>
+                                <v-checkbox dense hide-details :input-value="show_fields_mandatory" @change="toggleFields('mandatory')" :label="$t('required')" class="text-capitalize"></v-checkbox>
+                                <v-checkbox dense hide-details :input-value="show_fields_recommended" @change="toggleFields('recommended')" :label="$t('recommended')" class="text-capitalize"></v-checkbox>
+                                <v-checkbox dense hide-details :input-value="show_fields_empty" @change="toggleFields('empty')" :label="$t('empty')" class="text-capitalize"></v-checkbox>
+                                <div class="sidebar-filter-menu-foot" v-if="TreeFilters.length">
+                                    <v-btn text small color="primary" @click="clearTreeFilters">{{tLabel('clear_filters', 'Clear filters')}}</v-btn>
+                                </div>
+                            </v-card>
+                        </v-menu>
+                    </template>
+                </v-text-field>
+
+                <div class="sidebar-filter-chips" v-if="TreeFilters.length">
+                    <v-chip
+                        v-for="f in TreeFilters"
+                        :key="f.type"
+                        small
+                        close
+                        class="sidebar-filter-chip text-capitalize"
+                        @click:close="toggleFields(f.type)"
+                    >{{f.label}}</v-chip>
                 </div>
-
-                <div class="text-center pa-2" >
-                    <v-btn text outlined title="Show recommended fields" :class="{ active: show_fields_recommended }" @click="toggleFields('recommended')">
-                        <v-icon class="icon">mdi-circle-half-full</v-icon>
-                    </v-btn>
-                    <div class="text-capitalize"><small>{{$t('recommended')}}</small></div>
-                </div>
-
-                <div class="text-center pa-2" >
-                    <v-btn text outlined title="Show empty fields" :class="{ active: show_fields_empty }" @click="toggleFields('empty')">
-                        <v-icon class="icon">mdi-circle-outline</v-icon>
-                    </v-btn>
-                    <div class="text-capitalize"><small>{{$t('empty')}}</small></div>
-                </div>
-
-            </div>
-
-            <div class="mt-2" >
-                <v-text-field outlined clearable dense label="" v-model:value="tree_search" placeholder="Search..." prepend-inner-icon="mdi-magnify" ></v-text-field>
-            </div>
             </div>
 
                 <div class="mb-5 ml-2 pr-3 side-navigation" >
@@ -76,7 +94,7 @@
                             <span @click="treeClick(item)" :title="item.title" class="tree-item-label">
                                 <span v-if="item.type=='resource'">{{item.title}}</span>
                                 <span v-else>
-                                    <span v-if="item.is_required"><strong>{{item.title}}</strong></span>
+                                    <span v-if="item.is_required">{{item.title}}<span class="tree-required" :title="$t('required')"> *</span></span>
                                     <span v-else>{{item.title}}</span>
                                 </span>
                             </span>
@@ -126,7 +144,6 @@
             <!-- right -->
 
             
-            <?php echo $this->load->view('metadata_editor/header', array(), true); ?>
 
             <div class="content-wrapper" style="margin-left:0px;">
     
@@ -143,7 +160,12 @@
                     type="warning"
                 >
                     <div v-cloak>
-                        <div class="ml-2">
+                        <div v-if="IsIndicatorVersion" class="ml-2">
+                            <strong>{{$t('indicator_version_title')}}</strong><br>
+                            {{$t('indicator_version_message')}}
+                            <a :href="MainProjectUrl">{{$t('open_main_project')}}</a>
+                        </div>
+                        <div v-else class="ml-2">
                             <strong>{{$t('project_locked')}}</strong><br>
                             {{$t('project_locked_message')}}
                         </div>

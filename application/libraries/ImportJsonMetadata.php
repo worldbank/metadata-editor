@@ -79,6 +79,7 @@ class ImportJsonMetadata
             'variables_skipped_detail' => array(),
             'variable_groups' => false,
             'geospatial' => null,
+            'indicator' => null,
         );
         $this->pending_weight_refs = array();
         $this->import_vid_uid = array();
@@ -543,8 +544,12 @@ class ImportJsonMetadata
             $this->import_geospatial_project($type, $sid,$json_data,$validate,$options);
         }
         else{
+            $indicator_notes = $this->extract_indicator_notes($json_data);
+
             //import project metadata
             $this->import_project_metadata($type, $sid,$json_data,$validate);
+
+            $this->finish_indicator_import($type, $sid, $json_data, $indicator_notes, $options);
         }
 
         return true;
@@ -1205,8 +1210,113 @@ class ImportJsonMetadata
             $this->import_geospatial_project($type, $sid, $options, $validate, $import_options);
         }
         else {
+            $indicator_notes = $this->extract_indicator_notes($options);
+
             // For other types: update metadata normally
             $this->import_project_metadata($type, $sid, $options, $validate);
+
+            $result = $this->finish_indicator_import($type, $sid, $options, $indicator_notes, $import_options);
+            if (isset($result['notes']['status']) && $result['notes']['status'] !== 'success') {
+                throw new Exception('Metadata was saved, but indicator_notes could not be imported: '
+                    . implode(' ', $result['notes']['errors']));
+            }
+        }
+    }
+
+    /**
+     * Take the indicator_notes block out of the metadata (it is stored in its own table, never in metadata).
+     *
+     * @param array $data project metadata; the key is removed
+     * @return array|null notes, or null when the block is absent
+     */
+    private function extract_indicator_notes(array &$data)
+    {
+        if (!array_key_exists('indicator_notes', $data)) {
+            return null;
+        }
+        $notes = $data['indicator_notes'];
+        unset($data['indicator_notes']);
+        return is_array($notes) ? $notes : array();
+    }
+
+    /**
+     * Indicator/timeseries after the metadata is saved:
+     *  - bind the global data structure named in data_structure_reference when the project has no binding yet
+     *    (an existing binding is never changed);
+     *  - import the indicator_notes block, replacing the project's notes. Scoped notes need the binding.
+     * Results are kept in import stats (indicator).
+     *
+     * @param string     $type
+     * @param int        $sid
+     * @param array      $data  project metadata
+     * @param array|null $notes indicator_notes block, or null when absent (notes are left as they are)
+     * @param array      $options import options (user_id, created_by)
+     * @return array { dsd_binding: {status, message?}, notes: import result|null }
+     */
+    private function finish_indicator_import($type, $sid, array $data, $notes, array $options = array())
+    {
+        $canonical = $this->ci->Editor_model->resolve_canonical_type($type) ?: $type;
+        if (!in_array($canonical, array('indicator', 'timeseries'), true)) {
+            return array();
+        }
+
+        $user_id = null;
+        foreach (array('user_id', 'created_by', 'changed_by') as $k) {
+            if (!empty($options[$k])) {
+                $user_id = $options[$k];
+                break;
+            }
+        }
+
+        $result = array(
+            'dsd_binding' => $this->bind_data_structure_if_unbound($sid, $data, $user_id),
+            'notes' => null,
+        );
+
+        if ($notes !== null) {
+            $this->ci->load->library('Indicator_notes_service', null, 'indicator_notes_service');
+            try {
+                $result['notes'] = $this->ci->indicator_notes_service->import_notes_array($sid, $notes, array(
+                    'replace' => true,
+                    'user_id' => $user_id,
+                ));
+            } catch (Exception $e) {
+                $result['notes'] = array('status' => 'failed', 'errors' => array($e->getMessage()), 'warnings' => array());
+            }
+            if ($result['notes']['status'] !== 'success') {
+                log_message('error', 'Indicator notes import failed for sid ' . $sid . ': ' . implode(' ', $result['notes']['errors']));
+            }
+        }
+
+        $this->import_stats['indicator'] = $result;
+        return $result;
+    }
+
+    /**
+     * @return array { status: bound|already_bound|no_reference|failed, message? }
+     */
+    private function bind_data_structure_if_unbound($sid, array $data, $user_id)
+    {
+        $ref = isset($data['data_structure_reference']) && is_array($data['data_structure_reference'])
+            ? $data['data_structure_reference']
+            : null;
+        if (!$ref) {
+            return array('status' => 'no_reference');
+        }
+
+        $this->ci->load->model('Editor_project_dsd_model');
+        $binding = $this->ci->Editor_project_dsd_model->get_by_sid($sid);
+        if ($binding && !empty($binding['data_structure_id'])) {
+            return array('status' => 'already_bound');
+        }
+
+        $this->ci->load->library('Data_structure_util');
+        try {
+            $this->ci->data_structure_util->bind_project_by_reference($sid, $ref, $user_id);
+            return array('status' => 'bound');
+        } catch (Exception $e) {
+            log_message('error', 'Binding data structure on import failed for sid ' . $sid . ': ' . $e->getMessage());
+            return array('status' => 'failed', 'message' => $e->getMessage());
         }
     }
 
@@ -1893,14 +2003,6 @@ class ImportJsonMetadata
                     continue;
                 }
                 
-                // Prepare feature metadata
-                $feature_metadata = array();
-                if (!empty($definition)) {
-                    $feature_metadata['definition'] = $definition;
-                }
-                if ($is_abstract !== false) {
-                    $feature_metadata['isAbstract'] = $is_abstract;
-                }
                 
                 // Check if feature exists by code or name within the project
                 $existing_feature = null;
@@ -1921,13 +2023,21 @@ class ImportJsonMetadata
                     }
                 }
                 
-                // Prepare feature data
+                // The metadata column (CRS, extent, size of the layer) is not part of a feature catalogue, so it is left as it is
                 $feature_data = array(
                     'sid' => $sid,
                     'name' => $type_name,
-                    'code' => !empty($code) ? $code : null,
-                    'metadata' => !empty($feature_metadata) ? $feature_metadata : null
+                    'code' => !empty($code) ? $code : null
                 );
+                if (!empty($definition)) {
+                    $feature_data['definition'] = $definition;
+                }
+                if (isset($feature_type['isAbstract'])) {
+                    $feature_data['is_abstract'] = filter_var($is_abstract, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+                }
+                if (isset($feature_type['aliases']) && is_array($feature_type['aliases'])) {
+                    $feature_data['aliases'] = $feature_type['aliases'];
+                }
                 
                 if ($user_id) {
                     $feature_data['created_by'] = $user_id;
@@ -1986,6 +2096,14 @@ class ImportJsonMetadata
                             
                             // Check if characteristic exists
                             $existing_char = $this->ci->Geospatial_feature_chars_model->select_by_name_and_feature($char_member_name, $feature_id);
+                            
+                            // Keep what is not part of a feature catalogue, such as the statistics of the field
+                            if ($existing_char && is_array($existing_char['metadata'])) {
+                                $char_metadata += array_diff_key(
+                                    $existing_char['metadata'],
+                                    array_flip(array('definition', 'code', 'cardinality', 'valueMeasurementUnit', 'listedValue'))
+                                );
+                            }
                             
                             // Prepare characteristic data
                             $char_data = array(

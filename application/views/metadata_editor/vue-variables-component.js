@@ -171,6 +171,11 @@ Vue.component('variables', {
         } catch (e) { /* ignore */ }
     },
     mounted: function () {
+        this.$nextTick(function(){
+            if (typeof resize_variable_list === 'function') {
+                resize_variable_list();
+            }
+        });
         this.ensureVariablesLoaded();
     },
     beforeDestroy: function () {
@@ -780,6 +785,7 @@ Vue.component('variables', {
         },
         editVariableMultiple: function(index,isShift=0)
         {
+            this.flushPendingVariableSave();
             if (isShift==1){
                 var start=this.getSelectionLastVariableIndex;
                 var end=index;
@@ -1023,11 +1029,12 @@ Vue.component('variables', {
         },
         /**
          * Run a debounced save now instead of dropping it (review P1-10): called before the
-         * selection changes, so the save still targets the variable(s) being left.
+         * selection changes, so the save still targets the variable(s) being left. Returns
+         * the save's promise so a caller can wait for it (refresh statistics does).
          */
         flushPendingVariableSave: function() {
             if (this.saveVariableDebounced) {
-                this.saveVariableDebounced.flush();
+                return this.saveVariableDebounced.flush();
             }
         },
         defaultSumStatsOptions: function() {
@@ -1242,7 +1249,7 @@ Vue.component('variables', {
                 }
             });
             vm.variableMultipleInitial = baseline;
-            axios.post(CI.base_url + '/api/variables/' + vm.dataset_id + '/batch', { items: items })
+            return axios.post(CI.base_url + '/api/variables/' + vm.dataset_id + '/batch', { items: items })
                 .then(function (response) {
                     // 200 with per-row errors: report them, not success (review P1-5).
                     var errors = (response.data && response.data.errors) ? response.data.errors : [];
@@ -1317,14 +1324,13 @@ Vue.component('variables', {
         },
         saveVariableNow: function(data) {
             if (this.edit_items.length > 1) {
-                this.saveMultiSelectedVariables();
-                return false;
+                return this.saveMultiSelectedVariables();
             }
             var payload = data;
             if (!payload && this.edit_items.length === 1) {
                 payload = this.variables[this.edit_items[0]];
             }
-            this.saveVariable(payload);
+            return this.saveVariable(payload);
         },
         saveVariable: function(data){///_.debounce(function(data) {
             vm=this;
@@ -1354,7 +1360,7 @@ Vue.component('variables', {
             // Baseline after the save = what was sent, not what is on screen when the reply
             // comes: edits made meanwhile must still count as changes (review P1-10).
             var sent_snapshot = (vm.edit_items.length === 1) ? _.cloneDeep(vm.variables[vm.edit_items[0]]) : null;
-            axios.patch(url, payload)
+            return axios.patch(url, payload)
             .then(function (response) {
                 EventBus.$emit('onSuccess', vm.$t('variable_saved'));
                 // Update variable_copy only after successful save
@@ -1369,9 +1375,6 @@ Vue.component('variables', {
             .catch(function (error) {
                 console.log(error);
                 EventBus.$emit('onFail', vm.apiErrorMessage(error, vm.$t('failed') || 'Failed to save variable'));
-            })
-            .then(function () {
-                //console.log("request completed");
             });
         }
         //}, 100)
@@ -1451,14 +1454,21 @@ Vue.component('variables', {
             this.flushPendingVariableSave();
             this.page_action="list";
             this.edit_items=[];
-        },        hasMultiVariableDataChanged: function(val) {
+        },
+        hasMultiVariableDataChanged: function(val) {
             // Changed since the form was initialised (not since the template: template
             // defaults are not the selected variables' values, review P1-2).
             return Object.keys(this.multiChangedFields()).length > 0;
         },        
-        deleteVariable: function()
+        deleteVariable: async function()
         {
-            if (!confirm(this.$t("confirm_delete_variables"))){
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('delete_selection'),
+                message: this.$t('confirm_delete_variables'),
+                confirmLabel: this.$t('delete'),
+                danger: true
+            });
+            if (!confirmed){
                 return;
             }
 
@@ -1490,9 +1500,9 @@ Vue.component('variables', {
             })
             .catch(function (error) {
                 if (error.response && error.response.data && error.response.data.message){
-                    alert(vm.$t("error_deleting_variables") + ": " + error.response.data.message);
+                    EventBus.$emit('onFail', vm.$t("error_deleting_variables") + ": " + error.response.data.message);
                 }else{
-                    alert(vm.$t("error_deleting_variables"));
+                    EventBus.$emit('onFail', vm.$t("error_deleting_variables"));
                 }
                 console.log("error deleting variables",error);
             });
@@ -1539,7 +1549,8 @@ Vue.component('variables', {
                             this.variableMultiple[field] = JSON.parse(JSON.stringify(this.variableMultipleTemplate[field]));
                         }
                     } else {
-                        this.variableMultiple[field] = first_variable[field];
+                        // Copy lists so edits don't change the first variable directly
+                        this.variableMultiple[field] = _.cloneDeep(first_variable[field]);
                     }
                 }        
             }
@@ -1628,15 +1639,18 @@ Vue.component('variables', {
 
             //check for duplicate variable names
             if (this.duplicateVariableNames[variable_name]){
-                classes.push('variable-name-duplicate bg-warning');
+                classes.push('variable-name-duplicate');
             }
 
             if (variable_name.trim()==''){
-                classes.push('variable-name-empty bg-warning');
+                classes.push('variable-name-empty');
             }
 
             if (this.isVariableSelected(idx)){
                 classes.push('activeRow');
+                if (this.edit_items.length==1){
+                    classes.push('currentRow');
+                }
             }
 
             return classes.join(' ');
@@ -1701,8 +1715,20 @@ Vue.component('variables', {
         },
         refreshSummaryStats: async function(){
 
-            if (!confirm(this.$t("confirm_import_summary_statistics"))){
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('refresh_stats'),
+                message: this.$t('confirm_import_summary_statistics'),
+                confirmLabel: this.$t('refresh_stats')
+            });
+            if (!confirmed){
                 return;
+            }
+
+            // Persist pending edits (e.g. interval type) before stats overwrite from the server
+            try {
+                await this.flushPendingVariableSave();
+            } catch (e) {
+                console.log("saving pending edits before refresh stats failed", e);
             }
 
             this.summaryStatsDialog={
@@ -1751,7 +1777,7 @@ Vue.component('variables', {
                 }
 
                 if (result.data.job_status === 'failed' || result.data.job_status === 'error') {
-                    const msg = result.data.message || (typeof result.data.detail === 'string' ? result.data.detail : '') || 'Job failed';
+                    const msg = result.data.message || (typeof result.data.detail === 'string' ? result.data.detail : '') || this.$t('failed');
                     this.summaryStatsDialog.is_loading = false;
                     this.summaryStatsDialog.message_error = msg;
                     return;
@@ -2024,10 +2050,10 @@ Vue.component('variables', {
         },        validationTooltip(){
             var parts = [];
             if (this.columnsDiffCount > 0) {
-                parts.push((this.$t('variables_vs_csv_mismatch_tooltip') || 'Sync issues') + ' (' + this.columnsDiffCount + ')');
+                parts.push(this.$t('variables_vs_csv_mismatch_tooltip') + ' (' + this.columnsDiffCount + ')');
             }
             if (Array.isArray(this.invalid_names) && this.invalid_names.length > 0) {
-                parts.push((this.$t('invalid_variable_names') || 'Invalid names') + ' (' + this.invalid_names.length + ')');
+                parts.push(this.$t('invalid_variable_names') + ' (' + this.invalid_names.length + ')');
             }
             return parts.length ? parts.join('; ') : '';
         },
@@ -2172,11 +2198,11 @@ Vue.component('variables', {
                     <div  class="border section-list-container ">
                         <!--variables-header-->
                         <div class="section-list-header">
-                            <div class="row no-gutters section-title section-list-header var-pane-header" style="position:relative;">
+                            <div class="row no-gutters section-title section-list-header var-pane-header bg-variable align-items-center" style="position:relative;">
                                 <div class="col-2">
                                     <div class="p-1">
                                     <strong>{{$t("variables")}}</strong>
-                                    <span v-if="variablesListTotal" class="badge badge-light">{{variablesListTotal}}</span>                                    
+                                    <span v-if="variablesListTotal" class="variables-count">{{variablesListTotal}}</span>
                                     </div>
                                 </div>
 
@@ -2309,7 +2335,7 @@ Vue.component('variables', {
                                                     </v-list-item-icon>
                                                     <v-list-item-title>{{$t('spread_metadata')}}</v-list-item-title>
                                                 </v-list-item>
-                                                <v-list-item :disabled="edit_items.length < 1" @click="deleteVariable">
+                                                <v-list-item class="datafiles-menu-danger" :disabled="edit_items.length < 1" @click="deleteVariable">
                                                     <v-list-item-icon><v-icon small>mdi-trash-can-outline</v-icon></v-list-item-icon>
                                                     <v-list-item-title>{{$t('delete_selection')}}</v-list-item-title>
                                                 </v-list-item>
@@ -2350,7 +2376,15 @@ Vue.component('variables', {
                                 <div v-else class="variables-list-shell">
                                 <div v-if="list_load_error" class="alert alert-danger m-2 mb-0">{{ list_load_error }}</div>
                                 <div id="variables-rows" class="section-rows variable-rows">
-                                <table id="variables-table" class="table table-striped table-bordered table-sm table-hover table-variables">                                    
+                                <table id="variables-table" class="table table-sm table-variables">
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>{{$t("name")}}</th>
+                                            <th>{{$t("label")}}</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
                                     <tbody is="draggable" :list="variables" tag="tbody" handle=".handle" @end="onVariableDrag">
                                     <tr v-for="(variable, index) in variables"
                                         :key="variable.uid != null ? ('uid-' + variable.uid) : ('idx-' + index)"
@@ -2359,7 +2393,7 @@ Vue.component('variables', {
                                         :class="variableActiveClass(index,variable.name)"                                         
                                         :id="'v-'+index"
                                     >
-                                        <td class="var-vid-td bg-secondary">
+                                        <td class="var-vid-td">
                                             <div class="var-vid-cell-inner">
                                                 <span
                                                     class="var-row-select-toggle"
@@ -2538,30 +2572,28 @@ Vue.component('variables', {
                 @applied="reloadVariablesAfterBatchSumStats">
             </dialog-batch-sum-stats-options>
 
-            <v-dialog v-model="renameErrorDialog" max-width="420" persistent content-class="rename-error-dialog">
-                <v-card>
-                    <v-card-title class="text-subtitle-1 font-weight-medium">
-                        {{ $t('rename_failed') || 'Cannot rename variable' }}
-                    </v-card-title>
-                    <v-card-text class="pt-2">
-                        {{ renameErrorMessage }}
-                    </v-card-text>
-                    <v-card-actions class="px-4 pb-4 pt-0">
-                        <v-spacer></v-spacer>
-                        <v-btn color="primary" text @click="renameErrorDialog = false">
-                            {{ $te('ok') ? $t('ok') : 'OK' }}
-                        </v-btn>
-                    </v-card-actions>
+            <v-dialog v-model="renameErrorDialog" max-width="420" persistent content-class="page-dialog rename-error-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{ $t('rename_failed') }}</div>
+                    </div>
+                    <div class="page-dialog-body">
+                        <div class="page-dialog-note is-error">{{ renameErrorMessage }}</div>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="renameErrorDialog = false">{{ $te('ok') ? $t('ok') : 'OK' }}</v-btn>
+                    </div>
                 </v-card>
             </v-dialog>
 
-            <v-dialog v-model="dialog_import_variable_documentation.show" max-width="500" persistent>
-                <v-card>
-                    <v-card-title class="text-h6 grey lighten-2">
-                        {{$t("import_variable_documentation")}}
-                    </v-card-title>
-                    <v-card-text>
-                        <p class="mb-3">{{$t("import_variable_documentation_help")}}</p>
+            <v-dialog v-model="dialog_import_variable_documentation.show" max-width="500" persistent content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{$t("import_variable_documentation")}}</div>
+                        <v-btn icon small @click="dialog_import_variable_documentation.show = false" :disabled="dialog_import_variable_documentation.uploading" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <p class="page-dialog-help">{{$t("import_variable_documentation_help")}}</p>
                         <v-file-input
                             v-model="dialog_import_variable_documentation.selected_file"
                             accept=".csv,text/csv"
@@ -2569,27 +2601,27 @@ Vue.component('variables', {
                             outlined
                             truncate-length="50"
                             dense
+                            hide-details
                             clearable
                             prepend-icon=""
                             prepend-inner-icon="mdi-paperclip"
                             show-size
                         ></v-file-input>
-                        <div class="alert alert-success mt-3" v-if="dialog_import_variable_documentation.message_success">
+                        <div class="page-dialog-note is-success" v-if="dialog_import_variable_documentation.message_success">
                             {{dialog_import_variable_documentation.message_success}}
                         </div>
-                        <div class="alert alert-danger mt-3" v-if="dialog_import_variable_documentation.message_error">
+                        <div class="page-dialog-note is-error" v-if="dialog_import_variable_documentation.message_error">
                             {{dialog_import_variable_documentation.message_error}}
                         </div>
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn small text @click="dialog_import_variable_documentation.show = false" :disabled="dialog_import_variable_documentation.uploading">
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small @click="dialog_import_variable_documentation.show = false" :disabled="dialog_import_variable_documentation.uploading">
                             {{$t("close")}}
                         </v-btn>
-                        <v-btn small color="primary" @click="submitImportVariableDocumentation" :loading="dialog_import_variable_documentation.uploading">
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="submitImportVariableDocumentation" :loading="dialog_import_variable_documentation.uploading">
                             {{$t("import")}}
                         </v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
         </div>

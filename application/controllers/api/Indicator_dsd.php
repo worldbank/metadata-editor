@@ -189,6 +189,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$this->load->library('indicator_duckdb_service');
 			$drop = $this->indicator_duckdb_service->timeseries_drop($sid);
@@ -519,12 +520,13 @@ class Indicator_dsd extends MY_REST_Controller
 	/**
 	 * Download full published timeseries as CSV.
 	 * GET /api/indicator_dsd/data_export/{sid}
+	 * Requires edit permission, like other data downloads.
 	 */
 	function data_export_get($sid = null)
 	{
 		try {
 			$sid = $this->get_sid($sid);
-			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
 
 			$this->load->library('indicator_duckdb_service');
 			$body = $this->indicator_duckdb_service->timeseries_export_csv_body(
@@ -557,6 +559,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$this->load->library('indicator_duckdb_service');
 			$result = $this->indicator_duckdb_service->timeseries_drop($sid);
@@ -592,6 +595,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$time_spec = $this->Indicator_dsd_model->build_duckdb_promote_time_spec($sid);
 			if (empty($time_spec['time_column'])) {
@@ -683,6 +687,17 @@ class Indicator_dsd extends MY_REST_Controller
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
 
+			// Finish a data import that completed after the user left the page (editors only).
+			$pending_import_job_id = null;
+			try {
+				$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+				$this->load->library('Indicator_csv_import');
+				$this->indicator_csv_import->finalize_pending($sid, $this->get_api_user_id());
+				$pending_import_job_id = $this->indicator_csv_import->pending_job_id($sid);
+			} catch (Throwable $e) {
+				$pending_import_job_id = null;
+			}
+
 			$this->load->model('Editor_project_dsd_model');
 			$this->load->library('Data_structure_util');
 			$this->load->model('Data_structure_model');
@@ -759,8 +774,10 @@ class Indicator_dsd extends MY_REST_Controller
 				'implied_freq_code' => $implied_freq !== '' ? $implied_freq : null,
 				'has_published_data' => $has_published_data,
 				'published_row_count' => $published_row_count !== null ? (int) $published_row_count : null,
+				'notes_count' => $this->_indicator_notes_count($sid),
 				'data_imported_at' => $data_imported_at !== null ? (int) $data_imported_at : null,
 				'import_ready' => count($import_blocked_reasons) === 0,
+				'pending_import_job_id' => $pending_import_job_id,
 				'import_blocked_reasons' => $import_blocked_reasons,
 				'structure_validation' => array(
 					'valid' => !empty($structure_validation['valid']),
@@ -784,32 +801,42 @@ class Indicator_dsd extends MY_REST_Controller
 	 * POST /api/indicator_dsd/data_upload_prepare/{sid}
 	 * multipart: file or upload_id; optional delimiter.
 	 * Does not require indicator_id_value or implied_freq_code (those are enforced on import).
+	 * The CSV is not rewritten: header names are normalized when FastAPI reads the file.
 	 */
 	function data_upload_prepare_post($sid = null)
 	{
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
-
-			$ready = $this->Indicator_dsd_model->assert_ready_for_data_upload($sid, false, false);
-			$real_path = $this->save_indicator_csv_upload($sid);
+			$this->Editor_model->check_project_editable($sid);
 
 			$delimiter = $this->input->post('delimiter');
 			if ($delimiter === null || $delimiter === '' || strlen($delimiter) !== 1) {
 				$delimiter = ',';
 			}
-
 			$keep_extra = $this->parse_bool_request_flag($this->input->post('keep_extra_csv_columns'), false);
 
-			$expected = $this->Indicator_dsd_model->get_dsd_column_names_for_csv($sid);
-			$this->load->library('Indicator_data_notes');
-			$generatable = Indicator_data_notes::generatable_footnote_columns(
-				$this->indicator_data_notes->get_footnote_columns($sid),
-				$this->Indicator_dsd_model->read_csv_header_names($real_path)
-			);
-			$validation = $this->Indicator_dsd_model->validate_csv_headers_for_dsd($real_path, $expected, $generatable);
+			$source = $this->resolve_indicator_csv_source();
+			$distinct_limit = 2000;
 
-			if (empty($validation['valid'])) {
+			$this->load->library('Indicator_csv_import');
+			$prep = $this->indicator_csv_import->prepare(
+				$sid,
+				$source['path'],
+				$source['is_php_upload'],
+				$delimiter,
+				$distinct_limit,
+				$this->get_api_user_id()
+			);
+			if ($source['upload_id'] !== '') {
+				$this->uploader->delete_upload($source['upload_id']);
+			}
+
+			$validation = $prep['validation'];
+			$expected = $prep['expected_columns'];
+			$ready = $prep['ready'];
+
+			if (empty($prep['valid'])) {
 				$this->set_response(array(
 					'status' => 'failed',
 					'headers_valid' => false,
@@ -822,20 +849,7 @@ class Indicator_dsd extends MY_REST_Controller
 				return;
 			}
 
-			$this->load->library('indicator_duckdb_service');
-			$distinct_limit = 2000;
-			$distinct = $this->indicator_duckdb_service->csv_distinct(
-				$sid,
-				$real_path,
-				$ready['indicator_column'],
-				$delimiter,
-				$distinct_limit
-			);
-
-			if (is_array($distinct) && !empty($distinct['error'])) {
-				throw new Exception(isset($distinct['message']) ? $distinct['message'] : 'Could not read indicator values from CSV');
-			}
-
+			$distinct = $prep['distinct'];
 			$indicator_values = array();
 			if (!empty($distinct['items']) && is_array($distinct['items'])) {
 				foreach ($distinct['items'] as $item) {
@@ -876,7 +890,9 @@ class Indicator_dsd extends MY_REST_Controller
 				}
 			}
 
-			$import_columns = $this->Indicator_dsd_model->build_csv_import_column_names($expected, $validation, $keep_extra);
+			$import_columns = array_map(function ($c) {
+				return $c['name'];
+			}, $this->Indicator_dsd_model->build_csv_select_columns($expected, $validation, $keep_extra));
 
 			$this->set_response(array(
 				'status' => 'success',
@@ -893,7 +909,7 @@ class Indicator_dsd extends MY_REST_Controller
 				'series_idno_in_csv' => $series_idno_in_csv,
 				'ignored_columns' => isset($validation['ignored_columns']) ? $validation['ignored_columns'] : array(),
 				'extra_in_csv' => isset($validation['ignored_columns']) ? $validation['ignored_columns'] : array(),
-				'csv_row_count' => isset($distinct['row_count']) ? (int) $distinct['row_count'] : null,
+				'csv_row_count' => isset($distinct['csv_row_count']) ? (int) $distinct['csv_row_count'] : null,
 			), REST_Controller::HTTP_OK);
 		} catch (Throwable $e) {
 			$this->set_response(array(
@@ -904,16 +920,20 @@ class Indicator_dsd extends MY_REST_Controller
 	}
 
 	/**
-	 * Replace project timeseries from prepared CSV for one indicator_id value.
+	 * Queue the import of the prepared CSV for the bound indicator_id value (FastAPI job).
 	 *
 	 * POST /api/indicator_dsd/data_upload_import/{sid}
-	 * JSON: optional { "wait": true|false (default true) } — uses bound indicator_id_value
+	 * JSON: optional { "wait": true|false (default true), "keep_extra_csv_columns", "implied_freq_code" }
+	 * wait=false returns job_id at once: poll GET /api/indicator_dsd/job/{sid}?job_id=, then
+	 * POST /api/indicator_dsd/data_upload_finalize/{sid} { job_id }. The editor UI uses wait=false.
+	 * wait=true polls and finalizes in this request (kept for API clients; avoid for very large files).
 	 */
 	function data_upload_import_post($sid = null)
 	{
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$body = (array) $this->raw_json_input();
 			if (array_key_exists('implied_freq_code', $body)) {
@@ -924,107 +944,33 @@ class Indicator_dsd extends MY_REST_Controller
 					$this->get_api_user_id()
 				);
 			}
-			$ready = $this->Indicator_dsd_model->assert_ready_for_data_upload($sid);
-			$indicator_value = $ready['indicator_id_value'];
 
 			$wait = !isset($body['wait']) || filter_var($body['wait'], FILTER_VALIDATE_BOOLEAN);
-
-			$real_path = $this->indicator_staging_upload_realpath($sid);
-			if (!$real_path) {
-				throw new Exception('No prepared CSV found. Upload and validate a CSV first.');
-			}
-
 			$keep_extra = $this->parse_bool_request_flag(
 				isset($body['keep_extra_csv_columns']) ? $body['keep_extra_csv_columns'] : null,
 				false
 			);
-
-			// Fill missing note IDs from note text columns (may add the footnote column) before validation.
-			$this->load->library('Indicator_data_notes');
-			$generated_ids = $this->indicator_data_notes->generate_missing_ids(
-				$sid, $real_path, $ready['indicator_column'], $indicator_value
-			);
-
-			$expected = $this->Indicator_dsd_model->get_dsd_column_names_for_csv($sid);
-			$validation = $this->Indicator_dsd_model->validate_csv_headers_for_dsd($real_path, $expected);
-			if (empty($validation['valid'])) {
-				$msg = isset($validation['message']) ? $validation['message'] : 'CSV is missing required data structure columns';
-				if (!empty($validation['missing_in_csv'])) {
-					$msg .= ' Missing: ' . implode(', ', $validation['missing_in_csv']);
-				}
-				throw new Exception($msg);
-			}
-
-			$import_columns = $this->Indicator_dsd_model->build_csv_import_column_names($expected, $validation, $keep_extra);
-
-			$csv_for_import = $this->Indicator_dsd_model->resolve_csv_path_for_fastapi_import(
-				$real_path,
-				$expected,
-				$keep_extra
-			);
-			$import_csv_path = $csv_for_import['path'];
-
 			$overrides = array();
 			if (!empty($body['implied_freq_code'])) {
 				$overrides['implied_freq_code'] = trim((string) $body['implied_freq_code']);
 			}
-			$time_spec = $this->Indicator_dsd_model->build_duckdb_promote_time_spec($sid, $overrides);
 
-			$this->load->library('indicator_duckdb_service');
-			$queue = $this->indicator_duckdb_service->timeseries_replace_from_csv_queue(
-				$sid,
-				$import_csv_path,
-				$import_columns,
-				$ready['indicator_column'],
-				$indicator_value,
-				$time_spec,
-				','
-			);
+			$user_id = $this->get_api_user_id();
+			$this->load->library('Indicator_csv_import');
+			$queued = $this->indicator_csv_import->queue_import($sid, $user_id, $keep_extra, $overrides);
 
-			if (is_array($queue) && !empty($queue['error'])) {
-				throw new Exception($this->format_fastapi_error_message(
-					$queue,
-					'FastAPI replace-from-csv request failed'
-				));
-			}
-			if (empty($queue['job_id'])) {
-				throw new Exception('FastAPI did not return job_id');
+			if (!$wait) {
+				$this->set_response(array(
+					'status' => 'success',
+					'job_id' => $queued['job_id'],
+					'indicator_value' => $queued['indicator_value'],
+					'message' => 'Import queued; poll GET /api/indicator_dsd/job/{sid}?job_id=, then POST data_upload_finalize/{sid}',
+				), REST_Controller::HTTP_OK);
+				return;
 			}
 
-			$job_id = $queue['job_id'];
-			$result = array(
-				'status' => 'success',
-				'job_id' => $job_id,
-				'indicator_value' => $indicator_value,
-			);
-
-			if ($wait) {
-				$poll = $this->indicator_duckdb_service->poll_job($job_id, 1800, 3);
-				$result['job'] = $poll;
-				if (!is_array($poll) || ($poll['status'] ?? '') !== 'done') {
-					$err = isset($poll['error']) ? $poll['error'] : 'Import did not complete';
-					throw new Exception($err);
-				}
-
-				$user_id = $this->get_api_user_id();
-				$row_count = $this->Indicator_dsd_model->extract_row_count_from_import_job($poll);
-				$finalize = $this->Indicator_dsd_model->finalize_indicator_data_import($sid, $user_id, $row_count);
-				if (!empty($finalize['export_warning'])) {
-					$result['export_warning'] = $finalize['export_warning'];
-				}
-				$this->load->library('Indicator_data_notes');
-				$notes_report = $this->indicator_data_notes->process_after_data_import(
-					$sid, $real_path, $ready['indicator_column'], $indicator_value, $user_id, $generated_ids
-				);
-				if ($notes_report !== null) {
-					$result['data_notes'] = $notes_report;
-				}
-				$result['message'] = 'Timeseries data imported successfully';
-			} else {
-				$result['message'] = 'Replace-from-csv queued; poll GET /api/indicator_dsd/job/{sid}?job_id=';
-			}
-
-			$this->set_response($result, REST_Controller::HTTP_OK);
+			$result = $this->indicator_csv_import->wait_and_finalize($sid, $queued['job_id'], $user_id);
+			$this->respond_import_result($result);
 		} catch (Throwable $e) {
 			$this->set_response(array(
 				'status' => 'failed',
@@ -1034,69 +980,28 @@ class Indicator_dsd extends MY_REST_Controller
 	}
 
 	/**
-	 * Import cell notes from a notes CSV into project data_notes.
+	 * Finish an import job once FastAPI reports it done: publish state, archive data file, data notes.
+	 * Safe to call more than once.
 	 *
-	 * POST /api/indicator_dsd/notes_import/{sid}
-	 * multipart: file or upload_id; optional delimiter, dry_run (0|1), replace (0|1).
-	 * CSV columns: note_id, note; optional indicator_id (rows for other indicators are skipped),
-	 * scope (only 'cell' or empty is imported), column.
-	 * Default merges by note_id (adds and updates); replace=1 also removes notes not in the file.
+	 * POST /api/indicator_dsd/data_upload_finalize/{sid}
+	 * JSON: { "job_id": "..." }
+	 * Returns status success (with row_count, export_warning?, data_notes?), running, or failed.
 	 */
-	function notes_import_post($sid = null)
+	function data_upload_finalize_post($sid = null)
 	{
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
 
-			$dry_run = $this->parse_bool_request_flag($this->input->post('dry_run'), false);
-			$replace = $this->parse_bool_request_flag($this->input->post('replace'), false);
-			$delimiter = $this->input->post('delimiter');
-			if ($delimiter === null || $delimiter === '' || strlen($delimiter) !== 1) {
-				$delimiter = ',';
+			$body = (array) $this->raw_json_input();
+			$job_id = isset($body['job_id']) ? trim((string) $body['job_id']) : '';
+			if ($job_id === '') {
+				throw new Exception('job_id is required');
 			}
 
-			$this->load->model('Editor_project_dsd_model');
-			$binding = $this->Editor_project_dsd_model->get_by_sid($sid);
-			$indicator_id_value = $binding && isset($binding['indicator_id_value']) && trim((string) $binding['indicator_id_value']) !== ''
-				? trim((string) $binding['indicator_id_value']) : null;
-
-			$path = $this->save_indicator_csv_upload($sid, 'data/indicator_notes_upload.csv', false);
-
-			$this->load->library('Indicator_data_notes');
-			$parsed = Indicator_data_notes::parse_notes_csv($path, $indicator_id_value, $delimiter);
-			if (!empty($parsed['errors'])) {
-				$this->set_response(array(
-					'status' => 'failed',
-					'message' => 'Notes CSV has errors; nothing was imported.',
-					'errors' => $parsed['errors'],
-				), REST_Controller::HTTP_BAD_REQUEST);
-				return;
-			}
-
-			$existing = $this->indicator_data_notes->get_notes($sid);
-			$merge = Indicator_data_notes::merge_notes($existing, $parsed['notes'], $replace);
-			$changed = !empty($merge['added']) || !empty($merge['updated']) || !empty($merge['removed']);
-			if (!$dry_run && $changed) {
-				$this->indicator_data_notes->save_notes($sid, $merge['notes'], $this->get_api_user_id());
-			}
-
-			$this->set_response(array(
-				'status' => 'success',
-				'dry_run' => $dry_run,
-				'replace' => $replace,
-				'indicator_id_value' => $indicator_id_value,
-				'summary' => array(
-					'added' => $merge['added'],
-					'updated' => $merge['updated'],
-					'unchanged' => $merge['unchanged'],
-					'removed' => $merge['removed'],
-					'skipped_other_indicator' => $parsed['skipped_other_indicator'],
-					'skipped_scope' => $parsed['skipped_scope'],
-					'conflicts' => $parsed['conflicts'],
-				),
-				'notes_count' => count($merge['notes']),
-				'checks' => $this->indicator_data_notes->check_references($sid, $merge['notes']),
-			), REST_Controller::HTTP_OK);
+			$this->load->library('Indicator_csv_import');
+			$result = $this->indicator_csv_import->finalize($sid, $job_id, $this->get_api_user_id());
+			$this->respond_import_result($result);
 		} catch (Throwable $e) {
 			$this->set_response(array(
 				'status' => 'failed',
@@ -1106,9 +1011,24 @@ class Indicator_dsd extends MY_REST_Controller
 	}
 
 	/**
-	 * Project data notes and footnote columns.
+	 * @param array $result Indicator_csv_import::finalize() result
+	 */
+	protected function respond_import_result(array $result)
+	{
+		$status = isset($result['status']) ? $result['status'] : 'failed';
+		if ($status === 'failed') {
+			$this->set_response($result, REST_Controller::HTTP_BAD_REQUEST);
+			return;
+		}
+		$this->set_response($result, REST_Controller::HTTP_OK);
+	}
+
+	/**
+	 * Notes attached through the data (used by the data explorer for footnote cells) and footnote columns.
+	 * Notes are managed under /api/indicator_notes.
 	 *
 	 * GET /api/indicator_dsd/notes/{sid}
+	 * Response notes: [ { id: note_idno, note, type } ]
 	 */
 	function notes_get($sid = null)
 	{
@@ -1117,10 +1037,14 @@ class Indicator_dsd extends MY_REST_Controller
 			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
 
 			$this->load->library('Indicator_data_notes');
+			$notes = array();
+			foreach (Indicator_data_notes::data_notes_by_idno($this->indicator_data_notes->get_notes($sid)) as $idno => $n) {
+				$notes[] = array('id' => (string) $idno, 'note' => (string) $n['note'], 'type' => $n['type']);
+			}
 			$this->set_response(array(
 				'status' => 'success',
 				'footnote_columns' => $this->indicator_data_notes->get_footnote_columns($sid),
-				'notes' => $this->indicator_data_notes->get_notes($sid),
+				'notes' => $notes,
 			), REST_Controller::HTTP_OK);
 		} catch (Throwable $e) {
 			$this->set_response(array(
@@ -1131,7 +1055,7 @@ class Indicator_dsd extends MY_REST_Controller
 	}
 
 	/**
-	 * Check note IDs used in the data against project data notes.
+	 * Check note IDs used in the data against the indicator's notes.
 	 *
 	 * GET /api/indicator_dsd/notes_check/{sid}
 	 */
@@ -1165,6 +1089,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$input = (array) $this->raw_json_input();
 			$this->load->library('Data_structure_util');
@@ -1216,6 +1141,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$input = (array) $this->raw_json_input();
 			if (!isset($input['indicator_id_value']) && !array_key_exists('implied_freq_code', $input)) {
@@ -1264,6 +1190,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$this->load->library('Data_structure_util');
 			$user_id = $this->get_api_user_id();
@@ -1290,34 +1217,19 @@ class Indicator_dsd extends MY_REST_Controller
 
 
 	/**
-	 * @param array  $queue Result from indicator_duckdb_service (error branch)
-	 * @param string $fallback
-	 * @return string
-	 */
-	protected function format_fastapi_error_message(array $queue, $fallback = 'FastAPI request failed')
-	{
-		$raw = isset($queue['message']) ? trim((string) $queue['message']) : '';
-		if ($raw !== '' && $raw[0] === '{') {
-			$decoded = json_decode($raw, true);
-			if (is_array($decoded) && isset($decoded['detail'])) {
-				$detail = $decoded['detail'];
-				return is_string($detail) ? $detail : json_encode($detail);
-			}
-		}
-		if ($raw !== '') {
-			return $raw;
-		}
-
-		return $fallback;
-	}
-
-	/**
 	 * Parse boolean request flag (POST field or JSON body).
 	 *
 	 * @param mixed $value
 	 * @param bool  $default
 	 * @return bool
 	 */
+	/** Number of data notes of the indicator (0 when the notes table is missing). */
+	protected function _indicator_notes_count($sid)
+	{
+		$this->load->model('Indicator_notes_model');
+		return $this->Indicator_notes_model->count((int) $sid);
+	}
+
 	protected function parse_bool_request_flag($value, $default = false)
 	{
 		if ($value === null || $value === '') {
@@ -1328,13 +1240,13 @@ class Indicator_dsd extends MY_REST_Controller
 	}
 
 	/**
-	 * Save uploaded CSV to project data/indicator_staging_upload.csv (rewrite headers for DuckDB).
+	 * CSV for data_upload_prepare: a completed resumable upload (upload_id) or a multipart file.
+	 * The file is moved (not copied) into the project by Indicator_csv_import::prepare().
 	 *
-	 * @param int $sid
-	 * @return string Absolute path
+	 * @return array path, is_php_upload, upload_id
 	 * @throws Exception
 	 */
-	protected function save_indicator_csv_upload($sid, $relative_path = 'data/indicator_staging_upload.csv', $rewrite_headers = true)
+	protected function resolve_indicator_csv_source()
 	{
 		$upload_id_raw = $this->input->post('upload_id');
 		$upload_id = is_string($upload_id_raw) ? trim($upload_id_raw) : '';
@@ -1344,17 +1256,6 @@ class Indicator_dsd extends MY_REST_Controller
 			throw new Exception('Provide either a file upload or upload_id, not both');
 		}
 
-		$this->Editor_model->create_project_folder($sid);
-		$dest = $this->Editor_model->resolve_project_file_path($sid, $relative_path);
-		if (!$dest) {
-			throw new Exception('Project folder not available');
-		}
-
-		$data_dir = dirname($dest);
-		if (!is_dir($data_dir)) {
-			@mkdir($data_dir, 0777, true);
-		}
-
 		if ($upload_id !== '') {
 			$this->load->library('Resumable_upload', null, 'uploader');
 			$this->uploader->assert_upload_access($upload_id, $this->get_api_user_id());
@@ -1362,50 +1263,19 @@ class Indicator_dsd extends MY_REST_Controller
 			if (!$completed) {
 				throw new Exception('Resumable upload not found or not yet complete');
 			}
-			$ext = strtolower(pathinfo($completed['filename'], PATHINFO_EXTENSION));
-			if ($ext !== 'csv') {
+			if (strtolower(pathinfo($completed['filename'], PATHINFO_EXTENSION)) !== 'csv') {
 				throw new Exception('Only CSV files are supported');
 			}
-			if (!@copy($completed['file_path'], $dest)) {
-				throw new Exception('Failed to save uploaded CSV');
-			}
-			$this->uploader->delete_upload($upload_id);
-		} elseif ($has_file) {
-			$ext = strtolower(pathinfo($_FILES['file']['name'], PATHINFO_EXTENSION));
-			if ($ext !== 'csv') {
+			return array('path' => $completed['file_path'], 'is_php_upload' => false, 'upload_id' => $upload_id);
+		}
+
+		if ($has_file) {
+			if (strtolower(pathinfo($_FILES['file']['name'], PATHINFO_EXTENSION)) !== 'csv') {
 				throw new Exception('Only CSV files are supported');
 			}
-			if (!@move_uploaded_file($_FILES['file']['tmp_name'], $dest)) {
-				throw new Exception('Failed to save uploaded CSV');
-			}
-		} else {
-			throw new Exception('CSV file is required');
+			return array('path' => $_FILES['file']['tmp_name'], 'is_php_upload' => true, 'upload_id' => '');
 		}
 
-		$real_path = $this->Editor_model->resolve_absolute_file_path($dest);
-		if ($real_path === null || $real_path === '') {
-			throw new Exception('Could not resolve CSV path');
-		}
-
-		if ($rewrite_headers) {
-			$this->Indicator_dsd_model->rewrite_indicator_csv_headers_for_duckdb($real_path);
-		}
-
-		return $real_path;
-	}
-
-	/**
-	 * @param int $sid
-	 * @return string|null Absolute path to data/indicator_staging_upload.csv when readable
-	 */
-	protected function indicator_staging_upload_realpath($sid)
-	{
-		$this->Editor_model->create_project_folder($sid);
-		$dest = $this->Editor_model->resolve_project_file_path($sid, 'data/indicator_staging_upload.csv');
-		if (!$dest || !is_file($dest) || !is_readable($dest)) {
-			return null;
-		}
-
-		return $this->Editor_model->resolve_absolute_file_path($dest);
+		throw new Exception('CSV file is required');
 	}
 }

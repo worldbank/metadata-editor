@@ -32,6 +32,7 @@ Vue.component('datafiles', {
                 file_physical_name:''
             },
             batch_export_dialog_show: false,
+            row_menu: null,
             // Variables-vs-CSV status per file_id; kept here (not in the store) so
             // other data file reloads can't overwrite it
             columns_sync: {},
@@ -134,7 +135,13 @@ Vue.component('datafiles', {
             return moment.unix(date).format("YYYY-MM-DD")
         },
         removeData: async function(data_file){
-            if (!confirm(this.$t("confirm_remove_data"))){
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('clear_data'),
+                message: this.$t('confirm_clear_data_file', {file: data_file.file_name || data_file.file_id}),
+                confirmLabel: this.$t('clear_data'),
+                danger: true
+            });
+            if (!confirmed){
                 data_file.store_data=1;
                 return false;
             }
@@ -152,10 +159,17 @@ Vue.component('datafiles', {
             })
             .catch(function(response){
                 console.log(response);
-                alert(vm.$t("failed")+": "+ response.message);
+                EventBus.$emit('onFail', vm.$t("failed")+": "+ response.message);
             });
         },
 
+        fileHasData: function(data_file){
+            return this.hasCsvFile(data_file.file_id) || data_file.store_data==1;
+        },
+        rowAction: function(method, arg){
+            this.row_menu = null;
+            this[method](arg);
+        },
         editFile:function(file_id){
             //this.page_action="edit";
             //this.edit_item=file_id;
@@ -191,7 +205,7 @@ Vue.component('datafiles', {
                 }else{
                     message=error.message;
                 }
-                alert(vm.$t("failed")+": "+ message);
+                EventBus.$emit('onFail', vm.$t("failed")+": "+ message);
             })
             .then(function () {
                 console.log("request completed");
@@ -212,7 +226,7 @@ Vue.component('datafiles', {
             })
             .catch(function (error) {
                 console.log("failed to update datafiles sequence",error);
-                alert(vm.$t("failed")+": "+ error.message);
+                EventBus.$emit('onFail', vm.$t("failed")+": "+ error.message);
             })            
         },
         getRowSequence: function(rows){
@@ -351,7 +365,12 @@ Vue.component('datafiles', {
         duplicateFile: async function(file_idx){
             let data_file = this.data_files[file_idx];
             if (!data_file) return;
-            if (!confirm(this.$t("confirm_duplicate_data_file"))) return;
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('duplicate_data_file'),
+                message: this.$t('confirm_duplicate_data_file'),
+                confirmLabel: this.$t('duplicate')
+            });
+            if (!confirmed) return;
             let vm = this;
             let url = CI.base_url + '/api/datafiles/duplicate/' + vm.dataset_id + '/' + encodeURIComponent(data_file.file_id);
             try {
@@ -363,11 +382,11 @@ Vue.component('datafiles', {
                     vm.dialog.is_loading = false;
                     vm.dialog.message_success = vm.$t("data_file_duplicated_successfully");
                 } else {
-                    alert(vm.$t("failed") + ": " + (response.data && response.data.message ? response.data.message : "Unknown error"));
+                    EventBus.$emit('onFail', vm.$t("failed") + ": " + (response.data && response.data.message ? response.data.message : "Unknown error"));
                 }
             } catch (error) {
                 let message = (error.response && error.response.data && error.response.data.message) ? error.response.data.message : error.message;
-                alert(vm.$t("failed") + ": " + message);
+                EventBus.$emit('onFail', vm.$t("failed") + ": " + message);
             }
         },
         exportFile: function(file_idx, format){
@@ -378,7 +397,13 @@ Vue.component('datafiles', {
             this.export_dialog.show = true;
         },        
         batchDelete: async function() {
-            if (!confirm(this.$t("confirm_delete_selected"))) {
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('delete_data_files'),
+                message: this.$t('confirm_delete_data_files', {count: this.selected_files.length}),
+                confirmLabel: this.$t('delete'),
+                danger: true
+            });
+            if (!confirmed) {
                 return;
             }
         
@@ -414,12 +439,20 @@ Vue.component('datafiles', {
                 throw error;
             }
         },
-        deleteFile:function(file_idx,confirm_=false)
+        deleteFile: async function(file_idx,confirm_=false)
         {
             let data_file=this.data_files[file_idx];
 
-            if (confirm_==false && !confirm(this.$t("confirm_delete") + " " + data_file.file_id + "?")){
-                return;
+            if (confirm_==false){
+                const confirmed = await PageConfirm.ask({
+                    title: this.$t('delete_data_file'),
+                    message: this.$t('confirm_delete_data_file', {file: data_file.file_name || data_file.file_id}),
+                    confirmLabel: this.$t('delete'),
+                    danger: true
+                });
+                if (!confirmed){
+                    return;
+                }
             }
 
             vm=this;
@@ -434,7 +467,7 @@ Vue.component('datafiles', {
             })
             .catch(function (error) {
                 console.log(error);
-                alert(vm.$t("failed")+": "+ error.message);
+                EventBus.$emit('onFail', vm.$t("failed")+": "+ error.message);
             });                        
         },
         exitEditMode: function()
@@ -456,7 +489,13 @@ Vue.component('datafiles', {
         },
         importSummaryStatistics: async function(file_id)
         {                        
-            if (!confirm(this.$t("confirm_import_summary_statistics"))){
+            const data_file = this.data_files.find(function(f){ return f.file_id == file_id; });
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('Refresh summary statistics'),
+                message: this.$t('confirm_refresh_summary_statistics', {file: data_file ? (data_file.file_name || file_id) : file_id}),
+                confirmLabel: this.$t('refresh')
+            });
+            if (!confirmed){
                 return;
             }
 
@@ -790,6 +829,9 @@ Vue.component('datafiles', {
         data_files(){
             return this.$store.state.data_files;
         },
+        totalVariables(){
+            return this.data_files.reduce(function(n, f){ return n + (Number(f.var_count) || 0); }, 0);
+        },
         // Wraps data_files with their original (store) index so row actions
         // that expect an index into data_files keep working when a sort is
         // applied. When no sort column is set, order matches data_files
@@ -890,229 +932,180 @@ Vue.component('datafiles', {
         
             <div class="container-fluid pt-5 mt-5 mb-5 pb-5">
 
-            <v-card>
-                <v-card-title>{{$t("data-files")}}</v-card-title>
-                <v-card-text>
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div>
+                        <h5 class="page-card-title">{{$t("data-files")}}</h5>
+                        <div class="page-card-sub">
+                            {{ $tc('datafiles_count', data_files.length, {count: data_files.length}) }}<template v-if="data_files.length"> · {{ $tc('variables_count', totalVariables, {count: totalVariables}) }}</template>
+                        </div>
+                    </div>
+                    <div class="page-card-actions" v-show="page_action=='list'">
+                        <template v-if="selected_files.length>0">
+                            <span class="datafiles-selected">{{ $t('n_files_selected', {count: selected_files.length}) }}</span>
+                            <v-btn class="page-btn" small outlined @click="openBatchExportDialog">
+                                <v-icon small left>mdi-file-export</v-icon>{{$t("batch_export")}}
+                            </v-btn>
+                            <v-btn class="page-btn" small outlined :disabled="sumStatsBatchSelectedFiles.length===0" @click="openBatchSumStatsOptionsDialog">
+                                <v-icon small left>mdi-tune-variant</v-icon>{{$t("summary_stats_options")}}
+                            </v-btn>
+                            <v-btn v-if="unmatchedSelectedFiles.length>0" class="page-btn" small outlined @click="openRemoveUnmatchedDialog">
+                                <v-icon small left>mdi-table-column-remove</v-icon>{{$t("remove_unmatched_variables")}} ({{unmatchedSelectedFiles.length}})
+                            </v-btn>
+                            <v-btn class="page-btn page-btn-danger" small outlined @click="batchDelete">
+                                <v-icon small left>mdi-delete-outline</v-icon>{{$t("delete")}}
+                            </v-btn>
+                        </template>
+                        <v-btn class="page-btn" small outlined :to="'datafiles/import'">
+                            <v-icon small left>mdi-upload</v-icon>{{$t("import_files")}}
+                        </v-btn>
+                    </div>
+                </div>
+                <v-card-text class="page-card-body">
             <div v-show="page_action=='list'">
 
-            <strong>{{data_files.length}}</strong> {{$t("files")}}
+                <div v-if="data_files.length===0" class="page-empty-state">
+                    <v-icon size="40">mdi-table-large</v-icon>
+                    <div class="page-empty-title">{{$t("no_data_files")}}</div>
+                    <div>{{$t("no_data_files_hint")}}</div>
+                    <v-btn class="page-btn mt-2" small outlined :to="'datafiles/import'">
+                        <v-icon small left>mdi-upload</v-icon>{{$t("import_files")}}
+                    </v-btn>
+                </div>
 
-                <v-row>
-                    <v-col md="8">
-                    <button v-if="selected_files.length>0" type="button" class="btn btn-sm btn-outline-danger mr-2" @click="batchDelete">{{$t("Delete")}} {{selected_files.length}} {{$t("selected")}}</button>
-                    <button v-if="selected_files.length>0" type="button" class="btn btn-sm btn-outline-primary mr-2" @click="openBatchExportDialog">{{$t("batch_export")}} ({{selected_files.length}})</button>
-                    <button v-if="selected_files.length>0" type="button" class="btn btn-sm btn-outline-primary mr-2" :disabled="sumStatsBatchSelectedFiles.length===0" @click="openBatchSumStatsOptionsDialog">{{$t("summary_stats_options")}} ({{sumStatsBatchSelectedFiles.length}})</button>
-                    <button v-if="unmatchedSelectedFiles.length>0" type="button" class="btn btn-sm btn-outline-warning" @click="openRemoveUnmatchedDialog">{{$t("remove_unmatched_variables")}} ({{unmatchedSelectedFiles.length}})</button>
-
-                    </v-col>
-                    <v-col md="4" align="right" class="mb-2">
-                        <v-btn color="primary" :to="'datafiles/import'" outlined small>{{$t("import_files")}}</v-btn>
-                    </v-col>
-                </v-row>
-
-                
-                <table class="table table-striped" v-if="data_files.length>0">
+                <table class="table page-table datafiles-table" v-if="data_files.length>0">
                     <thead>
                     <tr>
-                        <th><input type="checkbox" v-model="select_all_files" @change="toggleFilesSelection" /></th>
-                        <th><span class="mdi mdi-swap-vertical"></span></th>
-                        <th style="width:80px;cursor:pointer;user-select:none;" @click="toggleSort('file_id')">{{$t("file")}}# <v-icon small :color="sort_column=='file_id' ? 'primary' : 'grey lighten-1'">{{sortIconClass('file_id')}}</v-icon></th>
-                        <th style="cursor:pointer;user-select:none;" @click="toggleSort('file_name')">{{$t("file_name")}} <v-icon small :color="sort_column=='file_name' ? 'primary' : 'grey lighten-1'">{{sortIconClass('file_name')}}</v-icon></th>
-                        <th style="cursor:pointer;user-select:none;" @click="toggleSort('data')">{{$t("data")}} <v-icon small :color="sort_column=='data' ? 'primary' : 'grey lighten-1'">{{sortIconClass('data')}}</v-icon></th>
-                        <th style="cursor:pointer;user-select:none;" @click="toggleSort('var_count')">{{$t("variables")}} <v-icon small :color="sort_column=='var_count' ? 'primary' : 'grey lighten-1'">{{sortIconClass('var_count')}}</v-icon></th>
-                        <th style="cursor:pointer;user-select:none;" @click="toggleSort('case_count')">{{$t("cases")}} <v-icon small :color="sort_column=='case_count' ? 'primary' : 'grey lighten-1'">{{sortIconClass('case_count')}}</v-icon></th>
-                        <th style="cursor:pointer;user-select:none;" @click="toggleSort('changed')">{{$t("Modified")}} <v-icon small :color="sort_column=='changed' ? 'primary' : 'grey lighten-1'">{{sortIconClass('changed')}}</v-icon></th>
-                        <th style="width: 50px;">{{$t("Actions")}}</th>
+                        <th class="datafiles-col-check"><input type="checkbox" v-model="select_all_files" @change="toggleFilesSelection" :aria-label="$t('select_all')" /></th>
+                        <th class="datafiles-col-drag"></th>
+                        <th class="datafiles-sortable datafiles-col-id" @click="toggleSort('file_id')">{{$t("id")}} <v-icon small :class="{'is-sorted': sort_column=='file_id'}">{{sortIconClass('file_id')}}</v-icon></th>
+                        <th class="datafiles-sortable" @click="toggleSort('file_name')">{{$t("file_name")}} <v-icon small :class="{'is-sorted': sort_column=='file_name'}">{{sortIconClass('file_name')}}</v-icon></th>
+                        <th class="datafiles-sortable" @click="toggleSort('data')">{{$t("size")}} <v-icon small :class="{'is-sorted': sort_column=='data'}">{{sortIconClass('data')}}</v-icon></th>
+                        <th class="datafiles-sortable" @click="toggleSort('var_count')">{{$t("variables")}} <v-icon small :class="{'is-sorted': sort_column=='var_count'}">{{sortIconClass('var_count')}}</v-icon></th>
+                        <th class="datafiles-sortable" @click="toggleSort('case_count')">{{$t("cases")}} <v-icon small :class="{'is-sorted': sort_column=='case_count'}">{{sortIconClass('case_count')}}</v-icon></th>
+                        <th class="datafiles-sortable" @click="toggleSort('changed')">{{$t("Modified")}} <v-icon small :class="{'is-sorted': sort_column=='changed'}">{{sortIconClass('changed')}}</v-icon></th>
+                        <th class="datafiles-col-actions"></th>
                     </tr>
                     </thead>
                     <tbody is="draggable" :list="data_files" :disabled="sort_column !== null" tag="tbody" handle=".handle" >
                     <tr v-for="(row, row_index) in sortedDataFiles" :key="row.file.file_id">
-                        <td><input type="checkbox" v-model="selected_files" :value="row.file.file_id" /></td>
-                        <td><v-icon class="handle" :disabled="sort_column !== null" :color="sort_column ? 'grey lighten-2' : ''">mdi-drag</v-icon></td>
-                        <td><v-icon color="primary" >mdi-file-document</v-icon> {{row.file.file_id}}</td>
+                        <td><input type="checkbox" v-model="selected_files" :value="row.file.file_id" :aria-label="row.file.file_name" /></td>
+                        <td><v-icon small class="handle datafiles-drag" :disabled="sort_column !== null" :title="sort_column !== null ? $t('clear_sort_to_reorder') : $t('drag_to_reorder')">mdi-drag</v-icon></td>
+                        <td class="datafiles-id">{{row.file.file_id}}</td>
                         <td>
-                            <div class="d-flex align-center">
-                                <div style="cursor:pointer;color:#0D47A1;font-weight:500" @click="editFile(row.originalIndex)">
-                                    {{row.file.file_name}}
-                                </div>
-                                <v-tooltip bottom v-if="columnsSyncWarning(row.file)">
-                                    <template v-slot:activator="{ on, attrs }">
-                                        <v-icon small color="warning" class="ml-2" v-bind="attrs" v-on="on"
-                                            style="cursor:pointer;"
-                                            @click="$router.push('/variables-validation/' + row.file.file_id)">mdi-alert</v-icon>
-                                    </template>
-                                    <span>{{columnsSyncWarning(row.file)}}</span>
-                                </v-tooltip>
+                            <a href="#" class="page-table-link" @click.prevent="editFile(row.originalIndex)">
+                                <v-icon small class="page-table-icon mr-1">mdi-file-table-outline</v-icon>{{row.file.file_name}}
+                            </a>
+                            <div v-if="columnsSyncWarning(row.file)" class="page-table-sub">
+                                <router-link class="datafiles-warning" :to="'/variables-validation/' + row.file.file_id">
+                                    <v-icon x-small>mdi-alert</v-icon>{{columnsSyncWarning(row.file)}}
+                                </router-link>
                             </div>
                         </td>
-                        <td class="text-secondary">{{dataFileSizeDisplay(row.file)}}</td>
-                        <td>{{row.file.var_count}}</td>
+                        <td class="datafiles-muted">{{dataFileSizeDisplay(row.file)}}</td>
+                        <td><router-link class="page-table-link" :to="'/variables/' + row.file.file_id">{{row.file.var_count}}</router-link></td>
                         <td>{{row.file.case_count}}</td>
-                        <td>{{momentDate(row.file.changed)}}</td>
+                        <td class="datafiles-muted">{{momentDate(row.file.changed)}}</td>
                         <td>
-                            <div class="zxaction-buttons-hover">
-                                <v-menu offset-y>
-                                    <template v-slot:activator="{ on, attrs }">
-                                            <v-btn small icon v-on="on" v-bind="attrs"
-                                                   :title="$t('More options')"
-                                                   color="primary">
-                                                <v-icon>mdi-dots-vertical</v-icon>
-                                            </v-btn>
-                                    </template>
+                            <v-menu offset-y left :close-on-content-click="false"
+                                :value="row_menu === row.file.file_id"
+                                @input="row_menu = $event ? row.file.file_id : null">
+                                <template v-slot:activator="{ on, attrs }">
+                                    <v-btn small icon v-on="on" v-bind="attrs"
+                                           :title="$t('More options')"
+                                           :aria-label="$t('More options')">
+                                        <v-icon>mdi-dots-vertical</v-icon>
+                                    </v-btn>
+                                </template>
 
-                                    <v-list dense>
-                                        <!-- View/Edit Options -->
-                                        <v-list-item @click="editFile(row.originalIndex)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-file-edit</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("edit")}}</v-list-item-title>
-                                        </v-list-item>
+                                <v-list dense class="datafiles-menu">
+                                    <v-list-item @click="rowAction('editFile', row.originalIndex)">
+                                        <v-list-item-icon><v-icon small>mdi-file-edit-outline</v-icon></v-list-item-icon>
+                                        <v-list-item-title>{{$t("edit")}}</v-list-item-title>
+                                    </v-list-item>
+                                    <v-list-item :to="'/variables/' + row.file.file_id">
+                                        <v-list-item-icon><v-icon small>mdi-table</v-icon></v-list-item-icon>
+                                        <v-list-item-title>{{$t("Variables")}}</v-list-item-title>
+                                    </v-list-item>
+                                    <v-list-item v-if="fileHasData(row.file)" :to="'/data-explorer/' + row.file.file_id">
+                                        <v-list-item-icon><v-icon small>mdi-table-eye</v-icon></v-list-item-icon>
+                                        <v-list-item-title>{{$t("data")}}</v-list-item-title>
+                                    </v-list-item>
 
-                                        <v-list-item
-                                            :to="'/variables/' + row.file.file_id"
-                                            :title="$t('Variables')">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-table</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("Variables")}}</v-list-item-title>
-                                        </v-list-item>
+                                    <v-divider class="my-1"></v-divider>
 
-                                        <v-list-item v-if="hasCsvFile(row.file.file_id) || row.file.store_data==1"
-                                            :to="'/data-explorer/' + row.file.file_id"
-                                            :title="$t('data')">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-table-eye</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("data")}}</v-list-item-title>
-                                        </v-list-item>
+                                    <v-list-item @click="rowAction('replaceFile', row.originalIndex)">
+                                        <v-list-item-icon><v-icon small>mdi-file-replace-outline</v-icon></v-list-item-icon>
+                                        <v-list-item-title>{{$t("Replace file")}}</v-list-item-title>
+                                    </v-list-item>
+                                    <v-list-item @click="rowAction('duplicateFile', row.originalIndex)">
+                                        <v-list-item-icon><v-icon small>mdi-content-copy</v-icon></v-list-item-icon>
+                                        <v-list-item-title>{{$t("duplicate_data_file")}}</v-list-item-title>
+                                    </v-list-item>
+                                    <v-list-item @click="rowAction('importSummaryStatistics', row.file.file_id)">
+                                        <v-list-item-icon><v-icon small>mdi-update</v-icon></v-list-item-icon>
+                                        <v-list-item-title>{{$t("Refresh summary statistics")}}</v-list-item-title>
+                                    </v-list-item>
+                                    <v-list-item v-if="row.file.var_count > 0" @click="rowAction('openSumStatsOptionsDialog', row.originalIndex)">
+                                        <v-list-item-icon><v-icon small>mdi-tune-variant</v-icon></v-list-item-icon>
+                                        <v-list-item-title>{{$t("summary_stats_options")}}</v-list-item-title>
+                                    </v-list-item>
 
-                                        <v-list-item v-else disabled
-                                            :title="$t('data')">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-table-eye</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("data")}} ({{$t("No data")}})</v-list-item-title>
-                                        </v-list-item>
+                                    <v-divider class="my-1"></v-divider>
 
-                                        <v-divider></v-divider>
+                                    <v-menu offset-x left open-on-hover>
+                                        <template v-slot:activator="{ on, attrs }">
+                                            <v-list-item v-bind="attrs" v-on="on">
+                                                <v-list-item-icon><v-icon small>mdi-export</v-icon></v-list-item-icon>
+                                                <v-list-item-title>{{$t("export")}}</v-list-item-title>
+                                                <v-icon small class="datafiles-menu-chevron">mdi-chevron-right</v-icon>
+                                            </v-list-item>
+                                        </template>
+                                        <v-list dense class="datafiles-menu">
+                                            <v-list-item v-if="fileHasData(row.file)" @click="rowAction('openExportDialog', row.originalIndex)">
+                                                <v-list-item-title>{{$t("export_menu_data")}}</v-list-item-title>
+                                            </v-list-item>
+                                            <v-list-item @click="rowAction('exportMetadataFile', row.originalIndex)">
+                                                <v-list-item-title>{{$t("export_menu_metadata")}}</v-list-item-title>
+                                            </v-list-item>
+                                            <v-list-item @click="rowAction('exportDictionaryCsv', row.originalIndex)">
+                                                <v-list-item-title>{{$t("export_menu_dictionary")}}</v-list-item-title>
+                                            </v-list-item>
+                                            <v-list-item @click="rowAction('exportVariableDocumentationCsv', row.originalIndex)">
+                                                <v-list-item-title>{{$t("export_menu_documentation")}}</v-list-item-title>
+                                            </v-list-item>
+                                        </v-list>
+                                    </v-menu>
+                                    <v-menu offset-x left open-on-hover>
+                                        <template v-slot:activator="{ on, attrs }">
+                                            <v-list-item v-bind="attrs" v-on="on">
+                                                <v-list-item-icon><v-icon small>mdi-import</v-icon></v-list-item-icon>
+                                                <v-list-item-title>{{$t("import")}}</v-list-item-title>
+                                                <v-icon small class="datafiles-menu-chevron">mdi-chevron-right</v-icon>
+                                            </v-list-item>
+                                        </template>
+                                        <v-list dense class="datafiles-menu">
+                                            <v-list-item @click="rowAction('openImportMetadataDialog', row.originalIndex)">
+                                                <v-list-item-title>{{$t("import_menu_metadata")}}</v-list-item-title>
+                                            </v-list-item>
+                                            <v-list-item @click="rowAction('openImportVariableDocumentationDialog', row.originalIndex)">
+                                                <v-list-item-title>{{$t("import_menu_documentation")}}</v-list-item-title>
+                                            </v-list-item>
+                                        </v-list>
+                                    </v-menu>
 
-                                        <!-- Data Management -->
-                                        <v-list-item v-if="hasCsvFile(row.file.file_id) || row.file.store_data==1"
-                                            @click="removeData(row.file)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-database-remove</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("clear_data")}}</v-list-item-title>
-                                        </v-list-item>
+                                    <v-divider class="my-1"></v-divider>
 
-                                        <v-list-item v-else disabled>
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-database-remove</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("clear_data")}} ({{$t("No data")}})</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item @click="importSummaryStatistics(row.file.file_id)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-update</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("Refresh summary statistics")}}</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item v-if="row.file.var_count > 0" @click="openSumStatsOptionsDialog(row.originalIndex)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-tune-variant</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("summary_stats_options")}}</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item v-else disabled>
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-tune-variant</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("summary_stats_options")}} ({{$t("no_variables")}})</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item @click="replaceFile(row.originalIndex)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-file-upload-outline</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("Replace file")}}</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item @click="duplicateFile(row.originalIndex)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-content-copy</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("duplicate_data_file")}}</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item @click="exportMetadataFile(row.originalIndex)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-code-json</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("export_metadata")}}</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item @click="exportDictionaryCsv(row.originalIndex)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-book-open-variant</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("export_data_dictionary")}}</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item @click="exportVariableDocumentationCsv(row.originalIndex)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-file-document-outline</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("export_variable_documentation")}}</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item @click="openImportVariableDocumentationDialog(row.originalIndex)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-file-upload-outline</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("import_variable_documentation")}}</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item @click="openImportMetadataDialog(row.originalIndex)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-file-import</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("import_metadata")}}</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-divider></v-divider>
-
-                                        <!-- Export Options -->
-                                        <v-list-item v-if="hasCsvFile(row.file.file_id) || row.file.store_data==1"
-                                            @click="openExportDialog(row.originalIndex)">
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-file-export</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("export")}}</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-list-item v-else disabled>
-                                            <v-list-item-icon>
-                                                <v-icon>mdi-file-export</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title>{{$t("export")}} ({{$t("No data")}})</v-list-item-title>
-                                        </v-list-item>
-
-                                        <v-divider></v-divider>
-
-                                        <!-- Delete Option -->
-                                        <v-list-item @click="deleteFile(row.originalIndex)" class="red--text">
-                                            <v-list-item-icon>
-                                                <v-icon color="red">mdi-delete-outline</v-icon>
-                                            </v-list-item-icon>
-                                            <v-list-item-title class="red--text">{{$t("Delete")}}</v-list-item-title>
-                                        </v-list-item>
-                                    </v-list>
-                                </v-menu>
-                            </div>
+                                    <v-list-item v-if="fileHasData(row.file)" @click="rowAction('removeData', row.file)">
+                                        <v-list-item-icon><v-icon small>mdi-database-remove-outline</v-icon></v-list-item-icon>
+                                        <v-list-item-title>{{$t("clear_data")}}</v-list-item-title>
+                                    </v-list-item>
+                                    <v-list-item class="datafiles-menu-danger" @click="rowAction('deleteFile', row.originalIndex)">
+                                        <v-list-item-icon><v-icon small>mdi-delete-outline</v-icon></v-list-item-icon>
+                                        <v-list-item-title>{{$t("delete")}}</v-list-item-title>
+                                    </v-list-item>
+                                </v-list>
+                            </v-menu>
                         </td>
                     </tr>
                     </tbody>
@@ -1135,24 +1128,21 @@ Vue.component('datafiles', {
             <!-- dialog -->
             <v-dialog v-model="dialog.show" width="500" height="300" persistent>
                 <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        {{dialog.title}}
-                    </v-card-title>
+                    <v-card-title>{{dialog.title}}</v-card-title>
 
                     <v-card-text>
                     <div>
                         <!-- card text -->
                         <div v-if="dialog.is_loading">{{dialog.loading_message}}</div>
-                        <v-app>
                         <v-progress-linear v-if="dialog.is_loading"
                             indeterminate
-                            color="green"
+                            color="primary"
+                            class="my-2"
                             ></v-progress-linear>
-                        </v-app>
 
-                        <div class="alert alert-success" v-if="dialog.message_success" type="success">
+                        <v-alert v-if="dialog.message_success" type="success" dense text class="mb-0">
                             {{dialog.message_success}}
-                        </div>
+                        </v-alert>
 
                         <div v-html="dialog.message_success_html" v-if="dialog.message_success_html"></div>
 
@@ -1162,9 +1152,9 @@ Vue.component('datafiles', {
                             </div>
                         </div>
 
-                        <div class="alert alert-danger" v-if="dialog.message_error" type="error">
+                        <v-alert v-if="dialog.message_error" type="error" dense text class="mb-0">
                             {{dialog.message_error}}
-                        </div>
+                        </v-alert>
 
                         <!-- end card text -->
                     </div>
@@ -1203,14 +1193,14 @@ Vue.component('datafiles', {
             <!-- Remove variables not in data (multi-file batch) -->
             <v-dialog v-model="dialog_unmatched.show" max-width="760" persistent scrollable>
                 <v-card>
-                    <v-card-title class="text-h6 grey lighten-2">{{$t("remove_unmatched_variables")}}</v-card-title>
+                    <v-card-title>{{$t("remove_unmatched_variables")}}</v-card-title>
                     <v-card-text class="pt-4" style="max-height:70vh;">
                         <div v-if="dialog_unmatched.loading" class="d-flex align-center py-4">
                             <v-progress-circular indeterminate color="primary" size="28"></v-progress-circular>
                             <span class="ml-3">{{$t("loading")}}...</span>
                         </div>
                         <template v-else>
-                            <div v-if="dialog_unmatched.error" class="alert alert-danger">{{dialog_unmatched.error}}</div>
+                            <v-alert v-if="dialog_unmatched.error" type="error" dense text class="mb-3">{{dialog_unmatched.error}}</v-alert>
                             <p v-if="!dialog_unmatched.done" class="text-body-2">{{$t("remove_unmatched_variables_help")}}</p>
 
                             <!-- Summary -->
@@ -1228,12 +1218,12 @@ Vue.component('datafiles', {
                             </v-alert>
 
                             <!-- Failed files -->
-                            <div v-if="unmatchedFailedRows.length" class="alert alert-danger py-2">
+                            <v-alert v-if="unmatchedFailedRows.length" type="error" dense text class="mb-3">
                                 <div class="font-weight-medium mb-1">{{$t("unmatched_failed_files", {count: unmatchedFailedRows.length})}}</div>
                                 <div v-for="r in unmatchedFailedRows" :key="'unf-' + r.file_id" class="text-body-2">
                                     {{r.file_id}} — {{unmatchedFileName(r.file_id)}}: {{r.message}}
                                 </div>
-                            </div>
+                            </v-alert>
 
                             <!-- Filter (many files only) -->
                             <div v-if="unmatchedShowTools" class="d-flex align-center flex-wrap mb-2">
@@ -1332,7 +1322,7 @@ Vue.component('datafiles', {
             <!-- Import variable documentation CSV dialog -->
             <v-dialog v-model="dialog_import_variable_documentation.show" max-width="500" persistent>
                 <v-card>
-                    <v-card-title class="text-h6 grey lighten-2">
+                    <v-card-title>
                         {{$t("import_variable_documentation")}}
                     </v-card-title>
                     <v-card-text>
@@ -1349,12 +1339,12 @@ Vue.component('datafiles', {
                             prepend-inner-icon="mdi-paperclip"
                             show-size
                         ></v-file-input>
-                        <div class="alert alert-success mt-3" v-if="dialog_import_variable_documentation.message_success">
+                        <v-alert v-if="dialog_import_variable_documentation.message_success" type="success" dense text class="mt-3 mb-0">
                             {{dialog_import_variable_documentation.message_success}}
-                        </div>
-                        <div class="alert alert-danger mt-3" v-if="dialog_import_variable_documentation.message_error">
+                        </v-alert>
+                        <v-alert v-if="dialog_import_variable_documentation.message_error" type="error" dense text class="mt-3 mb-0">
                             {{dialog_import_variable_documentation.message_error}}
-                        </div>
+                        </v-alert>
                     </v-card-text>
                     <v-card-actions>
                         <v-spacer></v-spacer>
@@ -1371,7 +1361,7 @@ Vue.component('datafiles', {
             <!-- Import metadata (replace) dialog -->
             <v-dialog v-model="dialog_import_metadata.show" max-width="500" persistent>
                 <v-card>
-                    <v-card-title class="text-h6 grey lighten-2">
+                    <v-card-title>
                         {{$t("import_metadata")}}
                     </v-card-title>
                     <v-card-text>
@@ -1388,12 +1378,12 @@ Vue.component('datafiles', {
                             prepend-inner-icon="mdi-paperclip"
                             show-size
                         ></v-file-input>
-                        <div class="alert alert-success mt-3" v-if="dialog_import_metadata.message_success">
+                        <v-alert v-if="dialog_import_metadata.message_success" type="success" dense text class="mt-3 mb-0">
                             {{dialog_import_metadata.message_success}}
-                        </div>
-                        <div class="alert alert-danger mt-3" v-if="dialog_import_metadata.message_error">
+                        </v-alert>
+                        <v-alert v-if="dialog_import_metadata.message_error" type="error" dense text class="mt-3 mb-0">
                             {{dialog_import_metadata.message_error}}
-                        </div>
+                        </v-alert>
                     </v-card-text>
                     <v-card-actions>
                         <v-spacer></v-spacer>

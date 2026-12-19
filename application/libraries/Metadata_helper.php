@@ -101,6 +101,32 @@ class Metadata_helper
 	}
 
 	/**
+	 * Fields read by the built-in extractors above, for display only.
+	 * Keep in sync with extract_country_names_str, extract_years and extract_attributes.
+	 *
+	 * Returns array('country'=>paths, 'year_start'=>paths, 'year_end'=>paths, 'attributes'=>array(key=>paths))
+	 */
+	function get_builtin_field_sources($type)
+	{
+		$sources=array();
+
+		if ($type=='survey' || $type=='microdata'){
+			$sources['country']=array('study_desc.study_info.nation[*].name');
+			$sources['year_start']=array('study_desc.study_info.coll_dates[*].start', 'study_desc.study_info.coll_dates[*].end');
+			$sources['year_end']=$sources['year_start'];
+		}
+		else if ($type=='timeseries' || $type=='indicator'){
+			$sources['year_start']=array('series_description.time_periods[*].start', 'series_description.time_periods[*].end');
+			$sources['year_end']=$sources['year_start'];
+			$sources['attributes']=array(
+				'database_id'=>array('series_description.database_id', 'series_description.databases[*].id')
+			);
+		}
+
+		return $sources;
+	}
+
+	/**
      * 
      * get data collection years from a ddi data collection element
      * 
@@ -464,6 +490,75 @@ class Metadata_helper
 		}
 
 		return array_keys($value) === range(0, count($value) - 1);
+	}
+
+	/**
+	 * Microdata: older IHSN templates stored the study_desc.method.analysis_info fields under
+	 * study_desc.method.data_collection.analysis_info. Move them to the correct place.
+	 *
+	 * Applied when a project is read and when it is saved, so existing projects need no migration.
+	 * If both places have a different value, neither is changed so that no text is lost.
+	 *
+	 * @param mixed $metadata project metadata or translation
+	 * @return mixed
+	 */
+	public function move_misplaced_analysis_info($metadata)
+	{
+		$method = $metadata;
+		foreach (array('study_desc', 'method') as $key) {
+			if (!is_array($method) || !isset($method[$key])) {
+				return $metadata;
+			}
+			$method = $method[$key];
+		}
+
+		if (!is_array($method) || !isset($method['data_collection']) || !is_array($method['data_collection'])
+			|| !isset($method['data_collection']['analysis_info']) || !is_array($method['data_collection']['analysis_info'])) {
+			return $metadata;
+		}
+
+		$misplaced = $method['data_collection']['analysis_info'];
+		$correct = isset($method['analysis_info']) ? $method['analysis_info'] : array();
+		if (!is_array($correct)) {
+			return $metadata;
+		}
+
+		foreach (array('response_rate', 'sampling_error_estimates', 'data_appraisal') as $field) {
+			if (!array_key_exists($field, $misplaced)) {
+				continue;
+			}
+
+			$has_misplaced = !$this->is_blank_value($misplaced[$field]);
+			$has_correct = isset($correct[$field]) && !$this->is_blank_value($correct[$field]);
+
+			if ($has_misplaced && $has_correct && $misplaced[$field] !== $correct[$field]) {
+				continue;
+			}
+			if ($has_misplaced && !$has_correct) {
+				$correct[$field] = $misplaced[$field];
+			}
+			unset($misplaced[$field]);
+		}
+
+		if (empty($misplaced)) {
+			unset($method['data_collection']['analysis_info']);
+		} else {
+			$method['data_collection']['analysis_info'] = $misplaced;
+		}
+		if (empty($method['data_collection'])) {
+			unset($method['data_collection']);
+		}
+		if (!empty($correct)) {
+			$method['analysis_info'] = $correct;
+		}
+
+		$metadata['study_desc']['method'] = $method;
+		return $metadata;
+	}
+
+	private function is_blank_value($value)
+	{
+		return is_string($value) ? trim($value) === '' : empty($value);
 	}
 
 

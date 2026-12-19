@@ -70,16 +70,8 @@ abstract class MY_REST_Controller extends REST_Controller {
      */
     public function api_user()
     {
-        if(isset($this->_apiuser) && isset($this->_apiuser->user_id)){
-			return $this->ion_auth->get_user($this->_apiuser->user_id);
-		}
-
-        //session user id
-		if ($this->session->userdata('user_id')){
-			return $this->ion_auth->get_user($this->session->userdata('user_id'));
-		}
-
-		return false;
+        $user_id = $this->get_api_user_id();
+        return $user_id ? $this->ion_auth->get_user($user_id) : false;
     }
 
 
@@ -90,13 +82,13 @@ abstract class MY_REST_Controller extends REST_Controller {
      */
     public function get_api_user_id()
 	{
+		if(isset($this->_apiuser) && isset($this->_apiuser->user_id)){
+			return $this->_apiuser->user_id;
+		}
+
         //session user id
 		if ($this->session->userdata('user_id')){
 			return $this->session->userdata('user_id');
-		}
-
-		if(isset($this->_apiuser) && isset($this->_apiuser->user_id)){
-			return $this->_apiuser->user_id;
 		}
 
 		return false;

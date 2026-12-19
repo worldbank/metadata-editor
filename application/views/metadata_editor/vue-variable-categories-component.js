@@ -47,8 +47,14 @@ Vue.component('variable-categories', {
         onGridSaved: function() {
             this.loadUnlabelledCount();
         },
-        clearCategories: function(){
-            if (!confirm(this.$t("confirm_clear_categories"))){
+        clearCategories: async function(){
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('clear_all'),
+                message: this.$t("confirm_clear_categories"),
+                confirmLabel: this.$t('clear_all'),
+                danger: true
+            });
+            if (!confirmed){
                 return;
             }
             var grid = this.$refs.catGrid;
@@ -227,7 +233,7 @@ Vue.component('variable-categories', {
                         </div>
                         <div class="col-auto var-pane-header-actions">
                             <span v-if="fillAvailable" :title="$t('add_categories')" @click="refreshCategories"><v-icon aria-hidden="false" class="var-icon" :class="{'text-secondary': create_from_freq_status==='saving'}">mdi-update</v-icon></span>
-                            <span :title="$t('clear_all')" @click="clearCategories"><v-icon aria-hidden="false" class="var-icon">mdi-table-remove</v-icon></span>
+                            <span :title="$t('clear_all')" @click="clearCategories"><v-icon aria-hidden="false" class="var-icon var-icon-danger">mdi-table-remove</v-icon></span>
                         </div>
                     </div>
                 </div>

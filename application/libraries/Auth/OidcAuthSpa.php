@@ -139,11 +139,7 @@ class OidcAuthSpa extends OidcAuthBase implements AuthInterface {
             }
             
             // For SPA driver, always use login-spa.php (it handles both with/without default login)
-            $content=$this->ci->load->view('auth/login-spa', $this->data,TRUE);
-
-            $this->ci->template->write('content', $content,true);
-            $this->ci->template->write('title', t('login'),true);
-            $this->ci->template->render();
+            echo $this->ci->load->view('auth/login-spa', $this->data,TRUE);
         }
     }
 
@@ -355,10 +351,7 @@ class OidcAuthSpa extends OidcAuthBase implements AuthInterface {
         $this->data['login_url'] = $popup_mode ? site_url('auth/login?mode=popup') : site_url('auth/login');
         $this->data['home_url'] = $popup_mode ? site_url('auth/login_success?mode=popup') : $this->ci->config->item('base_url');
 
-        $content = $this->ci->load->view('auth/oidc_callback_spa', $this->data, TRUE);
-        $this->ci->template->write('content', $content, true);
-        $this->ci->template->write('title', $this->data['title'], true);
-        $this->ci->template->render();
+        echo $this->ci->load->view('auth/oidc_callback_spa', $this->data, TRUE);
     }
 }
 

@@ -270,7 +270,7 @@ Vue.component('variable-edit', {
                 if (this.variable.var_format && this.variable.var_format.type){
                     if (this.variable.var_format.type=='character'){
                         Vue.delete(this.variable, 'var_wgt_id');
-                        alert(this.$t('character_variable_cannot_be_weighted', {variable_name: this.variable.name}));
+                        EventBus.$emit('onFail', this.$t('character_variable_cannot_be_weighted', {variable_name: this.variable.name}));
                         return;
                     }
                 }
@@ -386,14 +386,15 @@ Vue.component('variable-edit', {
                 <v-tab-item key="statistics" value="statistics">
                 
                     <!-- statistics tab -->
-                    <div style="overflow:auto;padding:10px;font-size:smaller;">
+                    <div class="variable-stats-tab">
 
                     <div class="row no-gutters" v-if="Variable.sum_stats_options">
-                        <div class="col-md-3 v-checkbox-rm-styles v-checkbox-summary-stats">
+                        <div class="col-md-3 v-checkbox-rm-styles v-checkbox-summary-stats variable-stats-options">
+                            <div class="variable-stats-group">{{$t('stats_include')}}</div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('wgt', value)" v-model="Variable.sum_stats_options.wgt" :indeterminate="Variable.sum_stats_options.wgt==null" :label="$t('weighted_statistics')"></v-checkbox></div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('freq', value)" v-model="Variable.sum_stats_options.freq" :indeterminate="Variable.sum_stats_options.freq==null" :label="$t('frequencies')" :hint="$t('frequencies_opt_in_hint')" persistent-hint></v-checkbox></div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('missing', value)" v-model="Variable.sum_stats_options.missing" :indeterminate="Variable.sum_stats_options.missing==null" :label="$t('list_missings')"></v-checkbox></div>
-                            <div class="mt-3 mb-2 border-bottom w-50 ">{{$t('summary_stats')}}:</div>
+                            <div class="variable-stats-group">{{$t('summary_stats')}}</div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('vald', value)" v-model="Variable.sum_stats_options.vald" :indeterminate="Variable.sum_stats_options.vald==null"  :label="$t('valid')"></v-checkbox></div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('invd', value)" v-model="Variable.sum_stats_options.invd" :indeterminate="Variable.sum_stats_options.invd==null"  :label="$t('invalid')"></v-checkbox></div>
                             <div><v-checkbox @change="(value) => onSumStatsOptionChange('min', value)" v-model="Variable.sum_stats_options.min" :indeterminate="Variable.sum_stats_options.min==null"  :label="$t('min')"></v-checkbox></div>
@@ -405,22 +406,15 @@ Vue.component('variable-edit', {
                         </div>
                         <div class="col-md-9">
 
-                            <div v-if="showValueCoverage" class="alert alert-info mt-3 mb-3">
-                                <div class="row no-gutters align-items-center">
-                                    <div class="col-auto pr-3">
-                                        <v-icon x-large aria-hidden="false" class="var-icon" style="color:#2196f3">mdi-information-outline</v-icon>
-                                    </div>
-                                    <div class="col">
-                                        <div>{{$t('distinct_values')}}: <strong>{{distinctValueCount}}</strong>
-                                            <span v-if="labelledValueCount!==null">&nbsp;&middot;&nbsp;{{$t('labelled_values')}}: <strong>{{labelledValueCount}}</strong></span>
-                                        </div>
-                                        <div>{{frequenciesSkippedMessage}}</div>
-                                    </div>
+                            <v-alert v-if="showValueCoverage" type="info" dense text class="mt-3 mb-3">
+                                <div>{{$t('distinct_values')}}: <strong>{{distinctValueCount}}</strong>
+                                    <span v-if="labelledValueCount!==null">&nbsp;&middot;&nbsp;{{$t('labelled_values')}}: <strong>{{labelledValueCount}}</strong></span>
                                 </div>
-                            </div>
+                                <div>{{frequenciesSkippedMessage}}</div>
+                            </v-alert>
 
                             <div v-if="hasFrequencies && Variable.sum_stats_options && Variable.sum_stats_options.freq==true">
-                            <h5>{{$t('frequencies')}}</h5>
+                            <div class="variable-stats-title">{{$t('frequencies')}}</div>
 
                             <paged-frequencies-grid
                                 :sid="$store.getters['getProjectID']"
@@ -430,11 +424,11 @@ Vue.component('variable-edit', {
                                 :invalrng-values="invalrngValues"
                             />
 
-                            <table v-if="variableStatsInValidCount(variable)>0 && (Variable.sum_stats_options.missing || Variable.sum_stats_options.invd)" class="table table-sm variable-frequencies mt-2">
+                            <table v-if="variableStatsInValidCount(variable)>0 && (Variable.sum_stats_options.missing || Variable.sum_stats_options.invd)" class="table table-sm variable-frequencies variable-freq-table mt-2">
                                 <tr v-for="row in missingSummaryRows" :key="'msum2-' + row.key">
                                     <td :title="row.title">{{row.label}}</td>
                                     <td></td>
-                                    <td>{{row.count}}</td>
+                                    <td class="num">{{row.count}}</td>
                                     <td v-if="isWeighted"></td>
                                     <td>{{$t('missing')}}</td>
                                 </tr>
@@ -442,20 +436,18 @@ Vue.component('variable-edit', {
                             </div>
 
                             <div v-if="variable.var_sumstat || distinctValueCount !== null || labelledValueCount !== null" class="pb-4">
-                            <h5 class="border-bottom">{{$t('summary_stats')}}</h5>                            
-                            <table>
+                            <div class="variable-stats-title">{{$t('summary_stats')}}</div>
+                            <table class="variable-sumstat-table">
                                 <template v-if="variable.var_sumstat">
                                 <template v-for="sumstat in variable.var_sumstat">                            
                                 
                                     <tr v-if="variableSumStatEnabled(sumstat.type) && !sumstat.wgtd">
-                                        <td style="width:150px;">
-                                            <strong> {{sumStatCodeToLabel(sumstat.type)}}</strong>
+                                        <td class="variable-sumstat-label">{{sumStatCodeToLabel(sumstat.type)}}
                                         </td>
                                         <td>{{RoundNumbers(sumstat.value,2)}}</td>
                                     </tr>
                                     <tr v-else-if="variableSumStatEnabled(sumstat.type + '_wgt') && (sumstat.wgtd && sumstat.wgtd=='wgtd') ">
-                                        <td style="width:150px;">
-                                            <strong> {{sumStatCodeToLabel(sumstat.type)}} (weighted)</strong>
+                                        <td class="variable-sumstat-label">{{sumStatCodeToLabel(sumstat.type)}} {{$t('weighted_suffix')}}
                                         </td>
                                         <td>{{RoundNumbers(sumstat.value,2)}}</td>
                                     </tr>
@@ -463,11 +455,11 @@ Vue.component('variable-edit', {
                                 </template>
                                 </template>
                                 <tr v-if="distinctValueCount !== null">
-                                    <td style="width:150px;"><strong>{{$t('distinct_values')}}</strong></td>
+                                    <td class="variable-sumstat-label">{{$t('distinct_values')}}</td>
                                     <td>{{distinctValueCount}}</td>
                                 </tr>
                                 <tr v-if="labelledValueCount !== null">
-                                    <td style="width:150px;"><strong>{{$t('labelled_values')}}</strong></td>
+                                    <td class="variable-sumstat-label">{{$t('labelled_values')}}</td>
                                     <td>{{labelledValueCount}}</td>
                                 </tr>
                                 <!-- range -->
@@ -502,7 +494,7 @@ Vue.component('variable-edit', {
                     </div>
                 </v-tab-item>
                 <v-tab-item key="json" value="json">
-                    <pre>{{variable}}</pre>
+                    <pre class="variable-json">{{variable}}</pre>
                 </v-tab-item>
                 <v-tab-item key="documentation" value="documentation">
                     

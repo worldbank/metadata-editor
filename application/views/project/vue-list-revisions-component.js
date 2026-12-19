@@ -1,69 +1,79 @@
+/// Versions of a project, shown under its row on the projects list page
 Vue.component('vue-list-revisions', {
-    props: ['value', 'revisions'],
-    data() {
+    props: ['revisions'],
+    data: function() {
         return {
+            expanded: [],   // ids of the versions with all their notes shown
+            clipped: []     // ids of the versions with notes longer than two lines
+        }
+    },
+    mounted: function() {
+        this.findClippedNotes();
+        window.addEventListener('resize', this.findClippedNotes);
+    },
+    beforeDestroy: function() {
+        window.removeEventListener('resize', this.findClippedNotes);
+    },
+    watch: {
+        revisions: function() {
+            this.$nextTick(this.findClippedNotes);
         }
     },
     methods: {
-        EditProject(id){
-            this.$emit('edit-project', id);
+        versionUrl: function(id) {
+            return CI.site_url + '/editor/edit/' + id;
         },
-        DeleteProject(id){
-            this.$emit('delete-project', id);
+        compareUrl: function(revision) {
+            return CI.site_url + '/editor/compare?project1=' + revision.id + '&project2=' + revision.pid;
         },
-        CompareWithParent(versionId, parentId){
-            window.open(CI.site_url + '/editor/compare?project1=' + versionId + '&project2=' + parentId, '_blank');
+        isExpanded: function(id) {
+            return this.expanded.indexOf(id) !== -1;
+        },
+        toggleNotes: function(id) {
+            this.expanded = this.isExpanded(id) ? this.expanded.filter(function(x) { return x !== id; }) : this.expanded.concat(id);
+        },
+        findClippedNotes: function() {
+            const vm = this;
+            this.clipped = (this.$refs.notes || []).filter(function(el) {
+                // expanded notes aren't cut off, so they keep the button they have
+                return vm.isExpanded(el.dataset.id) || el.scrollHeight > el.clientHeight + 1;
+            }).map(function(el) { return el.dataset.id; });
         }
-    },   
+    },
     template: `
-        <div class="vue-project-list-revisions">
-
-            <div v-if="revisions && revisions.length>0" style="background:white;overflow:auto;max-height:300px;"> 
-
-                <template>
-                    <v-expansion-panels>
-                        <v-expansion-panel
-                        v-for="revision in revisions"
-                        :key="revision.id"
-                        >
-                        <v-expansion-panel-header>
-                            <div><v-icon small>mdi-lock-outline</v-icon> v{{revision.version_number}}</div>
-                            {{momentDateLong(revision.version_created)}}
-                        </v-expansion-panel-header>
-                        <v-expansion-panel-content>
-                            <div class="p-3">
-                                <div class="mt-2 mb-3 bg-light p-2">
-                                    <div><strong>Version notes</strong></div>
-                                        <div class="text-white-space mt-1" style="max-height:500px;overflow:auto;white-space: pre-wrap;"  v-if="revision.version_notes">{{revision.version_notes}}</div>
-                                        <div v-else>N/A</div>
-                                </div>
-
-                                <div class="mb-2 text-muted" style="font-size:small;">
-                                    <strong>IDNO: </strong>{{revision.idno}}                                    
-                                    <strong class="ml-2">{{$t('created_by')}}: </strong>{{revision.version_created_by_name}}                                
-                                </div>
-                                                                    
-                                <div class="border-top pt-2">
-                                    <v-btn color="primary" outlined x-small @click="EditProject(revision.id)"> <v-icon small left>mdi-eye</v-icon> {{$t('view')}}</v-btn>
-                                    <v-btn color="primary" outlined x-small @click="DeleteProject(revision.id)"> <v-icon small left>mdi-delete</v-icon> {{$t('delete')}}</v-btn>
-                                    <v-btn v-if="revision.pid && revision.pid > 0" 
-                                           color="primary" 
-                                           outlined x-small 
-                                           @click="CompareWithParent(revision.id, revision.pid)"
-                                           :title="$t('Compare with parent project')">
-                                        <v-icon small left>mdi-compare</v-icon>
-                                        {{$t('Compare')}}
-                                    </v-btn>
-                                </div>                        
-                            </div>                        
-                        </v-expansion-panel-content>
-                        </v-expansion-panel>
-                    </v-expansion-panels>
-                </template>
-                
-            </div>
-        
-    </div>
+        <div class="versions-list">
+            <table class="versions-table">
+                <thead>
+                    <tr>
+                        <th class="versions-col-number" :title="$t('versions_read_only')">{{ $t('version') }}</th>
+                        <th>{{ $t('version_notes') }}</th>
+                        <th class="versions-col-created">{{ $t('created') }}</th>
+                        <th class="versions-col-actions"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="revision in revisions" :key="revision.id">
+                        <td class="versions-col-number">
+                            <a :href="versionUrl(revision.id)" :title="$t('view') + ' · IDNO: ' + (revision.idno || '–')" @click.prevent="$emit('edit-project', revision.id)">v{{ revision.version_number }}</a>
+                        </td>
+                        <td>
+                            <div v-if="revision.version_notes" ref="notes" :data-id="String(revision.id)" class="versions-notes" :class="{'is-expanded': isExpanded(String(revision.id))}" dir="auto">{{ revision.version_notes }}</div>
+                            <span v-else class="versions-none">–</span>
+                            <button v-if="clipped.indexOf(String(revision.id)) !== -1" type="button" class="projects-link versions-more" :aria-expanded="String(isExpanded(String(revision.id)))" @click="toggleNotes(String(revision.id))">{{ isExpanded(String(revision.id)) ? $t('show_less') : $t('show_more') }}</button>
+                        </td>
+                        <td class="versions-col-created">
+                            <div :title="momentDateTime(revision.version_created)">{{ momentShortDate(revision.version_created) }}</div>
+                            <div v-if="revision.version_created_by_name" class="projects-changed-by projects-ellipsis">{{ revision.version_created_by_name }}</div>
+                        </td>
+                        <td class="versions-col-actions">
+                            <a v-if="revision.pid && revision.pid > 0" class="projects-link" :href="compareUrl(revision)" target="_blank" rel="noopener" :title="$t('compare_with_current')">{{ $t('compare') }}</a>
+                            <v-btn icon x-small class="versions-delete" :title="$t('delete_version')" :aria-label="$t('delete_version') + ' v' + revision.version_number" @click="$emit('delete-project', revision)">
+                                <v-icon small>mdi-trash-can-outline</v-icon>
+                            </v-btn>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     `
 });
-

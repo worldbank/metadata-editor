@@ -43,7 +43,6 @@ Vue.component('geospatial-feature-characteristics', {
             // Available ISO types for dropdown
             isoTypes: ['string', 'boolean', 'integer', 'real', 'datetime', 'date', 'duration'],
             // Toggle for showing/hiding help text
-            showHelp: false,
             // Track original values to detect changes
             originalValues: null,
             // Track if form has unsaved changes
@@ -63,6 +62,10 @@ Vue.component('geospatial-feature-characteristics', {
         window.removeEventListener('beforeunload', this.handleBeforeUnload);
     },
     computed: {
+        // help under the fields follows the form Help switch
+        helpOn() {
+            return !!(window.FieldHelpState && FieldHelpState.on);
+        },
         filteredCharacteristics: function() {
             let filtered = this.characteristics;
             
@@ -717,18 +720,17 @@ Vue.component('geospatial-feature-characteristics', {
         
     },
     template: `
-        <div class="geospatial-feature-characteristics">
+        <div class="geospatial-feature-characteristics feature-page section-form">
             <v-row no-gutters class="fill-height mt-5" style="height: calc(100vh - 150px);overflow:hidden;">
                     <!-- Left Column - Data Grid -->
                     <v-col cols="12" lg="5" xl="4">
-                        <v-card height="100%">
-                            <v-card-title class="d-flex justify-space-between align-center">
-                                <div>
-                                    <v-icon class="mr-2">mdi-table</v-icon>
+                        <v-card height="100%" class="pane-card">
+                            <v-card-title class="pane-head">
+                                <div class="pane-title">
                                     {{$t('feature_characteristics')}}
                                 </div>
-                                <v-btn @click="loadCharacteristics" :loading="loading" small outlined>
-                                    <v-icon left>mdi-refresh</v-icon>
+                                <v-btn class="page-btn" @click="loadCharacteristics" :loading="loading" small outlined>
+                                    <v-icon small left>mdi-refresh</v-icon>
                                     {{$t('refresh')}}
                                 </v-btn>
                             </v-card-title>
@@ -809,19 +811,17 @@ Vue.component('geospatial-feature-characteristics', {
                     
                     <!-- Right Column - Selected Characteristic Details -->
                     <v-col cols="12" lg="7" xl="8">
-                        <v-card height="100%" style="height: calc(100vh - 100px);overflow:auto;padding-bottom:100px;">
+                        <v-card height="100%" class="pane-card" style="height: calc(100vh - 100px);overflow:auto;padding-bottom:100px;">
                             <!-- Header Bar with Save/Cancel buttons -->
-                            <v-card-title class="d-flex sticky-top justify-space-between align-center" style="background-color: #f5f5f5; border-bottom: 1px solid #e0e0e0;">
+                            <v-card-title class="pane-head sticky-top">
                                 <div class="d-flex align-center">                                    
-                                    <span>{{$t('characteristic_details')}}</span>
-                                    <span>
-                                        <v-icon title="Show/hide Help" class="ml-3 mr-2" @click="showHelp = !showHelp">mdi-help-circle</v-icon>                                        
-                                    </span>
+                                    <span class="pane-title">{{$t('characteristic_details')}}</span>
                                     <v-chip v-if="hasUnsavedChanges" small color="warning" class="ml-3">
                                         {{$t('unsaved_changes')}}
                                     </v-chip>
                                 </div>
-                                <div class="d-flex align-center">                                                                
+                                <div class="d-flex align-center pane-actions">
+                                    <field-help-toggle></field-help-toggle>
                                     <v-btn
                                         v-if="hasUnsavedChanges"
                                         small
@@ -856,83 +856,78 @@ Vue.component('geospatial-feature-characteristics', {
                                     <!-- Basic Information -->
                                     <v-row>
                                         <v-col cols="12" md="6">
+                                            <label class="feature-field-label">{{$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.memberName'))}}</label>
+                                            <div v-if="helpOn && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.memberName')" class="feature-field-help">{{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.memberName')}}</div>
                                             <v-text-field
                                                 :value="editedCharacteristic.name"
-                                                :label="$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.memberName'))"
+                                                hide-details="auto"
                                                 readonly
                                                 outlined
                                                 dense
                                             ></v-text-field>
-                                            <div v-if="showHelp && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.memberName')" class="text-caption text--secondary mt-1 mb-3">
-                                                {{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.memberName')}}
-                                            </div>
                                         </v-col>
                                         <v-col cols="12" md="6">
+                                            <label class="feature-field-label">{{$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.valueType'))}}</label>
+                                            <div v-if="helpOn && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.valueType')" class="feature-field-help">{{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.valueType')}}</div>
                                             <v-select
                                                 v-model="editedCharacteristic.data_type"
                                                 :items="isoTypes"
-                                                :label="$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.valueType'))"
+                                                hide-details="auto"
                                                 outlined
                                                 dense
                                                 @change="updateDataType(editedCharacteristic.data_type)"
                                             ></v-select>
-                                            <div v-if="showHelp && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.valueType')" class="text-caption text--secondary mt-1 mb-3">
-                                                {{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.valueType')}}
-                                            </div>
                                         </v-col>
                                     </v-row>
                                     
                                     <v-row>
                                         <v-col cols="12">
+                                            <label class="feature-field-label">{{$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.definition'))}}</label>
+                                            <div v-if="helpOn && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.definition')" class="feature-field-help">{{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.definition')}}</div>
                                             <v-text-field
                                                 v-model="editedCharacteristic.label"
-                                                :label="$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.definition'))"
+                                                hide-details="auto"
                                                 outlined
                                                 dense
                                                 @input="updateLabel(editedCharacteristic, editedCharacteristic.label)"
                                             ></v-text-field>
-                                            <div v-if="showHelp && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.definition')" class="text-caption text--secondary mt-1 mb-3">
-                                                {{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.definition')}}
-                                            </div>
                                         </v-col>
                                     </v-row>
                                     
                                     <!-- Metadata Fields -->
                                     <v-row>
                                         <v-col cols="12" md="6">
+                                            <label class="feature-field-label">{{$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.code'))}}</label>
+                                            <div v-if="helpOn && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.code')" class="feature-field-help">{{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.code')}}</div>
                                             <v-text-field
                                                 :value="getMetadataField(editedCharacteristic, 'code')"
-                                                :label="$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.code'))"
+                                                hide-details="auto"
                                                 outlined
                                                 dense
                                                 @input="updateMetadataField('code', $event)"
                                             ></v-text-field>
-                                            <div v-if="showHelp && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.code')" class="text-caption text--secondary mt-1 mb-3">
-                                                {{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.code')}}
-                                            </div>
                                         </v-col>
                                         <v-col cols="12" md="6">
+                                            <label class="feature-field-label">{{$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.valueMeasurementUnit'))}}</label>
+                                            <div v-if="helpOn && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.valueMeasurementUnit')" class="feature-field-help">{{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.valueMeasurementUnit')}}</div>
                                             <v-text-field
                                                 :value="getMetadataField(editedCharacteristic, 'valueMeasurementUnit')"
-                                                :label="$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.valueMeasurementUnit'))"
+                                                hide-details="auto"
                                                 outlined
                                                 dense
                                                 @input="updateMetadataField('valueMeasurementUnit', $event)"
                                             ></v-text-field>
-                                            <div v-if="showHelp && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.valueMeasurementUnit')" class="text-caption text--secondary mt-1 mb-3">
-                                                {{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.valueMeasurementUnit')}}
-                                            </div>
                                         </v-col>
                                     </v-row>
 
                                     <!-- Listed Values -->
-                                    <v-card outlined class="mt-4" v-if="isAllowListed(editedCharacteristic.data_type)">
-                                        <v-card-title class="text-subtitle-1">
+                                    <v-card outlined class="mt-4 sub-card" v-if="isAllowListed(editedCharacteristic.data_type)">
+                                        <v-card-title class="sub-card-title">
                                             <v-icon class="mr-2">mdi-format-list-bulleted</v-icon>
                                             {{$t(getFieldTitle('description.feature_catalogue.featureType.carrierOfCharacteristics.listedValue'))}}
                                         </v-card-title>
                                         <v-card-text>
-                                            <div v-if="showHelp && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.listedValue')" class="text-caption text--secondary mb-3">
+                                            <div v-if="helpOn && getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.listedValue')" class="feature-field-help mb-2">
                                                 {{getFieldHelpText('description.feature_catalogue.featureType.carrierOfCharacteristics.listedValue')}}
                                             </div>
                                             <table-grid-component
@@ -945,8 +940,8 @@ Vue.component('geospatial-feature-characteristics', {
                                     </v-card>
                                     
                                     <!-- Frequencies -->
-                                    <v-card outlined class="mt-4" v-if="hasFrequencies(editedCharacteristic)">
-                                        <v-card-title class="text-subtitle-1">
+                                    <v-card outlined class="mt-4 sub-card" v-if="hasFrequencies(editedCharacteristic)">
+                                        <v-card-title class="sub-card-title">
                                             <v-icon class="mr-2">mdi-chart-bar</v-icon>
                                             {{$t('frequencies')}}
                                             <v-chip small class="ml-2">{{$t('valid')}}: {{getValidCount(editedCharacteristic)}}</v-chip>
@@ -985,8 +980,8 @@ Vue.component('geospatial-feature-characteristics', {
                                     </v-card>                                    
                                     
                                     <!-- Summary Statistics -->
-                                    <v-card outlined class="mt-4" v-if="hasSummaryStatistics(editedCharacteristic)">
-                                        <v-card-title class="text-subtitle-1">
+                                    <v-card outlined class="mt-4 sub-card" v-if="hasSummaryStatistics(editedCharacteristic)">
+                                        <v-card-title class="sub-card-title">
                                             <v-icon class="mr-2">mdi-chart-line</v-icon>
                                             {{$t('summary_statistics')}}
                                         </v-card-title>
@@ -1007,8 +1002,8 @@ Vue.component('geospatial-feature-characteristics', {
                                     </v-card>
                                     
                                     <!-- Metadata -->
-                                    <v-card outlined class="mt-4" v-show="false">
-                                        <v-card-title class="text-subtitle-1">
+                                    <v-card outlined class="mt-4 sub-card" v-show="false">
+                                        <v-card-title class="sub-card-title">
                                             <v-icon class="mr-2">mdi-code-json</v-icon>
                                             {{$t('metadata')}}
                                         </v-card-title>

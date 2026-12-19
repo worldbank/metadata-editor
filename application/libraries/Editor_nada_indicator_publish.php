@@ -4,7 +4,7 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 require_once APPPATH . 'libraries/Nada_catalog_client.php';
 
 /**
- * Publish indicator DSD and DuckDB timeseries data to a NADA catalog.
+ * Publish indicator DSD, DuckDB timeseries data and data notes to a NADA catalog.
  */
 class Editor_nada_indicator_publish {
 
@@ -53,8 +53,11 @@ class Editor_nada_indicator_publish {
 			$has_published_data = $this->ci->Indicator_dsd_model->sync_published_data_tracking_from_duckdb($sid);
 		}
 
+		$this->ci->load->model('Indicator_notes_model');
+
 		return array(
 			'bound' => $binding !== null,
+			'notes_count' => $this->ci->Indicator_notes_model->count($sid),
 			'data_structure_reference' => $reference,
 			'data_structure_id' => ($binding && isset($binding['data_structure_id']))
 				? (int) $binding['data_structure_id']
@@ -173,6 +176,73 @@ class Editor_nada_indicator_publish {
 				'error' => $e->getMessage(),
 			);
 		}
+	}
+
+	/**
+	 * Number of data notes NADA has for the study (null when unknown, e.g. the study or the endpoint is missing).
+	 *
+	 * @param Nada_catalog_client $client
+	 * @param string $study_idno
+	 * @return array|null { count, study_idno, error? }
+	 */
+	public function get_nada_notes_count(Nada_catalog_client $client, $study_idno)
+	{
+		$study_idno = trim((string) $study_idno);
+		if ($study_idno === '') {
+			return null;
+		}
+		try {
+			$response = $client->get('admin/timeseries/data/' . rawurlencode($study_idno) . '/notes');
+			$notes = isset($response['result']['notes']) && is_array($response['result']['notes'])
+				? $response['result']['notes']
+				: null;
+			return array(
+				'count' => $notes !== null ? count($notes) : null,
+				'study_idno' => $study_idno,
+			);
+		} catch (Exception $e) {
+			return array(
+				'count' => null,
+				'study_idno' => $study_idno,
+				'error' => $e->getMessage(),
+			);
+		}
+	}
+
+	/**
+	 * Publish the indicator's data notes to NADA, replacing all of the study's notes there
+	 * (POST admin/timeseries/data/{idno}/notes). With no notes in the editor, NADA's notes are removed.
+	 * NADA checks every note against the study's data structure and saves nothing when one fails.
+	 *
+	 * @param int $sid
+	 * @param int $user_id
+	 * @param int $catalog_connection_id
+	 * @return array { status, count, warnings[] }
+	 */
+	public function publish_indicator_notes($sid, $user_id, $catalog_connection_id)
+	{
+		$context = $this->get_local_indicator_context($sid);
+		if (empty($context['study_idno'])) {
+			throw new Exception('The project has no study IDNO; publish the metadata first.');
+		}
+
+		$this->ci->load->library('Project_json_writer');
+		$notes = $this->ci->project_json_writer->export_indicator_notes((int) $sid);
+
+		$conn = $this->get_connection($user_id, $catalog_connection_id);
+		$client = Nada_catalog_client::from_connection($conn);
+		$response = $client->post_json(
+			'admin/timeseries/data/' . rawurlencode($context['study_idno']) . '/notes',
+			array('notes' => $notes)
+		);
+
+		return array(
+			'status' => 'success',
+			'count' => isset($response['result']['count']) ? (int) $response['result']['count'] : count($notes),
+			'warnings' => isset($response['result']['warnings']) && is_array($response['result']['warnings'])
+				? $response['result']['warnings']
+				: array(),
+		);
 	}
 
 	/**
@@ -451,7 +521,7 @@ class Editor_nada_indicator_publish {
 	 * @param int $sid
 	 * @param int $user_id
 	 * @param int $catalog_connection_id
-	 * @param array $options publish_dsd, dsd_overwrite, publish_indicator_data
+	 * @param array $options publish_dsd, dsd_overwrite, publish_indicator_data, publish_indicator_notes
 	 * @return array
 	 */
 	public function publish_indicator_extras($sid, $user_id, $catalog_connection_id, array $options = array())
@@ -459,10 +529,12 @@ class Editor_nada_indicator_publish {
 		$out = array(
 			'dsd' => null,
 			'data' => null,
+			'notes' => null,
 		);
 
 		$publish_dsd = !empty($options['publish_dsd']);
 		$publish_data = !empty($options['publish_indicator_data']);
+		$publish_notes = $this->parse_bool_option($options, 'publish_indicator_notes', false);
 		$dsd_overwrite = $this->parse_bool_option($options, 'dsd_overwrite', false);
 
 		if ($publish_dsd) {
@@ -485,6 +557,10 @@ class Editor_nada_indicator_publish {
 			} else {
 				$out['data'] = $this->publish_indicator_data($sid, $user_id, $catalog_connection_id);
 			}
+		}
+		// After the data structure and data: NADA checks notes against the study's data structure.
+		if ($publish_notes) {
+			$out['notes'] = $this->publish_indicator_notes($sid, $user_id, $catalog_connection_id);
 		}
 
 		return $out;

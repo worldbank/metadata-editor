@@ -14,31 +14,31 @@ Vue.component('variable-groups', {
             tree:[],
             conceptColumns:{
                 "key": "variable_groups.concepts",
-                "title": "Concepts",
+                "title": this.$t("concepts"),
                 "type": "array",
                 "props": [
                     {
                     "key": "concept",
-                    "title": "Concept",
+                    "title": this.$t("concept"),
                     "type": "string",
                     "prop_key": "study_desc.study_info.keywords.keyword",
-                    "help_text": "A keyword (or phrase).",
+                    "help_text": this.$t("concept_help"),
                     "display_type": "text"
                     },
                     {
                     "key": "vocab",
-                    "title": "Vocabulary",
+                    "title": this.$t("vocabulary"),
                     "type": "string",
                     "prop_key": "study_desc.study_info.keywords.vocab",
-                    "help_text": "The controlled vocabulary from which the keyword is extracted, if any.",
+                    "help_text": this.$t("vocabulary_help"),
                     "display_type": "text"
                     },
                     {
                     "key": "uri",
-                    "title": "URL",
+                    "title": this.$t("url"),
                     "type": "string",
                     "prop_key": "study_desc.study_info.keywords.uri",
-                    "help_text": "The URL of the controlled vocabulary from which the keyword is extracted, if any.",
+                    "help_text": this.$t("vocabulary_uri_help"),
                     "rules": {
                     "is_uri": true
                     },
@@ -53,31 +53,31 @@ Vue.component('variable-groups', {
             // Rows of the active group's member variables, by uid (fetched by uid, never
             // the whole project).
             member_rows:{},
+            // uids the server has answered for; one without a row no longer exists.
+            member_checked:{},
             members_loading:false,
-            members_error:''
+            members_error:'',
+            snapshotSource:null
         }
     }, 
     mounted: function () {
+        this.$nextTick(function(){
+            if (typeof resize_variable_list === 'function') {
+                resize_variable_list();
+            }
+        });
+        this.markSaved();
         this.expandAllOnLoad();
-        this.savedSnapshot = JSON.stringify(this.VariableGroups || []);
         window.addEventListener('beforeunload', this.handleBeforeUnload);
     },
     beforeDestroy: function () {
         window.removeEventListener('beforeunload', this.handleBeforeUnload);
     },
     beforeRouteLeave: function (to, from, next) {
-        if (!this.showUnsavedMessage()){
-            next(false);
-            return;
-        }
-        next();
+        this.showUnsavedMessage().then(next);
     },
     beforeRouteUpdate: function (to, from, next) {
-        if (!this.showUnsavedMessage()){
-            next(false);
-            return;
-        }
-        next();
+        this.showUnsavedMessage().then(next);
     },
     watch: {       
         'VariableGroups': {
@@ -124,11 +124,9 @@ Vue.component('variable-groups', {
         },
         showUnsavedMessage: function () {
             if (this.is_dirty){
-                if (!confirm(this.$t("confirm_unsaved_changes"))){
-                    return false;
-                }
+                return PageConfirm.leaveUnsaved(this);
             }
-            return true;
+            return Promise.resolve(true);
         },
         handleBeforeUnload: function (event) {
             if (!this.is_dirty){
@@ -138,15 +136,41 @@ Vue.component('variable-groups', {
             event.returnValue = this.$t("confirm_unsaved_changes");
             return event.returnValue;
         },
+        /** JSON of the groups without empty values, so fields the form fills in empty don't count as edits. */
+        groupsSnapshot: function () {
+            var prune = function (value) {
+                if (Array.isArray(value)){
+                    var list = value.map(prune).filter(function (v) { return v !== undefined; });
+                    return list.length ? list : undefined;
+                }
+                if (value && typeof value === 'object'){
+                    var out = {};
+                    Object.keys(value).sort().forEach(function (key) {
+                        var v = prune(value[key]);
+                        if (v !== undefined){
+                            out[key] = v;
+                        }
+                    });
+                    return Object.keys(out).length ? out : undefined;
+                }
+                if (value === null || value === undefined || value === ''){
+                    return undefined;
+                }
+                return value;
+            };
+            return JSON.stringify(prune(this.VariableGroups || []) || []);
+        },
         syncDirty: function () {
-            if (this.savedSnapshot === null){
-                this.savedSnapshot = JSON.stringify(this.VariableGroups || []);
+            // the store replaces the list when the groups load from the server: that is the saved state
+            if (this.savedSnapshot === null || this.snapshotSource !== this.VariableGroups){
+                this.markSaved();
                 return;
             }
-            this.is_dirty = JSON.stringify(this.VariableGroups || []) !== this.savedSnapshot;
+            this.is_dirty = this.groupsSnapshot() !== this.savedSnapshot;
         },
         markSaved: function () {
-            this.savedSnapshot = JSON.stringify(this.VariableGroups || []);
+            this.snapshotSource = this.VariableGroups;
+            this.savedSnapshot = this.groupsSnapshot();
             this.is_dirty = false;
         },
         uidInList: function (list, uid) {
@@ -170,7 +194,7 @@ Vue.component('variable-groups', {
             var missing = [];
             (vm.ActiveItemVariables || []).forEach(function (uid) {
                 var n = parseInt(uid, 10);
-                if (n > 0 && !vm.member_rows[n] && missing.indexOf(n) === -1) {
+                if (n > 0 && !vm.member_rows[n] && !vm.member_checked[n] && missing.indexOf(n) === -1) {
                     missing.push(n);
                 }
             });
@@ -188,6 +212,9 @@ Vue.component('variable-groups', {
                     var rows = (res.data && res.data.variables) ? res.data.variables : [];
                     rows.forEach(function (row) {
                         vm.$set(vm.member_rows, Number(row.uid), row);
+                    });
+                    chunk.forEach(function (uid) {
+                        vm.$set(vm.member_checked, uid, true);
                     });
                 }
             } catch (e) {
@@ -277,16 +304,22 @@ Vue.component('variable-groups', {
             this.activeItem = newGroup;
             this.treeActiveItem = [newGroup.vgid];
         },
-        removeGroup: function(){
+        removeGroup: async function(){
             if (!this.canRemoveGroup){
                 return;
             }
-            if (!confirm(this.$t("delete_variable_group_confirm"))){
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('delete'),
+                message: this.$t("delete_variable_group_confirm"),
+                confirmLabel: this.$t('delete'),
+                danger: true
+            });
+            if (!confirmed){
                 return;
             }
             this.removeGroupByVGID(this.activeItem.vgid);
             this.activeItem = null;
-            this.treeActiveItem = ['-1'];
+            this.treeActiveItem = [-1];
         },
         removeGroupByVGID: function(vgid){
             var loc = this.findParentListAndIndex(vgid);
@@ -315,16 +348,33 @@ Vue.component('variable-groups', {
             if (!this.activeItem || !this.activeItem.variables){
                 return;
             }
-            if (!confirm(this.$t("remove_variable_from_group_confirm"))){
-                return;
-            }
-
             var vars = this.activeItem.variables;
             for (var i = vars.length - 1; i >= 0; i--){
                 if (vars[i] == uid){
                     vars.splice(i, 1);
                 }
             }
+        },
+        removeMissingVariables: function () {
+            var missing = this.MissingVariableUids;
+            if (!this.activeItem || !this.activeItem.variables || !missing.length){
+                return;
+            }
+            var vars = this.activeItem.variables;
+            for (var i = vars.length - 1; i >= 0; i--){
+                if (this.uidInList(missing, vars[i])){
+                    vars.splice(i, 1);
+                }
+            }
+        },
+        fileName: function (fid) {
+            var files = this.ProjectDataFiles;
+            for (var i = 0; i < files.length; i++){
+                if (files[i].file_id == fid){
+                    return files[i].file_name || fid;
+                }
+            }
+            return fid;
         },
 
         getMaxVgId: function(){
@@ -370,14 +420,13 @@ Vue.component('variable-groups', {
                 EventBus.$emit('onSuccess', vm.$t("saved"));
             })
             .catch(function (error) {
-                EventBus.$emit('onFail', vm.$t("failed_to_save_changes") || 'Failed to save changes');
                 var message = '';
                 if (error.response && error.response.data && error.response.data.message){
                     message = error.response.data.message;
                 }else{
                     message = error.message;
                 }
-                alert(vm.$t("failed") + ": " + message);
+                EventBus.$emit('onFail', vm.$t("failed_to_save_changes") + (message ? ': ' + message : ''));
             })
             .then(function () {
                 vm.is_saving = false;
@@ -462,6 +511,20 @@ Vue.component('variable-groups', {
             }
             return this.$store.state.variable_groups;
         },
+        groupCount(){
+            var count = 0;
+            var walk = function (items) {
+                if (!items){
+                    return;
+                }
+                for (var i = 0; i < items.length; i++){
+                    count++;
+                    walk(items[i].variable_groups);
+                }
+            };
+            walk(this.VariableGroups);
+            return count;
+        },
         canRemoveGroup(){
             return this.activeItem && this.activeItem.vgid != -1;
         },
@@ -509,6 +572,14 @@ Vue.component('variable-groups', {
             });
             return out;
         },
+        /** uids listed on the group that match no variable in the project (checked by the server) */
+        MissingVariableUids(){
+            var vm = this;
+            return this.ActiveItemVariables.filter(function (uid) {
+                var n = Number(uid);
+                return vm.member_checked[n] && !vm.member_rows[n];
+            });
+        },
 
         VariableGroupTemplate(){
                 let key='variable_groups';
@@ -517,6 +588,24 @@ Vue.component('variable-groups', {
                 }
                 let items=this.$store.state.formTemplate.template.items;
                 let item=this.findTemplateByItemKey(items,key);
+                if (!item){
+                    return item;
+                }
+
+                item=_.cloneDeep(item);
+                let vgid=this.findTemplateByItemKey(item.items,'variable_groups.vgid');
+                if (vgid){
+                    // the tree and other groups refer to a group by its id
+                    vgid.is_readonly=true;
+                }
+                let group_type=this.findTemplateByItemKey(item.items,'variable_groups.group_type');
+                if (group_type){
+                    // the schema only accepts the listed codes: store the code, not "Label [code]"
+                    group_type.enum_store_column='code';
+                    if (Array.isArray(group_type.enum) && group_type.enum.length>0){
+                        group_type.display_type='dropdown';
+                    }
+                }
                 return item;        
         },
 
@@ -526,10 +615,10 @@ Vue.component('variable-groups', {
             if (!this.$store.state.formTemplate || !this.$store.state.formTemplate.template){
                 return {
                     "key": "group_type",
-                    "title": "Group type",
+                    "title": this.$t("variable_group_type"),
                     "type": "string",
                     "prop_key": "variable_groups.group_type",
-                    "help_text": "The type of the group.",
+                    "help_text": this.$t("variable_group_type_help"),
                     "display_type": "text"
                 };
             }
@@ -542,126 +631,120 @@ Vue.component('variable-groups', {
 
             return {
                 "key": "group_type",
-                "title": "Group type",
+                "title": this.$t("variable_group_type"),
                 "type": "string",
                 "prop_key": "variable_groups.group_type",
-                "help_text": "The type of the group.",
+                "help_text": this.$t("variable_group_type_help"),
                 "display_type": "text"
             }
         },
 
     },
     template: `
-        <div class="variable-groups-component">
+        <div class="variable-groups-component container-fluid pt-5 mt-5">
             <dialog-variable-selection v-model="showDialog" :selected_items="ActiveItemVariables" @selected="OnVariableSelection"></dialog-variable-selection>
-        
-            <div class="container-fluid mt-5 pt-5">
 
-                <div class="bg-white p-3 border">
-
-                <div class="d-flex align-center justify-space-between mb-3">
-                    <h3 class="mb-0">{{$t("variable_groups")}}</h3>
-                    <v-btn color="primary" small :disabled="!is_dirty || is_saving" :loading="is_saving" @click="saveVariableGroups">
-                        {{$t("save")}}<span v-if="is_dirty"> *</span>
-                    </v-btn>
-                </div>
-
-                <div class="row mt-2">
-                    <div class="col-md-4">
-                        <div class="d-flex border bg-white" style="position:sticky; top:16px; min-height:300px; max-height:320px; overflow:hidden;">
-                        <div style="flex:1; min-width:0; min-height:0; overflow-y:auto;">
-                        <v-treeview 
-                            class="vg-tree"
-                            color="warning" 
-                            :items="treeItems" 
-                            activatable dense 
-                            :active.sync="treeActiveItem"
-                            :open.sync="treeItemOpen"
-                            item-key="vgid" 
-                            item-text="label" 
-                            expand-icon="mdi-chevron-down" 
-                            indeterminate-icon="mdi-bookmark-minus" 
-                            on-icon="mdi-bookmark" 
-                            off-icon="mdi-bookmark-outline" 
-                            item-children="variable_groups">
-
-                            <template #label="{ item }">
-                                <span @click="treeClick(item)" :title="item.label" class="tree-item-label">
-                                    <span>{{item.label}}</span>
-                                </span>
-                            </template>
-
-                            <template v-slot:prepend="{ item, open }">
-                                <v-icon v-if="item.vgid==-1">
-                                    mdi-dresser
-                                </v-icon>
-                                <v-icon v-else>
-                                    {{ open ? 'mdi-folder-open' : 'mdi-folder' }}
-                                </v-icon>
-                        </template>
-                        </v-treeview>
-                        </div>
-                        <div class="border-left text-center pt-1" style="width:36px; flex-shrink:0;">
-                            <div>
-                                <v-icon color="primary" @click="addGroup" :title="$t('add')">mdi-plus</v-icon>
-                            </div>
-                            <div>
-                                <v-icon :color="canRemoveGroup ? 'primary' : 'grey'" :style="canRemoveGroup ? 'cursor:pointer' : 'cursor:default;opacity:0.4'" @click="removeGroup" :title="$t('delete')">mdi-minus</v-icon>
-                            </div>
-                            <div>
-                                <v-icon :color="canMoveUp ? 'primary' : 'grey'" :style="canMoveUp ? 'cursor:pointer' : 'cursor:default;opacity:0.4'" @click="moveGroup(-1)" :title="$t('move_up')">mdi-arrow-up-thin</v-icon>
-                            </div>
-                            <div>
-                                <v-icon :color="canMoveDown ? 'primary' : 'grey'" :style="canMoveDown ? 'cursor:pointer' : 'cursor:default;opacity:0.4'" @click="moveGroup(1)" :title="$t('move_down')">mdi-arrow-down-thin</v-icon>
-                            </div>
-                        </div>
+            <v-card class="page-card vg-card page-fill-height">
+                <div class="page-card-head">
+                    <div>
+                        <div class="page-card-title">{{$t("variable_groups")}}</div>
+                        <div class="page-card-sub">
+                            {{$tc('variable_groups_count', groupCount, {count: groupCount})}}
+                            <span v-if="is_dirty" class="vg-unsaved">· {{$t("unsaved_changes")}}</span>
                         </div>
                     </div>
-                    <div class="col-md-8"> 
-                        <div v-if="VariableGroups.length==0">
-                            <div class="border text-center text-primary p-3 m-3">{{$t("no_variable_groups")}}</div>
+                    <div class="page-card-actions">
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="!is_dirty || is_saving" :loading="is_saving" @click="saveVariableGroups">
+                            {{$t("save_variable_groups")}}
+                        </v-btn>
+                    </div>
+                </div>
+
+                <div class="vg-layout">
+                    <aside class="vg-tree-panel">
+                        <div class="vg-panel-head">
+                            <span class="vg-panel-title">{{$t("groups")}}</span>
+                            <div class="vg-panel-actions">
+                                <v-btn icon small @click="addGroup" :title="$t('add_group')" :aria-label="$t('add_group')"><v-icon small>mdi-plus</v-icon></v-btn>
+                                <v-btn icon small class="vg-btn-danger" :disabled="!canRemoveGroup" @click="removeGroup" :title="$t('delete')" :aria-label="$t('delete')"><v-icon small>mdi-trash-can-outline</v-icon></v-btn>
+                                <v-btn icon small :disabled="!canMoveUp" @click="moveGroup(-1)" :title="$t('move_up')" :aria-label="$t('move_up')"><v-icon small>mdi-arrow-up</v-icon></v-btn>
+                                <v-btn icon small :disabled="!canMoveDown" @click="moveGroup(1)" :title="$t('move_down')" :aria-label="$t('move_down')"><v-icon small>mdi-arrow-down</v-icon></v-btn>
+                            </div>
+                        </div>
+                        <div class="vg-tree">
+                            <v-treeview
+                                :items="treeItems"
+                                activatable dense
+                                :active.sync="treeActiveItem"
+                                :open.sync="treeItemOpen"
+                                item-key="vgid"
+                                item-text="label"
+                                expand-icon="mdi-chevron-down"
+                                item-children="variable_groups">
+
+                                <template #label="{ item }">
+                                    <span @click="treeClick(item)" :title="item.label" class="tree-item-label">{{item.label}}</span>
+                                </template>
+
+                                <template v-slot:prepend="{ item, open }">
+                                    <v-icon small v-if="item.vgid==-1">mdi-file-tree-outline</v-icon>
+                                    <v-icon small v-else>{{ open ? 'mdi-folder-open-outline' : 'mdi-folder-outline' }}</v-icon>
+                                </template>
+                            </v-treeview>
+                        </div>
+                    </aside>
+
+                    <section class="vg-detail">
+                        <div v-if="VariableGroups.length==0" class="page-empty-state">
+                            <v-icon size="40">mdi-folder-outline</v-icon>
+                            <div class="page-empty-title">{{$t("no_variable_groups")}}</div>
+                            <v-btn class="page-btn mt-2" outlined small @click="addGroup"><v-icon small>mdi-plus</v-icon>{{$t("add_group")}}</v-btn>
                         </div>
 
-                        <div v-if="activeItem && activeItem.vgid!=-1">
+                        <div v-else-if="!activeItem || activeItem.vgid==-1" class="page-empty-state">
+                            <v-icon size="40">mdi-folder-outline</v-icon>
+                            <div>{{$t("select_group_hint")}}</div>
+                        </div>
 
-
+                        <div v-else class="section-form vg-form">
                             <div v-if="VariableGroupTemplate && VariableGroupTemplate.items">
                             <div v-for="(column,idx_col) in VariableGroupTemplate.items" :key="column.key"  v-if="custom_fields.indexOf(column.key)<0">
-
                                 <template v-if="column.type=='section'">
-                                
                                     <form-section
-                                        :parentElement="localVariable"
+                                        :parentElement="activeItem"
                                         :value="localValue(column.key)"
                                         :columns="column.items"
                                         :title="column.title"
                                         :path="column.key"
-                                        :field="column"                            
+                                        :field="column"
                                         @sectionUpdate="updateSection($event)"
-                                    ></form-section>  
-                                    
+                                    ></form-section>
                                 </template>
                                 <template v-else>
-                                                                
                                     <form-input
                                         :value="localValue(column.key)"
                                         :field="column"
                                         @input="update(column.key, $event)"
-                                    ></form-input>                              
-                                    
+                                    ></form-input>
                                 </template>
                             </div>
                             </div>
 
-
-                            <div class="form-group form-field">
-                                <label>{{$t("variables")}}</label> <button type="button" class="btn btn-sm btn-link" @click="openVariableDialog">{{$t("select_variables")}}</button>
-                                <v-progress-circular v-if="members_loading" indeterminate color="primary" size="16" width="2" class="ml-1"></v-progress-circular>
-                                <div v-if="members_error" class="text-danger small mb-1">{{members_error}}</div> 
-                                <table class="table table-sm table-xs table-bordered bg-white" v-if="Variables.length>0">
+                            <div class="vg-section">
+                                <div class="vg-section-head">
+                                    <span class="vg-section-title">{{$t("variables")}}</span>
+                                    <span class="vg-count">{{Variables.length}}</span>
+                                    <v-progress-circular v-if="members_loading" indeterminate color="primary" size="16" width="2" class="ml-2"></v-progress-circular>
+                                    <v-spacer></v-spacer>
+                                    <v-btn class="page-btn" outlined small @click="openVariableDialog">
+                                        <v-icon small>mdi-plus</v-icon>{{$t("add_variables")}}
+                                    </v-btn>
+                                </div>
+                                <div v-if="members_error" class="error--text text-caption mb-1">{{members_error}}</div>
+                                <table class="table page-table vg-variables-table" v-if="Variables.length>0">
                                     <thead>
-                                        <tr class="bg-light">
-                                            <th>FID</th>
+                                        <tr>
+                                            <th>{{$t("file")}}</th>
                                             <th>{{$t("name")}}</th>
                                             <th>{{$t("label")}}</th>
                                             <th></th>
@@ -669,42 +752,39 @@ Vue.component('variable-groups', {
                                     </thead>
                                     <tbody>
                                         <tr v-for="variable in Variables" :key="variable.uid">
-                                            <td>{{variable.fid}}</td>
-                                            <td>{{variable.name}}</td>
+                                            <td class="vg-file" :title="variable.fid">{{fileName(variable.fid)}}</td>
+                                            <td class="vg-name">{{variable.name}}</td>
                                             <td>{{variable.labl}}</td>
-                                            <td>
-                                                <button type="button" class="btn btn-link p-0" v-on:click="removeVariable(variable.uid)" >
-                                                    <v-icon color="primary">mdi-trash-can</v-icon>
-                                                </button>
+                                            <td class="vg-row-actions">
+                                                <v-btn icon x-small class="vg-btn-danger" @click="removeVariable(variable.uid)" :title="$t('remove')" :aria-label="$t('remove')">
+                                                    <v-icon small>mdi-trash-can-outline</v-icon>
+                                                </v-btn>
                                             </td>
                                         </tr>
                                     </tbody>
                                 </table>
-                                <div v-else-if="!members_loading">
-                                    <p class="text-muted text-secondary border text-center p-2">{{$t("no_variables_selected")}}</p>
+                                <div v-else-if="!members_loading && !members_error && MissingVariableUids.length==0" class="vg-empty-note">{{$t("no_variables_selected")}}</div>
+                                <div v-if="MissingVariableUids.length>0" class="vg-missing-note">
+                                    <v-icon small>mdi-alert-outline</v-icon>
+                                    <span>{{$tc('variables_not_found_count', MissingVariableUids.length, {count: MissingVariableUids.length})}}</span>
+                                    <v-btn text x-small color="error" @click="removeMissingVariables">{{$t("remove")}}</v-btn>
                                 </div>
                             </div>
 
-
-                            <div class="form-group form-field">
-                                <label>{{$t("concepts")}}</label>
-                                <table-grid-component 
-                                    v-model="activeItem.concepts" 
-                                    :columns="conceptColumns.props" 
-                                    class="border"
+                            <div class="vg-section">
+                                <div class="vg-section-head">
+                                    <span class="vg-section-title">{{$t("concepts")}}</span>
+                                </div>
+                                <table-grid-component
+                                    v-model="activeItem.concepts"
+                                    :columns="conceptColumns.props"
                                     >
                                 </table-grid-component>
                             </div>
-
-
-                        </div>       
-                        
-                    </div>
+                        </div>
+                    </section>
                 </div>
-                </div>
-
-
-            </div>
+            </v-card>
         </div>
     `
 });

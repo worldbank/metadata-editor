@@ -111,15 +111,26 @@ Vue.component('indicator-dsd-chart', {
             }
             .indicator-dsd-chart-component .chart-tabs-header .v-tabs-bar {
                 margin: 0 !important;
-                padding: 0 !important;
-                min-height: 48px !important;
-                height: 48px !important;
+                padding: 0 8px !important;
+                min-height: 46px !important;
+                height: 46px !important;
+                background: #fafbfd !important;
+                border-bottom: 1px solid #eef0f5 !important;
             }
             .indicator-dsd-chart-component .chart-tabs-header .v-tab {
                 margin: 0 !important;
                 padding: 0 12px !important;
-                min-height: 48px !important;
-                height: 48px !important;
+                min-height: 46px !important;
+                height: 46px !important;
+                text-transform: none !important;
+                letter-spacing: normal !important;
+                font-size: 13px !important;
+                font-weight: 500 !important;
+                color: #5c6378 !important;
+            }
+            .indicator-dsd-chart-component .chart-tabs-header .v-tab--active {
+                color: #1b2440 !important;
+                font-weight: 600 !important;
             }
             .indicator-dsd-chart-component .chart-tabs-header .v-tabs-slider-wrapper {
                 margin: 0 !important;
@@ -146,7 +157,12 @@ Vue.component('indicator-dsd-chart', {
             }
             .indicator-dsd-chart-component .indicator-noted-cell {
                 cursor: help;
+                white-space: nowrap;
                 border-bottom: 1px dotted rgba(0, 0, 0, 0.35);
+            }
+            /* Category flag (e.g. Anomaly) at the start of the note superscript; the cell also gets a tint and a left bar. */
+            .indicator-dsd-chart-component .indicator-note-flag {
+                margin-right: 1px;
             }
             .indicator-dsd-chart-component .indicator-notes-list {
                 margin-top: 16px !important;
@@ -158,6 +174,16 @@ Vue.component('indicator-dsd-chart', {
             }
             .indicator-dsd-chart-component .indicator-notes-list .text-subtitle-2 {
                 margin-bottom: 8px !important;
+            }
+            .indicator-dsd-chart-component .indicator-notes-list .indicator-note-type {
+                font-weight: 500;
+            }
+            /* Where a numbered note is marked: its periods (and series when several are plotted). */
+            .indicator-dsd-chart-component .indicator-notes-list .indicator-note-where {
+                color: rgba(0, 0, 0, 0.6);
+            }
+            .indicator-dsd-chart-component .indicator-notes-list .indicator-note-sep {
+                margin-right: 0.3em;
             }
             .indicator-dsd-chart-component .indicator-notes-list .indicator-table-note {
                 margin: 0 0 10px !important;
@@ -268,16 +294,20 @@ Vue.component('indicator-dsd-chart', {
                 word-break: break-word;
             }
             .indicator-dsd-chart-component .facet-group-title {
-                font-size: 0.75rem;
-                font-weight: 600;
+                font-size: 11px;
+                font-weight: 700;
                 text-transform: uppercase;
-                letter-spacing: 0.04em;
-                color: rgba(0,0,0,0.55);
-                margin-top: 12px;
+                letter-spacing: 0.05em;
+                color: #6b7188;
+                margin-top: 14px;
                 margin-bottom: 8px;
+                padding-top: 10px;
+                border-top: 1px solid #eef0f5;
             }
             .indicator-dsd-chart-component .facet-group-title:first-of-type {
                 margin-top: 0;
+                padding-top: 0;
+                border-top: 0;
             }
         `;
         document.head.appendChild(style);
@@ -727,7 +757,8 @@ Vue.component('indicator-dsd-chart', {
                 const row = {
                     time_period: timePeriod,
                     _notes: {},
-                    _noteNums: {}
+                    _noteNums: {},
+                    _flags: {}
                 };
                 sortedSeriesIds.forEach(sid => {
                     const hasRecord = !!(dataMap[timePeriod] && Object.prototype.hasOwnProperty.call(dataMap[timePeriod], sid));
@@ -737,6 +768,10 @@ Vue.component('indicator-dsd-chart', {
                         if (nums.length) {
                             row._notes[sid] = IndicatorNotesUtil.formatMarkers(nums);
                             row._noteNums[sid] = nums;
+                            const flag = IndicatorNotesUtil.categoryFlag(notesMap[timePeriod][sid], this.rawData && this.rawData.notes);
+                            if (flag) {
+                                row._flags[sid] = flag;
+                            }
                         }
                     }
                 });
@@ -830,7 +865,7 @@ Vue.component('indicator-dsd-chart', {
             });
 
             const items = sids.map(sid => {
-                const row = { _notes: {}, _noteNums: {} };
+                const row = { _notes: {}, _noteNums: {}, _flags: {} };
                 if (dimInfo.dims.length) {
                     dimInfo.partsBySid[sid].forEach((part, i) => {
                         row['dim_' + i] = part;
@@ -846,6 +881,10 @@ Vue.component('indicator-dsd-chart', {
                         if (nums.length) {
                             row._notes['p_' + i] = IndicatorNotesUtil.formatMarkers(nums);
                             row._noteNums['p_' + i] = nums;
+                            const flag = IndicatorNotesUtil.categoryFlag(cellNotes[sid][p], this.rawData && this.rawData.notes);
+                            if (flag) {
+                                row._flags['p_' + i] = flag;
+                            }
                         }
                     }
                 });
@@ -858,21 +897,67 @@ Vue.component('indicator-dsd-chart', {
          * Number the notes of the plotted points (by category, then series) and store per-point markers on
          * each dataset (`noteMarkers`), shown in the tooltip and listed under the chart.
          */
-        applyChartNotes: function(datasets, labels, chartData) {
-            const numbering = IndicatorNotesUtil.createNumbering(this.rawData ? this.rawData.notes : null);
+        applyChartNotes: function(datasets, labels, chartData, singlePeriod) {
+            const dictionary = this.rawData ? this.rawData.notes : null;
+            const numbering = IndicatorNotesUtil.createNumbering(dictionary);
             datasets.forEach(ds => {
                 ds.noteMarkers = (ds.noteIds || []).map(() => []);
+                ds.noteFlags = (ds.noteIds || []).map(() => null);
             });
+            // note id => plotted points it is marked on, for where each note applies in this view
+            const pointsById = {};
             labels.forEach((label, i) => {
-                datasets.forEach(ds => {
+                datasets.forEach((ds, dsIndex) => {
                     const ids = ds.noteIds && ds.noteIds[i];
                     // Only plotted points; notes on values without data are shown in the Table tab.
                     if (ids && ids.length && ds.data[i] !== null && ds.data[i] !== undefined) {
                         ds.noteMarkers[i] = numbering.markers(ids);
+                        const flag = IndicatorNotesUtil.categoryFlag(ids, dictionary);
+                        if (flag) {
+                            ds.noteFlags[i] = flag;
+                        }
+                        ids.forEach(id => {
+                            (pointsById[id] = pointsById[id] || []).push({ dsIndex: dsIndex, index: i });
+                        });
                     }
                 });
             });
-            return { notes: numbering.list() };
+            const model = { singlePeriod: !!singlePeriod, labels: labels, datasets: datasets };
+            const notes = numbering.list().map(n => Object.assign({}, n, {
+                where: IndicatorNotesUtil.describeNotePoints(model, pointsById[n.id] || [])
+            }));
+            return { notes: notes };
+        },
+        /**
+         * Draw flagged values (e.g. Anomaly) differently: a larger diamond point on line charts,
+         * a coloured outline on bars. Datasets without flags are left unchanged.
+         */
+        applyChartFlags: function(datasets, isBar) {
+            datasets.forEach(ds => {
+                const flags = ds.noteFlags || [];
+                if (!flags.some(f => f)) {
+                    return;
+                }
+                const n = ds.data.length;
+                const base = c => (Array.isArray(c) ? c : null);
+                if (isBar) {
+                    const border = base(ds.borderColor);
+                    const width = typeof ds.borderWidth === 'number' ? ds.borderWidth : 0;
+                    ds.borderColor = Array.from({ length: n }, (_, i) => flags[i] ? flags[i].color : (border ? border[i] : ds.borderColor));
+                    ds.borderWidth = Array.from({ length: n }, (_, i) => flags[i] ? 3 : width);
+                    ds.borderSkipped = false;
+                    return;
+                }
+                const radius = typeof ds.pointRadius === 'number' ? ds.pointRadius : 3;
+                const hover = typeof ds.pointHoverRadius === 'number' ? ds.pointHoverRadius : radius + 2;
+                const color = ds.borderColor;
+                ds.pointStyle = Array.from({ length: n }, (_, i) => flags[i] ? flags[i].pointStyle : 'circle');
+                ds.pointRadius = Array.from({ length: n }, (_, i) => flags[i] ? radius + 3 : radius);
+                ds.pointHoverRadius = Array.from({ length: n }, (_, i) => flags[i] ? hover + 3 : hover);
+                ds.pointBackgroundColor = Array.from({ length: n }, (_, i) => flags[i] ? flags[i].color : color);
+                ds.pointBorderColor = Array.from({ length: n }, (_, i) => flags[i] ? '#ffffff' : color);
+                ds.pointBorderWidth = Array.from({ length: n }, (_, i) => flags[i] ? 1.5 : 1);
+            });
         },
         /** Tooltip footer: text of the notes on the hovered points, once each. */
         chartTooltipNoteLines: function(items) {
@@ -891,6 +976,16 @@ Vue.component('indicator-dsd-chart', {
         /** Table cell tooltip: full text of the cell's notes. */
         tableCellNoteLines: function(numbers) {
             return IndicatorNotesUtil.noteLines(numbers, this.tableNotes, this.noteMissingText(), 0);
+        },
+        noteTypeLabel: function(entry) {
+            return IndicatorNotesUtil.typeLabel(entry);
+        },
+        /** Category flag (e.g. Anomaly) of a listed note, or null. */
+        noteFlag: function(entry) {
+            if (!entry || !entry.type) {
+                return null;
+            }
+            return IndicatorNotesUtil.CATEGORY_FLAGS[String(entry.type).toUpperCase()] || null;
         },
         noteMissingText: function() {
             return this.$t('data_note_missing_text') || 'No text defined for this note.';
@@ -959,8 +1054,9 @@ Vue.component('indicator-dsd-chart', {
                 hiddenCount = bars.hidden;
             }
 
-            const notesView = this.applyChartNotes(datasets, labels, chartData);
+            const notesView = this.applyChartNotes(datasets, labels, chartData, transposed);
             this.chartNotes = notesView.notes;
+            this.applyChartFlags(datasets, isBar);
 
             this.renderedChartType = type;
             this.chartLegendItems = legendItems;
@@ -1040,6 +1136,10 @@ Vue.component('indicator-dsd-chart', {
                                     const nums = item.dataset.noteMarkers && item.dataset.noteMarkers[item.dataIndex];
                                     if (nums && nums.length) {
                                         line += '  [' + IndicatorNotesUtil.formatMarkers(nums) + ']';
+                                    }
+                                    const flag = item.dataset.noteFlags && item.dataset.noteFlags[item.dataIndex];
+                                    if (flag) {
+                                        line += '  \u25C6 ' + flag.label;
                                     }
                                     return line;
                                 },
@@ -1168,58 +1268,71 @@ Vue.component('indicator-dsd-chart', {
         tableNotes: function() {
             return this.tableModel.notes;
         },
-        /** Table notes (scope = table): shown under every chart and table view, without markers. */
+
+        /** Dataset notes, then notes that apply to every row of this view: listed without markers. */
         indicatorTableNotes: function() {
-            return this.rawData && Array.isArray(this.rawData.table_notes) ? this.rawData.table_notes : [];
+            if (!this.rawData) {
+                return [];
+            }
+            var dataset = Array.isArray(this.rawData.table_notes) ? this.rawData.table_notes : [];
+            var view = Array.isArray(this.rawData.view_notes) ? this.rawData.view_notes : [];
+            return dataset.concat(view);
         }
     },
     template: `
-        <div class="indicator-dsd-chart-component" style="display: flex; flex-direction: column; height: calc(100vh - 72px); min-height: 640px;">
+        <div class="container-fluid pt-3 pb-3 indicator-dsd-chart-component idsd-chart-shell">
             <!-- Page Title -->
-            <v-card class="mb-2 m-2 p-2" flat>
-                <v-card-title class="d-flex justify-space-between align-center">
+            <v-card class="page-card idsd-chart-head-card mb-3 flex-shrink-0">
+                <div class="page-card-head">
                     <div>
-                        <h4 class="mb-0">{{$t("timeseries_visualization") || "Timeseries Visualization"}}</h4>
-                        <div v-if="hasData" class="caption grey--text mt-1">
+                        <h5 class="page-card-title">
+                            <v-icon class="page-card-title-icon">mdi-chart-line</v-icon>
+                            {{$t("timeseries_visualization") || "Timeseries Visualization"}}
+                        </h5>
+                        <div v-if="hasData" class="page-card-sub">
                             {{ seriesCount }} {{ $t('series') || 'series' }}
                         </div>
                     </div>
-                    <div>
-                        <v-btn 
+                    <div class="page-card-actions">
+                        <v-btn
                             v-if="hasData"
-                            color="primary" 
-                            outlined 
+                            class="page-btn"
+                            outlined
                             small
                             @click="exportChart"
                         >
-                            <v-icon left small>mdi-download</v-icon>
-                            {{$t("export_chart") || "Export Chart"}}
+                            <v-icon left small>mdi-download</v-icon>{{$t("export_chart") || "Export Chart"}}
                         </v-btn>
                     </div>
-                </v-card-title>
+                </div>
             </v-card>
 
             <!-- Error Message -->
-            <v-alert v-if="error" type="error" class="m-2" dismissible @input="error = null">
-                {{error}}
-            </v-alert>
+            <div v-if="error" class="schemas-note is-error mb-3 flex-shrink-0">
+                <v-icon small>mdi-alert-circle-outline</v-icon>
+                <div class="flex-grow-1">{{error}}</div>
+                <v-btn icon x-small class="idsd-note-dismiss" @click="error = null" title="Close">
+                    <v-icon x-small>mdi-close</v-icon>
+                </v-btn>
+            </div>
 
             <!-- Two Column Layout -->
-            <div style="display: flex; flex: 1; gap: 16px; overflow: hidden; background: rgb(240 240 240);" class="m-2 elevation-2">
-                <!-- Left Column: Filters (30%) -->
-                <div style="flex: 0 0 30%; display: flex; flex-direction: column; border: 1px solid #e0e0e0; border-radius: 4px; overflow: hidden; background: white;">
-                    <div class="pa-3" style="border-bottom: 1px solid #e0e0e0; background: #f5f5f5;">
-                        <h5>{{$t("filters") || "Filters"}}</h5>
+            <div class="idsd-chart-split">
+                <!-- Left Column: Filters -->
+                <v-card class="page-card idsd-chart-sidebar">
+                    <div class="idsd-chart-pane-head">
+                        {{$t("filters") || "Filters"}}
                     </div>
-                    
-                    <div style="flex: 1; overflow-y: auto; padding: 16px;">
-                        <v-alert v-if="filterOptionsError" type="error" dense text class="mb-3">
-                            {{ filterOptionsError }}
-                        </v-alert>
+
+                    <div class="idsd-chart-pane-body">
+                        <div v-if="filterOptionsError" class="schemas-note is-error mb-3">
+                            <v-icon small>mdi-alert-circle-outline</v-icon>
+                            <div>{{ filterOptionsError }}</div>
+                        </div>
                         <div class="facet-group-title">{{$t("viz_facets_core_sdmx") || "Core"}}</div>
 
                         <div class="mb-4">
-                            <label class="font-weight-bold mb-2">{{$t("field_geography") || "Geography"}}</label>
+                            <label class="idsd-chart-label">{{$t("field_geography") || "Geography"}}</label>
                             <v-combobox
                                 v-if="!(filterOptions.geography && filterOptions.geography.length)"
                                 v-model="filters.geography"
@@ -1231,6 +1344,7 @@ Vue.component('indicator-dsd-chart', {
                                 outlined
                                 hide-details
                                 clearable
+                                class="page-field"
                                 :placeholder="$t('geography_codes_combobox') || 'Enter geography codes (no values in published data yet)'"
                             ></v-combobox>
                             <v-autocomplete
@@ -1241,17 +1355,20 @@ Vue.component('indicator-dsd-chart', {
                                 item-text="label"
                                 multiple
                                 chips
+                                small-chips
+                                deletable-chips
                                 dense
                                 outlined
                                 hide-details
                                 clearable
+                                class="page-field"
                                 :placeholder="$t('select_geography') || 'Select geography'"
                                 :no-data-text="$t('no_geography_options') || 'No geography options.'"
                             ></v-autocomplete>
                         </div>
 
                         <div class="mb-4" v-if="coreFacetFreq">
-                            <label class="font-weight-bold mb-2">{{$t("field_freq") || "Periodicity"}}</label>
+                            <label class="idsd-chart-label">{{$t("field_freq") || "Periodicity"}}</label>
                             <v-autocomplete
                                 v-model="dimensionFilters[coreFacetFreq.name]"
                                 :items="coreFacetFreq.items"
@@ -1259,49 +1376,56 @@ Vue.component('indicator-dsd-chart', {
                                 item-text="label"
                                 multiple
                                 chips
+                                small-chips
+                                deletable-chips
                                 dense
                                 outlined
                                 hide-details
                                 clearable
+                                class="page-field"
                                 :placeholder="$t('select_freq_codes') || 'Select frequency codes'"
                                 :no-data-text="$t('no_options') || 'No options'"
                             ></v-autocomplete>
                         </div>
 
                         <div class="mb-4">
-                            <label class="font-weight-bold mb-2">{{$t("field_time_period") || "Time period"}}</label>
-                            <div class="mb-2">
-                                <label class="text-caption">{{$t("from") || "From"}}</label>
-                                <v-text-field
-                                    v-model="filters.time_period_start"
-                                    dense
-                                    outlined
-                                    hide-details
-                                    :placeholder="filterOptions.time_period?.min || ''"
-                                ></v-text-field>
+                            <label class="idsd-chart-label">{{$t("field_time_period") || "Time period"}}</label>
+                            <div class="d-flex mb-1" style="gap: 8px;">
+                                <div class="flex-grow-1">
+                                    <label class="idsd-chart-sublabel">{{$t("from") || "From"}}</label>
+                                    <v-text-field
+                                        v-model="filters.time_period_start"
+                                        dense
+                                        outlined
+                                        hide-details
+                                        class="page-field"
+                                        :placeholder="filterOptions.time_period?.min || ''"
+                                    ></v-text-field>
+                                </div>
+                                <div class="flex-grow-1">
+                                    <label class="idsd-chart-sublabel">{{$t("to") || "To"}}</label>
+                                    <v-text-field
+                                        v-model="filters.time_period_end"
+                                        dense
+                                        outlined
+                                        hide-details
+                                        class="page-field"
+                                        :placeholder="filterOptions.time_period?.max || ''"
+                                    ></v-text-field>
+                                </div>
                             </div>
-                            <div>
-                                <label class="text-caption">{{$t("to") || "To"}}</label>
-                                <v-text-field
-                                    v-model="filters.time_period_end"
-                                    dense
-                                    outlined
-                                    hide-details
-                                    :placeholder="filterOptions.time_period?.max || ''"
-                                ></v-text-field>
-                            </div>
-                            <small class="text-muted">
+                            <div class="idsd-chart-sublabel mb-0 mt-1">
                                 {{$t("available_range") || "Available range"}}:
                                 <span v-if="filterOptions.time_period?.min && filterOptions.time_period?.max">
-                                    {{filterOptions.time_period.min}} - {{filterOptions.time_period.max}}
+                                    {{filterOptions.time_period.min}} – {{filterOptions.time_period.max}}
                                 </span>
                                 <span v-else>{{$t("all_data") || "All data"}}</span>
-                            </small>
+                            </div>
                         </div>
 
                         <div class="facet-group-title" v-if="facetDimensions.length">{{$t("viz_facets_dimensions_and_measures") || "Dimensions"}}</div>
                         <div class="mb-4" v-for="col in facetDimensions" :key="'dim-' + col.name">
-                            <label class="font-weight-bold mb-2">{{ col.label }}</label>
+                            <label class="idsd-chart-label">{{ col.label }}</label>
                             <v-combobox
                                 v-if="!col.items.length"
                                 v-model="dimensionFilters[col.name]"
@@ -1313,6 +1437,7 @@ Vue.component('indicator-dsd-chart', {
                                 outlined
                                 hide-details
                                 clearable
+                                class="page-field"
                                 :placeholder="$t('dimension_codes_combobox') || 'Type codes (none observed in published data yet)'"
                             ></v-combobox>
                             <v-autocomplete
@@ -1323,10 +1448,13 @@ Vue.component('indicator-dsd-chart', {
                                 item-text="label"
                                 multiple
                                 chips
+                                small-chips
+                                deletable-chips
                                 dense
                                 outlined
                                 hide-details
                                 clearable
+                                class="page-field"
                                 :placeholder="$t('select_codes') || 'Select codes'"
                                 :no-data-text="$t('no_options') || 'No options'"
                             ></v-autocomplete>
@@ -1334,7 +1462,7 @@ Vue.component('indicator-dsd-chart', {
 
                         <div class="facet-group-title" v-if="facetAttributes.length">{{$t("viz_facets_attributes") || "Attributes"}}</div>
                         <div class="mb-4" v-for="col in facetAttributes" :key="'attr-' + col.name">
-                            <label class="font-weight-bold mb-2">{{ col.label }}</label>
+                            <label class="idsd-chart-label">{{ col.label }}</label>
                             <v-autocomplete
                                 v-model="dimensionFilters[col.name]"
                                 :items="col.items"
@@ -1342,10 +1470,13 @@ Vue.component('indicator-dsd-chart', {
                                 item-text="label"
                                 multiple
                                 chips
+                                small-chips
+                                deletable-chips
                                 dense
                                 outlined
                                 hide-details
                                 clearable
+                                class="page-field"
                                 :placeholder="$t('select_codes') || 'Select codes'"
                                 :no-data-text="$t('no_options') || 'No options'"
                             ></v-autocomplete>
@@ -1353,7 +1484,7 @@ Vue.component('indicator-dsd-chart', {
 
                         <div class="facet-group-title" v-if="facetAnnotations.length">{{$t("viz_facets_annotations") || "Annotations"}}</div>
                         <div class="mb-4" v-for="col in facetAnnotations" :key="'ann-' + col.name">
-                            <label class="font-weight-bold mb-2">{{ col.label }}</label>
+                            <label class="idsd-chart-label">{{ col.label }}</label>
                             <v-autocomplete
                                 v-model="dimensionFilters[col.name]"
                                 :items="col.items"
@@ -1361,48 +1492,50 @@ Vue.component('indicator-dsd-chart', {
                                 item-text="label"
                                 multiple
                                 chips
+                                small-chips
+                                deletable-chips
                                 dense
                                 outlined
                                 hide-details
                                 clearable
+                                class="page-field"
                                 :placeholder="$t('select_codes') || 'Select codes'"
                                 :no-data-text="$t('no_options') || 'No options'"
                             ></v-autocomplete>
                         </div>
 
                         <!-- Action Buttons -->
-                        <div class="d-flex align-center" style="gap: 8px;">
+                        <div class="idsd-chart-actions">
                             <v-btn
+                                class="page-btn page-btn-primary"
                                 color="primary"
                                 depressed
                                 small
                                 @click="applyFilters"
                                 :loading="loading"
                             >
-                                <v-icon left small>mdi-filter</v-icon>
-                                {{$t("apply_filters") || "Apply"}}
+                                <v-icon left small>mdi-filter</v-icon>{{$t("apply_filters") || "Apply"}}
                             </v-btn>
                             <v-btn
                                 v-if="hasFilters"
-                                text
+                                class="page-btn"
+                                outlined
                                 small
                                 @click="resetFilters"
                             >
-                                <v-icon left small>mdi-refresh</v-icon>
-                                {{$t("reset") || "Reset"}}
+                                <v-icon left small>mdi-refresh</v-icon>{{$t("reset") || "Reset"}}
                             </v-btn>
                         </div>
                     </div>
-                </div>
+                </v-card>
 
-                <!-- Right Column: Chart/Table (70%) -->
-                <div style="flex: 1; display: grid; grid-template-rows: 48px 1fr; border: 1px solid #e0e0e0; border-radius: 4px; overflow: hidden; background: white; min-height: 0;">
+                <!-- Right Column: Chart/Table -->
+                <v-card class="page-card idsd-chart-main">
                     <!-- Tabs Header -->
                     <v-tabs
                         v-model="activeTab"
                         class="chart-tabs-header"
-                        height="48"
-                        style="border-bottom: 1px solid #e0e0e0; background: #f5f5f5;"
+                        height="46"
                     >
                         <v-tab>
                             <v-icon left small>{{ chartTabIcon }}</v-icon>
@@ -1428,10 +1561,12 @@ Vue.component('indicator-dsd-chart', {
                                     <div class="mt-2">{{$t("loading") || "Loading"}}...</div>
                                 </div>
                             </div>
-                            <div v-else-if="!hasData" class="tab-pane tab-pane--center pa-8 text-muted">
-                                <v-icon size="64" color="grey lighten-1">mdi-chart-line</v-icon>
-                                <div class="mt-4">
-                                    {{ hasDimensionFilterSelection ? ($t("no_data_available") || "No data available") : ($t("select_dimension_filters_to_view_chart") || "Select at least one geography or dimension filter to view the chart") }}
+                            <div v-else-if="!hasData" class="tab-pane tab-pane--center pa-8">
+                                <div class="page-empty-state">
+                                    <v-icon size="40">mdi-chart-line</v-icon>
+                                    <div>
+                                        {{ hasDimensionFilterSelection ? ($t("no_data_available") || "No data available") : ($t("select_dimension_filters_to_view_chart") || "Select at least one geography or dimension filter to view the chart") }}
+                                    </div>
                                 </div>
                             </div>
                             <div v-else class="tab-pane tab-pane--chart">
@@ -1486,12 +1621,15 @@ Vue.component('indicator-dsd-chart', {
                                 </div>
                                 <div v-if="chartNotes.length || indicatorTableNotes.length" class="indicator-notes-list mt-2">
                                     <div class="text-subtitle-2 mb-1">{{ $t('data_notes_title') || 'Notes' }}</div>
-                                    <p v-for="tn in indicatorTableNotes" :key="'tn-' + tn.id" class="mb-1 indicator-table-note">{{ tn.note }}</p>
+                                    <p v-for="tn in indicatorTableNotes" :key="'tn-' + tn.id" class="mb-1 indicator-table-note"><v-icon v-if="noteFlag(tn)" x-small :color="noteFlag(tn).color" class="mr-1" style="vertical-align:baseline;">{{ noteFlag(tn).icon }}</v-icon><span v-if="noteTypeLabel(tn)" class="indicator-note-type">{{ noteTypeLabel(tn) }}:</span> {{ tn.note }}</p>
                                     <ol v-if="chartNotes.length" class="mb-0">
                                         <li v-for="n in chartNotes" :key="n.id" :value="n.number">
+                                            <v-icon v-if="n.flag" x-small :color="n.flag.color" class="mr-1" style="vertical-align:baseline;">{{ n.flag.icon }}</v-icon>
+                                            <span v-if="n.typeLabel" class="indicator-note-type">{{ n.typeLabel }}</span>
+                                            <span v-if="n.where" class="indicator-note-where">{{ n.typeLabel ? '(' + n.where + ')' : n.where }}</span><span v-if="n.typeLabel || n.where" class="indicator-note-sep">:</span>
                                             <span v-if="!n.missing">{{ n.text }}</span>
                                             <span v-else class="warning--text">{{ $t('data_note_missing_text') || 'No text defined for this note.' }}</span>
-                                            <span class="grey--text text-caption ml-1">[{{ n.id }}]</span>
+                                            <span v-if="n.id.charAt(0) !== '#'" class="grey--text text-caption ml-1">[{{ n.id }}]</span>
                                         </li>
                                     </ol>
                                 </div>
@@ -1505,9 +1643,9 @@ Vue.component('indicator-dsd-chart', {
                                     <v-progress-circular indeterminate color="primary"></v-progress-circular>
                                     <div class="mt-2">{{$t("loading") || "Loading"}}...</div>
                                 </div>
-                                <div v-else-if="!hasData" class="text-center pa-8 text-muted">
-                                    <v-icon size="64" color="grey lighten-1">mdi-table</v-icon>
-                                    <div class="mt-4">
+                                <div v-else-if="!hasData" class="page-empty-state">
+                                    <v-icon size="40">mdi-table</v-icon>
+                                    <div>
                                         {{ hasDimensionFilterSelection ? ($t("no_data_available") || "No data available") : ($t("select_dimension_filters_to_view_chart") || "Select at least one geography or dimension filter to view the chart") }}
                                     </div>
                                 </div>
@@ -1528,7 +1666,7 @@ Vue.component('indicator-dsd-chart', {
                                         :headers="tableHeaders"
                                         :items="tableData"
                                         :items-per-page="50"
-                                        class="elevation-1"
+                                        class="idsd-data-table elevation-0"
                                         dense
                                         :footer-props="{
                                             'items-per-page-options': [25, 50, 100, -1],
@@ -1537,11 +1675,13 @@ Vue.component('indicator-dsd-chart', {
                                     >
                                         <template v-slot:item="{ item, headers }">
                                             <tr>
-                                                <td v-for="h in headers" :key="h.value" :class="h.align === 'right' ? 'text-right' : ''">
+                                                <td v-for="h in headers" :key="h.value" :class="h.align === 'right' ? 'text-right' : ''"
+                                                    :style="item._flags && item._flags[h.value] ? { backgroundColor: item._flags[h.value].background, boxShadow: 'inset 3px 0 0 ' + item._flags[h.value].color } : null">
                                                     <v-tooltip v-if="item._noteNums && item._noteNums[h.value]" bottom max-width="420">
                                                         <template v-slot:activator="{ on, attrs }">
-                                                            <span v-bind="attrs" v-on="on" class="indicator-noted-cell">{{ item[h.value] }}<sup class="indicator-note-marker">{{ item._notes[h.value] }}</sup></span>
+                                                            <span v-bind="attrs" v-on="on" class="indicator-noted-cell">{{ item[h.value] }}<sup class="indicator-note-marker"><span v-if="item._flags && item._flags[h.value]" class="indicator-note-flag" :style="{ color: item._flags[h.value].color }"><span aria-hidden="true">&#9670;</span><span class="d-sr-only">{{ item._flags[h.value].label }}</span></span>{{ item._notes[h.value] }}</sup></span>
                                                         </template>
+                                                        <div v-if="item._flags && item._flags[h.value]" class="font-weight-bold">{{ item._flags[h.value].label }}</div>
                                                         <div v-for="line in tableCellNoteLines(item._noteNums[h.value])" :key="line">{{ line }}</div>
                                                     </v-tooltip>
                                                     <strong v-else-if="h.value === 'time_period'">{{ item.time_period }}</strong>
@@ -1552,12 +1692,14 @@ Vue.component('indicator-dsd-chart', {
                                     </v-data-table>
                                     <div v-if="tableNotes.length || indicatorTableNotes.length" class="indicator-notes-list mt-3">
                                         <div class="text-subtitle-2 mb-1">{{ $t('data_notes_title') || 'Notes' }}</div>
-                                        <p v-for="tn in indicatorTableNotes" :key="'tn-' + tn.id" class="mb-1 indicator-table-note">{{ tn.note }}</p>
+                                        <p v-for="tn in indicatorTableNotes" :key="'tn-' + tn.id" class="mb-1 indicator-table-note"><v-icon v-if="noteFlag(tn)" x-small :color="noteFlag(tn).color" class="mr-1" style="vertical-align:baseline;">{{ noteFlag(tn).icon }}</v-icon><span v-if="noteTypeLabel(tn)" class="indicator-note-type">{{ noteTypeLabel(tn) }}:</span> {{ tn.note }}</p>
                                         <ol v-if="tableNotes.length" class="mb-0">
                                             <li v-for="n in tableNotes" :key="n.id" :value="n.number">
-                                                <span v-if="!n.missing">{{ n.text }}</span>
+                                                <v-icon v-if="n.flag" x-small :color="n.flag.color" class="mr-1" style="vertical-align:baseline;">{{ n.flag.icon }}</v-icon>
+                                                <span v-if="n.typeLabel" class="indicator-note-type">{{ n.typeLabel }}:</span>
+                                            <span v-if="!n.missing">{{ n.text }}</span>
                                                 <span v-else class="warning--text">{{ $t('data_note_missing_text') || 'No text defined for this note.' }}</span>
-                                                <span class="grey--text text-caption ml-1">[{{ n.id }}]</span>
+                                                <span v-if="n.id.charAt(0) !== '#'" class="grey--text text-caption ml-1">[{{ n.id }}]</span>
                                             </li>
                                         </ol>
                                     </div>
@@ -1565,7 +1707,7 @@ Vue.component('indicator-dsd-chart', {
                             </div>
                         </v-tab-item>
                     </v-tabs-items>
-                </div>
+                </v-card>
             </div>
         </div>
     `

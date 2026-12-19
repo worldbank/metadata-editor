@@ -156,7 +156,7 @@ Vue.component('v-form', {
                             :name="item.title"
                             >
 
-                        <editor-date-field v-model="formData[item.key]" :field="field"></editor-date-field>
+                        <editor-date-field v-model="formData[item.key]" :field="field" :hide-format-error="!!errors[0]"></editor-date-field>
                         <span v-if="errors[0]" class="error">{{errors[0]}}</span>
                     </validation-provider>
                         

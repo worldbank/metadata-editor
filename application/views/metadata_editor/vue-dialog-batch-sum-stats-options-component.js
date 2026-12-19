@@ -136,13 +136,13 @@ Vue.component('dialog-batch-sum-stats-options', {
                 .then(function (response) {
                     const data = response.data || {};
                     const n = data.updated != null ? data.updated : 0;
-                    vm.message_success = vm.$t('batch_sum_stats_applied', { count: n }) || (n + ' variable(s) updated.');
+                    vm.message_success = vm.$t('batch_sum_stats_applied', { count: n });
                     EventBus.$emit('onSuccess', vm.message_success);
                     vm.$emit('applied');
                     vm.fetchCounts();
                 })
                 .catch(function (error) {
-                    const msg = (error.response && error.response.data && error.response.data.message) ? error.response.data.message : (error.message || 'Request failed');
+                    const msg = (error.response && error.response.data && error.response.data.message) ? error.response.data.message : (error.message || vm.$t('failed'));
                     vm.message_error = msg;
                     EventBus.$emit('onFail', msg);
                 })
@@ -155,45 +155,37 @@ Vue.component('dialog-batch-sum-stats-options', {
         }
     },
     template: `
-        <v-dialog v-model="dialogVisible" max-width="480" persistent scrollable content-class="batch-sum-stats-options-dialog">
-            <v-card>
-                <v-card-title class="text-subtitle-1 font-weight-medium">
-                    {{ $t('batch_sum_stats_options') }}
-                </v-card-title>
-                <v-divider></v-divider>
-                <v-card-text class="pt-3">
-                    <div class="text-caption text--secondary mb-2">{{ $t('apply_to_interval_type') }}</div>
-                    <v-radio-group v-model="interval_type" hide-details class="mt-0 mb-3">
-                        <v-radio :label="$t('discrete') + ' (' + discreteCount + ')'" value="discrete"></v-radio>
-                        <v-radio :label="$t('contin') + ' (' + continCount + ')'" value="contin"></v-radio>
-                    </v-radio-group>
-
-                    <div class="text-caption text--secondary mb-2">{{ $t('summary_stats') }}</div>
-                    <div class="v-checkbox-rm-styles">
-                        <div v-for="key in optionKeys" :key="key" class="mb-1">
-                            <v-checkbox v-model="sum_stats_options[key]" :label="optionLabels[key]" hide-details dense></v-checkbox>
-                        </div>
+        <v-dialog v-model="dialogVisible" max-width="480" persistent scrollable content-class="page-dialog batch-sum-stats-options-dialog">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div class="page-dialog-title">{{ $t('batch_sum_stats_options') }}</div>
+                    <v-btn icon small @click="closeDialog" :disabled="applying" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                </div>
+                <div class="page-dialog-body">
+                    <div class="page-dialog-section">
+                        <label class="page-dialog-label">{{ $t('apply_to_interval_type') }}</label>
+                        <v-radio-group v-model="interval_type" hide-details dense>
+                            <v-radio :label="$t('discrete') + ' (' + discreteCount + ')'" value="discrete"></v-radio>
+                            <v-radio :label="$t('contin') + ' (' + continCount + ')'" value="contin"></v-radio>
+                        </v-radio-group>
                     </div>
 
-                    <v-alert v-if="matchCount === 0" type="warning" dense outlined class="mt-3 mb-0">
-                        {{ $t('batch_sum_stats_no_match') }}
-                    </v-alert>
+                    <div class="page-dialog-section page-dialog-checks">
+                        <label class="page-dialog-label">{{ $t('summary_stats') }}</label>
+                        <v-checkbox v-for="key in optionKeys" :key="key" v-model="sum_stats_options[key]" :label="optionLabels[key]" hide-details dense></v-checkbox>
+                    </div>
 
-                    <v-alert v-if="message_success" type="success" dense outlined class="mt-3 mb-0">
-                        {{ message_success }}
-                    </v-alert>
-                    <v-alert v-if="message_error" type="error" dense outlined class="mt-3 mb-0">
-                        {{ message_error }}
-                    </v-alert>
-                </v-card-text>
-                <v-divider></v-divider>
-                <v-card-actions class="px-4 pb-4 pt-3">
-                    <v-spacer></v-spacer>
-                    <v-btn text @click="closeDialog" :disabled="applying">{{ $t('close') }}</v-btn>
-                    <v-btn color="primary" :disabled="!canApply" :loading="applying" @click="apply">
+                    <div v-if="matchCount === 0" class="page-dialog-note is-warning">{{ $t('batch_sum_stats_no_match') }}</div>
+
+                    <div v-if="message_success" class="page-dialog-note is-success">{{ message_success }}</div>
+                    <div v-if="message_error" class="page-dialog-note is-error">{{ message_error }}</div>
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn class="page-btn" outlined small @click="closeDialog" :disabled="applying">{{ $t('close') }}</v-btn>
+                    <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="!canApply" :loading="applying" @click="apply">
                         {{ $t('apply') }}
                     </v-btn>
-                </v-card-actions>
+                </div>
             </v-card>
         </v-dialog>
     `

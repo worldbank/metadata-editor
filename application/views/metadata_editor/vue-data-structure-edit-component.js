@@ -136,6 +136,18 @@ Vue.component('data-structure-edit', {
                 { value: 'archived', text: 'Archived' }
             ];
         },
+        structureStatusLabel: function () {
+            var s = (this.structureStatus || 'draft').toString().toLowerCase();
+            var match = this.statusSelectItems.find(function (it) { return it.value === s; });
+            return match ? match.text : s;
+        },
+        structureStatusBadgeClass: function () {
+            var s = (this.structureStatus || 'draft').toString().toLowerCase();
+            if (s === 'published') return 'is-default';
+            if (s === 'review') return 'is-info';
+            if (s === 'deprecated') return 'is-draft';
+            return '';
+        },
         canEditComponents: function () {
             return !this.isCreate && this.numericId && !this.isReadOnly;
         },
@@ -462,12 +474,13 @@ Vue.component('data-structure-edit', {
         },
         rebuildBaseline: function () {
             var vm = this;
-            vm.componentBaseline = {};
+            var next = {};
             vm.componentRows.forEach(function (row) {
                 if (row.id) {
-                    vm.componentBaseline[row.id] = vm.rowSnapshot(row);
+                    next[row.id] = vm.rowSnapshot(row);
                 }
             });
+            vm.componentBaseline = next;
         },
         nextLocalKey: function () {
             this._rowKeyCounter += 1;
@@ -1630,109 +1643,149 @@ Vue.component('data-structure-edit', {
         }
     },
     template: `
-        <div class="ds-edit-form">
-        <div class="mb-2 d-flex align-center flex-wrap" style="gap:8px;">
-            <v-btn text @click="cancel"><v-icon left>mdi-arrow-left</v-icon> Back</v-btn>
-        </div>
-        <v-progress-linear v-if="loading" indeterminate class="mb-4"></v-progress-linear>
-        <v-progress-linear v-if="savingComponents && savingProgress.total" :value="savingProgressPercent"
-            height="4" class="mb-2" color="primary"></v-progress-linear>
-        <div v-if="savingComponents && savingProgress.label" class="text-caption grey--text mb-2">
-            {{ savingProgress.label }} ({{ savingProgress.current }} / {{ savingProgress.total }})
-        </div>
-        <v-alert v-if="saveComponentErrors.length" type="error" dense outlined class="mb-3">
-            <div class="text-subtitle-2 mb-1">Some components could not be saved:</div>
-            <ul class="mb-0 pl-4">
-                <li v-for="(e, ei) in saveComponentErrors" :key="'err-' + ei">
-                    <strong>{{ e.label }}</strong>: {{ e.message }}
-                </li>
-            </ul>
-        </v-alert>
-        <v-alert v-if="isReadOnly" type="info" dense outlined class="mb-4">
-            This data structure is {{ structureStatus }} and cannot be edited. Change status to draft or review to edit.
-        </v-alert>
-        <v-card class="mb-3">
-            <v-card-title class="text-subtitle-2 py-2">{{ isCreate ? 'New data structure' : 'Data structure' }}</v-card-title>
-            <v-card-text class="ds-edit-card-body pt-0">
-                <v-row dense class="ma-0">
-                    <v-col cols="12" md="4" class="py-1">
-                        <div class="ds-field-label">Agency</div>
-                        <v-text-field v-model="form.agency" dense outlined
-                            :disabled="identityLocked || isReadOnly" hide-details class="ds-header-control ds-field-stack"></v-text-field>
-                    </v-col>
-                    <v-col cols="12" md="4" class="py-1">
-                        <div class="ds-field-label">Name</div>
-                        <v-text-field v-model="form.name" dense outlined required
-                            :disabled="identityLocked || isReadOnly" hide-details class="ds-header-control ds-field-stack"></v-text-field>
-                    </v-col>
-                    <v-col cols="12" md="4" class="py-1">
-                        <div class="ds-field-label">Version</div>
-                        <v-text-field v-model="form.version" dense outlined
-                            :disabled="identityLocked || isReadOnly" hide-details class="ds-header-control ds-field-stack"></v-text-field>
-                        <div class="ds-field-hint">Semver, e.g. 1.0.0</div>
-                    </v-col>
-                    <v-col cols="12" md="6" class="py-1">
-                        <div class="ds-field-label">Idno (optional)</div>
-                        <v-text-field v-model="form.idno" dense outlined
-                            :disabled="isReadOnly" hide-details class="ds-header-control ds-field-stack"></v-text-field>
-                    </v-col>
-                    <v-col cols="12" md="6" class="py-1">
-                        <div class="ds-field-label">Status</div>
-                        <v-select v-model="form.status" :items="statusSelectItems" item-value="value" item-text="text"
-                            dense outlined :disabled="isReadOnly && !isCreate" hide-details class="ds-header-control ds-field-stack"></v-select>
-                    </v-col>
-                    <v-col cols="12" class="py-1">
-                        <div class="ds-field-label">Title</div>
-                        <v-text-field v-model="form.title" dense outlined
-                            :disabled="isReadOnly" hide-details class="ds-header-control ds-field-stack"></v-text-field>
-                    </v-col>
-                    <v-col cols="12" md="6" class="py-1">
-                        <div class="ds-field-label">Description</div>
-                        <v-textarea v-model="form.description" dense outlined rows="2" auto-grow
-                            :disabled="isReadOnly" hide-details class="ds-header-control ds-field-stack"></v-textarea>
-                    </v-col>
-                    <v-col cols="12" md="6" class="py-1">
-                        <div class="ds-field-label">Notes</div>
-                        <v-textarea v-model="form.notes" dense outlined rows="2" auto-grow
-                            :disabled="isReadOnly" hide-details class="ds-header-control ds-field-stack"></v-textarea>
-                    </v-col>
-                </v-row>
-            </v-card-text>
-            <v-card-actions v-if="!isReadOnly" class="ds-header-card-actions px-3 pb-2 pt-1">
-                <v-btn small text :disabled="!isHeaderDirty || saving" @click="cancelHeader">Cancel</v-btn>
-                <v-btn small color="primary" :loading="saving" :disabled="!isHeaderDirty" @click="saveStructure">
-                    {{ isCreate ? 'Create' : 'Save' }}
-                </v-btn>
-            </v-card-actions>
-        </v-card>
-        <data-structure-validation-panel ref="validationPanel" v-if="!isCreate && numericId" :structure-id="numericId" class="mb-3"></data-structure-validation-panel>
-        <v-card>
-            <v-card-title class="d-flex align-center text-subtitle-2 py-2 flex-wrap" style="gap:8px;">
-                <span>Components</span>
-                <span v-if="canEditComponents && isComponentsDirty" class="text-caption orange--text text--darken-2">
-                    {{ dirtyComponentCount }} unsaved change(s)
-                </span>
-                <v-spacer></v-spacer>
-                <v-btn v-if="canEditComponents" small outlined color="primary" class="mr-1"
-                    :disabled="loading || savingComponents || savingActiveComponent"
-                    @click="openCsvBootstrap">
-                    <v-icon left small>mdi-file-delimited</v-icon> Import components from CSV
-                </v-btn>
-                <v-btn v-if="canEditComponents && isComponentsDirty" text small
-                    :disabled="savingComponents || savingActiveComponent || loading"
-                    @click="revertComponents">
-                    Discard changes
-                </v-btn>
-                <v-btn v-if="canEditComponents" small outlined color="primary"
-                    :loading="savingComponents" :disabled="!isComponentsDirty || loading || savingActiveComponent"
-                    @click="saveComponents">
-                    Save all
-                </v-btn>
-            </v-card-title>
-            <v-card-text v-if="isCreate" class="grey--text text-caption py-1 px-3">
-                Save the header first, then add components.
-            </v-card-text>
-            <v-card-text v-else-if="!isCreate && !loading" class="pa-2 pt-0">
+        <div class="ds-edit-form schemas-form-page codelists-edit-page">
+            <a href="#/" class="members-back" @click.prevent="cancel">
+                <v-icon small>mdi-arrow-left</v-icon>{{ $t('back_to_data_structures') }}
+            </a>
+
+            <div class="projects-head">
+                <div class="d-flex align-center flex-wrap" style="gap: 10px;">
+                    <h1 class="projects-title">
+                        {{ isCreate ? $t('new_data_structure') : (isReadOnly ? $t('view_data_structure') : $t('edit_data_structure')) }}
+                        <span v-if="!isCreate && (form.title || form.name)" class="members-collection" dir="auto">{{ form.title || form.name }}</span>
+                    </h1>
+                    <span v-if="!isCreate && structureStatus" class="templates-badge" :class="structureStatusBadgeClass">{{ structureStatusLabel }}</span>
+                </div>
+                <div class="projects-head-actions" v-if="!isCreate && numericId">
+                    <v-btn outlined small class="page-btn" :to="'/view/' + numericId">
+                        <v-icon left small>mdi-eye-outline</v-icon>{{ $t('codelist_view') }}
+                    </v-btn>
+                </div>
+            </div>
+
+            <v-progress-linear v-if="loading" indeterminate height="2" color="primary" class="mb-4"></v-progress-linear>
+            <v-progress-linear v-if="savingComponents && savingProgress.total" :value="savingProgressPercent"
+                height="3" class="mb-2" color="primary"></v-progress-linear>
+            <div v-if="savingComponents && savingProgress.label" class="schemas-message mb-3">
+                {{ savingProgress.label }} ({{ savingProgress.current }} / {{ savingProgress.total }})
+            </div>
+
+            <div v-if="saveComponentErrors.length" class="schemas-note is-error mb-4">
+                <v-icon small>mdi-alert-circle-outline</v-icon>
+                <div>
+                    <div class="font-weight-medium mb-1">Some components could not be saved:</div>
+                    <ul class="ds-validation-list">
+                        <li v-for="(e, ei) in saveComponentErrors" :key="'err-' + ei">
+                            <strong>{{ e.label }}</strong>: {{ e.message }}
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <div v-if="isReadOnly" class="schemas-note is-warning mb-4">
+                <v-icon small>mdi-lock-outline</v-icon>
+                <div>This data structure is {{ structureStatus }} and cannot be edited. Change status to draft or review to edit.</div>
+            </div>
+
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <h2 class="page-card-title">{{ $t('codelist_details') }}</h2>
+                </div>
+                <div class="schemas-section-body">
+                    <div class="codelists-form-grid">
+                        <div>
+                            <label class="schemas-label" for="ds-agency">{{ $t('agency') }}</label>
+                            <v-text-field id="ds-agency" v-model="form.agency" dense outlined
+                                :disabled="identityLocked || isReadOnly" hide-details class="schemas-mono" dir="auto"></v-text-field>
+                        </div>
+                        <div>
+                            <label class="schemas-label" for="ds-name">{{ $t('name') }} <span class="schemas-required">*</span></label>
+                            <v-text-field id="ds-name" v-model="form.name" dense outlined required
+                                :disabled="identityLocked || isReadOnly" hide-details class="schemas-mono" dir="auto"></v-text-field>
+                        </div>
+                        <div>
+                            <label class="schemas-label" for="ds-version">{{ $t('version') }}</label>
+                            <v-text-field id="ds-version" v-model="form.version" dense outlined
+                                :disabled="identityLocked || isReadOnly" hide-details class="schemas-mono"></v-text-field>
+                            <div class="schemas-message">Semver, e.g. 1.0.0</div>
+                        </div>
+
+                        <div>
+                            <label class="schemas-label" for="ds-title">{{ $t('title') }}</label>
+                            <v-text-field id="ds-title" v-model="form.title" dense outlined
+                                :disabled="isReadOnly" hide-details dir="auto"></v-text-field>
+                        </div>
+                        <div>
+                            <label class="schemas-label" for="ds-idno">Idno (optional)</label>
+                            <v-text-field id="ds-idno" v-model="form.idno" dense outlined
+                                :disabled="isReadOnly" hide-details class="schemas-mono"></v-text-field>
+                        </div>
+                        <div>
+                            <label class="schemas-label" for="ds-status">{{ $t('status') }}</label>
+                            <v-select id="ds-status" v-model="form.status" :items="statusSelectItems" item-value="value" item-text="text"
+                                dense outlined :disabled="isReadOnly && !isCreate" hide-details></v-select>
+                        </div>
+
+                        <div class="codelists-span-3">
+                            <div class="schemas-grid">
+                                <div>
+                                    <label class="schemas-label" for="ds-description">{{ $t('description') }}</label>
+                                    <v-textarea id="ds-description" v-model="form.description" dense outlined rows="2" auto-grow
+                                        :disabled="isReadOnly" hide-details dir="auto"></v-textarea>
+                                </div>
+                                <div>
+                                    <label class="schemas-label" for="ds-notes">Notes</label>
+                                    <v-textarea id="ds-notes" v-model="form.notes" dense outlined rows="2" auto-grow
+                                        :disabled="isReadOnly" hide-details dir="auto"></v-textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div v-if="!isReadOnly" class="codelists-card-actions">
+                    <div></div>
+                    <div class="page-card-actions">
+                        <v-btn small outlined class="page-btn" :disabled="!isHeaderDirty || saving" @click="cancelHeader">{{ $t('cancel') }}</v-btn>
+                        <v-btn small color="primary" depressed class="page-btn page-btn-primary" :loading="saving" :disabled="!isHeaderDirty" @click="saveStructure">
+                            {{ isCreate ? 'Create' : $t('save') }}
+                        </v-btn>
+                    </div>
+                </div>
+            </v-card>
+
+            <data-structure-validation-panel ref="validationPanel" v-if="!isCreate && numericId" :structure-id="numericId"></data-structure-validation-panel>
+
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                        <h2 class="page-card-title">{{ $t('dsd_components') }}</h2>
+                        <span v-if="!isCreate" class="page-group-count">{{ componentRows.length }}</span>
+                        <span v-if="canEditComponents && isComponentsDirty" class="templates-badge is-draft">
+                            {{ dirtyComponentCount }} unsaved change(s)
+                        </span>
+                    </div>
+                    <div class="page-card-actions">
+                        <v-btn v-if="canEditComponents" small outlined class="page-btn"
+                            :disabled="loading || savingComponents || savingActiveComponent"
+                            @click="openCsvBootstrap">
+                            <v-icon left small>mdi-file-delimited-outline</v-icon>Import components from CSV
+                        </v-btn>
+                        <v-btn v-if="canEditComponents && isComponentsDirty" small outlined class="page-btn"
+                            :disabled="savingComponents || savingActiveComponent || loading"
+                            @click="revertComponents">
+                            Discard changes
+                        </v-btn>
+                        <v-btn v-if="canEditComponents" small color="primary" depressed class="page-btn page-btn-primary"
+                            :loading="savingComponents" :disabled="!isComponentsDirty || loading || savingActiveComponent"
+                            @click="saveComponents">
+                            Save all
+                        </v-btn>
+                    </div>
+                </div>
+                <div v-if="isCreate" class="schemas-section-body schemas-empty">
+                    Save the header first, then add components.
+                </div>
+                <div v-else-if="!isCreate && !loading" class="pa-3">
                 <div class="ds-components-split" style="display:flex; align-items:flex-start; gap:0;">
                     <div class="ds-components-list" :style="{ flex: '0 0 ' + splitListWidth + 'px', width: splitListWidth + 'px' }">
                         <div class="ds-comp-list-search">
@@ -1782,14 +1835,14 @@ Vue.component('data-structure-edit', {
                                 </div>
                             </div>
                         </div>
-                        <div v-if="canEditComponents" class="pa-2" style="border-top:1px solid rgba(0,0,0,.12);">
-                            <v-btn small color="primary" block @click="addComponentRow">
-                                <v-icon left small>mdi-plus</v-icon> Add component
+                        <div v-if="canEditComponents" class="pa-2" style="border-top:1px solid #eceef4;">
+                            <v-btn small color="primary" depressed block class="page-btn page-btn-primary" @click="addComponentRow">
+                                <v-icon left small>mdi-plus</v-icon>Add component
                             </v-btn>
-                            <v-btn small outlined color="primary" block class="mt-2"
+                            <v-btn small outlined block class="page-btn mt-2"
                                 :disabled="loading || savingComponents || savingActiveComponent"
                                 @click="openCopyComponentDialog">
-                                <v-icon left small>mdi-content-copy</v-icon> Copy from DSD
+                                <v-icon left small>mdi-content-copy</v-icon>Copy from DSD
                             </v-btn>
                         </div>
                     </div>
@@ -1799,23 +1852,23 @@ Vue.component('data-structure-edit', {
                             <div class="mt-2">Select a component or add a new one</div>
                         </div>
                         <template v-else>
-                            <div class="ds-components-detail-header pa-2 d-flex align-center">
-                                <strong>{{ activeComponent.name || '(unnamed)' }}</strong>
-                                <v-chip v-if="canEditComponents && isActiveComponentDirty" x-small color="amber lighten-4" class="ml-2">Unsaved</v-chip>
+                            <div class="ds-components-detail-header pa-2 px-3 d-flex align-center" style="gap: 6px;">
+                                <strong class="schemas-mono">{{ activeComponent.name || '(unnamed)' }}</strong>
+                                <span v-if="canEditComponents && isActiveComponentDirty" class="templates-badge is-draft">Unsaved</span>
                                 <v-spacer></v-spacer>
-                                <v-btn v-if="canEditComponents" small text class="mr-1"
+                                <v-btn v-if="canEditComponents" small outlined class="page-btn"
                                     :disabled="!isActiveComponentDirty || savingActiveComponent || savingComponents"
                                     @click="cancelActiveComponent">
-                                    Cancel
+                                    {{ $t('cancel') }}
                                 </v-btn>
-                                <v-btn v-if="canEditComponents" small color="primary" class="mr-2"
+                                <v-btn v-if="canEditComponents" small color="primary" depressed class="page-btn page-btn-primary"
                                     :loading="savingActiveComponent" :disabled="!isActiveComponentDirty || savingComponents"
                                     @click="saveActiveComponent">
-                                    Save
+                                    {{ $t('save') }}
                                 </v-btn>
-                                <v-btn icon x-small :disabled="filteredComponentIndices.indexOf(selectedComponentIndex) <= 0" @click="navigateComponent('prev')"><v-icon small>mdi-chevron-left</v-icon></v-btn>
-                                <v-btn icon x-small :disabled="filteredComponentIndices.indexOf(selectedComponentIndex) >= filteredComponentIndices.length - 1" @click="navigateComponent('next')"><v-icon small>mdi-chevron-right</v-icon></v-btn>
-                                <v-btn v-if="canEditComponents" icon x-small color="error" class="ml-1" @click="confirmRemoveActiveComponent"><v-icon small>mdi-delete</v-icon></v-btn>
+                                <v-btn icon x-small class="page-btn" :disabled="filteredComponentIndices.indexOf(selectedComponentIndex) <= 0" @click="navigateComponent('prev')"><v-icon small>mdi-chevron-left</v-icon></v-btn>
+                                <v-btn icon x-small class="page-btn" :disabled="filteredComponentIndices.indexOf(selectedComponentIndex) >= filteredComponentIndices.length - 1" @click="navigateComponent('next')"><v-icon small>mdi-chevron-right</v-icon></v-btn>
+                                <v-btn v-if="canEditComponents" icon x-small color="error" @click="confirmRemoveActiveComponent"><v-icon small>mdi-delete-outline</v-icon></v-btn>
                             </div>
                             <div class="pa-3">
                                 <v-row dense>
@@ -1941,16 +1994,15 @@ Vue.component('data-structure-edit', {
                         </template>
                     </div>
                 </div>
-            </v-card-text>
-        </v-card>
+                </div>
+            </v-card>
 
-        <v-dialog v-model="copyComponentDialog" max-width="920" persistent content-class="ds-copy-component-dialog">
-            <v-card class="ds-copy-component-card">
-                <v-card-title class="text-subtitle-1 py-3 flex-shrink-0">
-                    Copy from DSD
-                    <v-spacer></v-spacer>
-                    <v-btn icon small @click="closeCopyComponentDialog"><v-icon>mdi-close</v-icon></v-btn>
-                </v-card-title>
+            <v-dialog v-model="copyComponentDialog" max-width="920" persistent content-class="page-dialog ds-copy-component-dialog">
+                <v-card class="page-card ds-copy-component-card">
+                    <div class="page-dialog-head flex-shrink-0">
+                        <h3 class="page-dialog-title">Copy from DSD</h3>
+                        <v-btn icon small class="page-dialog-close" @click="closeCopyComponentDialog"><v-icon small>mdi-close</v-icon></v-btn>
+                    </div>
                 <v-divider></v-divider>
                 <div class="ds-copy-component-body">
                     <div class="ds-copy-component-search mb-4">
@@ -2037,15 +2089,14 @@ Vue.component('data-structure-edit', {
                     </div>
                 </div>
                 <v-divider></v-divider>
-                <v-card-actions class="px-4 py-3">
-                    <v-spacer></v-spacer>
-                    <v-btn text small @click="closeCopyComponentDialog">Cancel</v-btn>
-                    <v-btn color="primary" depressed small
+                <div class="page-dialog-actions">
+                    <v-btn outlined small class="page-btn" @click="closeCopyComponentDialog">{{ $t('cancel') }}</v-btn>
+                    <v-btn color="primary" depressed small class="page-btn page-btn-primary"
                         :disabled="!copyComponentSelectedCount"
                         @click="applyCopyComponents">
                         Copy selected
                     </v-btn>
-                </v-card-actions>
+                </div>
             </v-card>
         </v-dialog>
         </div>

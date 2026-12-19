@@ -48,6 +48,9 @@ class Geospatial_features extends MY_REST_Controller
 
             $this->editor_acl->user_has_project_access($sid, 'view', $this->api_user);
             $result = $this->Geospatial_features_model->select_by_project($sid);
+            foreach ($result as $i => $feature) {
+                $result[$i]['source_file_exists'] = $this->Geospatial_features_model->source_file_exists($feature);
+            }
             
             $response = array(
                 'status' => 'success',
@@ -602,9 +605,8 @@ class Geospatial_features extends MY_REST_Controller
 			}
 
 			// Determine if this is a raster file based on extension
-			$file_extension = strtolower(pathinfo($file_path, PATHINFO_EXTENSION));
-			$raster_extensions = array('tif', 'tiff', 'jpg', 'jpeg', 'png', 'img', 'hdf', 'nc', 'grib', 'grb', 'ecw', 'sid', 'jp2', 'asc', 'dem', 'bil', 'bip', 'bsq', 'dt0', 'dt1', 'dt2');
-			$is_raster = in_array($file_extension, $raster_extensions);
+			$this->load->library('Geospatial_processor');
+			$is_raster = $this->geospatial_processor->is_raster_file($file_path);
 
 			// Convert layer_name to integer for raster files if it's numeric
 			if ($is_raster && is_numeric($layer_name)) {
@@ -714,6 +716,9 @@ class Geospatial_features extends MY_REST_Controller
 	 * 
      * Check job status and create database feature entries when job is completed
      * 
+     * The uploaded file is deleted once it is no longer needed. Files with several layers are kept until
+     * cleanup_files is called; keep_file=1 does the same for any file.
+     * 
      * 
 	 */
 	function metadata_import_get($sid=null)
@@ -761,7 +766,8 @@ class Geospatial_features extends MY_REST_Controller
 			$info = $status_data['info'];
 			
 			// import feature metadata
-			$result = $this->Geospatial_features_model->import_feature_metadata($sid, $data, $info, $user_id);
+			$delete_file = $this->input->get('keep_file') === '1' ? false : null;
+			$result = $this->Geospatial_features_model->import_feature_metadata($sid, $data, $info, $user_id, $delete_file);
 
 			$output = array(
 				'status' => 'success',
@@ -782,6 +788,143 @@ class Geospatial_features extends MY_REST_Controller
 			);
 			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
 		}
+	}
+
+	/**
+	 * Delete uploaded geospatial files after all their layers were imported
+	 * POST /api/geospatial_features/cleanup_files/{project_id}  { "files": ["name.gpkg"] }
+	 */
+	function cleanup_files_post($sid=null)
+	{
+		try{
+			$sid=$this->get_sid($sid);
+			if(!$this->Editor_model->check_id_exists($sid)){
+				throw new Exception("Project not found");
+			}
+			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+
+			$options = (array)$this->raw_json_input();
+			if (empty($options['files']) || !is_array($options['files'])) {
+				throw new Exception("Missing parameter: files array");
+			}
+
+			$this->load->library('Geospatial_processor');
+			foreach ($options['files'] as $file_name) {
+				// Only source files; the folder may hold other project files
+				if (is_string($file_name) && $this->geospatial_processor->is_primary_geospatial_file($file_name)) {
+					$this->Geospatial_features_model->delete_source_file($sid, $file_name);
+				}
+			}
+
+			$this->set_response(array('status' => 'success'), REST_Controller::HTTP_OK);
+		}
+		catch(Exception $e){
+			$this->set_response(array('status' => 'failed', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+	/**
+	 * Import metadata that was extracted outside the editor, for files too large to upload
+	 * POST /api/geospatial_features/import_metadata_file/{project_id}
+	 *
+	 * Accepts the JSON document written by geometadatatools, as the request body or as an uploaded "file".
+	 */
+	function import_metadata_file_post($sid=null)
+	{
+		try{
+			$sid=$this->get_sid($sid);
+			if(!$this->Editor_model->check_id_exists($sid, $type='geospatial')){
+				throw new Exception("Geospatial project not found");
+			}
+			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
+
+			if (isset($_FILES['file'])) {
+				if ($_FILES['file']['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($_FILES['file']['tmp_name'])) {
+					throw new Exception("Failed to upload file");
+				}
+				// Only read, never stored
+				$document = json_decode(file_get_contents($_FILES['file']['tmp_name']), true);
+				if (!is_array($document)) {
+					throw new Exception("Invalid JSON file");
+				}
+			} else {
+				$document = $this->raw_json_input();
+			}
+
+			$user_id = $this->get_api_user_id();
+			$layers = $this->Geospatial_features_model->import_metadata_document($sid, $document, $user_id);
+			$counts = array_count_values(array_column($layers, 'status'));
+
+			if (($counts['failed'] ?? 0) < count($layers)) {
+				$this->Editor_model->set_project_options($sid, array(
+					'changed_by' => $user_id,
+					'changed' => date("U")
+				));
+				$this->audit_log->log_event('geospatial_feature', $sid, 'import_metadata_file', $counts, $user_id);
+			}
+
+			$this->set_response(array(
+				'status' => 'success',
+				'file_name' => $document['file_info']['file_name'],
+				'created' => $counts['created'] ?? 0,
+				'updated' => $counts['updated'] ?? 0,
+				'failed' => $counts['failed'] ?? 0,
+				'layers' => $layers
+			), REST_Controller::HTTP_OK);
+		}
+		catch(Exception $e){
+			$this->set_response(array('status' => 'failed', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+	/**
+	 * Export the metadata of features, in the format that import_metadata_file accepts
+	 * GET /api/geospatial_features/export_metadata/{project_id}?feature_ids=1,2
+	 *
+	 * Without feature_ids, all features of the project are exported.
+	 * One JSON document per source file: a .json file, or a zip if the features are from several source files.
+	 */
+	function export_metadata_get($sid=null)
+	{
+		try{
+			$sid=$this->get_sid($sid);
+			if(!$this->Editor_model->check_id_exists($sid, $type='geospatial')){
+				throw new Exception("Geospatial project not found");
+			}
+			$this->editor_acl->user_has_project_access($sid,$permission='view',$this->api_user());
+
+			$this->load->library('Geospatial_metadata_exporter');
+			$feature_ids = $this->input->get('feature_ids');
+			$feature_ids = $feature_ids ? array_map('intval', explode(',', $feature_ids)) : null;
+			$files = $this->geospatial_metadata_exporter->export_files($sid, $feature_ids);
+
+			if (count($files) === 1) {
+				$file_name = key($files);
+				$content = current($files);
+				$content_type = 'application/json; charset=utf-8';
+			} else {
+				$zip = new \PhpZip\ZipFile();
+				foreach ($files as $name => $json) {
+					$zip->addFromString($name, $json);
+				}
+				$file_name = 'geospatial_features_' . (int) $sid . '.zip';
+				$content = $zip->outputAsString();
+				$zip->close();
+				$content_type = 'application/zip';
+			}
+		}
+		catch(Exception $e){
+			$this->set_response(array('status' => 'failed', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);
+			return;
+		}
+
+		$ascii_name = preg_replace('/[^A-Za-z0-9._ -]/', '_', $file_name);
+		header('Content-Type: ' . $content_type);
+		header('Content-Disposition: attachment; filename="' . $ascii_name . '"; filename*=UTF-8\'\'' . rawurlencode($file_name));
+		header('Content-Length: ' . strlen($content));
+		header('X-Content-Type-Options: nosniff');
+		echo $content;
+		exit;
 	}
 
 	/**
@@ -834,9 +977,8 @@ class Geospatial_features extends MY_REST_Controller
 			}
 
 			// Determine if this is a raster file
-			$file_extension = strtolower(pathinfo($feature['file_name'], PATHINFO_EXTENSION));
-			$raster_extensions = array('tif', 'tiff', 'jpg', 'jpeg', 'png', 'img', 'hdf', 'nc', 'grib', 'grb', 'ecw', 'sid', 'jp2', 'asc', 'dem', 'bil', 'bip', 'bsq', 'dt0', 'dt1', 'dt2');
-			$is_raster = in_array($file_extension, $raster_extensions);
+			$this->load->library('Geospatial_processor');
+			$is_raster = $this->geospatial_processor->is_raster_file($feature['file_name']);
 
 			// Get layer name or band index
 			if ($is_raster) {
@@ -1036,9 +1178,9 @@ class Geospatial_features extends MY_REST_Controller
 
 		// Check if file is a raster format - CSV generation not supported for rasters
 		$file_extension = strtolower(pathinfo($feature['file_name'], PATHINFO_EXTENSION));
-		$raster_extensions = array('tif', 'tiff', 'jpg', 'jpeg', 'png', 'img', 'hdf', 'nc', 'grib', 'grb', 'ecw', 'sid', 'jp2', 'asc', 'dem', 'bil', 'bip', 'bsq', 'dt0', 'dt1', 'dt2');
-		
-		if (in_array($file_extension, $raster_extensions)) {
+		$this->load->library('Geospatial_processor');
+
+		if ($this->geospatial_processor->is_raster_file($feature['file_name'])) {
 			throw new Exception("CSV generation is not supported for raster files (." . $file_extension . "). This feature is only available for vector data formats.");
 		}
 
@@ -1123,6 +1265,7 @@ class Geospatial_features extends MY_REST_Controller
 			}
 
 			// Job is completed, CSV file should already be saved by FastAPI
+			$this->Editor_model->storage_changed($sid);
 			$info = $status_data['info'];
 			$layer_name = $info['layer_name_or_band_index'] ?? 'layer';
 			
@@ -1481,6 +1624,7 @@ class Geospatial_features extends MY_REST_Controller
 				'uploaded_file_name' => $uploaded_file_name,
 				'processed_files' => $processing_result['processed_files'],
 				'extracted_files' => $processing_result['extracted_files'],
+				'skipped_files' => $processing_result['skipped_files'],
 				'keep_files' => $keep_files,  // Include preference in response
 				'message' => 'Files processed successfully'
 			);
@@ -1736,116 +1880,13 @@ class Geospatial_features extends MY_REST_Controller
 
 	private function apply_metadata_refresh_from_job($sid, $feature_id, $job_id, $user_id, $status_data)
 	{
-		$job_data = $status_data['data'];
-		$info = $status_data['info'];
-		
-		$file_type = $info['file_type'] ?? 'vector';
-		$is_raster = ($file_type === 'raster');
-		
-		$analytics = isset($job_data['analytics']) ? $job_data['analytics'] : null;
-		
-		if ($is_raster) {
-			$layer_info = array();
-			if (isset($job_data['raster_stats'])) {
-				$layer_info['rows'] = $job_data['raster_stats']['rows'] ?? 0;
-				$layer_info['columns'] = $job_data['raster_stats']['cols'] ?? 0;
-				$layer_info['bands'] = $job_data['raster_stats']['bands'] ?? 1;
-			}
-			
-			if (isset($job_data['bounding_box']['geographicBoundingBox'])) {
-				$layer_info['geographicBoundingBox'] = $job_data['bounding_box']['geographicBoundingBox'];
-				$layer_info['geohash'] = $job_data['bounding_box']['geohash'] ?? null;
-			}
-			
-			$metadata_field = array();
-			if (isset($job_data['projection'])) {
-				$metadata_field['projection'] = $job_data['projection'];
-			}
-			if (isset($job_data['crs'])) {
-				$metadata_field['crs'] = $job_data['crs'];
-			}
-			$metadata_field['raster_stats'] = $job_data['raster_stats'] ?? null;
-			$metadata_field['layer_info'] = $layer_info;
-		} else {
-			$layer_info = isset($analytics['layer']) ? $analytics['layer'] : [];
-			
-			$metadata_field = array();
-			$metadata_field['crs'] = isset($job_data['crs']) ? $job_data['crs'] : null;
-			$metadata_field['layer_info'] = $layer_info;
-		}
-
-		$update_data = array(
-			'layer_type' => $file_type,
-			'feature_count' => $layer_info['rows'] ?? 0,
-			'geometry_type' => $is_raster ? 'raster' : 'vector',
-			'bounds' => isset($layer_info['geographicBoundingBox']) ? json_encode($layer_info['geographicBoundingBox']) : null,
-			'metadata' => json_encode($metadata_field),
-			'changed_by' => $user_id
-		);
-
-		$this->Geospatial_features_model->update($feature_id, $update_data);
+		$is_raster = ($status_data['info']['file_type'] ?? 'vector') === 'raster';
+		$result = $this->Geospatial_features_model->refresh_feature_metadata($feature_id, $status_data['data'], $is_raster, $user_id);
 
 		$this->Editor_model->set_project_options($sid, array(
 			'changed_by' => $user_id,
 			'changed' => date("U")
 		));
-
-		$this->load->model('Geospatial_feature_chars_model');
-		$this->Geospatial_feature_chars_model->delete_by_feature_id($feature_id);
-
-		$characteristics_created = 0;
-		
-		if ($is_raster) {
-			$feature_stats = $analytics['feature_statistics'] ?? null;
-			
-			if ($feature_stats && isset($feature_stats['band_index'])) {
-				try {
-					$band_index = $feature_stats['band_index'];
-					$char_data = array(
-						'sid' => $sid,
-						'feature_id' => $feature_id,
-						'name' => 'Band ' . $band_index,
-						'label' => 'Band ' . $band_index . ' Statistics',
-						'data_type' => 'raster_band',
-						'metadata' => $feature_stats,
-						'created_by' => $user_id,
-						'changed_by' => $user_id
-					);
-
-					$this->Geospatial_feature_chars_model->insert($char_data);
-					$characteristics_created++;
-				} catch (Exception $e) {
-					log_message('error', 'Failed to create raster band characteristic: ' . $e->getMessage());
-				}
-			}
-		} else {
-			if ($analytics && isset($analytics['feature_types']) && is_array($analytics['feature_types'])) {
-				foreach ($analytics['feature_types'] as $field_name => $data_type) {
-					try {
-						$field_statistics = null;
-						if (isset($analytics['feature_statistics'][$field_name])) {
-							$field_statistics = $analytics['feature_statistics'][$field_name];
-						}
-
-						$char_data = array(
-							'sid' => $sid,
-							'feature_id' => $feature_id,
-							'name' => $field_name,
-							'label' => null,
-							'data_type' => $data_type,
-							'metadata' => $field_statistics,
-							'created_by' => $user_id,
-							'changed_by' => $user_id
-						);
-
-						$this->Geospatial_feature_chars_model->insert($char_data);
-						$characteristics_created++;
-					} catch (Exception $e) {
-						log_message('error', 'Failed to create characteristic ' . $field_name . ': ' . $e->getMessage());
-					}
-				}
-			}
-		}
 
 		$this->audit_log->log_event(
 			$obj_type = 'geospatial_feature',
@@ -1853,7 +1894,7 @@ class Geospatial_features extends MY_REST_Controller
 			$action = 'metadata_refresh', 
 			$metadata = array(
 				'job_id' => $job_id,
-				'characteristics_updated' => $characteristics_created
+				'characteristics_updated' => $result['characteristics']
 			),
 			$user_id
 		);
@@ -1862,7 +1903,8 @@ class Geospatial_features extends MY_REST_Controller
 			'status' => 'success',
 			'message' => 'Feature metadata refreshed successfully',
 			'feature_id' => $feature_id,
-			'characteristics_updated' => $characteristics_created
+			'characteristics_updated' => $result['characteristics'],
+			'not_in_file' => $result['not_in_file']
 		);
 	}
 

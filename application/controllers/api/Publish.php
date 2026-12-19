@@ -167,7 +167,7 @@ class Publish extends MY_REST_Controller
 	}
 
 	/**
-	 * Publish indicator DSD and/or DuckDB timeseries data to NADA.
+	 * Publish indicator DSD, DuckDB timeseries data and/or data notes to NADA.
 	 * POST /api/publish/indicator/{sid}/{catalog_connection_id}
 	 */
 	function indicator_post($sid = null, $catalog_connection_id = null)

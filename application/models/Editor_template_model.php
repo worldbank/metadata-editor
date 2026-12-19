@@ -150,6 +150,43 @@ class Editor_template_model extends ci_model {
 		return $rows;
 	}
 
+	/**
+	 * Add display names (first and last name, or the username) for user id columns, in one query.
+	 * $columns: user id column => name column to add, e.g. ['owner_id' => 'owner_name']
+	 */
+	private function add_user_names($rows, $columns)
+	{
+		if (empty($rows)){
+			return $rows;
+		}
+
+		$user_ids=array();
+		foreach(array_keys($columns) as $column){
+			$user_ids=array_merge($user_ids, array_column($rows, $column));
+		}
+
+		$this->ci->load->model('Editor_owners_model');
+		$names=$this->ci->Editor_owners_model->get_display_names($user_ids);
+
+		$usernames=array(
+			'owner_id'=>'owner_username',
+			'changed_by'=>'changed_by_username',
+			'deleted_by'=>'deleted_by_username',
+			'user_id'=>'username'
+		);
+
+		foreach($rows as $idx=>$row){
+			foreach($columns as $column=>$name_column){
+				$username=isset($usernames[$column], $row[$usernames[$column]]) ? $row[$usernames[$column]] : null;
+				$rows[$idx][$name_column]=empty($row[$column])
+					? null
+					: $this->ci->Editor_owners_model->display_name($names, $row[$column], $username);
+			}
+		}
+
+		return $rows;
+	}
+
 	private function init_core_template_base_path()
 	{
 		$editor_config = $this->ci->config->item('editor');
@@ -457,6 +494,7 @@ class Editor_template_model extends ci_model {
 
 		$result= $this->db->get('editor_templates')->result_array();
 		$result=$this->decorate_template_rows($result);
+		$result=$this->add_user_names($result, array('owner_id'=>'owner_name', 'changed_by'=>'changed_by_name'));
 		$default_templates=$this->get_all_default_templates();
 
 		$defaults=array();
@@ -476,8 +514,16 @@ class Editor_template_model extends ci_model {
 		}
 
 		$core_templates=$this->core_templates;
+		$usage=$this->get_project_counts();
+
+		foreach($result as $idx=>$row)
+		{
+			$result[$idx]=$this->add_usage($row, $usage);
+		}
+
 		foreach($core_templates as $idx=>$row)
 		{
+			$core_templates[$idx]=$this->add_usage($row, $usage);
 			if (isset($defaults[$row['data_type']]) && $defaults[$row['data_type']] == $row['uid']){				
 				$core_templates[$idx]["default"]=true;
 			}else
@@ -516,6 +562,11 @@ class Editor_template_model extends ci_model {
 
 		$result=$this->db->get('editor_templates')->result_array();
 		$result=$this->decorate_template_rows($result);
+		$result=$this->add_user_names($result, array('owner_id'=>'owner_name', 'deleted_by'=>'deleted_by_name'));
+		$usage=$this->get_project_counts();
+		foreach($result as $idx=>$row){
+			$result[$idx]=$this->add_usage($row, $usage);
+		}
 
 		return array(
 			'core' => array(),
@@ -896,7 +947,7 @@ class Editor_template_model extends ci_model {
 		$original_uid = null;
 
 		if (!isset($template_options['uid']) || $template_options['uid'] === '') {
-			$template_options["uid"]=nada_random_hash();
+			$template_options["uid"]=$this->generate_template_uid($template_options['data_type']);
 		}
 		else {
 			$requested_uid = $template_options['uid'];
@@ -907,7 +958,7 @@ class Editor_template_model extends ci_model {
 					throw new Exception("assign_new_uid is only allowed when the template UID already exists.");
 				}
 				$original_uid = $requested_uid;
-				$template_options['uid'] = nada_random_hash();
+				$template_options['uid'] = $this->generate_template_uid($template_options['data_type']);
 				$uid_reassigned = true;
 			}
 			else if ($conflict['exists']) {
@@ -1004,9 +1055,10 @@ class Editor_template_model extends ci_model {
 		}
 
 		//create template
+		$data_type=$this->canonical_data_type($template['data_type']);
 		$template_options=array(
-			"uid"=>nada_random_hash(),
-			"data_type"=>$this->canonical_data_type($template['data_type']),
+			"uid"=>$this->generate_template_uid($data_type),
+			"data_type"=>$data_type,
 			"lang"=>'en', 
 			"name"=>$template['name']. ' - copy', 
 			"template"=>json_encode($template['template']),
@@ -1246,7 +1298,8 @@ class Editor_template_model extends ci_model {
 			throw new Exception("Template not found: " .$uid);
 		}
 
-		return $this->Template_acl_model->list_users($template_id);
+		$this->ci->load->model('Editor_owners_model');
+		return $this->ci->Editor_owners_model->add_names_to_users($this->Template_acl_model->list_users($template_id));
 	}
 
 
@@ -1263,6 +1316,67 @@ class Editor_template_model extends ci_model {
 
 
 	
+	/**
+	 * Number of projects and of saved project versions using each template, in one query.
+	 * Returns template_uid => ['projects' => n, 'versions' => n]
+	 */
+	/**
+	 * Usage, owner name and default flag of one template, for the template editor's menu
+	 */
+	function get_editor_info($template)
+	{
+		$uid=$template['uid'];
+		$info=array('project_count'=>0, 'version_count'=>0, 'owner_name'=>null, 'changed_by_name'=>null, 'default'=>false);
+
+		$this->db->select('(version_number IS NULL) as is_project, count(*) as total', false);
+		$this->db->where('template_uid', $uid);
+		$this->db->group_by('is_project');
+		foreach($this->db->get('editor_projects')->result_array() as $row){
+			$info[(int)$row['is_project'] ? 'project_count' : 'version_count']=(int)$row['total'];
+		}
+
+		$people=array(
+			'owner_id'=>isset($template['owner_id']) ? $template['owner_id'] : null,
+			'changed_by'=>isset($template['changed_by']) ? $template['changed_by'] : null
+		);
+		$named=$this->add_user_names(array($people), array('owner_id'=>'owner_name', 'changed_by'=>'changed_by_name'));
+		$info['owner_name']=$named[0]['owner_name'];
+		$info['changed_by_name']=$named[0]['changed_by_name'];
+
+		if (!empty($template['data_type'])){
+			$default=$this->get_default_template($template['data_type']);
+			$info['default']=!empty($default['template_uid']) && $default['template_uid']===$uid;
+		}
+
+		return $info;
+	}
+
+	function get_project_counts()
+	{
+		$this->db->select('template_uid, (version_number IS NULL) as is_project, count(*) as total', false);
+		$this->db->where('template_uid IS NOT NULL', null, false);
+		$this->db->group_by(array('template_uid', 'is_project'));
+		$rows=$this->db->get('editor_projects')->result_array();
+
+		$output=array();
+		foreach($rows as $row){
+			$uid=$row['template_uid'];
+			if (!isset($output[$uid])){
+				$output[$uid]=array('projects'=>0, 'versions'=>0);
+			}
+			$output[$uid][(int)$row['is_project'] ? 'projects' : 'versions']=(int)$row['total'];
+		}
+		return $output;
+	}
+
+	private function add_usage($row, $usage)
+	{
+		$counts=isset($usage[$row['uid']]) ? $usage[$row['uid']] : array('projects'=>0, 'versions'=>0);
+		$row['project_count']=$counts['projects'];
+		$row['version_count']=$counts['versions'];
+		return $row;
+	}
+
 	/**
 	 * 
 	 * 
@@ -1343,6 +1457,8 @@ class Editor_template_model extends ci_model {
 			$result[$idx]['metadata']=json_decode($row['metadata'],true);
 		}
 
+		$result=$this->add_user_names($result, array('user_id'=>'user_name'));
+
 		$output['found']=count($result);
 		$output['history']=$result;
 		return $output;
@@ -1390,12 +1506,30 @@ class Editor_template_model extends ci_model {
 			throw new Exception("New UID already exists: " .$new_uid);
 		}
 
-		$options=array(
-			'uid'=>$new_uid
-		);
+		//the uid column is unique, deleted templates included
+		if ($this->check_uid_exists($new_uid)){
+			throw new Exception("New UID is used by a deleted template: " .$new_uid. ". Delete that template permanently first, or choose another UID.");
+		}
+
+		//projects (and their saved versions) and the project type defaults refer to the template by its UID
+		$this->db->trans_start();
 
 		$this->db->where('uid',$old_uid);
-		return $this->db->update('editor_templates',$options);
+		$this->db->update('editor_templates',array('uid'=>$new_uid));
+
+		$this->db->where('template_uid',$old_uid);
+		$this->db->update('editor_projects',array('template_uid'=>$new_uid));
+
+		$this->db->where('template_uid',$old_uid);
+		$this->db->update('editor_templates_default',array('template_uid'=>$new_uid));
+
+		$this->db->trans_complete();
+
+		if ($this->db->trans_status()===false){
+			throw new Exception("Failed to change the template UID");
+		}
+
+		return true;
 	}
 
 
@@ -1414,6 +1548,35 @@ class Editor_template_model extends ci_model {
 		if (!preg_match('/^[a-zA-Z0-9-]{3,32}$/', $uid)){
 			throw new Exception("Invalid UID format. Must be alphanumeric and between 3 and 32 characters");
 		}
+	}
+
+	/**
+	 * Generate a unique, URL-safe lowercase template UID (e.g. tpl-7k3m9x2p, adm-7k3m9x2p).
+	 * Uses Crockford base32 (32 chars, no i/l/o/u) and checks existing active/deleted/core UIDs.
+	 *
+	 * @param string|null $data_type
+	 * @param int $length Random suffix length (default 8 = 40 bits)
+	 * @return string
+	 */
+	function generate_template_uid($data_type = null, $length = 8)
+	{
+		$canonical = $data_type !== null ? $this->canonical_data_type($data_type) : '';
+		$prefix = ($canonical === 'admin_meta') ? 'adm' : 'tpl';
+		$alphabet = '0123456789abcdefghjkmnpqrstvwxyz';
+
+		for ($attempt = 0; $attempt < 10; $attempt++) {
+			$bytes = random_bytes($length);
+			$suffix = '';
+			for ($i = 0; $i < $length; $i++) {
+				$suffix .= $alphabet[ord($bytes[$i]) & 31];
+			}
+			$uid = $prefix . '-' . $suffix;
+			if (!$this->check_uid_exists($uid)) {
+				return $uid;
+			}
+		}
+
+		throw new Exception("Unable to generate a unique template UID");
 	}
 
 

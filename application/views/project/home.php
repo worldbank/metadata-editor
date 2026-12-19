@@ -6,14 +6,13 @@
   <link href="https://fonts.googleapis.com/css?family=Roboto:100,300,400,500,700,900" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/mdi.min.css" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
-  <link href="<?php echo base_url();?>vue-app/assets/bootstrap.min.css" rel="stylesheet" >
 
   <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
   <script src="<?php echo base_url();?>vue-app/assets/bootstrap.bundle.min.js"></script>
   <script src="<?php echo base_url();?>vue-app/assets/moment-with-locales.min.js"></script>
   <script src="<?php echo base_url();?>vue-app/assets/vue-i18n.min.js"></script>
 
-  <link href="<?php echo base_url();?>vue-app/assets/styles.css" rel="stylesheet">
+  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
 
 
@@ -61,424 +60,317 @@
 
     <alert-dialog></alert-dialog>
     <confirm-dialog></confirm-dialog>
+    <page-confirm-dialog></page-confirm-dialog>
+    <v-toast></v-toast>
 
     <div class="wrapper">
 
       <vue-global-site-header></vue-global-site-header>
+      <global-sidebar active="projects"></global-sidebar>
 
 
       <div class="content-wrapperx" v-cloak>
         <section class="content">
 
-          <div class="container-fluid">
+          <div class="container-fluid projects-page">
 
-            <div class="row">
+            <div class="projects-head">
+              <h1 class="projects-title">{{$t("projects")}}</h1>
+              <v-btn class="page-btn" small outlined @click="openImportDialog">
+                <v-icon small left>mdi-upload</v-icon>{{$t("import")}}
+              </v-btn>
+              <v-btn class="page-btn page-btn-primary" small depressed color="primary" @click="dialog_create_project=true">
+                <v-icon small left>mdi-plus</v-icon>{{$t("create_project")}}
+              </v-btn>
+            </div>
 
-              <!--sidebar -->
-              <div class="sidebar col-md-3 col-sm-4">
+            <vue-user-filter v-model="dialog_user_filter" @apply="onApplyUserFilter"></vue-user-filter>
+            <vue-tag-filter v-model="dialog_tag_filter" @apply="onApplyTagFilter"></vue-tag-filter>
 
-                <div class="mr-4 mt-5">
-                  <v-expansion-panels v-model="facet_panel" multiple class="">
+            <div class="projects-tabs" role="group" :aria-label="$t('ownership')">
+              <button v-for="tab in ownershipTabs" :key="tab.value" type="button" class="projects-tab"
+                :class="{'is-on': ownership === tab.value}" :aria-pressed="String(ownership === tab.value)" @click="showOwnership(tab.value)">{{ tab.text }}</button>
+            </div>
 
-                    <v-expansion-panel v-for="(facet_values,facet_key) in facets" :key="facet_key">
-                      <v-expansion-panel-header class="capitalize">
-                        <div v-if="facet_key=='collection'" style="display: flex; justify-content: space-between; align-items: center; width: 100%; padding-right: 12px;">
-                          <span>{{$t(facet_key)}}</span>
-                          <v-switch
-                              v-model="exclude_collections_filter"
-                              :label="exclude_collections_filter ? 'Exclude' : 'Include'"
-                              dense
-                              small
-                              hide-details
-                              color="warning"
-                              class="mt-0 pt-0 exclude-collections-filter-switch"
-                              style="flex-grow: 0;font-weight: normal;"
-                              @click.stop
-                          ></v-switch>
-                        </div>
-                        <span v-else>{{$t(facet_key)}}</span>
-                      </v-expansion-panel-header>
-                      <v-expansion-panel-content>
-                        <div v-if="(!facet_values || facet_values.length === 0) && facet_key !== 'users_filter' && facet_key !== 'tags'" class="py-2">
-                          <v-chip small outlined disabled>N/A</v-chip>
-                        </div>
-                        <div v-else-if="facet_key=='collection'">
-                          
-                          <v-text-field
-                              v-model="collection_search"
-                              placeholder="Search..."
-                              dense
-                              outlined
-                              clearable
-                              hide-details
-                              class="mt-0 mb-3 collection-search-small custom-xs"
-                              prepend-inner-icon="mdi-magnify"
-                          ></v-text-field>
-                          
-                          <div class="treeview-collection-scroll" style="max-height: 400px; overflow-y: auto;">
-                            <v-treeview
-                                :items="facet_values"
-                                :search="collection_search"
-                                item-children="items"
-                                activatable
-                                item-key="id"
-                                item-text="title"                            
-                                v-model="search_filters[facet_key]"                              
-                                selectable
-                                selection-type="independent"
-                                class="treeview-collection-filter tree-with-lines"
-                                >
-                                <template v-slot:label="{ item }">
-                                  <div style="display: flex; justify-content: space-between; width: 100%; align-items: center; gap: 8px;">
-                                    <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;">{{ item.title }}</span>
-                                    <span v-if="item.projects" class="text-muted" style="font-size: 0.85em; padding-left: 5px; padding-right: 5px; border-radius: 3px; flex-shrink: 0;">{{ item.projects }}</span>
-                                  </div>
-                                </template>
-                            </v-treeview>
-                          </div>
-
-                        </div>
-                        <div v-else-if="facet_key=='tags'" class="py-1">
-                          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px;" v-for="facet in facet_values" :key="facet.id">
-                            <v-checkbox
-                                v-model="search_filters[facet_key]"
-                                :value="facet.id"
-                                hide-details
-                                dense
-                                class="mt-0 pt-0 facet-checkbox"
-                                style="flex: 1; min-width: 0;"
-                            >
-                              <template v-slot:label>
-                                <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ facet.title }}</span>
-                              </template>
-                            </v-checkbox>
-                          </div>
-                          <div class="mt-2">
-                            <v-btn
-                                @click="openTagFilterDialog"
-                                small
-                                outlined
-                                color="primary"
-                                block
-                            >
-                              <v-icon small left>mdi-tag-plus</v-icon>
-                              {{$t('add_tag')}}
-                            </v-btn>
-                          </div>
-                        </div>
-                        <div v-else>
-                          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px;" v-for="facet in facet_values" :key="facet.id">
-                            <v-checkbox
-                                v-model="search_filters[facet_key]"
-                                :value="facet.id"
-                                hide-details
-                                dense
-                                class="mt-0 pt-0 facet-checkbox"
-                                style="flex: 1; min-width: 0;"
-                            >
-                              <template v-slot:label>
-                                <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ facet.type === 'tags' ? facet.title : $t(facet.title) }}</span>
-                              </template>
-                            </v-checkbox>
-                            <span v-if="facet.count !== undefined" class="text-muted" style="font-size: 0.7em; padding-left: 5px; padding-right: 5px; border-radius: 3px; flex-shrink: 0;">{{ facet.count }}</span>
-                          </div>
-                          
-                          <!-- Add user button for users_filter facet -->
-                          <div v-if="facet_key=='users_filter'" class="mt-2">
-                            <v-btn
-                                @click="openUserFilterDialog"
-                                small
-                                outlined
-                                color="primary"
-                                block
-                            >
-                              <v-icon small left>mdi-account-plus</v-icon>
-                              {{$t('add_user')}}
-                            </v-btn>
-                          </div>
-                        </div>
-                      </v-expansion-panel-content>
-                    </v-expansion-panel>
-                  </v-expansion-panels>
-                </div>
-
+            <div class="projects-toolbar">
+              <div class="projects-search">
+                <v-icon small>{{ is_searching ? 'mdi-loading mdi-spin' : 'mdi-magnify' }}</v-icon>
+                <input type="text" dir="auto" v-model="search_keywords" :placeholder="$t('search')" :aria-label="$t('search')"
+                  @input="onSearchInput" @keyup.enter="search">
+                <button v-if="search_keywords" type="button" class="projects-search-clear" :title="$t('clear')" :aria-label="$t('clear')" @click="clearSearch">
+                  <v-icon small>mdi-close</v-icon>
+                </button>
               </div>
-              <!-- end sidebar -->
 
-              <!-- User filter dialog component -->
-              <vue-user-filter v-model="dialog_user_filter" @apply="onApplyUserFilter"></vue-user-filter>
-              <!-- Tag filter dialog component -->
-              <vue-tag-filter v-model="dialog_tag_filter" @apply="onApplyTagFilter"></vue-tag-filter>
+              <v-menu v-for="(facet_values, facet_key) in filterFacets" :key="facet_key"
+                offset-y nudge-bottom="4" :close-on-content-click="false" content-class="projects-filter-menu"
+                :value="facet_menu === facet_key"
+                @input="facet_menu = $event ? facet_key : null">
+                <template v-slot:activator="{ on, attrs }">
+                  <button type="button" class="projects-filter" :class="{'is-on': facetSelected(facet_key).length}" v-bind="attrs" v-on="on">
+                    <span>{{ $t(facet_key) }}</span>
+                    <span v-if="facetSelected(facet_key).length" class="projects-filter-count">{{ facetSelected(facet_key).length }}</span>
+                    <v-icon small>mdi-chevron-down</v-icon>
+                  </button>
+                </template>
 
-              <div class="projects col-md-9 col-sm-8">
-                <div class="mt-5 mb-5">                  
+                <div class="projects-filter-panel" :class="{'is-wide': facet_key === 'collection'}">
+                  <div class="projects-filter-head">
+                    <span>{{ $t(facet_key) }}</span>
+                    <button v-if="facetSelected(facet_key).length" type="button" class="projects-link" @click="clearFacet(facet_key)">{{ $t('clear') }}</button>
+                  </div>
 
-                      <div class="mb-5">
-                        <main-navigation-tabs active-tab="projects"></main-navigation-tabs>
+                  <template v-if="facet_key === 'collection'">
+                    <div v-if="!facet_values || !facet_values.length" class="projects-filter-empty">{{ $t('no_collections_available') }}</div>
+                    <template v-else>
+                      <div class="projects-segment" role="group" :aria-label="$t('collection')">
+                        <button type="button" :class="{'is-on': !exclude_collections_filter}" :aria-pressed="String(!exclude_collections_filter)" @click="exclude_collections_filter = false">{{ $t('collections_include') }}</button>
+                        <button type="button" :class="{'is-on': exclude_collections_filter}" :aria-pressed="String(exclude_collections_filter)" @click="exclude_collections_filter = true">{{ $t('collections_exclude') }}</button>
                       </div>
-
-                  <div class="d-flex">
-                    <div class="flex-grow-1 flex-shrink-0 mr-auto">
-                    <h3 class="mt-3">{{$t("my_projects")}}</h3>                      
-                    </div>
-                    <div class="">
-                      <v-btn small color="primary"  @click="dialog_create_project=true">{{$t("create_project")}}</v-btn>        
-                      <v-btn small color="primary"  @click="openImportDialog">{{$t("import")}}</v-btn>
-                    </div>
-                  </div>
-
-                  
-                </div>
-
-                <div>
-
-                  <div class="d-flex search-box">
-                    
-                    <div                        
-                        style="min-width: 100px; max-width: 100%;"
-                        class="flex-grow-1 flex-shrink-0"
-                      >
-                        <div class="">
-                              <v-text-field 
-                                background-color="white"
-                                v-model="search_keywords" 
-                                :prepend-inner-icon="is_searching ? 'mdi-loading mdi-spin' : 'mdi-magnify'"
-                                :label="$t('search')"
-                                single-line dense outlined clearable 
-                                :loading="is_searching"
-                                @click:append="search" 
-                                @keyup.enter="search" 
-                                @input="onSearchInput"
-                                @click:clear="clearSearch">
-                              </v-text-field>                            
-                        </div>
+                      <div class="projects-search">
+                        <v-icon small>mdi-magnify</v-icon>
+                        <input type="text" dir="auto" v-model="collection_search" :placeholder="$t('filter_collections')" :aria-label="$t('filter_collections')">
+                        <button v-if="collection_search" type="button" class="projects-search-clear" :title="$t('clear')" :aria-label="$t('clear')" @click="collection_search = ''">
+                          <v-icon small>mdi-close</v-icon>
+                        </button>
                       </div>
-                      <div class="flex-grow-0 flex-shrink-0">
-                        <div class="ml-3" style="width:135px;">
-                          <v-select
-                            :items="sort_by_options"
-                            v-model="sort_by"
-                            item-text="text"
-                            item-value="value"
-                            label=""
-                            background-color="white"
-                            dense
-                            outlined
-                          ></v-select>
-                        </div>
-                  </div>                    
-                  </div>
-
-                  <div v-if="SearchFiltersQuerystring" class="mt-3 mb-5">
-                    <!-- Show exclude mode indicator if enabled -->
-                    <v-chip v-if="exclude_collections_filter && search_filters.collection && search_filters.collection.length > 0" 
-                            @click:close="exclude_collections_filter = false"
-                            small 
-                            color="warning" 
-                            text-color="white"
-                            close
-                            class="mr-1 mb-1">
-                      Exclude Collections
-                    </v-chip>
-                    
-                    <template v-for="(filter_values, filter_type) in search_filters">
-                      <template v-for="(filter_value,idx) in filter_values">                        
-                        <v-chip @click:close="removeFilter(filter_type,idx)" small :color="getFilterChipColor(filter_type)" close class="mr-1 mb-1">
-                        {{getFacetTitleById(filter_type,filter_value)}}                                     
-                        </v-chip>
-                      </template>
-                    </template>
-                  </div>
-
-                  <div class="mt-5 p-3 border  text-danger" v-if="errors && errors.length>0"> 
-                    <div><strong>{{$t('error')}}:</strong> <a href="<?php echo site_url('editor');?>">{{$t('refresh_page')}}</a></div>
-                    <div v-for="error in errors">{{error}}</div>
-                  </div>
-
-                  
-
-                  <template>
-
-                  <div class="bg-white shadow rounded p-3 pt-1 mt-2" elevation="10">
-
-                      <div v-if="is_loading" class="mt-5 mb-3 p-3 text-center">
-                        <v-progress-circular indeterminate color="primary" class="mr-2"></v-progress-circular>
-                        <span>{{$t('loading_projects') || 'Loading projects...'}}</span>
-                      </div>
-                      <div class="mt-5 mb-3 p-3 border text-center text-danger" v-if="errors.length === 0 && !is_loading && (!Projects || projects.found<1)"> {{$t('no_projects_found')}}</div>
-
-                      <div v-if="!Projects || projects.found>0" class="row mb-2 mt-3">
-                        <div class="col-md-5">
-                          <div class="p-2" v-if="Projects">
-                            <strong>{{$t("showing_range_of_n", { row: parseInt(projects.offset) +1, page_size: parseInt(projects.offset + projects.projects.length), total:projects.total })}}</strong>
-                          </div>
-                        </div>
-
-                        <div class="col-md-7">
-                          <template>
-                            <div class="float-right" v-if="PaginationTotalPages">
-                              <v-pagination v-model="pagination_page" :length="PaginationTotalPages" :total-visible="6" @input="PaginatePage"></v-pagination>
-                            </div>
+                      <div class="projects-filter-tree">
+                        <v-treeview
+                          :items="facet_values"
+                          :search="collection_tree_search"
+                          :open.sync="collection_tree_open"
+                          item-children="items"
+                          item-key="id"
+                          item-text="title"
+                          v-model="search_filters[facet_key]"
+                          selectable
+                          selected-color="primary"
+                          selection-type="independent"
+                          dense
+                        >
+                          <template v-slot:label="{ item }">
+                            <span class="projects-option-row">
+                              <span class="projects-ellipsis" :title="item.title">{{ item.title }}</span>
+                              <span v-if="item.projects" class="projects-count">{{ item.projects }}</span>
+                            </span>
                           </template>
-                        </div>
-
+                        </v-treeview>
                       </div>
+                    </template>
+                  </template>
 
+                  <template v-else>
+                    <div v-if="facet_values && facet_values.length" class="projects-filter-options">
+                      <label v-for="facet in facet_values" :key="facet.id" class="projects-option">
+                        <input type="checkbox" v-model="search_filters[facet_key]" :value="facet.id">
+                        <span class="projects-option-row">
+                          <span class="projects-ellipsis" :title="facetLabel(facet_key, facet)">{{ facetLabel(facet_key, facet) }}</span>
+                          <span v-if="facet.count !== undefined" class="projects-count">{{ facet.count }}</span>
+                        </span>
+                      </label>
+                    </div>
+                    <div v-else-if="facet_key !== 'tags' && facet_key !== 'users_filter'" class="projects-filter-empty">N/A</div>
 
-                    <table class="table table-hover border-bottom table-projects" v-if="projects && projects.found>0">
-                      <thead style="font-size:small;">
-                        <tr>
-                          <th style="width:30px;">
-                            <div v-if="ProjectsCount>0">
-                              <input type="checkbox" v-model="select_all_projects" @change="toggleProjectSelection" />
-                            </div>
-                          </th>
-                          <th style="width:80px;">
-                            <v-menu offset-y :disabled="selected_projects.length==0">
+                    <v-btn v-if="facet_key === 'tags'" class="page-btn" small outlined block @click="openTagFilterDialog">
+                      <v-icon small left>mdi-tag-plus-outline</v-icon>{{$t('add_tag')}}
+                    </v-btn>
+                    <v-btn v-if="facet_key === 'users_filter'" class="page-btn" small outlined block @click="openUserFilterDialog">
+                      <v-icon small left>mdi-account-plus-outline</v-icon>{{$t('add_user')}}
+                    </v-btn>
+                  </template>
+                </div>
+              </v-menu>
+
+              <v-menu offset-y left nudge-bottom="4">
+                <template v-slot:activator="{ on, attrs }">
+                  <button type="button" class="projects-filter projects-sort" :aria-label="$t('sort_by') + ': ' + sortLabel" v-bind="attrs" v-on="on">
+                    <v-icon small>mdi-sort</v-icon>
+                    <span>{{ sortLabel }}</span>
+                    <v-icon small>mdi-chevron-down</v-icon>
+                  </button>
+                </template>
+                <v-list dense class="datafiles-menu">
+                  <v-list-item v-for="option in sort_by_options" :key="option.value" @click="sort_by = option.value">
+                    <v-list-item-title>{{ option.text }}</v-list-item-title>
+                    <v-icon v-if="sort_by === option.value" small color="primary" class="ml-3">mdi-check</v-icon>
+                  </v-list-item>
+                </v-list>
+              </v-menu>
+            </div>
+
+            <div v-if="activeFilters.length" class="projects-active">
+              <span v-for="filter in activeFilters" :key="filter.key + '-' + filter.id" class="projects-active-chip">
+                <span class="projects-ellipsis" :title="filter.title">{{ filter.text }}</span>
+                <button type="button" :title="$t('remove')" :aria-label="$t('remove') + ' ' + filter.text" @click="removeFilter(filter.key, filter.index)"><v-icon x-small>mdi-close</v-icon></button>
+              </span>
+              <button type="button" class="projects-link" @click="clearFilters">{{ $t('clear_filters') }}</button>
+            </div>
+
+            <div class="projects-errors" v-if="errors && errors.length>0">
+              <div><strong>{{$t('error')}}:</strong> <a href="<?php echo site_url('editor');?>">{{$t('refresh_page')}}</a></div>
+              <div v-for="error in errors">{{error}}</div>
+            </div>
+
+            <v-card class="page-card projects-card">
+              <div v-if="is_loading" class="page-empty-state">
+                <v-progress-circular indeterminate color="primary"></v-progress-circular>
+                <div>{{$t('loading_projects')}}</div>
+              </div>
+
+              <div v-else-if="!Projects || projects.found<1" class="page-empty-state">
+                <v-icon size="40">mdi-folder-search-outline</v-icon>
+                <div>{{$t('no_projects_found')}}</div>
+                <v-btn v-if="activeFilters.length" class="page-btn" small outlined @click="clearFilters">{{$t('clear_filters')}}</v-btn>
+              </div>
+
+              <template v-else>
+                <div class="projects-table-wrap" :class="{'is-updating': is_searching}">
+                  <table class="table page-table projects-table">
+                    <thead>
+                      <tr>
+                        <th class="projects-col-check"><input type="checkbox" :checked="pageSelection === 'all'" :indeterminate.prop="pageSelection === 'some'" @change="toggleProjectSelection($event.target.checked)" :aria-label="$t('select_all')" /></th>
+                        <th class="projects-col-title">
+                          <span class="sr-only">{{$t('title')}}</span>
+                          <div class="projects-batch">
+                            <v-menu offset-y nudge-bottom="4" :disabled="!selected_projects.length">
                               <template v-slot:activator="{ on, attrs }">
-                                <v-btn icon v-bind="attrs" v-on="on">
-                                  <v-icon>mdi-dots-vertical</v-icon>
-                                </v-btn>
+                                <button type="button" class="projects-batch-button" :disabled="!selected_projects.length" v-bind="attrs" v-on="on">
+                                  {{$t('batch_actions')}}<v-icon small>mdi-chevron-down</v-icon>
+                                </button>
                               </template>
-                              <v-list>
+                              <v-list dense class="datafiles-menu">
                                 <v-list-item @click="addProjectsToCollection">
-                                  <v-icon left small>mdi-folder-plus</v-icon>
-                                  {{$t('add_to_collection')}}</v-list-item>
+                                  <v-list-item-icon><v-icon small>mdi-folder-plus-outline</v-icon></v-list-item-icon>
+                                  <v-list-item-title>{{$t('add_to_collection')}}</v-list-item-title>
+                                </v-list-item>
+                                <v-list-item @click="transferSelectedProjects">
+                                  <v-list-item-icon><v-icon small>mdi-account-switch-outline</v-icon></v-list-item-icon>
+                                  <v-list-item-title>{{$t('transfer_ownership')}}</v-list-item-title>
+                                </v-list-item>
                                 <v-list-item v-if="selected_projects.length === 2" @click="compareSelectedProjects">
-                                  <v-icon left small>mdi-compare</v-icon>
-                                  {{$t('compare_projects')}}
-                                </v-list-item>                                
+                                  <v-list-item-icon><v-icon small>mdi-compare</v-icon></v-list-item-icon>
+                                  <v-list-item-title>{{$t('compare_projects')}}</v-list-item-title>
+                                </v-list-item>
                               </v-list>
                             </v-menu>
-                          </th>
-                          <th style="width:17px;"></th>
-                          <th class="project-title-col">{{$t('title')}}</th>
-                          <th>{{$t('owner')}}</th>
-                          <th>{{$t('last_modified_by')}}</th>
-                          <th style="width:120px;">{{$t('modified')}}</th>                          
-                          <th>{{$t('actions')}}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <template v-for="project in Projects" @click.prevent="EditProject(project.id)">
-                        <tr>
-                          <td><input type="checkbox" v-model="selected_projects" :value="project.id" @click="checkboxOnClick" /></td>
-                          <td><template v-if="project.thumbnail">
-                                <img style="width:60px;height:60px;" :src="'<?php echo site_url('api/editor/thumbnail'); ?>/' + project.id" alt="" class=" border img-fluid img-thumbnail rounded shadow-sm project-card-thumbnail">
-                              </template>
-                              <template v-else>
-                                <img style="width:60px;height:60px;" src="<?php echo base_url(); ?>files/icon-blank.png" alt="" class=" border img-fluid img-thumbnail rounded shadow-sm project-card-thumbnail">
-                              </template>
-                            </td>
-                          <td style="vertical-align:top">
-                            <div class="schema-icon-avatar" style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;">
-                              <img v-if="schemaIcon(project.type)" :src="schemaIcon(project.type)" :alt="project.type" style="max-width:100%;max-height:100%;">
-                              <v-icon v-else :title="project.type">mdi-file-tree</v-icon>
-                            </div>
-                          </td>
+                            <template v-if="selected_projects.length">
+                              <span class="projects-batch-count" aria-live="polite">{{ $t('n_files_selected', {count: selected_projects.length}) }}</span>
+                              <button type="button" class="projects-link" @click="clearSelection">{{$t('clear')}}</button>
+                            </template>
+                          </div>
+                        </th>
+                        <th class="projects-col-owner">{{$t('owner')}}</th>
+                        <th class="projects-col-shared">{{$t('shared_with')}}</th>
+                        <th class="projects-col-changed">{{$t('modified')}}</th>
+                        <th class="projects-col-actions"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template v-for="project in Projects">
+                        <tr :key="project.id" :class="{'is-selected': selected_projects.indexOf(project.id) !== -1, 'has-versions-open': project.versions_show && project.versions && project.versions.length>0}">
+                          <td><input type="checkbox" v-model="selected_projects" :value="project.id" @click="checkboxOnClick" :aria-label="project.title" /></td>
                           <td>
-                            <div class="project-title">
-                              <a :href="'editor/edit/' + project.id" :title="project.title" class="d-flex xtext-title" @click.prevent="EditProject(project.id)">                                
-                                <span v-if="project.title.length>1">{{project.title}}</span>
-                                <span v-else>{{$t('untitled')}}</span>
-                              </a>
-                            </div>
-                            <div class="text-secondary text-small">
-                                <span v-if="projectSubInfo(project)">{{projectSubInfo(project)}} </span>
-                               <!-- {{project.idno}} | <span :title="project.template_uid">{{project.template_uid}} </span>-->
-                            </div>
-                            
-                            <div class="text-small mt-2" v-if="project.collections && project.collections.length>0">
-                              <template v-for="(collection,idx) in project.collections" v-if="idx<3">
-                                <v-chip outlined small color="primary"  @click.stop="manageProjectCollections(project.id)" class="mr-1" >
-                                  {{collection.title}}                                      
-                                </v-chip>
-                              </template>
-                              <template v-if="project.collections.length>3">
-                                <v-chip outlined small color="primary" class="mr-1" @click.stop="manageProjectCollections(project.id)">
-                                  +{{project.collections.length-3}} {{$t('more')}}
-                                </v-chip>
-                              </template>
-                            </div>
+                            <div class="projects-item">
+                              <div class="projects-thumb" :class="{'has-image': project.thumbnail && !project.thumbnail_failed}">
+                                <img v-if="project.thumbnail && !project.thumbnail_failed" key="thumbnail" :src="'<?php echo site_url('api/editor/thumbnail'); ?>/' + project.id" alt="" @error="$set(project, 'thumbnail_failed', true)">
+                                <img v-else-if="schemaIcon(project.type)" key="icon" class="projects-thumb-icon" :src="schemaIcon(project.type)" alt="">
+                                <v-icon v-else>mdi-file-tree</v-icon>
+                              </div>
+                              <div class="projects-item-text">
+                                <a class="projects-item-title" dir="auto" :href="projectEditUrl(project.id)" :title="project.title" @click.prevent="EditProject(project.id)">{{ project.title && project.title.length>1 ? project.title : $t('untitled') }}</a>
+                                <div class="projects-item-sub">
+                                  <span>{{ typeLabel(project.type) }}</span>
+                                  <span v-if="project.idno" class="projects-idno projects-ellipsis" :title="project.idno">{{ project.idno }}</span>
+                                  <span v-if="projectSubInfo(project)">{{ projectSubInfo(project) }}</span>
+                                </div>
 
-                            <div class="text-small mt-2" v-if="project.tags && project.tags.length>0" @click.stop="manageProjectTags(project.id)">
-                              <template v-for="(tag,idx) in project.tags" v-if="idx<5">
-                                <v-chip outlined small  class="mr-1" color="grey">
-                                  {{tag.tag}}
-                                </v-chip>
-                              </template>
-                              <template v-if="project.tags.length>3">
-                                <v-chip outlined small  class="mr-1" color="grey">
-                                  +{{project.tags.length-3}} {{$t('more')}}
-                                </v-chip>
-                              </template>
+                                <div class="projects-chips" v-if="hasChips(project)">
+                                  <button v-if="project.versions && project.versions.length>0" type="button" class="projects-chip is-versions"
+                                    :aria-expanded="String(!!project.versions_show)" @click="toggleRevisions(project.id)">
+                                    <v-icon x-small>mdi-content-copy</v-icon>{{ versionsLabel(project.versions) }}
+                                    <v-icon x-small>{{ project.versions_show ? 'mdi-chevron-up' : 'mdi-chevron-down' }}</v-icon>
+                                  </button>
+                                  <template v-if="project.collections && project.collections.length>0">
+                                    <button v-for="collection in project.collections.slice(0, 3)" :key="'c' + collection.id" type="button" class="projects-chip is-collection"
+                                      :title="$t('collection') + ': ' + collectionPath(collection)" @click="manageProjectCollections(project.id)">
+                                      <v-icon x-small>mdi-folder-outline</v-icon><span class="projects-ellipsis">{{collection.title}}</span>
+                                    </button>
+                                    <button v-if="project.collections.length>3" type="button" class="projects-chip is-collection" @click="manageProjectCollections(project.id)">+{{project.collections.length-3}} {{$t('more')}}</button>
+                                  </template>
+                                  <template v-if="project.tags && project.tags.length>0">
+                                    <button v-for="(tag, idx) in project.tags.slice(0, 5)" :key="'t' + idx" type="button" class="projects-chip"
+                                      :title="$t('tags') + ': ' + tag.tag" @click="manageProjectTags(project.id)">
+                                      <v-icon x-small>mdi-tag-outline</v-icon><span class="projects-ellipsis">{{tag.tag}}</span>
+                                    </button>
+                                    <button v-if="project.tags.length>5" type="button" class="projects-chip" @click="manageProjectTags(project.id)">+{{project.tags.length-5}} {{$t('more')}}</button>
+                                  </template>
+                                </div>
+                              </div>
                             </div>
-
-                            <div class="mt-2" v-if="project.versions && project.versions.length>0">
-                              <v-btn color="primary" outlined x-small dark @click.stop="toggleRevisions(project.id)" :title="project.versions.length">
-                                <v-icon x-small left>mdi-content-copy</v-icon> {{$t('versions')}} <span class="ml-1">{{project.versions.length}}</span>
-                              </v-btn>
-                            </div>
-
                           </td>
-                          <td class="capitalize text-small">{{project.username_cr}}</td>
-                          <td class="capitalize text-small">{{project.username}}</td>
-                          <td class="text-small">{{momentDate(project.changed)}}</td>                          
-                          <td class="text-right">
-                            
-                          <v-icon @click.stop.prevent="showProjectMenu($event, project.id, true)">mdi-dots-vertical</v-icon> 
+                          <td class="projects-col-owner">
+                            <div class="projects-ellipsis" :title="$t('owner') + ': ' + project.owner_name">{{project.owner_name}}</div>
+                          </td>
+                          <td class="projects-col-shared">
+                            <button v-if="project.collaborators" type="button" class="projects-people" :title="collaboratorsTitle(project)" :aria-label="collaboratorsTitle(project)" @click="viewAccessPermissions(project.id)">
+                              <span v-for="(user, idx) in project.collaborators.users" :key="idx" class="ov-avatar">{{ userInitials(user) }}</span>
+                              <span v-if="project.collaborators.total > project.collaborators.users.length" class="projects-people-more">+{{ project.collaborators.total - project.collaborators.users.length }}</span>
+                            </button>
+                            <span v-else class="projects-not-shared">–</span>
+                          </td>
+                          <td class="projects-col-changed">
+                            <div :title="momentDateTime(project.changed)">{{momentShortDate(project.changed)}}</div>
+                            <div v-if="project.changed_by_name" class="projects-changed-by projects-ellipsis" :title="$t('last_modified_by') + ': ' + project.changed_by_name">{{project.changed_by_name}}</div>
+                          </td>
+                          <td class="projects-col-actions">
+                            <v-btn small icon :title="$t('More options')" :aria-label="$t('More options') + ': ' + project.title" aria-haspopup="menu" @click.stop.prevent="showProjectMenu($event, project.id)">
+                              <v-icon>mdi-dots-vertical</v-icon>
+                            </v-btn>
                           </td>
                         </tr>
-                        <tr v-if="project.versions && project.versions.length>0 && project.versions_show==1" style="background:white;">
-                          <td colspan="3"></td>
-                          <td colspan="5">                          
+                        <tr v-if="project.versions && project.versions.length>0 && project.versions_show" :key="project.id + '-versions'" class="projects-versions-row" :class="{'is-selected': selected_projects.indexOf(project.id) !== -1}">
+                          <td></td>
+                          <td colspan="5">
                             <vue-list-revisions :revisions="project.versions" v-on:edit-project="EditProject($event)" v-on:delete-project="DeleteProjectRevision($event)" ></vue-list-revisions>
                           </td>
                         </tr>
-                        </template>
-
-                      </tbody>
-                    </table>
-
-
-                    <template>
-                      <div class="mb-5 mt-2" v-if="PaginationTotalPages">
-                        <v-pagination v-model="pagination_page" :length="PaginationTotalPages" :total-visible="6" @input="PaginatePage"></v-pagination>
-                      </div>
-                    </template>
-                    
-                  </template>
-                  </div>
-                  
+                      </template>
+                    </tbody>
+                  </table>
                 </div>
 
-              </div>
+                <div class="projects-foot">
+                  <span>{{$t("showing_range_of_n", { row: parseInt(projects.offset) +1, page_size: parseInt(projects.offset + projects.projects.length), total:projects.total })}}</span>
+                  <v-pagination v-if="PaginationTotalPages > 1" class="projects-pagination" v-model="pagination_page" :length="PaginationTotalPages" :total-visible="7" @input="PaginatePage"></v-pagination>
+                </div>
+              </template>
+            </v-card>
 
-            </div>
+          </div>
         </section>
       </div>
 
     </div>
 
-    <vue-transfer-ownership v-model="dialog_transfer_ownership" v-bind="dialog_transfer_ownership_options" v-on:transfer-ownership="search">
+    <vue-transfer-ownership v-model="dialog_transfer_ownership" v-bind="dialog_transfer_ownership_options" v-on:transfer-ownership="onOwnershipTransferred">
     </vue-transfer-ownership>
     
     <vue-project-access-dialog v-model="dialog_access_project" v-bind="dialog_access_options">
     </vue-project-access-dialog>
 
-    <vue-project-share v-model="dialog_share_project" v-bind="dialog_share_options">
+    <vue-project-share v-model="dialog_share_project" v-bind="dialog_share_options" v-on:access-changed="loadProjects">
     </vue-project-share>
 
     <vue-collection-share v-model="dialog_share_collection" v-bind="dialog_share_collection_options" v-on:share-with-collection="OnAddProjectsToCollection">
     </vue-collection-share>
 
-    <vue-collection-remove-dialog v-model="dialog_manage_collections" v-bind="dialog_manage_collections_options" v-on:collection-removed="search">
+    <vue-collection-remove-dialog v-model="dialog_manage_collections" v-bind="dialog_manage_collections_options" v-on:collection-removed="loadProjects">
     </vue-collection-remove-dialog>
 
-    <vue-project-tags-manage-dialog v-model="dialog_manage_tags" v-bind="dialog_manage_tags_options" v-on:tags-updated="search">
+    <vue-project-tags-manage-dialog v-model="dialog_manage_tags" v-bind="dialog_manage_tags_options" v-on:tags-updated="loadProjects">
     </vue-project-tags-manage-dialog>
 
-    <vue-create-revision-dialog v-model="dialog_project_revision" v-bind="dialog_project_revision_options" v-on:revision-created="search" :key="dialog_project_revision_key">
+    <vue-create-revision-dialog v-model="dialog_project_revision" v-bind="dialog_project_revision_options" v-on:revision-created="loadProjects" :key="dialog_project_revision_key">
     </vue-create-revision-dialog>
 
     <vue-duplicate-project-dialog v-model="dialog_duplicate_project" v-bind="dialog_duplicate_project_options" v-on:project-duplicated="search" :key="dialog_duplicate_project_key">
@@ -487,61 +379,47 @@
 
     
 
-    <template class="create-new-project">
-      <div class="text-center">
-        <v-dialog v-model="dialog_create_project" width="500">
-
-          <v-card>
-            <v-card-title class="text-h5 grey lighten-2">
-              {{$t("create_project")}}
-            </v-card-title>
-
-            <v-card-text>
-              <div>
-                <a
-                  class="dropdown-item"
-                  v-for="s in schemas"
-                  :key="s.uid"
-                  href="#"
-                  @click="createProject(s.uid)"
-                >
-                  <img v-if="schemaIcon(s.uid)" :src="schemaIcon(s.uid)" alt="" style="width:16px;height:16px;margin-right:8px;">
-                  <v-icon v-else style="margin-right:8px;">mdi-file-tree</v-icon>
-                  {{ getSchemaLabel(s) }}
-                </a>
-              </div>
-            </v-card-text>
-
-            <v-divider></v-divider>
-
-            <v-card-actions>
-              <v-spacer></v-spacer>
-              <v-btn color="primary" text @click="dialog_create_project = false">
-                {{$t("close")}}
-              </v-btn>
-            </v-card-actions>
-          </v-card>
-        </v-dialog>
-      </div>
-    </template>
+    <v-dialog v-model="dialog_create_project" max-width="560" scrollable content-class="page-dialog">
+      <v-card class="page-card">
+        <div class="page-dialog-head">
+          <div class="page-dialog-title">{{$t("create_project")}}</div>
+          <v-btn icon small @click="dialog_create_project = false" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+        </div>
+        <div class="page-dialog-body">
+          <p class="page-dialog-help">{{$t("select_project_type")}}</p>
+          <div class="projects-types">
+            <button v-for="s in schemas" :key="s.uid" type="button" class="projects-type" @click="createProject(s.uid)">
+              <img v-if="schemaIcon(s.uid)" :src="schemaIcon(s.uid)" alt="">
+              <v-icon v-else>mdi-file-tree</v-icon>
+              <span>{{ getSchemaLabel(s) }}</span>
+            </button>
+          </div>
+        </div>
+      </v-card>
+    </v-dialog>
 
 
     <template class="import-project">
       <div class="text-center">
         <v-dialog
           v-model="dialog_import_project"
-          width="520"
+          max-width="520"
+          scrollable
+          content-class="page-dialog"
           :key="dialog_import_project_key"
           :persistent="import_project_loading"
           @click:outside="onImportDialogOutsideClick"
         >
-          <v-card>
-            <v-card-title class="text-h5 grey lighten-2">
+          <v-card class="page-card">
+            <div class="page-dialog-head">
+              <div class="page-dialog-title">
               <span v-if="import_dialog_step === 'conflict'">{{$t("import_project_idno_conflict_title")}}</span>
               <span v-else>{{$t("import_project")}}</span>
-            </v-card-title>
+              </div>
+              <v-btn icon small @click="closeImportDialog" :disabled="import_project_loading" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+            </div>
 
-            <v-card-text style="min-height:200px;">
+            <div class="page-dialog-body">
               <div v-if="import_dialog_step === 'conflict'" class="pt-2">
                 <p>
                   {{$t("import_project_idno_conflict_message_prefix")}}
@@ -550,18 +428,17 @@
                     target="_blank"
                     rel="noopener noreferrer">{{import_conflict_package_idno}}</a><span v-else>{{import_conflict_package_idno}}</span>{{$t("import_project_idno_conflict_message_suffix")}}
                 </p>
-                <p class="mb-0">{{$t("import_project_idno_conflict_study_idno_note", {idno: import_conflict_package_idno})}}</p>
+                <p style="margin-bottom: 0;">{{$t("import_project_idno_conflict_study_idno_note", {idno: import_conflict_package_idno})}}</p>
               </div>
 
               <template v-else>
-                <div class="mb-2">
-                  <div class="pb-1">{{$t("select_project_type")}}</div>
+                <div class="page-dialog-section">
+                  <div class="page-dialog-label">{{$t("select_project_type")}}</div>
                   <v-select
                       :items="ProjectTypes"
                       label=""
                       item-text="text"
                       item-value="value"
-                      label=""
                       persistent-hint
                       return-object
                       dense
@@ -570,8 +447,8 @@
                       :disabled="import_project_loading"
                   ></v-select>
                 </div>
-                <div class="mb-2">
-                  <div class="pb-1">
+                <div class="page-dialog-section">
+                  <div class="page-dialog-label">
                   {{$t("upload_file")}}
                     <?php /*
                     <span><button type="button" class="btn btn-sm btn-link" @click="upload_type='file'">Upload file</button></span>
@@ -602,44 +479,41 @@
                 </div>
               </template>
 
-              <div v-if="import_project_loading" class="mb-2 mt-3">
+              <div v-if="import_project_loading" style="margin: 12px 0 8px;">
                 <v-progress-linear
                   :indeterminate="!import_upload_show_progress"
                   :value="import_upload_show_progress ? import_upload_percent : 0"
                   color="primary"
                 ></v-progress-linear>
-                <div class="caption mt-1" v-if="import_status_message">{{import_status_message}}</div>
+                <div class="caption" style="margin-top: 4px;" v-if="import_status_message">{{import_status_message}}</div>
               </div>
 
               <div v-if="import_file_errors">
-                <div class="mb-2 text-color-danger text-danger">
-                  <div class="pb-1">{{$t("failed")}}</div>
+                <div class="page-dialog-note is-error">
+                  <strong>{{$t("failed")}}</strong>
                   <div>{{formatImportError(import_file_errors)}}</div>
                 </div>
               </div>
-            </v-card-text>
+            </div>
 
-            <v-divider></v-divider>
-
-            <v-card-actions>
-              <v-spacer></v-spacer>
+            <div class="page-dialog-actions">
               <template v-if="import_dialog_step === 'conflict'">
-                <v-btn color="secondary" text @click="cancelImportConflict" :disabled="import_project_loading">
-                  {{$t("close")}}
+                <v-btn class="page-btn" small outlined @click="cancelImportConflict" :disabled="import_project_loading">
+                  {{$t("cancel")}}
                 </v-btn>
-                <v-btn color="primary" text @click="importProjectAnyway" :loading="import_project_loading" :disabled="import_project_loading">
+                <v-btn class="page-btn page-btn-primary" small depressed color="primary" @click="importProjectAnyway" :loading="import_project_loading" :disabled="import_project_loading">
                   {{$t("import")}}
                 </v-btn>
               </template>
               <template v-else>
-                <v-btn color="secondary" text @click="closeImportDialog" :disabled="import_project_loading">
-                  {{$t("close")}}
+                <v-btn class="page-btn" small outlined @click="closeImportDialog" :disabled="import_project_loading">
+                  {{$t("cancel")}}
                 </v-btn>
-                <v-btn color="primary" text @click="importProject" :loading="import_project_loading" :disabled="!this.import_file || this.import_project_loading">
+                <v-btn class="page-btn page-btn-primary" small depressed color="primary" @click="importProject" :loading="import_project_loading" :disabled="!this.import_file || this.import_project_loading">
                   {{$t("import")}}
                 </v-btn>
               </template>
-            </v-card-actions>
+            </div>
           </v-card>
         </v-dialog>
       </div>
@@ -649,52 +523,57 @@
     <template>
       <v-menu
         v-model="show_project_menu"
-        :position-x="menu_x-150"
+        :position-x="menu_x"
         :position-y="menu_y"
         absolute
-        offset-y
+        left
       >
 
-        <v-list>          
-          <v-list-item>
-            <v-list-item-title @click="ShareProject(menu_active_project_id)"><v-btn text>{{$t('share')}}</v-btn></v-list-item-title>
-          </v-list-item>          
-          <v-list-item>
-            <v-list-item-title @click="addProjectToCollection(menu_active_project_id)"><v-btn text>{{$t('add_to_collection')}}</v-btn></v-list-item-title>
+        <v-list dense class="datafiles-menu">
+          <v-list-item @click="ShareProject(menu_active_project_id)">
+            <v-list-item-icon><v-icon small>mdi-share-variant-outline</v-icon></v-list-item-icon>
+            <v-list-item-title>{{$t('share')}}</v-list-item-title>
           </v-list-item>
-          <v-list-item>
-            <v-list-item-title @click="show_project_menu = false; manageProjectTags(menu_active_project_id)"><v-btn text>{{$t('tags')}}</v-btn></v-list-item-title>
+          <v-list-item @click="viewAccessPermissions(menu_active_project_id)">
+            <v-list-item-icon><v-icon small>mdi-account-key-outline</v-icon></v-list-item-icon>
+            <v-list-item-title>{{$t('view_access')}}</v-list-item-title>
           </v-list-item>
-          <v-list-item>
-            <v-list-item-title @click="viewAccessPermissions(menu_active_project_id)"><v-btn text>{{$t('view_access')}}</v-btn></v-list-item-title>
+          <v-list-item @click="transferOwnership(menu_active_project_id)">
+            <v-list-item-icon><v-icon small>mdi-account-switch-outline</v-icon></v-list-item-icon>
+            <v-list-item-title>{{$t('transfer_ownership')}}</v-list-item-title>
           </v-list-item>
-
-          <v-list-item>
-            <v-list-item-title @click="createProjectRevision(menu_active_project_id)"><v-btn text>{{$t('Create version')}}</v-btn></v-list-item-title>
+          <v-divider class="my-1"></v-divider>
+          <v-list-item @click="addProjectToCollection(menu_active_project_id)">
+            <v-list-item-icon><v-icon small>mdi-folder-plus-outline</v-icon></v-list-item-icon>
+            <v-list-item-title>{{$t('add_to_collection')}}</v-list-item-title>
           </v-list-item>
-
-          <v-list-item>
-            <v-list-item-title @click="duplicateProject(menu_active_project_id)"><v-btn text>{{$t('duplicate_project')}}</v-btn></v-list-item-title>
+          <v-list-item @click="manageProjectTags(menu_active_project_id)">
+            <v-list-item-icon><v-icon small>mdi-tag-outline</v-icon></v-list-item-icon>
+            <v-list-item-title>{{$t('tags')}}</v-list-item-title>
           </v-list-item>
-
-          <v-list-item>
-            <v-list-item-title @click="transferOwnership(menu_active_project_id)" ><v-btn text>{{$t('transfer_ownership')}}</v-btn></v-list-item-title>
+          <v-divider class="my-1"></v-divider>
+          <v-list-item @click="createProjectRevision(menu_active_project_id)">
+            <v-list-item-icon><v-icon small>mdi-source-branch</v-icon></v-list-item-icon>
+            <v-list-item-title>{{$t('create_version')}}</v-list-item-title>
           </v-list-item>
-          
-          <v-list-item>
-            <v-list-item-title @click="DeleteProject(menu_active_project_id)"><v-btn text>{{$t('delete')}}</v-btn></v-list-item-title>
+          <v-list-item @click="duplicateProject(menu_active_project_id)">
+            <v-list-item-icon><v-icon small>mdi-content-copy</v-icon></v-list-item-icon>
+            <v-list-item-title>{{$t('duplicate_project')}}</v-list-item-title>
           </v-list-item>
-
-          <v-divider></v-divider>
-          
-          <v-list-item>
-            <v-list-item-title @click="ExportProjectJSON(menu_active_project_id)"><v-btn text>{{$t('export_json')}}</v-btn></v-list-item-title>
+          <v-divider class="my-1"></v-divider>
+          <v-list-item @click="ExportProjectJSON(menu_active_project_id)">
+            <v-list-item-icon><v-icon small>mdi-code-json</v-icon></v-list-item-icon>
+            <v-list-item-title>{{$t('export_json')}}</v-list-item-title>
           </v-list-item>
-
-          <v-list-item>
-            <v-list-item-title @click="ExportProjectPackage(menu_active_project_id)"><v-btn text>{{$t('export_package_zip')}}</v-btn></v-list-item-title>
+          <v-list-item @click="ExportProjectPackage(menu_active_project_id)">
+            <v-list-item-icon><v-icon small>mdi-folder-zip-outline</v-icon></v-list-item-icon>
+            <v-list-item-title>{{$t('export_package_zip')}}</v-list-item-title>
           </v-list-item>
-
+          <v-divider class="my-1"></v-divider>
+          <v-list-item class="datafiles-menu-danger" @click="DeleteProject(menu_active_project_id)">
+            <v-list-item-icon><v-icon small>mdi-delete-outline</v-icon></v-list-item-icon>
+            <v-list-item-title>{{$t('delete')}}</v-list-item-title>
+          </v-list-item>
         </v-list>
       </v-menu>
     </template>
@@ -731,13 +610,18 @@
     echo $this->load->view("vue/vue-global-eventbus.js", null, true);
     echo $this->load->view("vue/vue-alert-dialog-component.js", null, true);
     echo $this->load->view("vue/vue-confirm-dialog-component.js", null, true);
+    echo $this->load->view("metadata_editor/vue-page-confirm-component.js", null, true);
+    echo $this->load->view("metadata_editor/vue-toast-component.js", null, true);
+    echo $this->load->view("project/user-initials.js", null, true);
+    echo $this->load->view("project/short-date.js", null, true);
     echo $this->load->view("project/vue-project-share-component.js", null, true);
     echo $this->load->view("project/vue-collection-remove-component.js", null, true);
     echo $this->load->view("project/vue-project-tags-manage-dialog-component.js", null, true);
+    echo $this->load->view("project/collection-tree-search.js", null, true);
     echo $this->load->view("project/vue-collection-share-component.js", null, true);
     echo $this->load->view("project/vue-project-access-component.js", null, true);
     echo $this->load->view("project/vue-transfer-ownership-component.js", null, true);
-    echo $this->load->view("editor_common/main-navigation-tabs-component.js", null, true);
+    echo $this->load->view("editor_common/global-sidebar-component.js", null, true);
     echo $this->load->view("metadata_editor/vue-login-component.js", null, true);
     echo $this->load->view("editor_common/global-site-header-component.js", null, true);
     echo $this->load->view("project/vue-create-revision-component.js", null, true);
@@ -803,24 +687,18 @@
 
     const momentMixin = {
       methods: {
+          // the API sends dates with their time zone; they are shown in the user's own
           momentDate(date) {
-            let utc_date = moment(date, "YYYY-MM-DD HH:mm:ss").toDate();
-            return moment.utc(utc_date).format("YYYY-MM-DD");
+            return moment(date).format("YYYY-MM-DD");
           },
           momentDateLong(date) {
-            let utc_date = moment(date, "YYYY-MM-DD HH:mm:ss").toDate();
-            return moment.utc(utc_date).format("YYYY-MM-DD HH:mm:ss");
+            return moment(date).format("YYYY-MM-DD HH:mm:ss");
           },
           momentShortDate(date) {
-            let utc_date = moment(date, "YYYY-MM-DD HH:mm:ss").toDate();
-            let year = moment.utc(utc_date).format("YYYY");
-            let current_year = moment.utc().format("YYYY");
-
-            if (year == current_year) {
-              return moment.utc(utc_date).format("MMM DD");
-            } else {
-              return moment.utc(utc_date).format("MMM DD, YYYY");
-            }
+            return shortDate(moment(date), this.$t.bind(this));
+          },
+          momentDateTime(date) {
+            return moment(date).format("MMM D, YYYY, h:mm A");
           },
           momentAgo(date) {
             let utc_date = moment(date, "YYYY-MM-DD HH:mm:ss").toDate();
@@ -846,13 +724,14 @@
         projects: [],
         project_size_info:[],
         selected_projects: [],
-        select_all_projects: false,
         is_loading: false,
         loading_status: null,
         form_errors: [],
         facets: [],
-        facet_panel: [0,1,2,3,4,5],
+        facet_menu: null, // key of the open filter menu
         collection_search: '',
+        collection_tree_search: '', // collection_search, applied after a short pause in typing
+        collection_tree_open: [],
         exclude_collections_filter: false,
         dialog_user_filter: false,
         dialog_tag_filter: false,
@@ -929,6 +808,12 @@
         //this.ReadFilterQS();        
       },
       computed: {
+        // how many projects on this page are ticked: 'all', 'some' or 'none'
+        pageSelection: function() {
+          const projects = this.Projects || [];
+          const count = projects.filter(project => this.selected_projects.indexOf(project.id) !== -1).length;
+          return count === 0 ? 'none' : (count === projects.length ? 'all' : 'some');
+        },
         Title() {
           return 'title';
         },
@@ -994,12 +879,58 @@
         },
         SearchFiltersQuerystring() {
           return jQuery.param(this.search_filters);
+        },
+        // the toolbar filters: ownership has its own tabs
+        filterFacets() {
+          return _.omit(this.facets, 'ownership');
+        },
+        ownershipTabs() {
+          return [
+            {value: '', text: this.$t('all_projects')},
+            {value: 'self', text: this.$t('my_projects')},
+            {value: 'shared', text: this.$t('shared_with_me')}
+          ];
+        },
+        ownership() {
+          return (this.search_filters.ownership || [])[0] || '';
+        },
+        // collection id => "Regions / Africa East / Health", from the tree of the collection filter
+        collectionPaths() {
+          const paths = {};
+          const visit = function(items, parent) {
+            (items || []).forEach(item => {
+              paths[item.id] = parent + item.title;
+              visit(item.items, paths[item.id] + ' / ');
+            });
+          };
+          visit(this.facets.collection, '');
+          return paths;
+        },
+        // one item per selected filter value, for the chips under the toolbar
+        activeFilters() {
+          const active = [];
+          Object.keys(this.filterFacets).forEach(key => {
+            const label = key === 'collection' && this.exclude_collections_filter ? this.$t('collections_excluded') : this.$t(key);
+            this.facetSelected(key).forEach((id, index) => {
+              const name = this.getFacetTitleById(key, id);
+              const path = key === 'collection' ? this.collectionPath({id: id, title: name}) : name;
+              active.push({key: key, id: id, index: index, text: label + ': ' + name, title: label + ': ' + path});
+            });
+          });
+          return active;
+        },
+        sortLabel() {
+          const option = this.sort_by_options.find(x => x.value === this.sort_by);
+          return option ? option.text.trim() : '';
         }
       },
 
       watch: {
         SearchFiltersQuerystring: function(new_, old_) {
             this.search();
+        },
+        collection_search: function() {
+          this.applyCollectionSearch();
         },
         sort_by: function(new_, old_) {
             this.search();
@@ -1021,6 +952,11 @@
         }
       },
       methods: {
+        // "v1.2.0 · 3 versions"; the list comes newest first
+        versionsLabel: function(versions) {
+          const count = versions.length === 1 ? this.$t('versions_count_one') : this.$t('versions_count', { count: versions.length });
+          return 'v' + versions[0].version_number + ' · ' + count;
+        },
         toggleRevisions: function(project_id) {
           let project = this.Projects.find(x => x.id == project_id);
           if (project) {
@@ -1074,8 +1010,9 @@
         showProjectMenu (e, projectId) {
           e.preventDefault()
           this.show_project_menu = false
-          this.menu_x = e.clientX
-          this.menu_y = e.clientY
+          const button = e.currentTarget.getBoundingClientRect()
+          this.menu_x = button.right
+          this.menu_y = button.bottom
           this.menu_active_project_id = projectId          
           this.$nextTick(() => {
             this.show_project_menu = true
@@ -1192,6 +1129,11 @@
             }
           }
 
+          // older links can have both: that is the "All projects" tab
+          if (search_filters.ownership && search_filters.ownership.length > 1) {
+            search_filters.ownership = [];
+          }
+
           //apply filters
           for(f=0;f<Object.keys(search_filters).length;f++){
             let filter_name=Object.keys(search_filters)[f];
@@ -1226,10 +1168,9 @@
           this.loadProjects();
         },
         clearSearch: function() {
-          var self = this;
-          setTimeout(function() {
-            self.search()
-          }, 1000)
+          clearTimeout(this.search_debounce_timer);
+          this.search_keywords = '';
+          this.search();
         },
         onSearchInput: function() {
           // Show immediate feedback that search is being prepared
@@ -1259,7 +1200,7 @@
           }
 
           if (facet) {
-            return facet.title;
+            return this.facetLabel(facet_name, facet);
           }
 
           return facet_id;
@@ -1381,6 +1322,18 @@
                 throw new Error(response.data);
               }
 
+              // the last project on this page is gone: show the page before it
+              if (!response.data.projects.length && response.data.total > 0 && vm.pagination_page > 1) {
+                vm.pagination_page = Math.min(vm.pagination_page - 1, Math.ceil(response.data.total / response.data.limit));
+                return vm.loadProjects();
+              }
+
+              // keep the version lists that are open
+              const open_versions = ((vm.projects && vm.projects.projects) || []).filter(x => x.versions_show).map(x => x.id);
+              response.data.projects.forEach(function(project) {
+                project.versions_show = open_versions.indexOf(project.id) !== -1;
+              });
+
               vm.projects = response.data;
               vm.pagination_page = vm.PaginationCurrentPage;
               
@@ -1446,6 +1399,20 @@
           };
           this.dialog_transfer_ownership = true;
         },
+        transferSelectedProjects: async function() {
+          if (this.selected_projects.length == 0) {
+            await this.$alert(this.$t("select_atleast_one_project"), { color: 'warning' });
+            return false;
+          }
+          this.dialog_transfer_ownership_options = {
+            'projects': this.selected_projects.slice()
+          };
+          this.dialog_transfer_ownership = true;
+        },
+        onOwnershipTransferred: function() {
+          this.selected_projects = [];
+          this.search();
+        },
         ExportProjectPackage: function(id) {
           let url = CI.site_url + '/api/packager/download_zip/' + id + '/1';
           window.open(url, '_blank');
@@ -1483,7 +1450,13 @@
           }
         },
         DeleteProject: async function(id) {
-          let confirmed = await this.$confirm(this.$t("confirm_delete"));
+          let project = this.Projects.find(x => x.id == id);
+          let confirmed = await PageConfirm.ask({
+            title: this.$t('delete_project'),
+            message: this.$t('confirm_delete_project', { title: (project && project.title) || this.$t('untitled') }),
+            confirmLabel: this.$t('delete'),
+            danger: true
+          });
           if (!confirmed) {
             return false;
           }
@@ -1502,8 +1475,13 @@
             });
           }
         },
-        DeleteProjectRevision: async function(id) {
-          let confirmed = await this.$confirm(this.$t("confirm_delete"));
+        DeleteProjectRevision: async function(revision) {
+          let confirmed = await PageConfirm.ask({
+            title: this.$t('delete_version'),
+            message: this.$t('confirm_delete_version', { version: 'v' + revision.version_number }),
+            confirmLabel: this.$t('delete'),
+            danger: true
+          });
           if (!confirmed) {
             return false;
           }
@@ -1511,7 +1489,7 @@
           vm = this;
           let url = CI.site_url + '/api/versions/delete_by_id';
           let options = {
-            id: id
+            id: revision.id
           };
 
           try {
@@ -1563,20 +1541,62 @@
           return schema.display_name || schema.title || schema.uid || (this.$te && this.$te('unknown') ? this.$t('unknown') : 'Unknown');
         },
         PaginatePage: function(page) {
+          window.scrollTo(0, 0);
           this.loadProjects();
         },
         removeFilter: function(filter_type, value_idx) {
          this.$delete(this.search_filters[filter_type], value_idx);
         },
-        getFilterChipColor: function(filter_type) {
-          const colorMap = {
-            'collection': '#c6d4ff',
-            'type': '#b0bec5',
-            'ownership': '#98d7c2',
-            'users_filter': '#68bbe3',
-            'tags': '#a5d6a7'
-          };
-          return colorMap[filter_type] || '#526bc7';
+        clearFacet: function(facet_key) {
+          this.search_filters[facet_key] = [];
+          if (facet_key === 'collection') {
+            this.exclude_collections_filter = false;
+          }
+        },
+        clearFilters: function() {
+          Object.keys(this.filterFacets).forEach(key => this.clearFacet(key));
+        },
+        showOwnership: function(value) {
+          this.clearSelection();
+          Vue.set(this.search_filters, 'ownership', value ? [value] : []);
+        },
+        facetSelected: function(facet_key) {
+          return this.search_filters[facet_key] || [];
+        },
+        facetLabel: function(facet_key, facet) {
+          if (facet_key === 'type') {
+            return this.typeLabel(facet.id);
+          }
+          return facet.title;
+        },
+        applyCollectionSearch: _.debounce(function() {
+          this.collection_tree_search = (this.collection_search || '').trim();
+          this.collection_tree_open = collectionBranchesWithMatches(this.facets.collection, this.collection_tree_search);
+        }, 250),
+        typeLabel: function(type) {
+          if (this.$te(type)) {
+            return this.$t(type);
+          }
+          return this.data_types[this.canonicalSchemaForType(type)] || type;
+        },
+        // "Shared with amina khalil (Editor), john (Viewer) +2 more"
+        collaboratorsTitle: function(project) {
+          const labels = {view: 'role_viewer', edit: 'role_editor', admin: 'role_admin'};
+          const people = project.collaborators;
+          const names = people.users.map(user => user.display_name + (labels[user.permissions] ? ' (' + this.$t(labels[user.permissions]) + ')' : ''));
+          const more = people.total - people.users.length;
+          return this.$t('shared_with_people', {names: names.join(', ')}) + (more > 0 ? ' +' + more + ' ' + this.$t('more') : '');
+        },
+        userInitials: userInitials,
+        // the name only, for a collection that is not in the user's tree
+        collectionPath: function(collection) {
+          return this.collectionPaths[collection.id] || collection.title;
+        },
+        hasChips: function(project) {
+          return ['versions', 'collections', 'tags'].some(key => project[key] && project[key].length > 0);
+        },
+        clearSelection: function() {
+          this.selected_projects = [];
         },
         onApplyUserFilter: function(selected_users) {
             if (!this.facets.users_filter) {
@@ -1591,7 +1611,7 @@
                 if (!this.facets.users_filter.find(u => u.id === user.id)) {
                     this.facets.users_filter.push({
                         id: user.id,
-                        title: user.username
+                        title: userLabel(user)
                     });
                 }
                 
@@ -1601,6 +1621,7 @@
             });
         },
         openUserFilterDialog: function() {
+            this.facet_menu = null;
             this.dialog_user_filter = true;
         },
         onApplyTagFilter: function(selected_tags) {
@@ -1624,6 +1645,7 @@
             this.search();
         },
         openTagFilterDialog: function() {
+            this.facet_menu = null;
             this.dialog_tag_filter = true;
         },
         getUsersList: async function() {
@@ -1677,13 +1699,11 @@
 
           throw new Error(response);
         },                
-        toggleProjectSelection: function() {
-          this.selected_projects = [];
-          if (this.select_all_projects == true) {
-            for (i = 0; i < this.Projects.length; i++) {
-              this.selected_projects.push(this.Projects[i].id);
-            }
-          }
+        // the header checkbox: projects ticked on other pages stay ticked
+        toggleProjectSelection: function(checked) {
+          const page_ids = this.Projects.map(project => project.id);
+          const others = this.selected_projects.filter(id => page_ids.indexOf(id) === -1);
+          this.selected_projects = checked ? others.concat(page_ids) : others;
         },
         toggleProjectDetails: function(project_id) {
           let idx = this.collapsible_list.indexOf(project_id);
@@ -1731,7 +1751,7 @@
 
           this.dialog_manage_collections_options = {
             'project_id': project_id,
-            'collections': project.collections
+            'collections': project.collections.map(collection => Object.assign({}, collection, {path: this.collectionPath(collection)}))
           };
           this.dialog_manage_collections = true;
         },

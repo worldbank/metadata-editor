@@ -182,49 +182,6 @@
                     "type": "section",
                     "items": [
                         {
-                            "key": "description.idno",
-                            "type": "string",
-                            "title": "Primary ID",
-                            "rules": [],
-                            "help_text": "The \"Primary ID\" (also referred to as IDNO) is a unique identification number used to identify the study (geographic dataset or service). A unique identifier is required for cataloguing purpose, so this element is declared as \"Required\". The identifier will allow users to cite the study properly. The identifier must be unique within the catalog. Ideally, it should also be globally unique; the recommended option is to obtain a Digital Object Identifier (DOI) for the study. Alternatively, the \"Primary ID\" can be constructed by an organization using a consistent scheme. The identifier should not contain blank spaces.",
-                            "is_required": true,
-                            "display_type": "text"
-                        },
-                        {
-                            "key": "description.language",
-                            "type": "string",
-                            "title": "Language",
-                            "help_text": "Main language used in the metadata description.",
-                            "display_type": "text"
-                        },
-                        {
-                            "key": "description.characterSet",
-                            "title": "Character set",
-                            "type": "section",
-                            "items": [
-                                {
-                                    "key": "description.characterSet.codeListValue",
-                                    "type": "string",
-                                    "title": "Characterset code",
-                                    "display_type": "text"
-                                },
-                                {
-                                    "key": "description.characterSet.codeList",
-                                    "type": "string",
-                                    "title": "Codelist used",
-                                    "display_type": "text"
-                                }
-                            ],
-                            "help_text": "The character set encoding used in the dataset."
-                        },
-                        {
-                            "key": "description.parentIdentifier",
-                            "type": "string",
-                            "title": "Parent identifier",
-                            "help_text": "A geographic data resource can be a subset of a larger dataset. For example, an aquatic species distribution map can be part of a data collection covering all species, or the 2010 population census dataset of a country can be part of a dataset that includes all population censuses for that country since 1900. In such case, the parent identifier metadata element can be used to identify this higher-level resource. As for the fileIdentifier, the parentIdentifier must be a unique identifier persistent in time. In a data catalog, a parentIdentifier will allow the user to move from one dataset to another. The parentIdentifier is generally applied to datasets, although it may in some cases be used in data services descriptions.",
-                            "display_type": "text"
-                        },
-                        {
                             "key": "description.hierarchyLevel",
                             "type": "string",
                             "title": "Hierarchy level",
@@ -329,6 +286,49 @@
                             ],
                             "is_recommended": true,
                             "display_type": "dropdown"
+                        },
+                        {
+                            "key": "description.idno",
+                            "type": "string",
+                            "title": "Primary ID",
+                            "rules": [],
+                            "help_text": "The \"Primary ID\" (also referred to as IDNO) is a unique identification number used to identify the study (geographic dataset or service). A unique identifier is required for cataloguing purpose, so this element is declared as \"Required\". The identifier will allow users to cite the study properly. The identifier must be unique within the catalog. Ideally, it should also be globally unique; the recommended option is to obtain a Digital Object Identifier (DOI) for the study. Alternatively, the \"Primary ID\" can be constructed by an organization using a consistent scheme. The identifier should not contain blank spaces.",
+                            "is_required": true,
+                            "display_type": "text"
+                        },
+                        {
+                            "key": "description.language",
+                            "type": "string",
+                            "title": "Language",
+                            "help_text": "Main language used in the metadata description.",
+                            "display_type": "text"
+                        },
+                        {
+                            "key": "description.characterSet",
+                            "title": "Character set",
+                            "type": "section",
+                            "items": [
+                                {
+                                    "key": "description.characterSet.codeListValue",
+                                    "type": "string",
+                                    "title": "Characterset code",
+                                    "display_type": "text"
+                                },
+                                {
+                                    "key": "description.characterSet.codeList",
+                                    "type": "string",
+                                    "title": "Codelist used",
+                                    "display_type": "text"
+                                }
+                            ],
+                            "help_text": "The character set encoding used in the dataset."
+                        },
+                        {
+                            "key": "description.parentIdentifier",
+                            "type": "string",
+                            "title": "Parent identifier",
+                            "help_text": "A geographic data resource can be a subset of a larger dataset. For example, an aquatic species distribution map can be part of a data collection covering all species, or the 2010 population census dataset of a country can be part of a dataset that includes all population censuses for that country since 1900. In such case, the parent identifier metadata element can be used to identify this higher-level resource. As for the fileIdentifier, the parentIdentifier must be a unique identifier persistent in time. In a data catalog, a parentIdentifier will allow the user to move from one dataset to another. The parentIdentifier is generally applied to datasets, although it may in some cases be used in data services descriptions.",
+                            "display_type": "text"
                         },
                         {
                             "key": "description.hierarchyLevelName",

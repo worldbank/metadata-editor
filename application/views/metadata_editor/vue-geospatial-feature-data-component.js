@@ -238,10 +238,13 @@ Vue.component('geospatial-feature-data', {
         <div class="geospatial-feature-data-component h-100 m-3" v-if="feature">
             <v-row>
                 <v-col cols="12">
-                    <v-card>
-                        <v-card-title>
-                            {{$t('Data')}} - {{feature.name || feature.file_name || $t('unnamed_feature')}}
-                        </v-card-title>
+                    <v-card class="page-card">
+                        <div class="page-card-head">
+                            <div>
+                                <h5 class="page-card-title">{{feature.name || feature.file_name || $t('unnamed_feature')}}</h5>
+                                <div class="page-card-sub">{{$t('Data')}}</div>
+                            </div>
+                        </div>
                         
                         <v-card-text>
                             <v-row v-if="data_loading_dialog">
@@ -264,9 +267,10 @@ Vue.component('geospatial-feature-data', {
 
                             <v-row v-else-if="!feature_data.records || feature_data.records.length === 0">
                                 <v-col cols="12" class="text-center">
-                                    <v-alert type="info">
-                                        {{$t('No data available')}}
-                                    </v-alert>
+                                    <div class="page-empty-state">
+                                        <v-icon size="40">mdi-table-off</v-icon>
+                                        <div>{{$t('No data available')}}</div>
+                                    </div>
                                 </v-col>
                             </v-row>
 

@@ -322,13 +322,14 @@ class Data_structure_model extends CI_Model {
 	}
 
 	/**
-	 * Apply optional text search and status filter to the active query (data_structures or alias).
+	 * Apply optional text search, status, and agency filter to the active query (data_structures or alias).
 	 *
 	 * @param string    $alias  Table alias with dot, e.g. 'ds.' or '' for no prefix
 	 * @param string    $search Substring match across identity fields
 	 * @param int|null  $status Exact status code, or null to ignore
+	 * @param string    $agency Exact agency filter, or empty to ignore
 	 */
-	private function _apply_structure_catalog_filters($alias, $search, $status)
+	private function _apply_structure_catalog_filters($alias, $search, $status, $agency = '')
 	{
 		$prefix = $alias === '' ? '' : rtrim((string) $alias, '.') . '.';
 		$search = trim((string) $search);
@@ -349,17 +350,107 @@ class Data_structure_model extends CI_Model {
 		if ($status !== null) {
 			$this->db->where($prefix . 'status', (int) $status);
 		}
+		$agency = trim((string) $agency);
+		if ($agency !== '') {
+			$this->db->where($prefix . 'agency', $agency);
+		}
+	}
+
+	/**
+	 * Apply whitelisted ORDER BY clause for catalogue queries.
+	 *
+	 * @param string $sortBy
+	 * @param string $sortOrder
+	 * @param string $alias
+	 * @param bool   $byFamily
+	 */
+	private function _apply_structure_catalog_sort($sortBy, $sortOrder, $alias = '', $byFamily = false)
+	{
+		$p = $alias === '' ? '' : rtrim((string) $alias, '.') . '.';
+		$dir = strtoupper(trim((string) $sortOrder)) === 'DESC' ? 'DESC' : 'ASC';
+		$key = strtolower(trim((string) $sortBy));
+
+		switch ($key) {
+			case 'title':
+				$this->db->order_by("COALESCE(NULLIF({$p}title, ''), {$p}name) {$dir}", '', false);
+				$this->db->order_by($p . 'id', 'ASC');
+				return;
+			case 'name':
+				$this->db->order_by($p . 'name', $dir);
+				$this->db->order_by($p . 'id', 'ASC');
+				return;
+			case 'agency':
+				$this->db->order_by($p . 'agency', $dir);
+				$this->db->order_by($p . 'name', 'ASC');
+				return;
+			case 'status':
+				$this->db->order_by($p . 'status', $dir);
+				$this->db->order_by($p . 'name', 'ASC');
+				return;
+			case 'modified':
+			case 'updated':
+				$this->db->order_by("COALESCE({$p}updated, {$p}created) {$dir}", '', false);
+				$this->db->order_by($p . 'id', $dir);
+				return;
+			case 'created':
+				$this->db->order_by($p . 'created', $dir);
+				$this->db->order_by($p . 'id', $dir);
+				return;
+			case 'projects':
+			case 'projects_count':
+				if ($byFamily) {
+					$expr = "(SELECT COUNT(*) FROM editor_project_dsd ep_s INNER JOIN data_structures v_s ON v_s.id = ep_s.data_structure_id WHERE v_s.pid = {$p}id)";
+				} else {
+					$expr = "(SELECT COUNT(*) FROM editor_project_dsd ep_s WHERE ep_s.data_structure_id = {$p}id)";
+				}
+				$this->db->order_by("{$expr} {$dir}", '', false);
+				$this->db->order_by($p . 'name', 'ASC');
+				return;
+		}
+
+		$this->db->order_by($p . 'agency', 'ASC');
+		$this->db->order_by($p . 'name', 'ASC');
+		if (!$byFamily) {
+			$this->db->order_by($p . 'version_seq', 'ASC');
+			$this->db->order_by($p . 'id', 'ASC');
+		}
+	}
+
+	/**
+	 * Return sorted distinct non-empty agency names for data structure families.
+	 *
+	 * @return array
+	 */
+	public function get_agencies()
+	{
+		$this->db->distinct();
+		$this->db->select('agency');
+		$this->db->from('data_structures');
+		$this->db->where('id = pid', null, false);
+		$this->db->where('agency IS NOT NULL', null, false);
+		$this->db->where("TRIM(agency) != ''", null, false);
+		$this->db->order_by('agency', 'ASC');
+		$_r = $this->db->get();
+		$rows = $_r ? $_r->result_array() : [];
+		$out = [];
+		foreach ($rows as $r) {
+			$out[] = (string) $r['agency'];
+		}
+		return $out;
 	}
 
 	/**
 	 * Paginated catalogue list (family rows by default; flat = one row per version).
 	 *
 	 * @param array $options {
-	 *     @var int         $page      1-based page
-	 *     @var int         $per_page  clamped 1–200 (default 50)
-	 *     @var string      $search    optional LIKE across name, title, agency, idno, version, description, notes; numeric = id
-	 *     @var bool        $flat      when true, list all version rows instead of family heads
-	 *     @var int|null    $status    optional exact status filter
+	 *     @var int         $page       1-based page
+	 *     @var int         $per_page   clamped 1–200 (default 50)
+	 *     @var string      $search     optional LIKE across name, title, agency, idno, version, description, notes; numeric = id
+	 *     @var bool        $flat       when true, list all version rows instead of family heads
+	 *     @var int|null    $status     optional exact status filter
+	 *     @var string      $agency     optional exact agency filter
+	 *     @var string      $sort_by    optional sort key (title, name, agency, status, modified, updated, created, projects)
+	 *     @var string      $sort_order optional ASC or DESC
 	 * }
 	 * @return array{ rows: array, total: int, page: int, per_page: int }
 	 */
@@ -380,21 +471,24 @@ class Data_structure_model extends CI_Model {
 		if (array_key_exists('status', $options) && $options['status'] !== null && $options['status'] !== '' && $options['status'] !== false) {
 			$status = (int) $options['status'];
 		}
+		$agency = isset($options['agency']) ? (string) $options['agency'] : '';
+		$sortBy = isset($options['sort_by']) ? (string) $options['sort_by'] : '';
+		$sortOrder = isset($options['sort_order']) ? (string) $options['sort_order'] : 'ASC';
 
 		if ($flat) {
-			return $this->_get_structures_flat_paged($page, $perPage, $offset, $search, $status);
+			return $this->_get_structures_flat_paged($page, $perPage, $offset, $search, $status, $agency, $sortBy, $sortOrder);
 		}
 
-		return $this->_get_structures_collapsed_paged($page, $perPage, $offset, $search, $status);
+		return $this->_get_structures_collapsed_paged($page, $perPage, $offset, $search, $status, $agency, $sortBy, $sortOrder);
 	}
 
 	/**
 	 * @return array{ rows: array, total: int, page: int, per_page: int }
 	 */
-	private function _get_structures_flat_paged($page, $perPage, $offset, $search, $status)
+	private function _get_structures_flat_paged($page, $perPage, $offset, $search, $status, $agency = '', $sortBy = '', $sortOrder = 'ASC')
 	{
 		$this->db->from('data_structures');
-		$this->_apply_structure_catalog_filters('', $search, $status);
+		$this->_apply_structure_catalog_filters('', $search, $status, $agency);
 		$total = (int) $this->db->count_all_results();
 
 		$this->db->select(
@@ -402,11 +496,8 @@ class Data_structure_model extends CI_Model {
 			false
 		);
 		$this->db->from('data_structures');
-		$this->_apply_structure_catalog_filters('', $search, $status);
-		$this->db->order_by('agency', 'ASC');
-		$this->db->order_by('name', 'ASC');
-		$this->db->order_by('version_seq', 'ASC');
-		$this->db->order_by('id', 'ASC');
+		$this->_apply_structure_catalog_filters('', $search, $status, $agency);
+		$this->_apply_structure_catalog_sort($sortBy, $sortOrder, '', false);
 		$this->db->limit($perPage, $offset);
 		$_r = $this->db->get();
 		$rows = $_r ? $_r->result_array() : [];
@@ -422,11 +513,11 @@ class Data_structure_model extends CI_Model {
 	/**
 	 * @return array{ rows: array, total: int, page: int, per_page: int }
 	 */
-	private function _get_structures_collapsed_paged($page, $perPage, $offset, $search, $status)
+	private function _get_structures_collapsed_paged($page, $perPage, $offset, $search, $status, $agency = '', $sortBy = '', $sortOrder = 'ASC')
 	{
 		$this->db->from('data_structures ds');
 		$this->db->where('ds.id = ds.pid', null, false);
-		$this->_apply_structure_catalog_filters('ds', $search, $status);
+		$this->_apply_structure_catalog_filters('ds', $search, $status, $agency);
 		$total = (int) $this->db->count_all_results();
 
 		$this->db->select(
@@ -442,9 +533,8 @@ class Data_structure_model extends CI_Model {
 		);
 		$this->db->from('data_structures ds');
 		$this->db->where('ds.id = ds.pid', null, false);
-		$this->_apply_structure_catalog_filters('ds', $search, $status);
-		$this->db->order_by('ds.agency', 'ASC');
-		$this->db->order_by('ds.name', 'ASC');
+		$this->_apply_structure_catalog_filters('ds', $search, $status, $agency);
+		$this->_apply_structure_catalog_sort($sortBy, $sortOrder, 'ds', true);
 		$this->db->limit($perPage, $offset);
 		$_r = $this->db->get();
 		$rows = $_r ? $_r->result_array() : [];

@@ -62,7 +62,7 @@ ALTER TABLE editor_projects
 
 - **Only the migrator** reads `data_version` to decide what to run. Request handlers do not gate on it.
 - Each future layout change adds a step **N−1 → N** in `Project_data_migrator::steps()` and bumps `Editor_model::PROJECT_DATA_VERSION`.
-- Replaced the unreleased `variables_migrated` flag (migration `20261118000004_editor_projects_data_version`). Removed `enforce_variables_migration` / `check_variables_migrated()`.
+- Replaced the unreleased `variables_migrated` flag (migration `20261219100004_editor_projects_data_version`). Removed `enforce_variables_migration` / `check_variables_migrated()`.
 
 ### 3.2 Additive columns on `editor_variables`
 
@@ -712,7 +712,7 @@ Log directory: `{storage_path}/data-migrations/` (`data-migrations.jsonl`, `run-
 
 **Before production deploy (variables subsystem)**
 
-- [ ] Apply DB migration `20261118000004_editor_projects_data_version` (`php index.php cli/migrate/latest`).
+- [ ] Apply DB migration `20261219100004_editor_projects_data_version` (`php index.php cli/migrate/latest`).
 - [ ] Run `migrate_variables/pending` → 0 on staging/prod (dry-run first; maintenance window for `all`); spot-check export JSON/DDI before/after on representative projects.
 - [ ] Triage JSONL `failed` rows: `tables_not_empty` → `force` or manual cleanup; `VARIABLES_BLOB_DECODE_FAILED` (often truncated `MEDIUMTEXT` blob) → re-import data, not recoverable from DB.
 - [ ] Re-run `php tests/Scenarios/run.php` on staging; manual §14 rows for slices 3–8 and post-13 (G6–G8, G10, G11, C*, V*, F2).

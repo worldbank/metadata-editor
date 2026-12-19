@@ -341,10 +341,12 @@ class DDI_Writer
             'labl'=>$var['labl'],
             'imputation'=>$var['var_imputation'],
             'security'=>$var['var_security'],
-            'respUnit'=>$var['var_respunit'],            
+            'respUnit'=>Editor_variable_model::var_respunit_value($var),            
             'qstn.preQTxt'=>$var['var_qstn_preqtxt'],
             'qstn.qstnLit'=>$var['var_qstn_qstnlit'],
             'qstn.postQTxt'=>$var['var_qstn_postqtxt'],
+            'qstn.forward'=>$var['var_forward'],
+            'qstn.backward'=>$var['var_backward'],
             'qstn.ivuInstr'=>Editor_variable_model::var_qstn_ivulnstr_value($var),
 
             //'valrng'=>$var[''],//repeatable field - not supported
@@ -355,7 +357,8 @@ class DDI_Writer
             'notes'=>$var['var_notes'],
             'txt'=>$var['var_txt'],
             'codInstr'=>$var['var_codinstr'],
-            'concept'=>$var['var_concept']            
+            'concept'=>$var['var_concept'],
+            'derivation.drvdesc'=>$var['var_derivation']
         ]);
 
 

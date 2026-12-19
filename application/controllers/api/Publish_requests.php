@@ -245,8 +245,8 @@ class Publish_requests extends MY_REST_Controller
 			$this->load->library('Project_publish_ready');
 			$result = $this->project_publish_ready->ready_queue(array(
 				'catalog_id' => $this->int_query('catalog_id', 0),
-				'limit' => $this->int_query('limit', 50),
-				'offset' => $this->int_query('offset', 0),
+				'limit' => max(1, min(200, $this->int_query('limit', 50))),
+				'offset' => max(0, $this->int_query('offset', 0)),
 			));
 
 			$this->set_response(array(
@@ -269,8 +269,8 @@ class Publish_requests extends MY_REST_Controller
 			$this->load->library('Project_publish_ready');
 			$result = $this->project_publish_ready->queue_history(array(
 				'catalog_id' => $this->int_query('catalog_id', 0),
-				'limit' => $this->int_query('limit', 50),
-				'offset' => $this->int_query('offset', 0),
+				'limit' => max(1, min(200, $this->int_query('limit', 50))),
+				'offset' => max(0, $this->int_query('offset', 0)),
 			));
 
 			$this->set_response(array(

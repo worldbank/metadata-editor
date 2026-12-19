@@ -1172,27 +1172,31 @@ Vue.component('data-structure-csv-bootstrap', {
                 return 'error';
             }
             return 'grey';
+        },
+        roleBadgeClass: function (role) {
+            if (role && role.present) return 'is-default';
+            if (role && role.tier === 'required') return 'is-error';
+            if (role && role.tier === 'recommended') return 'is-draft';
+            return '';
         }
     },
     template: `
-        <div class="ds-csv-bootstrap-page">
-            <div class="d-flex align-center flex-wrap mb-3" style="gap:8px;">
-                <v-btn text small class="px-0" @click="goBackToEdit">
-                    <v-icon left small>mdi-arrow-left</v-icon>
-                    Back to edit
-                </v-btn>
-                <v-spacer></v-spacer>
-                <v-progress-circular v-if="structureLoading" indeterminate size="20" width="2" color="primary"></v-progress-circular>
+        <div class="ds-csv-bootstrap-page schemas-form-page codelists-edit-page">
+            <a href="#" class="members-back" @click.prevent="goBackToEdit">
+                <v-icon small>mdi-arrow-left</v-icon>Back to edit
+            </a>
+
+            <div class="projects-head">
+                <div class="d-flex align-center flex-wrap" style="gap: 10px;">
+                    <h1 class="projects-title">
+                        Import components from CSV
+                        <span v-if="pageSubtitle" class="members-collection" dir="auto">{{ pageSubtitle }}</span>
+                    </h1>
+                    <v-progress-circular v-if="structureLoading" indeterminate size="18" width="2" color="primary"></v-progress-circular>
+                </div>
             </div>
-            <v-card class="ds-csv-bootstrap">
-                <v-card-title class="d-flex flex-wrap align-center py-3">
-                    <v-icon left color="primary" large>mdi-file-delimited</v-icon>
-                    <div>
-                        <div class="text-h6">Import components from CSV</div>
-                        <div v-if="pageSubtitle" class="text-caption grey--text text--darken-1">{{ pageSubtitle }}</div>
-                    </div>
-                </v-card-title>
-                <v-divider></v-divider>
+
+            <v-card class="page-card schemas-section ds-csv-bootstrap">
                 <v-card-text class="pa-0">
                     <v-stepper v-model="wizardStep" alt-labels flat class="ds-csv-stepper">
                         <v-stepper-header>
@@ -1202,21 +1206,25 @@ Vue.component('data-structure-csv-bootstrap', {
                             <v-divider></v-divider>
                             <v-stepper-step step="3" :editable="canGoToReview" @click="goToStep(3)">Review</v-stepper-step>
                         </v-stepper-header>
+                        <v-divider></v-divider>
                         <v-stepper-items>
                             <v-stepper-content step="1" class="pa-6">
-                                <p class="text-body-2 grey--text text--darken-1 mb-3">
+                                <p class="ds-csv-intro mb-4">
                                     This step defines your <strong>data structure</strong> (columns and codelists) from a sample CSV — it is
                                     <strong>not</strong> the same as importing indicator observation data into a project.
                                     Choose a representative file in long format. The header and first {{ previewRowLimit }} row(s) are read here
                                     in your browser to suggest column mappings. When you confirm, the full file is uploaded to create structure
                                     components and to build codelists from code/label pairs found in the file.
                                 </p>
-                                <v-row dense align="center" class="ds-csv-file-row">
+                                <v-row dense align="end" class="ds-csv-file-row">
                                     <v-col cols="12" sm="8">
+                                        <label class="schemas-label" for="ds-csv-file">CSV file</label>
                                         <v-file-input
+                                            id="ds-csv-file"
                                             :value="file"
                                             accept=".csv,text/csv"
                                             placeholder="Choose CSV file"
+                                            prepend-icon=""
                                             prepend-inner-icon="mdi-paperclip"
                                             show-size clearable
                                             dense outlined hide-details
@@ -1227,7 +1235,9 @@ Vue.component('data-structure-csv-bootstrap', {
                                         ></v-file-input>
                                     </v-col>
                                     <v-col cols="12" sm="4">
+                                        <label class="schemas-label" for="ds-csv-delim">Delimiter</label>
                                         <v-select
+                                            id="ds-csv-delim"
                                             v-model="delimiter"
                                             :items="delimiterItems"
                                             item-value="value" item-text="text"
@@ -1236,15 +1246,21 @@ Vue.component('data-structure-csv-bootstrap', {
                                         ></v-select>
                                     </v-col>
                                 </v-row>
-                                <v-alert v-if="parseError" type="error" dense text class="mt-3">{{ parseError }}</v-alert>
-                                <v-alert v-if="file && !parseError && headers.length" type="info" dense text class="mt-3">
-                                    <strong>{{ headers.length }}</strong> columns detected
-                                    <span v-if="sampleRows.length"> · {{ sampleRows.length }} sample row(s) loaded</span>
-                                </v-alert>
+                                <div v-if="parseError" class="schemas-note is-error mt-4">
+                                    <v-icon small>mdi-alert-circle-outline</v-icon>
+                                    <div>{{ parseError }}</div>
+                                </div>
+                                <div v-if="file && !parseError && headers.length" class="schemas-note is-info mt-4">
+                                    <v-icon small>mdi-check-circle-outline</v-icon>
+                                    <div>
+                                        <strong>{{ headers.length }}</strong> columns detected
+                                        <span v-if="sampleRows.length"> · {{ sampleRows.length }} sample row(s) loaded</span>
+                                    </div>
+                                </div>
                             </v-stepper-content>
 
                             <v-stepper-content step="2" class="pa-6">
-                                <p v-if="hasExistingComponents" class="text-body-2 grey--text text--darken-1 mb-3">
+                                <p v-if="hasExistingComponents" class="ds-csv-intro mb-3">
                                     This data structure already has <strong>{{ existingComponents.length }}</strong> components.
                                     Check the columns to import and choose a role for each.
                                     A column whose component name matches an existing component <strong>updates</strong> it
@@ -1253,18 +1269,24 @@ Vue.component('data-structure-csv-bootstrap', {
                                     For codelists created from CSV, pick a <strong>Label field</strong> on the code column.
                                     Component names follow SDMX ID rules (A–Z, a–z, 0–9, underscore; max 100; no leading _).
                                 </p>
-                                <p v-else class="text-body-2 grey--text text--darken-1 mb-3">
+                                <p v-else class="ds-csv-intro mb-3">
                                     Check the columns to import and assign each a component role.
                                     For codelists created from CSV, pick a <strong>Label field</strong> on the code column
-                                    (e.g. <code>ref_area</code> → label field <code>ref_area_label</code>).
+                                    (e.g. <code class="schemas-code">ref_area</code> → label field <code class="schemas-code">ref_area_label</code>).
                                     Label-only columns are detected automatically and are not imported as components.
                                     Component names follow SDMX ID rules (A–Z, a–z, 0–9, underscore; max 100; no leading _).
                                 </p>
-                                <div class="text-caption grey--text mb-3">
+                                <div class="schemas-message mb-3">
                                     {{ includedMappingCount }} of {{ mappableColumnMappings.length }} columns selected for import
                                 </div>
-                                <v-alert v-for="(err, i) in validationErrors" :key="'e'+i" type="error" dense text class="mb-2">{{ err }}</v-alert>
-                                <v-alert v-for="(w, i) in validationWarnings" :key="'w'+i" type="warning" dense text class="mb-2">{{ w }}</v-alert>
+                                <div v-for="(err, i) in validationErrors" :key="'e'+i" class="schemas-note is-error mb-2">
+                                    <v-icon small>mdi-alert-circle-outline</v-icon>
+                                    <div>{{ err }}</div>
+                                </div>
+                                <div v-for="(w, i) in validationWarnings" :key="'w'+i" class="schemas-note is-warning mb-2">
+                                    <v-icon small>mdi-alert-outline</v-icon>
+                                    <div>{{ w }}</div>
+                                </div>
                                 <div class="ds-csv-mapping-wrap">
                                     <v-simple-table dense class="ds-csv-mapping-table">
                                         <thead>
@@ -1295,8 +1317,8 @@ Vue.component('data-structure-csv-bootstrap', {
                                                         @change="onIncludeChange(mapping)"
                                                     ></v-checkbox>
                                                 </td>
-                                                <td class="font-weight-medium text-caption">{{ mapping.csv_column }}</td>
-                                                <td class="text-caption grey--text text--darken-1 ds-csv-sample-cell">
+                                                <td class="font-weight-medium text-caption schemas-mono">{{ mapping.csv_column }}</td>
+                                                <td class="text-caption codelists-muted ds-csv-sample-cell">
                                                     {{ formatSamplePreview(sampleValuesForColumn(mapping.csv_column)) }}
                                                 </td>
                                                 <td class="ds-csv-map-col-role">
@@ -1317,20 +1339,23 @@ Vue.component('data-structure-csv-bootstrap', {
                                                     <v-text-field
                                                         v-if="mapping.included"
                                                         v-model="mapping.component_name"
-                                                        dense outlined
-                                                        :hide-details="!componentNameFieldError(mapping)"
-                                                        :error-messages="componentNameFieldError(mapping) ? [componentNameFieldError(mapping)] : []"
-                                                        class="ds-csv-map-control"
+                                                        dense outlined hide-details
+                                                        :error="!!componentNameFieldError(mapping)"
+                                                        class="ds-csv-map-control schemas-mono"
                                                         :maxlength="componentNameMaxLength"
                                                         title="SDMX component ID: letters, digits, underscore; must not start with _ (max 100)"
                                                         @input="onComponentNameInput(mapping)"
                                                     ></v-text-field>
-                                                    <span v-else class="grey--text text-caption">—</span>
-                                                    <v-chip v-if="hasExistingComponents && mapping.included" x-small label class="mt-1"
-                                                        :color="existingComponentFor(mapping) ? 'orange darken-1' : 'green darken-1'" dark>
-                                                        {{ existingComponentFor(mapping) ? 'Update' : 'New' }}
-                                                    </v-chip>
-                                                    <div v-else-if="hasExistingComponents && existingComponentFor(mapping)" class="text-caption grey--text">
+                                                    <span v-else class="codelists-muted text-caption">—</span>
+                                                    <div v-if="mapping.included && componentNameFieldError(mapping)" class="schemas-message is-error">
+                                                        {{ componentNameFieldError(mapping) }}
+                                                    </div>
+                                                    <div v-if="hasExistingComponents && mapping.included" class="mt-1">
+                                                        <span class="templates-badge" :class="existingComponentFor(mapping) ? 'is-draft' : 'is-default'">
+                                                            {{ existingComponentFor(mapping) ? 'Update' : 'New' }}
+                                                        </span>
+                                                    </div>
+                                                    <div v-else-if="hasExistingComponents && existingComponentFor(mapping)" class="schemas-message">
                                                         In DSD: {{ existingComponentFor(mapping).name }}
                                                     </div>
                                                 </td>
@@ -1375,109 +1400,103 @@ Vue.component('data-structure-csv-bootstrap', {
                                                                 @change="onCodelistLabelColumnChange(mapping)"
                                                             ></v-select>
                                                             <div v-if="mapping.codelist_mode === 'from_csv' && !mapping.codelist_label_column"
-                                                                class="grey--text text-caption">
+                                                                class="schemas-message">
                                                                 No label column — codes will be used as labels; edit them later in the codelist.
                                                             </div>
                                                         </div>
                                                     </template>
-                                                    <span v-else class="grey--text text-caption">—</span>
+                                                    <span v-else class="codelists-muted text-caption">—</span>
                                                 </td>
                                             </tr>
                                         </tbody>
                                     </v-simple-table>
                                 </div>
-                                <v-alert v-if="labelOnlyColumnsSummary.length" type="info" dense text class="mt-3">
-                                    <div class="text-caption font-weight-medium mb-1">Label-only columns (not imported as components)</div>
-                                    <div v-for="item in labelOnlyColumnsSummary" :key="item.column" class="text-caption">
-                                        <code>{{ item.column }}</code>
-                                        <span v-if="item.used_by.length"> → used by {{ item.used_by.join(', ') }}</span>
-                                        <span v-else class="grey--text"> — unused</span>
+                                <div v-if="labelOnlyColumnsSummary.length" class="schemas-note is-info mt-4">
+                                    <v-icon small>mdi-information-outline</v-icon>
+                                    <div>
+                                        <div class="font-weight-medium mb-1">Label-only columns (not imported as components)</div>
+                                        <div v-for="item in labelOnlyColumnsSummary" :key="item.column" class="text-caption">
+                                            <code class="schemas-code">{{ item.column }}</code>
+                                            <span v-if="item.used_by.length"> → used by {{ item.used_by.join(', ') }}</span>
+                                            <span v-else class="codelists-muted"> — unused</span>
+                                        </div>
                                     </div>
-                                </v-alert>
+                                </div>
                             </v-stepper-content>
 
                             <v-stepper-content step="3" class="pa-6">
-                                <v-alert v-if="!mappingValid" type="error" dense text class="mb-3">
-                                    Fix mapping errors before applying.
-                                </v-alert>
-                                <div class="text-subtitle-2 mb-2">Structure roles</div>
-                                <div class="d-flex flex-wrap mb-4" style="gap:8px;">
-                                    <v-chip v-for="role in roleChecklist" :key="role.type" small
-                                        :color="roleColor(role)" :text-color="role.present ? 'white' : undefined"
-                                        :outlined="!role.present">
-                                        {{ role.label }}
-                                        <span v-if="role.present" class="ml-1">✓</span>
-                                    </v-chip>
+                                <div v-if="!mappingValid" class="schemas-note is-error mb-4">
+                                    <v-icon small>mdi-alert-circle-outline</v-icon>
+                                    <div>Fix mapping errors before applying.</div>
                                 </div>
-                                <v-row dense>
-                                    <v-col v-if="!hasExistingComponents" cols="12" sm="3">
-                                        <v-card outlined class="pa-3 text-center">
-                                            <div class="text-h5 primary--text">{{ applySummary.component_count }}</div>
-                                            <div class="text-caption">Components</div>
-                                        </v-card>
-                                    </v-col>
-                                    <v-col v-else cols="12" sm="3">
-                                        <v-card outlined class="pa-3 text-center">
-                                            <div class="text-h5 primary--text">{{ newComponentCount }} / {{ updatedComponentCount }}</div>
-                                            <div class="text-caption">New / updated components</div>
-                                        </v-card>
-                                    </v-col>
-                                    <v-col cols="12" sm="3">
-                                        <v-card outlined class="pa-3 text-center">
-                                            <div class="text-h5 primary--text">{{ applySummary.codelists_from_csv.length }}</div>
-                                            <div class="text-caption">Codelists from CSV</div>
-                                        </v-card>
-                                    </v-col>
-                                    <v-col cols="12" sm="3">
-                                        <v-card outlined class="pa-3 text-center">
-                                            <div class="text-h5 primary--text">{{ applySummary.codelists_global.length }}</div>
-                                            <div class="text-caption">Linked global codelists</div>
-                                        </v-card>
-                                    </v-col>
-                                    <v-col cols="12" sm="3">
-                                        <v-card outlined class="pa-3 text-center">
-                                            <div class="text-h5 grey--text text--darken-1">{{ applySummary.excluded_columns.length }}</div>
-                                            <div class="text-caption">Excluded columns</div>
-                                        </v-card>
-                                    </v-col>
-                                </v-row>
-                                <div class="mt-4">
-                                    <div class="text-subtitle-2 mb-2">{{ hasExistingComponents ? 'Components to add or update' : 'Components to create' }}</div>
-                                    <v-simple-table dense>
-                                        <thead>
-                                            <tr>
-                                                <th v-if="hasExistingComponents">Action</th>
-                                                <th>Name</th><th>Role</th><th>CSV column</th><th>Codelist</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr v-for="c in applySummary.components" :key="c.name">
-                                                <td v-if="hasExistingComponents">
-                                                    <v-chip x-small label dark
-                                                        :color="existingComponentNamed(c.name) ? 'orange darken-1' : 'green darken-1'">
-                                                        {{ existingComponentNamed(c.name) ? 'Update' : 'New' }}
-                                                    </v-chip>
-                                                    <div v-if="previousRoleText(c)" class="text-caption grey--text">
-                                                        was {{ previousRoleText(c) }}
-                                                    </div>
-                                                </td>
-                                                <td><code class="text-caption">{{ c.name }}</code></td>
-                                                <td>
-                                                    <v-chip x-small :color="columnTypeColor(c.column_type)" dark class="text-capitalize">
-                                                        {{ columnTypes[c.column_type] || c.column_type }}
-                                                    </v-chip>
-                                                </td>
-                                                <td class="text-caption">{{ c.csv_column }}</td>
-                                                <td class="text-caption">
-                                                    <span v-if="c.codelist && c.codelist.mode === 'global'">Global #{{ c.codelist.codelist_id }}</span>
-                                                    <span v-else-if="c.codelist && c.codelist.mode === 'from_csv'">
-                                                        From CSV<span v-if="c.codelist.label_column"> + {{ c.codelist.label_column }}</span>
-                                                    </span>
-                                                    <span v-else>—</span>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </v-simple-table>
+                                <div class="schemas-label mb-2">Structure roles</div>
+                                <div class="d-flex flex-wrap mb-4" style="gap: 8px;">
+                                    <span v-for="role in roleChecklist" :key="role.type" class="templates-badge" :class="roleBadgeClass(role)">
+                                        <v-icon x-small>{{ role.present ? 'mdi-check-circle-outline' : 'mdi-alert-outline' }}</v-icon>
+                                        <span>{{ role.label }}</span>
+                                    </span>
+                                </div>
+                                <div class="ds-csv-stat-grid">
+                                    <div v-if="!hasExistingComponents" class="ds-csv-stat-card">
+                                        <div class="ds-csv-stat-value">{{ applySummary.component_count }}</div>
+                                        <div class="ds-csv-stat-label">Components</div>
+                                    </div>
+                                    <div v-else class="ds-csv-stat-card">
+                                        <div class="ds-csv-stat-value">{{ newComponentCount }} / {{ updatedComponentCount }}</div>
+                                        <div class="ds-csv-stat-label">New / updated components</div>
+                                    </div>
+                                    <div class="ds-csv-stat-card">
+                                        <div class="ds-csv-stat-value">{{ applySummary.codelists_from_csv.length }}</div>
+                                        <div class="ds-csv-stat-label">Codelists from CSV</div>
+                                    </div>
+                                    <div class="ds-csv-stat-card">
+                                        <div class="ds-csv-stat-value">{{ applySummary.codelists_global.length }}</div>
+                                        <div class="ds-csv-stat-label">Linked global codelists</div>
+                                    </div>
+                                    <div class="ds-csv-stat-card">
+                                        <div class="ds-csv-stat-value is-muted">{{ applySummary.excluded_columns.length }}</div>
+                                        <div class="ds-csv-stat-label">Excluded columns</div>
+                                    </div>
+                                </div>
+                                <div class="mt-5">
+                                    <div class="schemas-label mb-2">{{ hasExistingComponents ? 'Components to add or update' : 'Components to create' }}</div>
+                                    <div class="ds-csv-review-table-wrap">
+                                        <table class="page-table codelists-view-table">
+                                            <thead>
+                                                <tr>
+                                                    <th v-if="hasExistingComponents" style="width: 110px;">Action</th>
+                                                    <th>Name</th>
+                                                    <th>Role</th>
+                                                    <th>CSV column</th>
+                                                    <th>Codelist</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr v-for="c in applySummary.components" :key="c.name">
+                                                    <td v-if="hasExistingComponents">
+                                                        <span class="templates-badge" :class="existingComponentNamed(c.name) ? 'is-draft' : 'is-default'">
+                                                            {{ existingComponentNamed(c.name) ? 'Update' : 'New' }}
+                                                        </span>
+                                                        <div v-if="previousRoleText(c)" class="schemas-message">
+                                                            was {{ previousRoleText(c) }}
+                                                        </div>
+                                                    </td>
+                                                    <td class="schemas-mono codelists-code-cell">{{ c.name }}</td>
+                                                    <td>
+                                                        <span class="codelists-lang-tag">{{ columnTypes[c.column_type] || c.column_type }}</span>
+                                                    </td>
+                                                    <td class="schemas-mono codelists-muted">{{ c.csv_column }}</td>
+                                                    <td class="text-caption">
+                                                        <span v-if="c.codelist && c.codelist.mode === 'global'">Global #{{ c.codelist.codelist_id }}</span>
+                                                        <span v-else-if="c.codelist && c.codelist.mode === 'from_csv'">
+                                                            From CSV<span v-if="c.codelist.label_column"> + {{ c.codelist.label_column }}</span>
+                                                        </span>
+                                                        <span v-else class="codelists-muted">—</span>
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </div>
                                 <v-expansion-panels v-if="applyPayloadPreview" flat class="mt-4">
                                     <v-expansion-panel>
@@ -1487,38 +1506,41 @@ Vue.component('data-structure-csv-bootstrap', {
                                         </v-expansion-panel-content>
                                     </v-expansion-panel>
                                 </v-expansion-panels>
-                                <v-alert type="info" dense text class="mt-3">
-                                    <template v-if="hasExistingComponents">
-                                        Apply adds new components and updates matching ones (role, label and codelist) on this data structure,
-                                        and creates global codelists (prefixed with <code>CL_</code>) from CSV columns where configured.
-                                    </template>
-                                    <template v-else>
-                                        Apply creates components on this data structure and global codelists (prefixed with <code>CL_</code>) from CSV columns where configured.
-                                    </template>
-                                </v-alert>
+                                <div class="schemas-note is-info mt-4">
+                                    <v-icon small>mdi-information-outline</v-icon>
+                                    <div>
+                                        <template v-if="hasExistingComponents">
+                                            Apply adds new components and updates matching ones (role, label and codelist) on this data structure,
+                                            and creates global codelists (prefixed with <code class="schemas-code">CL_</code>) from CSV columns where configured.
+                                        </template>
+                                        <template v-else>
+                                            Apply creates components on this data structure and global codelists (prefixed with <code class="schemas-code">CL_</code>) from CSV columns where configured.
+                                        </template>
+                                    </div>
+                                </div>
                             </v-stepper-content>
                         </v-stepper-items>
                     </v-stepper>
                 </v-card-text>
-                <v-divider></v-divider>
-                <v-card-actions class="pa-4 ds-csv-bootstrap-actions">
-                    <v-btn text @click="goBackToEdit">Cancel</v-btn>
-                    <v-spacer></v-spacer>
-                    <v-btn v-if="wizardStep > 1" text @click="goToStep(wizardStep - 1)">Back</v-btn>
-                    <v-btn v-if="wizardStep === 1" color="primary" depressed
-                        :disabled="!canGoToMapping" @click="goToStep(2)">
-                        Next: Map columns
-                    </v-btn>
-                    <v-btn v-if="wizardStep === 2" color="primary" depressed
-                        :disabled="!canGoToReview" @click="goToStep(3)">
-                        Next: Review
-                    </v-btn>
-                    <v-btn v-if="wizardStep === 3" color="primary" depressed
-                        :disabled="!mappingValid || applyLoading" :loading="applyLoading"
-                        @click="onApplyClick">
-                        Apply
-                    </v-btn>
-                </v-card-actions>
+                <div class="codelists-card-actions ds-csv-bootstrap-actions">
+                    <v-btn outlined small class="page-btn" @click="goBackToEdit">{{ $t('cancel') }}</v-btn>
+                    <div class="page-card-actions">
+                        <v-btn v-if="wizardStep > 1" outlined small class="page-btn" @click="goToStep(wizardStep - 1)">Back</v-btn>
+                        <v-btn v-if="wizardStep === 1" color="primary" depressed small class="page-btn page-btn-primary"
+                            :disabled="!canGoToMapping" @click="goToStep(2)">
+                            Next: Map columns
+                        </v-btn>
+                        <v-btn v-if="wizardStep === 2" color="primary" depressed small class="page-btn page-btn-primary"
+                            :disabled="!canGoToReview" @click="goToStep(3)">
+                            Next: Review
+                        </v-btn>
+                        <v-btn v-if="wizardStep === 3" color="primary" depressed small class="page-btn page-btn-primary"
+                            :disabled="!mappingValid || applyLoading" :loading="applyLoading"
+                            @click="onApplyClick">
+                            Apply
+                        </v-btn>
+                    </div>
+                </div>
             </v-card>
 
             <global-codelist-picker-dialog

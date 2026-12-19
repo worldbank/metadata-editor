@@ -507,58 +507,57 @@ Vue.component('indicator-timeseries-data-explorer', {
     template: `
         <div class="indicator-ts-explorer" :class="embedded ? '' : 'mt-5 pt-3 m-3'">
             <!-- Confirm delete dialog -->
-            <v-dialog v-model="deleteDataDialog" max-width="420" persistent>
-                <v-card>
-                    <v-card-title class="text-h6">
-                        <v-icon color="error" left>mdi-alert</v-icon>
-                        {{ $t('delete_data_title') || 'Delete data?' }}
-                    </v-card-title>
-                    <v-card-text>
-                        {{ $t('delete_data_confirm') || 'All data will be removed.' }}
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text @click="deleteDataDialog = false">{{ $t('cancel') || 'Cancel' }}</v-btn>
-                        <v-btn color="error" dark @click="deleteAllData">
-                            <v-icon left small>mdi-delete</v-icon>
-                            {{ $t('delete_data') || 'Delete data' }}
+            <v-dialog v-model="deleteDataDialog" max-width="440" persistent content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h3 class="page-dialog-title">{{ $t('delete_data_title') || 'Delete data?' }}</h3>
+                        <v-btn icon small class="page-dialog-close" :disabled="deleteDataLoading" @click="deleteDataDialog = false">
+                            <v-icon small>mdi-close</v-icon>
                         </v-btn>
-                    </v-card-actions>
+                    </div>
+                    <div class="page-dialog-body">
+                        <p class="mb-0">{{ $t('delete_data_confirm') || 'All data will be removed.' }}</p>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small :disabled="deleteDataLoading" @click="deleteDataDialog = false">{{ $t('cancel') || 'Cancel' }}</v-btn>
+                        <v-btn class="page-btn fm-btn-danger" depressed small :loading="deleteDataLoading" @click="deleteAllData">
+                            <v-icon left small>mdi-delete-outline</v-icon>{{ $t('delete_data') || 'Delete data' }}
+                        </v-btn>
+                    </div>
                 </v-card>
             </v-dialog>
 
             <template v-if="activeDataFile">
-                <v-card :flat="embedded" :outlined="!embedded" class="mb-0">
-                    <v-card-title v-if="!embedded && !hideToolbar" class="d-flex flex-wrap align-center justify-space-between">
-                        <span>{{ $t('data_view') || 'Data' }}</span>
-                        <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                <v-card :flat="embedded" :class="embedded ? 'mb-0' : 'page-card mb-0'">
+                    <div v-if="!embedded && !hideToolbar" class="page-card-head">
+                        <h5 class="page-card-title">{{ $t('data_view') || 'Data' }}</h5>
+                        <div class="page-card-actions">
                             <v-btn
-                                v-if="records.length || totalRows > 0"
-                                color="primary"
+                                v-if="(records.length || totalRows > 0) && $store.state.user_has_edit_permission"
+                                class="page-btn"
                                 outlined
                                 small
                                 @click="exportCsv"
                             >
-                                <v-icon left small>mdi-download</v-icon>
-                                {{ $t('export_csv') || 'Export CSV' }}
+                                <v-icon left small>mdi-download</v-icon>{{ $t('export_csv') || 'Export CSV' }}
                             </v-btn>
                             <v-btn
                                 v-if="records.length || totalRows > 0"
-                                color="error"
+                                class="page-btn page-btn-danger"
                                 outlined
                                 small
                                 :loading="deleteDataLoading"
                                 @click="confirmDeleteAllData"
                             >
-                                <v-icon left small>mdi-delete</v-icon>
-                                {{ $t('delete_data') || 'Delete data' }}
+                                <v-icon left small>mdi-delete-outline</v-icon>{{ $t('delete_data') || 'Delete data' }}
                             </v-btn>
                         </div>
-                    </v-card-title>
-                    <v-card-text :class="embedded ? 'pa-0' : ''" style="min-height: 200px;">
-                        <v-alert v-for="(err, i) in errors" :key="i" type="error" dense outlined class="mb-2">
-                            {{ err }}
-                        </v-alert>
+                    </div>
+                    <v-card-text :class="embedded ? 'pa-0' : 'page-card-body'" style="min-height: 200px;">
+                        <div v-for="(err, i) in errors" :key="i" class="schemas-note is-error mb-2">
+                            <v-icon small>mdi-alert-circle-outline</v-icon>
+                            <div>{{ err }}</div>
+                        </div>
 
                         <div v-if="data_loading" class="pt-2">
                             <v-progress-linear indeterminate color="primary"></v-progress-linear>
@@ -582,8 +581,8 @@ Vue.component('indicator-timeseries-data-explorer', {
                                     {{ $t('clear_all') || 'Clear all' }}
                                 </v-btn>
                             </div>
-                            <div class="d-flex flex-wrap justify-space-between align-center mb-3" style="gap: 8px;">
-                                <div class="caption grey--text text--darken-1">
+                            <div class="data-explorer-footer mt-0 mb-3">
+                                <div class="data-explorer-range">
                                     {{ $t('showing_records_range', {
                                         start: pageOffset + 1,
                                         end: pageOffset + records.length,
@@ -599,18 +598,16 @@ Vue.component('indicator-timeseries-data-explorer', {
                                 ></v-pagination>
                             </div>
 
-                            <div class="table-responsive bg-white indicator-ts-explorer-table" style="overflow-x: auto; font-size: 12px;">
-                                <table class="table table-sm table-bordered table-striped mb-0">
+                            <div class="idsd-ts-table-wrap indicator-ts-explorer-table">
+                                <table class="idsd-ts-table mb-0">
                                     <thead>
                                         <tr>
-                                            <th class="text-right text-muted" style="width:52px;">#</th>
-                                            <th v-for="col in displayTableColumns" :key="col.name" class="align-top text-left" style="min-width: 140px;">
-                                                <div class="d-flex align-start justify-space-between" style="gap: 2px;">
+                                            <th class="idsd-ts-rownum">#</th>
+                                            <th v-for="col in displayTableColumns" :key="col.name" style="min-width: 140px;">
+                                                <div class="d-flex align-start justify-space-between" style="gap: 4px;">
                                                     <div class="flex-grow-1">
-                                                        <div class="font-weight-medium">{{ col.name }}</div>
-                                                        <v-chip x-small outlined class="mt-1" :color="columnChipColor(col.name)">
-                                                            {{ columnRoleLabel(col.name) }}
-                                                        </v-chip>
+                                                        <div class="schemas-mono" style="font-size:12px;">{{ col.name }}</div>
+                                                        <span class="codelists-lang-tag mt-1">{{ columnRoleLabel(col.name) }}</span>
                                                     </div>
                                                     <v-menu
                                                         :value="filterMenuColumn === col.name"
@@ -669,7 +666,7 @@ Vue.component('indicator-timeseries-data-explorer', {
                                     </thead>
                                     <tbody>
                                         <tr v-for="(row, idx) in records" :key="pageOffset + idx">
-                                            <td class="text-right text-muted">{{ pageOffset + idx + 1 }}</td>
+                                            <td class="idsd-ts-rownum">{{ pageOffset + idx + 1 }}</td>
                                             <td v-for="col in displayTableColumns" :key="col.name">
                                                 <v-tooltip v-if="cellNoteIds(col.name, row[col.name]).length" bottom max-width="420">
                                                     <template v-slot:activator="{ on, attrs }">
@@ -691,21 +688,27 @@ Vue.component('indicator-timeseries-data-explorer', {
                             </div>
                         </template>
 
-                        <div v-else-if="showEmptyState" class="text-center py-6">
-                            <v-icon size="48" color="grey lighten-1">mdi-table-off</v-icon>
-                            <p class="mt-3 mb-2 grey--text">{{ $t('indicator_data_empty') || 'No published indicator data yet.' }}</p>
-                            <p class="caption grey--text mb-0">Import a CSV that matches the project data structure using Import data above.</p>
+                        <div v-else-if="showEmptyState" class="page-empty-state">
+                            <v-icon size="40">mdi-table-off</v-icon>
+                            <div class="page-empty-title">{{ $t('indicator_data_empty') || 'No published indicator data yet.' }}</div>
+                            <div>Import a CSV that matches the project data structure using Import data above.</div>
                         </div>
                     </v-card-text>
                 </v-card>
             </template>
-            <v-card v-else class="mt-5 pt-3 m-3">
-                <v-card-title>{{ $t('data_view') || 'Data' }}</v-card-title>
-                <v-card-text class="text-center py-8">
-                    <v-icon size="64" color="grey lighten-1">mdi-database-off</v-icon>
-                    <p class="mt-3 mb-0">{{ $t('no_data_file') || 'No data file found.' }}</p>
-                </v-card-text>
-            </v-card>
+            <div v-else class="container-fluid pt-5 mt-5 mb-5 pb-5">
+                <v-card class="page-card">
+                    <div class="page-card-head">
+                        <h5 class="page-card-title">{{ $t('data_view') || 'Data' }}</h5>
+                    </div>
+                    <v-card-text class="page-card-body">
+                        <div class="page-empty-state">
+                            <v-icon size="40">mdi-database-off</v-icon>
+                            <div class="page-empty-title">{{ $t('no_data_file') || 'No data file found.' }}</div>
+                        </div>
+                    </v-card-text>
+                </v-card>
+            </div>
         </div>
     `
 });

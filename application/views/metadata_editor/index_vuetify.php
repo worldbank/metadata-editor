@@ -2,14 +2,12 @@
 <html>
 <head>
   <link rel="icon" href="<?php echo base_url();?>favicon.ico">
-  <link href="https://fonts.googleapis.com/css?family=Roboto:100,300,400,500,700,900" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css?family=Roboto:400,500,700&display=swap" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/mdi.min.css" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/vuetify.min.css" rel="stylesheet">
-  <link href="<?php echo base_url();?>vue-app/assets/bootstrap.min.css" rel="stylesheet" >
-  <script src="<?php echo base_url();?>vue-app/assets/jquery.min.js"></script>
-  <script src="<?php echo base_url();?>vue-app/assets/popper.min.js"></script>
-  <script src="<?php echo base_url();?>vue-app/assets/bootstrap.bundle.min.js"></script>
-  
+  <link href="<?php echo base_url();?>vue-app/assets/editor-bs-compat.css" rel="stylesheet" >
+  <script src="<?php echo base_url();?>vue-app/assets/collapse-toggle.js"></script>
+
   <link href="<?php echo base_url();?>vue-app/assets/splitpanes.css" rel="stylesheet">
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="<?php echo base_url();?>vue-app/assets/leaflet.css" />
@@ -29,43 +27,10 @@
   .global-registry-scalar-field-input .v-input__append-inner > span.d-inline-flex {
     order: 2;
   }
-  .translation-edit { font-size: 0.875rem; background: #fff; color: #222; }
-  .translation-edit h5 { font-size: 1.05rem; }
-  .translation-toolbar { position: sticky; top: 56px; z-index: 6; background: #fff; padding: 16px 0 10px; border-bottom: 1px solid #e0e0e0; }
-  .translation-language-list { max-height: 360px; overflow-y: auto; border: 1px solid #eee; }
-  .translation-lang-chip { min-width: 36px; justify-content: center; font-weight: 600; letter-spacing: 0.03em; }
-  .translation-language-list .v-list-item--active { background: #e3f2fd; }
-  .translation-language-search.v-text-field--outlined.v-input--dense .v-input__slot { min-height: 36px !important; }
-  .translation-toolbar .d-flex { gap: 8px; }
-  .translation-complete { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-  .translation-complete-track { flex: 1; height: 8px; background: #eceff1; border-radius: 999px; overflow: hidden; }
-  .translation-complete-fill { height: 100%; background: #1976d2; border-radius: 999px; }
-  .translation-complete-meta { font-size: 0.75rem; color: #555; white-space: nowrap; }
-  .translation-complete-meta span { color: #1976d2; font-weight: 600; margin-left: 6px; }
-  .translation-board { background: linear-gradient(to right, #f3f5f7 50%, #fff 50%); }
-  .translation-pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 0; width: 100%; }
-  .translation-col { min-width: 0; overflow-x: auto; padding: 8px 16px; background: transparent; }
-  .translation-source { white-space: pre-wrap; overflow-x: auto; background: #e8eef3; border: 0; padding: 6px 8px; min-height: 32px; font-size: 0.875rem; color: #222; line-height: 1.5; }
-  .translation-source--area { min-height: 84px; }
-  .translation-grid-head { position: sticky; top: 0; z-index: 4; font-size: 0.8125rem; font-weight: 600; color: #222; background: linear-gradient(to right, #f3f5f7 50%, #fff 50%); padding-top: 8px; border-bottom: 1px solid #c8c8c8; }
-  .translation-section-title { margin: 1.25rem 0 0.35rem; padding: 0 16px 0.35rem; font-size: 0.95rem; font-weight: 600; color: #111; }
-  .translation-field { padding: 8px 0 10px; background: transparent; border-bottom: 1px solid #d0d0d0; }
-  .translation-field-title { padding: 8px 16px 4px; font-size: 0.8125rem; font-weight: 600; color: #222; }
-  .translation-sublabel { font-size: 0.75rem; font-weight: 600; color: #555; margin-bottom: 2px; }
-  .translation-idx { display: inline-block; min-width: 1.4rem; color: #666; font-weight: 600; }
-  .translation-col .table { width: max-content; min-width: 100%; margin-bottom: 0; background: transparent; }
-  .translation-col .table th,
-  .translation-col .table td { font-size: 0.8125rem; padding: 0.4rem 0.5rem; vertical-align: middle; background: transparent; border: 0; border-bottom: 1px solid #d0d0d0; }
-  .translation-col .table thead th { font-weight: 600; color: #222; white-space: nowrap; background: transparent; border-bottom: 1px solid #bdbdbd; }
-  .translation-col .table .translation-source { min-height: 0; padding: 4px 6px; display: block; }
-  .translation-col .table tbody tr:last-child td { border-bottom: 0; }
-  .translation-col .table th:first-child,
-  .translation-col .table td:first-child { width: 2.25rem; color: #666; }
-  .translation-edit .form-control { font-size: 0.875rem; background: #e8eef3; border-color: #cfcfcf; }
   </style>
 </head>
 
-<body class="hold-transition sidebar-mini layout-fixed">
+<body class="hold-transition sidebar-mini layout-fixed" data-global-sidebar="editor">
 
 
   <?php
@@ -79,7 +44,7 @@
         'can_access_site_admin'=> $this->ion_auth->can_access_site_admin(),
         'can_access_admin_dashboard'=> $this->ion_auth->can_access_admin_dashboard(),
         'metadata_assessment_enabled'=> metadata_assessment_enabled(),
-      ), site_features_user_info());
+      ), registry_acl_user_info_flags());
       
     ?>
 
@@ -241,6 +206,7 @@
         items: [],
         tree_active_items:[],
         tree_search:'',
+        open_before_search:null,
         login_dialog:false,
         export_json_dialog:false,
         base_url:CI.base_url,
@@ -262,6 +228,10 @@
         this.init_tree_data();
         await this.$store.dispatch('syncActiveNodeFromRoute', this.$route);
         this.$store.state.app_bootstrap_complete = true;
+
+        if (this.IsIndicatorVersion && isIndicatorDataRoute(this.$route.path)){
+          router.replace('/');
+        }
 
         let vm=this;
 
@@ -312,8 +282,29 @@
         ProjectIsLocked(){
           return this.$store.state.project_is_locked;
         },
+        IsIndicatorVersion(){
+          return this.$store.getters.getIsIndicatorVersion;
+        },
+        MainProjectUrl(){
+          return CI.site_url + '/editor/edit/' + this.ProjectVersionInfo.pid;
+        },
         ProjectVersionInfo(){
           return this.$store.state.project_version_info;
+        },
+        // field filters that are on, for the badge and the chips under the tree search
+        TreeFilters(){
+          const filters = [];
+          if (this.show_fields_mandatory) { filters.push({ type: 'mandatory', label: this.$t('required') }); }
+          if (this.show_fields_recommended) { filters.push({ type: 'recommended', label: this.$t('recommended') }); }
+          if (this.show_fields_empty) { filters.push({ type: 'empty', label: this.$t('empty') }); }
+          return filters;
+        },
+        ProjectTypeLabel(){
+          const type = this.dataset_type || this.$store.state.project_type || '';
+          if (!type) {
+            return '';
+          }
+          return this.tLabel(type, type.charAt(0).toUpperCase() + type.slice(1));
         },
         Title(){          
           const paths = this.schema_core_fields.title || [];
@@ -564,6 +555,30 @@
         }
       },      
       watch: {
+        // while searching, open every group that has matches; put the previous state back when cleared
+        tree_search: function(val, oldVal) {
+          const searching = !!(val && val.length);
+          const wasSearching = !!(oldVal && oldVal.length);
+          if (searching && !wasSearching) {
+            this.open_before_search = this.initiallyOpen.slice();
+          }
+          if (searching) {
+            const keys = [];
+            const collect = function(items) {
+              (items || []).forEach(function(item) {
+                if (item.items && item.items.length) {
+                  keys.push(item.key);
+                  collect(item.items);
+                }
+              });
+            };
+            collect(this.Items);
+            this.initiallyOpen = keys;
+          } else if (wasSearching) {
+            this.initiallyOpen = this.open_before_search || [];
+            this.open_before_search = null;
+          }
+        },
         '$store.state.formTemplate': function() {
             this.init_tree_data();
         },
@@ -656,6 +671,21 @@
               this.schema_icon = null;
             });
         },
+        // Translated label, or the fallback when the key is missing from the language files
+        tLabel: function(key, fallback){
+          return (this.$te && this.$te(key)) ? this.$t(key) : fallback;
+        },
+        copyIdno: function(){
+          const idno = this.StudyIDNO;
+          if (!idno || !navigator.clipboard) {
+            return;
+          }
+          navigator.clipboard.writeText(idno).then(() => {
+            EventBus.$emit('onSuccess', this.tLabel('copied', 'Copied') + ': ' + idno);
+          }).catch(() => {
+            EventBus.$emit('onFail', this.tLabel('copy_failed', 'Could not copy'));
+          });
+        },
         templateApplyDefaults: function(){
             this.apply_defaults_dialog_key+=1;
             this.apply_defaults_dialog=true;
@@ -731,6 +761,11 @@
 
           if (path.startsWith('/external-resources')) {
             this.applyExternalResourcesTreeState(path);
+            return;
+          }
+
+          if (path === '/files') {
+            this.tree_active_items = ['files'];
             return;
           }
 
@@ -911,8 +946,16 @@
             this.show_fields_nonempty=!this.show_fields_nonempty;
             this.show_fields_empty=false;
           }
+          // apply in place: stay on the current page
           this.init_tree_data();
-          router.push('/');
+        },
+        clearTreeFilters: function()
+        {
+          this.show_fields_mandatory=false;
+          this.show_fields_recommended=false;
+          this.show_fields_empty=false;
+          this.show_fields_nonempty=false;
+          this.init_tree_data();
         },
         cloneObject: function(obj)
         {
@@ -1013,7 +1056,7 @@
             }
           }
 
-          if (this.dataset_type=='indicator' || this.dataset_type=='timeseries'){
+          if ((this.dataset_type=='indicator' || this.dataset_type=='timeseries') && !this.IsIndicatorVersion){
             tree_data.push({
               title: this.$t('data_structure_definition'),
               type: 'indicator-dsd-container',
@@ -1032,12 +1075,15 @@
                   type: 'indicator-dsd-chart',
                   file: 'chart',
                   key:'indicator-dsd-chart'
+                },
+                {
+                  title: this.$t('indicator_notes') || 'Notes',
+                  type: 'indicator-notes',
+                  file: 'txt',
+                  key:'indicator-notes'
                 }
               ]
             });
-
-            //data notes section right below the data structure
-            this.move_item_to_end(tree_data, 'data_notes_container');
           }
           
           tree_data.push({
@@ -1048,6 +1094,13 @@
               items:this.ExternalResourcesTreeNodes
           });
 
+          tree_data.push({
+              title: this.$t('file_manager'),
+              type: 'files',
+              file: 'file-manager',
+              key:'files'
+          });
+
           //move tags after datafiles
           this.move_item_to_end(tree_data, 'tags_container');
 
@@ -1056,14 +1109,6 @@
 
           //move provenance at the end
           this.move_item_to_end(tree_data, 'provenance_container');
-
-          /*tree_data.push({
-              title: this.$t('File manager'),
-              type: 'files',
-              file: 'file-manager',
-              key:'files'
-          });
-          */
 
           if (this.MetadataTypesTreeNodes.length>0){
             //metadata types
@@ -1098,6 +1143,10 @@
           else if (this.$route.path.startsWith("/geospatial-features")){
             // Handle geospatial features initialization on page load
             this.setTreeActiveNode(this.$route.path);
+          }
+          else if (this.$route.path.startsWith("/indicator-notes")){
+            this.initiallyOpen.push("indicator-dsd-container");
+            this.setTreeActiveNode("indicator-notes");
           }
           else if (this.$route.path.startsWith("/indicator-dsd")){
             this.initiallyOpen.push("indicator-dsd-container");
@@ -1276,6 +1325,11 @@
             return;
           }
 
+          if (node.type=='indicator-notes'){
+            router.push('/indicator-notes');
+            return;
+          }
+
           if (node.type=='data-preview'){            
             const fileId = (node.datafile && node.datafile.file_id) ? node.datafile.file_id : 'INDICATOR_DATA';
             router.push('/data-explorer/' + fileId);
@@ -1403,21 +1457,21 @@
           });
       },
       removeEmpty: function (obj) {
-          vm=this;
+          const vm=this;
+          if (obj === null || typeof obj !== 'object') { return; }
           try {
-            if (typeof(obj) == "string") { return; }
-
-          $.each(obj, function(key, value){
-              if (value === "" || value === null || ($.isArray(value) && value.length === 0) ){
+            Object.keys(obj).forEach(function(key){
+              const value=obj[key];
+              if (value === "" || value === null || (Array.isArray(value) && value.length === 0) ){
                   delete obj[key];
               } else if (JSON.stringify(value) == '[{}]' || JSON.stringify(value) == '[[]]'){
                   delete obj[key];
               } else if (Object.prototype.toString.call(value) === '[object Object]') {
                   vm.removeEmpty(value);
-              } else if ($.isArray(value)) {
-                  $.each(value, function (k,v) { vm.removeEmpty(v); });
+              } else if (Array.isArray(value)) {
+                  value.forEach(function (v) { vm.removeEmpty(v); });
               }
-          });
+            });
           }catch (error) {
             console.error(error);
           }
@@ -1430,16 +1484,20 @@
 
   <script>
     function resize_variable_list(){
-        $(".variable-list-component").height($(".pane-main-content").height()-45)
+        const pane=document.querySelector(".pane-main-content");
+        if (!pane){
+          return;
+        }
+        const style=window.getComputedStyle(pane);
+        const paneBottom=pane.getBoundingClientRect().top + pane.clientHeight - parseFloat(style.paddingBottom || 0);
+        document.querySelectorAll(".variable-list-component, .page-fill-height").forEach(function(el){
+          const top=el.getBoundingClientRect().top + pane.scrollTop;
+          el.style.height=Math.max(300, paneBottom - top)+"px";
+        });
       }
 
-    $(document).ready(function(){
-      jQuery(window).resize(function() {
-        resize_variable_list();
-      });
-
-      resize_variable_list();
-    });
+    window.addEventListener("resize", resize_variable_list);
+    resize_variable_list();
   </script>
 
   <?php $this->load->view('common/analytics'); ?>

@@ -18,12 +18,13 @@ class Page extends MY_Controller {
 	{
 		if (!$this->ion_auth->logged_in()) {
 			redirect("auth/login/", 'refresh');
-    	}
+		}
 
-		$content=$this->load->view('homepage', null,true);
-		$this->template->write('title', "Metadata editor",true);
-		$this->template->write('content', $content,true);
-	  	$this->template->render();
+		$this->lang->load('project');
+		$data = array(
+			'translations' => $this->lang->language
+		);
+		echo $this->load->view('homepage', $data, true);
 	}
 
 	function about()

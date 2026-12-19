@@ -38,6 +38,9 @@ class Sdmx_structure_xml_import {
 		if ($xml === '') {
 			throw new Exception('Empty XML.');
 		}
+		if (preg_match('/<!\s*(?:DOCTYPE|ENTITY)\b/i', $xml)) {
+			throw new Exception('XML DOCTYPE and ENTITY declarations are not allowed.');
+		}
 
 		libxml_use_internal_errors(true);
 		$dom = new DOMDocument();

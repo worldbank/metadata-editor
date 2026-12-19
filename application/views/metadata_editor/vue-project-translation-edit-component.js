@@ -367,78 +367,94 @@ Vue.component('project-translation-edit', {
         }
     },
     template: `
-        <div class="container-fluid px-3 py-3 translation-edit">
-            <div class="translation-toolbar mb-3">
-                <div class="d-flex align-center flex-wrap">
-                    <v-btn text small @click="$router.push({ name: 'project-translations' })">
-                        <v-icon left small>mdi-arrow-left</v-icon>{{ $t('Translations') }}
-                    </v-btn>
-                    <h5 class="mb-0">{{ targetLabel }}</h5>
-                    <v-spacer></v-spacer>
-                    <v-menu offset-y left>
-                        <template v-slot:activator="{ on, attrs }">
-                            <v-btn icon small class="mr-2" v-bind="attrs" v-on="on">
-                                <v-icon small>mdi-dots-vertical</v-icon>
+        <div class="container-fluid pt-5 mt-5 mb-5 pb-5 translation-edit">
+            <v-card class="page-card translation-edit-card">
+                <div class="translation-toolbar">
+                    <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 12px;">
+                        <div>
+                            <button type="button" class="idsd-back-link" @click="$router.push({ name: 'project-translations' })">
+                                <v-icon x-small>mdi-arrow-left</v-icon>{{ $t('Translations') }}
+                            </button>
+                            <h5 class="page-card-title">{{ targetLabel }}</h5>
+                        </div>
+                        <div class="page-card-actions">
+                            <v-menu offset-y left>
+                                <template v-slot:activator="{ on, attrs }">
+                                    <v-btn class="page-btn page-btn-icon" small outlined v-bind="attrs" v-on="on" :title="$t('Overlay')">
+                                        <v-icon small>mdi-dots-vertical</v-icon>
+                                    </v-btn>
+                                </template>
+                                <v-list dense>
+                                    <v-list-item @click="exportTranslation">
+                                        <v-list-item-title>{{ $t('view_json') }}</v-list-item-title>
+                                    </v-list-item>
+                                    <v-list-item @click="exportOverlay">
+                                        <v-list-item-title>{{ $t('export_overlay') }}</v-list-item-title>
+                                    </v-list-item>
+                                </v-list>
+                            </v-menu>
+                            <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="!canEdit || saving" :loading="saving" @click="saveTranslation">
+                                <v-icon left small>mdi-content-save-outline</v-icon>{{ $t('Save') }}
                             </v-btn>
-                        </template>
-                        <v-list dense>
-                            <v-list-item @click="exportTranslation">
-                                <v-list-item-title>{{ $t('view_json') }}</v-list-item-title>
-                            </v-list-item>
-                            <v-list-item @click="exportOverlay">
-                                <v-list-item-title>{{ $t('export_overlay') }}</v-list-item-title>
-                            </v-list-item>
-                        </v-list>
-                    </v-menu>
-                    <v-btn color="primary" small :disabled="!canEdit || saving" :loading="saving" @click="saveTranslation">
-                        {{ $t('Save') }}
-                    </v-btn>
-                </div>
-                <div v-if="!loading && completion.total" class="translation-complete">
-                    <div class="translation-complete-track" :title="completion.done + ' / ' + completion.total">
-                        <div class="translation-complete-fill" :style="{width: completion.percent + '%'}"></div>
+                        </div>
                     </div>
-                    <div class="translation-complete-meta">
-                        {{ completion.done }}/{{ completion.total }}
-                        <span>{{ completion.percent }}%</span>
+                    <div v-if="!loading && completion.total" class="translation-complete">
+                        <div class="translation-complete-track" :title="completion.done + ' / ' + completion.total">
+                            <div class="translation-complete-fill" :style="{width: completion.percent + '%'}"></div>
+                        </div>
+                        <div class="translation-complete-meta">
+                            {{ completion.done }}/{{ completion.total }}
+                            <span>{{ completion.percent }}%</span>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <v-alert v-if="error" type="error" dense class="mb-3">{{ error }}</v-alert>
-            <v-alert v-if="!loading && validationIssues.length" type="error" dense outlined class="mb-3">
-                {{ $t('translation_validation_issues_found', { count: validationIssues.length }) }}
-                <ul class="mb-0 mt-2 pl-4">
-                    <li v-for="(issue, index) in validationIssues" :key="index">
-                        <code>{{ issue.path }}</code> — {{ translationIssueLabel(issue) }}
-                    </li>
-                </ul>
-            </v-alert>
-            <v-progress-linear v-if="loading" indeterminate class="mb-3"></v-progress-linear>
-
-            <div v-if="!loading && !contentSections.length" class="text-muted py-4">
-                {{ $t('no_source_text_to_translate') || 'No study metadata text to translate.' }}
-            </div>
-
-            <template v-else-if="contentSections.length">
-                <div class="translation-board">
-                    <div class="translation-grid-head translation-pair">
-                        <div class="translation-col">{{ sourceLabel }}</div>
-                        <div class="translation-col">{{ targetLabel }}</div>
+                <div v-if="error || (!loading && validationIssues.length) || loading" class="translation-edit-alerts">
+                    <div v-if="error" class="schemas-note is-error">
+                        <v-icon small>mdi-alert-circle-outline</v-icon>
+                        <div>{{ error }}</div>
                     </div>
+                    <div v-if="!loading && validationIssues.length" class="schemas-note is-error">
+                        <v-icon small>mdi-alert-circle-outline</v-icon>
+                        <div>
+                            <div class="schemas-note-title">{{ $t('translation_validation_issues_found', { count: validationIssues.length }) }}</div>
+                            <ul class="ds-validation-list mt-1">
+                                <li v-for="(issue, index) in validationIssues" :key="index">
+                                    <code class="schemas-code">{{ issue.path }}</code> — {{ translationIssueLabel(issue) }}
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                    <v-progress-linear v-if="loading" indeterminate color="primary"></v-progress-linear>
+                </div>
 
-                    <div v-for="(field, idx) in contentSections" :key="field.key || idx">
-                        <h6 :id="sectionAnchor(field, idx)" class="translation-section-title">{{ field.title }}</h6>
-                        <project-translation-fields
-                            :fields="(field.type==='section' || field.type==='section_container') ? (field.items || []) : [field]"
-                            :values="values"
-                            :form-data="formData"
-                            :can-edit="canEdit"
-                            @update="setCell($event.path, $event.value)"
-                        ></project-translation-fields>
+                <div v-if="!loading && !contentSections.length" class="page-card-body">
+                    <div class="page-empty-state">
+                        <v-icon size="40">mdi-translate</v-icon>
+                        <div class="page-empty-title">{{ $t('no_source_text_to_translate') || 'No study metadata text to translate.' }}</div>
                     </div>
                 </div>
-            </template>
+
+                <template v-else-if="contentSections.length">
+                    <div class="translation-board">
+                        <div class="translation-grid-head translation-pair">
+                            <div class="translation-col">{{ sourceLabel }}</div>
+                            <div class="translation-col">{{ targetLabel }}</div>
+                        </div>
+
+                        <div v-for="(field, idx) in contentSections" :key="field.key || idx" class="translation-section-group">
+                            <h6 :id="sectionAnchor(field, idx)" class="translation-section-title">{{ field.title }}</h6>
+                            <project-translation-fields
+                                :fields="(field.type==='section' || field.type==='section_container') ? (field.items || []) : [field]"
+                                :values="values"
+                                :form-data="formData"
+                                :can-edit="canEdit"
+                                @update="setCell($event.path, $event.value)"
+                            ></project-translation-fields>
+                        </div>
+                    </div>
+                </template>
+            </v-card>
         </div>
     `
 });
@@ -571,12 +587,13 @@ Vue.component('project-translation-fields', {
                     <div class="translation-field-title">{{ field.title }}</div>
                     <div class="translation-pair">
                         <div class="translation-col">
-                            <div class="translation-source" :class="{'translation-source--area': isTextarea(field)}">{{ sourceValue(field.key) }}</div>
+                            <div class="translation-source" :class="{'translation-source--area': isTextarea(field)}" dir="auto">{{ sourceValue(field.key) }}</div>
                         </div>
                         <div class="translation-col">
                             <textarea
                                 v-if="isTextarea(field)"
                                 class="form-control form-control-sm"
+                                dir="auto"
                                 :rows="sourceTextareaRows(field)"
                                 :disabled="!canEdit"
                                 :value="getCell(toPointer(field.key))"
@@ -586,6 +603,7 @@ Vue.component('project-translation-fields', {
                                 v-else
                                 type="text"
                                 class="form-control form-control-sm"
+                                dir="auto"
                                 :disabled="!canEdit"
                                 :value="getCell(toPointer(field.key))"
                                 @input="emitCell(toPointer(field.key), $event.target.value)"
@@ -603,7 +621,7 @@ Vue.component('project-translation-fields', {
                                 <tbody>
                                     <tr v-for="(item, ri) in sourceRows(field.key)" :key="'s-'+field.key+'-'+ri">
                                         <td>{{ ri + 1 }}</td>
-                                        <td><div class="translation-source">{{ item }}</div></td>
+                                        <td><div class="translation-source" dir="auto">{{ item }}</div></td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -618,6 +636,7 @@ Vue.component('project-translation-fields', {
                                             <input
                                                 type="text"
                                                 class="form-control form-control-sm"
+                                                dir="auto"
                                                 :disabled="!canEdit"
                                                 :value="getCell(simplePointer(field.key, ri))"
                                                 @input="emitCell(simplePointer(field.key, ri), $event.target.value)"
@@ -644,7 +663,7 @@ Vue.component('project-translation-fields', {
                                 <tbody>
                                     <tr v-for="(row, ri) in sourceRows(field.key)" :key="'sr-'+field.key+'-'+ri">
                                         <td>{{ ri + 1 }}</td>
-                                        <td v-for="col in scalarColumns(field)" :key="'sc-'+col.key"><div class="translation-source">{{ row[col.key] }}</div></td>
+                                        <td v-for="col in scalarColumns(field)" :key="'sc-'+col.key"><div class="translation-source" dir="auto">{{ row[col.key] }}</div></td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -664,6 +683,7 @@ Vue.component('project-translation-fields', {
                                             <input
                                                 type="text"
                                                 class="form-control form-control-sm"
+                                                dir="auto"
                                                 :disabled="!canEdit"
                                                 :value="getCell(cellPointer(field.key, ri, col.key))"
                                                 @input="emitCell(cellPointer(field.key, ri, col.key), $event.target.value)"

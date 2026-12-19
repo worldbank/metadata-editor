@@ -1,111 +1,113 @@
-<?php if (in_array($language, $rtl_languages)): ?>
-<style>
-.translation-container .flex-textarea{direction:rtl;}
-</style>
-<?php endif;?>
-<style>
-.edit-lang{
-    background:gainsboro;
-}
-.not-found td{background:#dc3545;color:white;}
-</style>
-
-<div class="container-fluid translation-container" >
-
-<div class="page-links text-right">
-	<a href="<?php echo site_url('admin/translate/'); ?>" class="btn btn-outline-primary btn-sm text-right"><i class="fas fa-home mr-1"></i><?php echo t('Home'); ?></a>
-</div>
-
-<h1 class="page-title"><?php echo t('translate'); ?></h1>
-
-<div class="container-fluid">
-
-  <div class="row">
-    <div class="col-md-3">
-      <div class="list-group choose-file-container">
-        <div class="list-group-item" style="background:#f8f9fa;border-bottom:1px solid #dee2e6;">
-            <a href="<?php echo site_url('admin/translate'); ?>" class="d-block text-muted mb-1" style="font-size:0.8rem;">
-                <i class="fas fa-chevron-left mr-1"></i><?php echo t('all_languages'); ?>
-            </a>
-            <?php if ($active_lang_file): ?>
-            <a href="<?php echo site_url('admin/translate/edit/'.$language); ?>" class="d-block text-secondary" style="font-size:0.85rem;">
-                <i class="fas fa-list mr-1"></i><?php echo ucfirst($language); ?> &mdash; <?php echo t('all_files'); ?>
-            </a>
-            <?php endif; ?>
-        </div>
-            <div class="list-group-item list-group-item-action  edit-lang">
-            <form class="choose-lang" method="post" action="<?php echo site_url("admin/translate/change_lang"); ?>" name="change-lang" id="form-change-lang">
-            <h5 class="mb-1"><?php echo t('select_language_to_translate'); ?></h5>
-            <select class="form-control-sm" name="lang" id="lang">
-                <?php foreach ($languages as $lang): ?>
-                <option value="<?php echo $lang; ?>" <?php echo ($language == $lang) ? 'selected="selected"' : ''; ?> ><?php echo ucfirst($lang); ?></option>
-                <?php endforeach;?>
-            </select>
-            <input type="hidden" name="file" value="<?php echo htmlspecialchars($active_lang_file); ?>">
-            </form>
-            </div>
-
-
-       		<div class="file-list" >
-        	<?php foreach ($files as $file): ?>
-            	<?php $sname = str_replace("_lang.php", "", $file);?>
-        		<?php
-$sname = str_replace("_", " ", $sname);
-$lang_filename = str_replace('_lang.php', '', $file);
-$file_complete = isset($file_status[$lang_filename]) ? $file_status[$lang_filename] : null;
+<?php
+$is_rtl = in_array($language, $rtl_languages);
+$page_heading = ucfirst($language) . ($active_lang_file ? ' / ' . str_replace('_', ' ', $active_lang_file) : '');
+$this->load->view('admin/_shell_start', array(
+    'page_title' => t('translate') . ' — ' . ucfirst($language),
+    'active' => 'translate',
+));
 ?>
-                <div>
-                	<div class="translation-file">
-                    	<a class="list-group-item list-group-item-action <?php echo ($active_lang_file == $lang_filename) ? 'active' : ''; ?>" href="<?php echo site_url('admin/translate/edit/' . $language . '/' . str_replace('_lang.php', '', $file)); ?>">
-                    		<?php if ($file_complete === true): ?>
-                    			<i class="fas fa-check-circle text-success mr-1" title="Complete"></i>
-                    		<?php elseif ($file_complete === false): ?>
-                    			<i class="fas fa-exclamation-circle text-danger mr-1" title="Incomplete"></i>
-                    		<?php endif; ?>
-                    		<?php echo $sname; ?>
-                    	</a>
-                    </div>
-                </div>
-            <?php endforeach;?>
-            </div>
-      </div>
 
+<a href="<?php echo html_escape(site_url('admin/translate')); ?>" class="members-back">
+  <v-icon small>mdi-arrow-left</v-icon>
+  <span><?php echo html_escape(t('all_languages')); ?></span>
+</a>
 
-
-    </div>
-
-    <div class="col-md-9">
-      <!--Body content-->
-
-        <?php if (isset($active_lang_file)): ?>
-        <div class="edit-lang-info mb-2">
-          File: <span class="lang-name"><?php echo $language; ?></span> / <span class="lang-file-name"><?php echo $active_lang_file; ?></span>
-            <span style="color:gray;font-size:smaller;"><?php echo $edit_file_fullpath; ?></span>
-        </div>
-        <?php endif;?>
-
-		<?php if (isset($save_status)): $save_status = (object) $save_status;?>
-	            <?php if ($save_status->type == 'success'): ?>
-	                <div class="success"><?php echo $save_status->msg; ?></div>
-	            <?php endif;?>
-
-            <?php if ($save_status->type == 'error'): ?>
-                <div class="error"><?php echo $save_status->msg; ?></div>
-            <?php endif;?>
-        <?php endif;?>
-
-	 <div class="form-body">
-      <?php $this->load->view('translator/edit_file');?>
-      </div>
-    </div>
+<div class="projects-head">
+  <div>
+    <h1 class="projects-title"><?php echo html_escape(t('translate')); ?>: <?php echo html_escape($page_heading); ?></h1>
+    <?php if (!empty($active_lang_file) && !empty($edit_file_fullpath)): ?>
+      <p class="projects-sub tr-filepath"><?php echo html_escape($edit_file_fullpath); ?></p>
+    <?php endif; ?>
+  </div>
+  <div class="projects-head-actions">
+    <a href="<?php echo html_escape(site_url('admin/translate/download/' . $language)); ?>" class="profile-btn">
+      <span class="mdi mdi-download-outline" aria-hidden="true"></span>
+      <span><?php echo html_escape(t('download')); ?></span>
+    </a>
   </div>
 </div>
 
+<?php if (isset($save_status) && $save_status): $save_obj = (object) $save_status; ?>
+  <?php if ($save_obj->type === 'success'): ?>
+    <div class="schemas-note is-info" role="status"><?php echo html_escape($save_obj->msg); ?></div>
+  <?php elseif ($save_obj->type === 'error'): ?>
+    <div class="schemas-note is-error" role="alert"><?php echo html_escape($save_obj->msg); ?></div>
+  <?php endif; ?>
+<?php endif; ?>
+
+<div class="tr-edit-grid">
+  <v-card class="page-card schemas-section">
+    <div class="tr-sidebar-top">
+      <form method="post" action="<?php echo html_escape(site_url('admin/translate/change_lang')); ?>" id="form-change-lang">
+        <label for="lang"><?php echo html_escape(t('select_language_to_translate')); ?></label>
+        <select class="profile-input" name="lang" id="lang" onchange="this.form.submit()">
+          <?php foreach ($languages as $lang): ?>
+            <option value="<?php echo html_escape($lang); ?>" <?php echo ($language === $lang) ? 'selected="selected"' : ''; ?>>
+              <?php echo html_escape(ucfirst($lang)); ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+        <input type="hidden" name="file" value="<?php echo html_escape($active_lang_file); ?>">
+      </form>
+    </div>
+
+    <div class="tr-file-list">
+      <?php foreach ($files as $file): ?>
+        <?php
+          $lang_filename = str_replace('_lang.php', '', $file);
+          $sname = str_replace('_', ' ', $lang_filename);
+          $file_complete = isset($file_status[$lang_filename]) ? $file_status[$lang_filename] : null;
+          $is_active = ($active_lang_file === $lang_filename);
+        ?>
+        <a
+          class="tr-file-item<?php echo $is_active ? ' is-active' : ''; ?>"
+          href="<?php echo html_escape(site_url('admin/translate/edit/' . $language . '/' . $lang_filename)); ?>"
+          <?php echo $is_active ? 'aria-current="page"' : ''; ?>
+        >
+          <?php if ($file_complete === true): ?>
+            <span class="mdi mdi-check-circle tr-file-dot is-ok" title="Complete" aria-hidden="true"></span>
+          <?php elseif ($file_complete === false): ?>
+            <span class="mdi mdi-alert-circle tr-file-dot is-missing" title="Incomplete" aria-hidden="true"></span>
+          <?php endif; ?>
+          <span><?php echo html_escape($sname); ?></span>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </v-card>
+
+  <v-card class="page-card schemas-section">
+    <?php $this->load->view('translator/edit_file', array('is_rtl' => $is_rtl)); ?>
+  </v-card>
 </div>
 
-<script type='text/javascript' >
-$(document).on('change','#lang', function() {
-    $("#form-change-lang").submit();
-    return false;
-});
+<?php
+$filter_script = <<<'HTML'
+<script>
+(function () {
+  var search = document.getElementById('tr-filter-search');
+  var onlyMissing = document.getElementById('tr-filter-missing');
+  var table = document.getElementById('tr-keys-table');
+  if (!table) return;
+  function applyFilter() {
+    var q = search ? search.value.trim().toLowerCase() : '';
+    var miss = onlyMissing ? onlyMissing.checked : false;
+    var rows = table.querySelectorAll('tbody tr');
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var isMiss = r.getAttribute('data-missing') === '1';
+      var hay = r.getAttribute('data-search') || '';
+      var show = (!miss || isMiss) && (!q || hay.indexOf(q) !== -1);
+      r.style.display = show ? '' : 'none';
+    }
+  }
+  if (search) search.addEventListener('input', applyFilter);
+  if (onlyMissing) onlyMissing.addEventListener('change', applyFilter);
+})();
 </script>
+HTML;
+
+$this->load->view('admin/_shell_end', array(
+    'translations' => isset($translations) ? $translations : null,
+    'extra_scripts' => $filter_script,
+));
+?>

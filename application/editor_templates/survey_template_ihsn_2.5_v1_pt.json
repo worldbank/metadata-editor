@@ -2870,7 +2870,7 @@
                             "display_type": "textarea"
                         },
                         {
-                            "key": "study_desc.method.data_collection.analysis_info.data_appraisal",
+                            "key": "study_desc.method.analysis_info.data_appraisal",
                             "title": "Outra avaliação dos dados",
                             "type": "string",
                             "help_text": "Esta secção é utilizada para indicar qualquer outra ação realizada para avaliar a fiabilidade dos dados, ou quaisquer observações relativas à qualidade dos dados. Descreva aqui questões como a variância de resposta, o enviesamento do entrevistador e de resposta, o enviesamento das perguntas, etc. No caso de um recenseamento da população, pode incluir informação sobre os principais resultados de um inquérito pós-censitário (deve ser fornecido um relatório nos recursos externos e mencionado aqui); pode também incluir comparações relevantes com dados de outras fontes que possam ser utilizados como referência.",

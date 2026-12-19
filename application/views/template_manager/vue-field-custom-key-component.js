@@ -73,6 +73,9 @@ Vue.component('vue-custom-key-field', {
         },
         SchemaFieldKeys: function(){
             this.ValidateKey();
+        },
+        UserTreeUsedKeys: function(){
+            this.ValidateKey();
         }
     },
     methods:{
@@ -144,6 +147,25 @@ Vue.component('vue-custom-key-field', {
                 this.validation_errors.push(this.$t('key_already_exists'));
             }
 
+            if (
+                !this.IsStructuralNode &&
+                !(typeof isUiOnlySectionKeyName === 'function' && isUiOnlySectionKeyName(key)) &&
+                typeof findTemplateKeyPathConflictForKey === 'function'
+            ){
+                const conflict = findTemplateKeyPathConflictForKey(
+                    this.$store.state.user_tree_items || [],
+                    key,
+                    this.value
+                );
+                if (conflict){
+                    this.validation_errors.push(
+                        conflict.relation === 'parent'
+                            ? this.$t('key_path_conflict_parent', { key: conflict.key, type: conflict.type })
+                            : this.$t('key_path_conflict_child', { key: conflict.key })
+                    );
+                }
+            }
+
             // Soft schema check — skip structural / custom type / additional.* / is_additional nodes
             // Accepts item-form aliases (variable.* → variables.*)
             if (
@@ -174,7 +196,7 @@ Vue.component('vue-custom-key-field', {
             <div class="vue-key-field">
 
               <div class="d-flex align-items-center mb-1">
-                <label for="key" class="mb-0 mr-2">{{$t("key")}}:</label>
+                <label for="key" class="mb-0 mr-2">{{$t("key")}}</label>
                 <v-icon
                     v-if="!is_editing"
                     small

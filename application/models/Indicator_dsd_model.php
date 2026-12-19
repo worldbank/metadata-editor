@@ -18,6 +18,9 @@ class Indicator_dsd_model extends CI_Model {
     private $INDICATOR_DATA_FILENAME = 'indicator_data.csv';
     private $INDICATOR_FILE_ID = 'INDICATOR_DATA'; // Fixed file_id
 
+    /** Indicator notes loaded for the current chart request: sid => rows (indicator_notes). */
+    private $chart_notes = array();
+
     public function __construct()
     {
         parent::__construct();
@@ -127,6 +130,59 @@ class Indicator_dsd_model extends CI_Model {
     }
 
     /**
+     * Normalize raw CSV header cells to DuckDB-safe, case-insensitively unique names
+     * (same names the old in-place header rewrite produced).
+     *
+     * @param array $raw_names
+     * @return string[]
+     */
+    public function normalize_csv_header_names(array $raw_names)
+    {
+        return $this->normalize_csv_column_names($raw_names);
+    }
+
+    /**
+     * Columns for FastAPI replace-from-csv select_columns: [ {name, source} ].
+     * DSD columns read from their matching CSV column (source null when an optional column is absent);
+     * with $keep_extra_columns, extra CSV columns are appended under their own name.
+     *
+     * @param string[] $expected_column_names Normalized DSD column names
+     * @param array    $validation Result of validate_headers_for_dsd()
+     * @param bool     $keep_extra_columns
+     * @return array
+     */
+    public function build_csv_select_columns(array $expected_column_names, array $validation, $keep_extra_columns = false)
+    {
+        $csv_headers = isset($validation['csv_columns']) && is_array($validation['csv_columns'])
+            ? $validation['csv_columns']
+            : array();
+        $out = array();
+        $matched = array();
+
+        foreach ($expected_column_names as $exp) {
+            $source = null;
+            foreach ($csv_headers as $idx => $hdr) {
+                if (empty($matched[$idx]) && $this->mapping_csv_column_matches_header($exp, $hdr)) {
+                    $source = $hdr;
+                    $matched[$idx] = true;
+                    break;
+                }
+            }
+            $out[] = array('name' => $exp, 'source' => $source);
+        }
+
+        if ($keep_extra_columns) {
+            foreach ($csv_headers as $idx => $hdr) {
+                if (empty($matched[$idx])) {
+                    $out[] = array('name' => $hdr, 'source' => $hdr);
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Whether a mapping csvColumn refers to a physical header after rewrite (exact or same sanitized token).
      *
      * @param string $mapping_csv_col Value from import UI
@@ -148,73 +204,16 @@ class Indicator_dsd_model extends CI_Model {
     }
 
     /**
-     * Rewrite first CSV line to FastAPI-safe headers (for staging upload / DuckDB import).
+     * Validate CSV header names (normalized) contain all DSD columns. Extra CSV columns are allowed and
+     * reported as ignored; missing optional columns are reported as generated_columns.
      *
-     * @param string $csv_file_path Absolute path
-     * @return string[] Normalized header names
-     * @throws Exception
+     * @param string[] $csv_headers
+     * @param string[] $expected_column_names
+     * @param string[] $optional_column_names
+     * @return array
      */
-    public function rewrite_indicator_csv_headers_for_duckdb($csv_file_path)
+    public function validate_headers_for_dsd(array $csv_headers, array $expected_column_names, array $optional_column_names = array())
     {
-        if (!is_readable($csv_file_path)) {
-            throw new Exception('CSV file is not readable');
-        }
-
-        return $this->rewrite_csv_with_normalized_headers($csv_file_path);
-    }
-
-    /**
-     * Read normalized header names from the first row of a CSV (after DuckDB rewrite).
-     *
-     * @param string $csv_file_path Absolute path
-     * @return string[]
-     * @throws Exception
-     */
-    public function read_csv_header_names($csv_file_path)
-    {
-        if (!is_readable($csv_file_path)) {
-            throw new Exception('CSV file is not readable');
-        }
-
-        $in = @fopen($csv_file_path, 'rb');
-        if ($in === false) {
-            throw new Exception('Failed to read CSV file');
-        }
-
-        $raw_first_line = fgets($in);
-        fclose($in);
-
-        if ($raw_first_line === false) {
-            throw new Exception('CSV file has no header row');
-        }
-
-        $first_line_stripped = rtrim($raw_first_line, "\r\n");
-        $headers = str_getcsv($first_line_stripped);
-        if (empty($headers)) {
-            throw new Exception('CSV file has no header row');
-        }
-
-        $out = array();
-        foreach ($headers as $header) {
-            $name = trim((string) $header);
-            if ($name !== '') {
-                $out[] = $name;
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * Validate CSV contains all DSD columns. Extra CSV columns are allowed and reported as ignored.
-     *
-     * @param string   $csv_path Absolute path (headers should already be rewritten for DuckDB)
-     * @param string[] $expected_column_names Normalized DSD column names
-     * @return array valid, missing_in_csv, ignored_columns, extra_in_csv, csv_columns, expected_columns, message?
-     */
-    public function validate_csv_headers_for_dsd($csv_path, array $expected_column_names, array $optional_column_names = array())
-    {
-        $csv_headers = $this->read_csv_header_names($csv_path);
         $expected = $this->normalize_duckdb_staging_column_names($expected_column_names);
         $optional = array_map('strtoupper', $this->normalize_duckdb_staging_column_names($optional_column_names));
 
@@ -267,137 +266,6 @@ class Indicator_dsd_model extends CI_Model {
     }
 
     /**
-     * Rewrite CSV in place keeping only columns defined in the DSD (streaming; safe for large files).
-     *
-     * @param string   $csv_file_path Absolute path (headers should already be rewritten for DuckDB)
-     * @param string[] $expected_column_names Normalized DSD column names
-     * @return array ignored_columns, columns_kept
-     * @throws Exception
-     */
-    public function trim_csv_to_dsd_columns($csv_file_path, array $expected_column_names)
-    {
-        if (!is_readable($csv_file_path)) {
-            throw new Exception('CSV file is not readable');
-        }
-
-        $expected = $this->normalize_duckdb_staging_column_names($expected_column_names);
-        $csv_headers = $this->read_csv_header_names($csv_file_path);
-
-        $column_indices = array();
-        $output_headers = array();
-        foreach ($expected as $exp) {
-            $found_idx = null;
-            foreach ($csv_headers as $idx => $hdr) {
-                if ($this->mapping_csv_column_matches_header($exp, $hdr)) {
-                    $found_idx = $idx;
-                    break;
-                }
-            }
-            if ($found_idx === null) {
-                throw new Exception('CSV is missing required data structure column: ' . $exp);
-            }
-            $column_indices[] = $found_idx;
-            $output_headers[] = $exp;
-        }
-
-        $matched = array();
-        foreach ($column_indices as $idx) {
-            $matched[$idx] = true;
-        }
-        $ignored = array();
-        foreach ($csv_headers as $idx => $hdr) {
-            if (empty($matched[$idx])) {
-                $ignored[] = $hdr;
-            }
-        }
-
-        $in = @fopen($csv_file_path, 'rb');
-        if ($in === false) {
-            throw new Exception('Failed to read CSV file');
-        }
-
-        $raw_first_line = fgets($in);
-        if ($raw_first_line === false) {
-            fclose($in);
-            throw new Exception('CSV file has no header row');
-        }
-
-        $tmp_path = $csv_file_path . '.trim_' . uniqid('', true);
-        $out = @fopen($tmp_path, 'wb');
-        if ($out === false) {
-            fclose($in);
-            throw new Exception('Failed to write trimmed CSV file');
-        }
-
-        fwrite($out, $this->csv_line_from_values($output_headers) . "\n");
-
-        while (($row = fgetcsv($in)) !== false) {
-            if ($row === array(null) || ($row === false)) {
-                continue;
-            }
-            $out_row = array();
-            foreach ($column_indices as $idx) {
-                $out_row[] = isset($row[$idx]) ? $row[$idx] : '';
-            }
-            if (count(array_filter($out_row, function ($v) {
-                return trim((string) $v) !== '';
-            })) === 0) {
-                continue;
-            }
-            fwrite($out, $this->csv_line_from_values($out_row) . "\n");
-        }
-
-        fclose($in);
-        fclose($out);
-
-        if (!@rename($tmp_path, $csv_file_path)) {
-            @unlink($tmp_path);
-            throw new Exception('Failed to replace CSV with trimmed version');
-        }
-
-        return array(
-            'ignored_columns' => $ignored,
-            'columns_kept' => $output_headers,
-        );
-    }
-
-    /**
-     * Path for FastAPI replace-from-csv: full staging file, or a DSD-only copy when extras are omitted.
-     * FastAPI rejects CSV files that contain columns outside expected_columns ("extra in CSV").
-     * indicator_staging_upload.csv is never modified; a sibling indicator_staging_import.csv is trimmed instead
-     * (kept on disk until the next import so async FastAPI jobs can read it).
-     *
-     * @param string   $staging_csv_path Absolute path to indicator_staging_upload.csv
-     * @param string[] $expected_column_names Normalized DSD column names
-     * @param bool     $keep_extra_columns
-     * @return array path (string)
-     * @throws Exception
-     */
-    public function resolve_csv_path_for_fastapi_import($staging_csv_path, array $expected_column_names, $keep_extra_columns = false)
-    {
-        $staging_csv_path = $this->Editor_model->resolve_absolute_file_path($staging_csv_path);
-        if (!$staging_csv_path) {
-            throw new Exception('Could not resolve staging CSV path');
-        }
-
-        if ($keep_extra_columns) {
-            return array('path' => $staging_csv_path);
-        }
-
-        $dir = dirname($staging_csv_path);
-        $import_csv = $dir . '/indicator_staging_import.csv';
-        if (!@copy($staging_csv_path, $import_csv)) {
-            throw new Exception('Could not copy staging CSV for import');
-        }
-
-        $this->trim_csv_to_dsd_columns($import_csv, $expected_column_names);
-
-        $import_path = $this->Editor_model->resolve_absolute_file_path($import_csv);
-
-        return array('path' => $import_path ?: $import_csv);
-    }
-
-    /**
      * Normalize header names for optional dsd_columns passed to draft-queue (same rules as file rewrite).
      *
      * @param string[] $names
@@ -412,141 +280,6 @@ class Indicator_dsd_model extends CI_Model {
 
         return $out;
     }
-
-    /**
-     * Find length of the first CSV line in content (respects quoted fields with commas/newlines).
-     *
-     * @param string $content Full file content
-     * @return array [length of first line including line ending, line ending string]
-     */
-    private function find_first_csv_line_length($content)
-    {
-        $len = strlen($content);
-        $in_quotes = false;
-        $i = 0;
-        while ($i < $len) {
-            $c = $content[$i];
-            if ($c === '"') {
-                if ($in_quotes && $i + 1 < $len && $content[$i + 1] === '"') {
-                    $i += 2;
-                    continue;
-                }
-                $in_quotes = !$in_quotes;
-                $i++;
-                continue;
-            }
-            if (!$in_quotes && ($c === "\n" || $c === "\r")) {
-                $line_end_len = ($c === "\r" && $i + 1 < $len && $content[$i + 1] === "\n") ? 2 : 1;
-                return array($i + $line_end_len, substr($content, $i, $line_end_len));
-            }
-            $i++;
-        }
-        return array($len, "\n");
-    }
-
-    /**
-     * Build a single CSV line from values (quotes values that contain comma, quote, or newline).
-     *
-     * @param array $values
-     * @return string
-     */
-    private function csv_line_from_values($values)
-    {
-        $out = array();
-        foreach ($values as $v) {
-            $v = (string) $v;
-            if (strpbrk($v, ",\"\r\n") !== false) {
-                $v = '"' . str_replace('"', '""', $v) . '"';
-            }
-            $out[] = $v;
-        }
-        return implode(',', $out);
-    }
-
-    /**
-     * Rewrite only the first line of the CSV with FastAPI-safe column names (invalid chars -> underscores).
-     * Rest of the file is unchanged. Faster than re-writing the entire file.
-     *
-     * @param string $csv_file_path Path to the CSV file
-     * @return array Normalized headers (same length as original)
-     */
-    private function rewrite_csv_with_normalized_headers($csv_file_path)
-    {
-        $in = @fopen($csv_file_path, 'rb');
-        if ($in === false) {
-            throw new Exception('Failed to read CSV file');
-        }
-
-        // Read the first line only — keep memory usage O(1) regardless of file size.
-        $raw_first_line = fgets($in);
-        if ($raw_first_line === false) {
-            fclose($in);
-            throw new Exception('CSV file has no header row');
-        }
-
-        // Detect and preserve the original line ending.
-        if (substr($raw_first_line, -2) === "\r\n") {
-            $line_ending = "\r\n";
-        } elseif (substr($raw_first_line, -1) === "\r") {
-            $line_ending = "\r";
-        } else {
-            $line_ending = "\n";
-        }
-        $first_line_stripped = rtrim($raw_first_line, "\r\n");
-
-        $headers = str_getcsv($first_line_stripped);
-        if (empty($headers)) {
-            fclose($in);
-            throw new Exception('CSV file has no header row');
-        }
-
-        $normalized_headers = $this->normalize_csv_column_names($headers);
-        $new_first_line     = $this->csv_line_from_values($normalized_headers);
-
-        // If nothing changed we can skip the rewrite entirely.
-        if ($new_first_line === $first_line_stripped) {
-            fclose($in);
-            return $normalized_headers;
-        }
-
-        // Stream-write to a temp file next to the original, then atomically replace it.
-        $tmp_path = $csv_file_path . '.rewrite_' . uniqid('', true);
-        $out = @fopen($tmp_path, 'wb');
-        if ($out === false) {
-            fclose($in);
-            throw new Exception('Failed to create temp file for CSV header rewrite');
-        }
-
-        fwrite($out, $new_first_line . $line_ending);
-
-        while (!feof($in)) {
-            $chunk = fread($in, 65536);
-            if ($chunk !== false && $chunk !== '') {
-                fwrite($out, $chunk);
-            }
-        }
-
-        fclose($in);
-        fclose($out);
-
-        if (!rename($tmp_path, $csv_file_path)) {
-            @unlink($tmp_path);
-            throw new Exception('Failed to replace CSV with normalised header version');
-        }
-
-        return $normalized_headers;
-    }
-
-    /**
-     * Filter CSV to only rows where indicator_id column matches project IDNO (case-insensitive).
-     * Overwrites the file with header + matching rows only, so the stored CSV stays clean.
-     *
-     * @param string $csv_file_path Path to the CSV file (with normalized headers)
-     * @param string $indicator_id_column CSV column name for indicator_id
-     * @param string $project_idno Project indicator IDNO to keep
-     * @return int Number of rows kept
-     * @throws Exception if no rows match or file cannot be written
-     */
 
     /**
      * Default FREQ code per time_period_format when no user FREQ column (from config indicator_dsd.php).
@@ -777,6 +510,10 @@ class Indicator_dsd_model extends CI_Model {
      */
     public function clear_published_data_tracking($sid)
     {
+        // Note ID usage was counted from the published data.
+        $this->load->library('Indicator_data_notes');
+        $this->indicator_data_notes->save_usage($sid, null);
+
         $this->load->model('Editor_project_dsd_model');
         if (!$this->Editor_project_dsd_model->get_by_sid($sid)) {
             return false;
@@ -1430,6 +1167,7 @@ class Indicator_dsd_model extends CI_Model {
         if (!@copy($uploaded_file_path, $target_file_path)) {
             throw new Exception("Failed to save CSV file to: " . $target_file_path);
         }
+        $this->Editor_model->storage_changed($sid);
         
         // Update or create database record
         if ($existing_file) {
@@ -1497,6 +1235,7 @@ class Indicator_dsd_model extends CI_Model {
         if (!$target_file_path || !is_file($target_file_path)) {
             throw new Exception('Indicator data CSV not found: ' . ($target_file_path ?: 'unknown path'));
         }
+        $this->Editor_model->storage_changed($sid);
 
         $this->load->model('Editor_datafile_model');
         $existing_file = $this->get_indicator_datafile($sid);
@@ -1619,41 +1358,6 @@ class Indicator_dsd_model extends CI_Model {
     }
 
     /**
-     * After DuckDB import: remove stale archive, export from DuckDB, register datafile.
-     *
-     * @param int $sid
-     * @param int|null $user_id
-     * @param int|null $row_count Optional row count from import job (fallback when export job omits it)
-     * @return array
-     * @throws Exception
-     */
-    public function finalize_indicator_data_import($sid, $user_id = null, $row_count = null)
-    {
-        // DuckDB is the source of truth; record publish state before CSV archive export.
-        $this->record_published_data_import($sid, $row_count);
-
-        try {
-            $export = $this->regenerate_indicator_csv_from_duckdb($sid, $user_id);
-            if ($row_count === null && isset($export['row_count'])) {
-                $this->record_published_data_import($sid, $export['row_count']);
-            }
-
-            return $export;
-        } catch (Exception $e) {
-            log_message(
-                'error',
-                'Indicator CSV archive export failed after DuckDB import sid=' . (int) $sid . ': ' . $e->getMessage()
-            );
-
-            return array(
-                'path' => null,
-                'row_count' => $row_count,
-                'export_warning' => $e->getMessage(),
-            );
-        }
-    }
-
-    /**
      * Get the single datafile for an indicator project
      * 
      * @param int $sid - Project ID
@@ -1725,6 +1429,7 @@ class Indicator_dsd_model extends CI_Model {
         $file_path = $this->resolve_indicator_data_csv_absolute_path($sid);
         if ($file_path && file_exists($file_path)) {
             @unlink($file_path);
+            $this->Editor_model->storage_changed($sid);
         }
 
         $datafile = $this->get_indicator_datafile($sid);
@@ -2084,7 +1789,72 @@ class Indicator_dsd_model extends CI_Model {
             $body['include_missing_with_columns'] = true;
         }
 
+        // Scoped notes can explain a missing value: ask for empty-value rows too; rows that end up
+        // without any note are dropped again in attach_chart_notes().
+        foreach ($this->get_chart_notes($sid) as $n) {
+            if (Indicator_notes_service::kind_of($n) === Indicator_notes_service::KIND_SCOPED) {
+                $body['include_missing_rows'] = true;
+                break;
+            }
+        }
+
         return $body;
+    }
+
+    /**
+     * Indicator notes for chart requests (loaded once per request).
+     *
+     * @param int $sid
+     * @return array
+     */
+    private function get_chart_notes($sid)
+    {
+        $sid = (int) $sid;
+        if (!isset($this->chart_notes[$sid])) {
+            $this->load->library('Indicator_data_notes');
+            $this->chart_notes[$sid] = $this->indicator_data_notes->get_notes($sid);
+        }
+        return $this->chart_notes[$sid];
+    }
+
+    /**
+     * Key-column values of each chart record (from slice_values, before they are stripped): upper DSD name => code.
+     *
+     * @param int $sid
+     * @param array $page
+     * @param array $records
+     * @param array $metadata chart-aggregate metadata (slice_columns)
+     * @return array index => dims
+     */
+    private function chart_record_dims($sid, $page, array $records, array $metadata)
+    {
+        $this->load->library('Indicator_notes_service');
+        $slice_cols = isset($metadata['slice_columns']) && is_array($metadata['slice_columns']) ? $metadata['slice_columns'] : array();
+        $key_map = $this->timeseries_page_column_upper_to_physical($page);
+        $phys_to_name = array();
+        foreach ($this->select_all($sid, false) as $col) {
+            $ct = isset($col['column_type']) ? (string) $col['column_type'] : '';
+            if (!in_array($ct, Indicator_notes_service::$key_column_types, true)) {
+                continue;
+            }
+            $uk = $this->dsd_physical_column_key($col['name']);
+            if ($uk !== '' && isset($key_map[$uk])) {
+                $phys_to_name[strtoupper($key_map[$uk])] = strtoupper((string) $col['name']);
+            }
+        }
+        $out = array();
+        foreach ($records as $i => $rec) {
+            $dims = array();
+            $vals = isset($rec['slice_values']) && is_array($rec['slice_values']) ? $rec['slice_values'] : array();
+            foreach ($slice_cols as $idx => $phys) {
+                $pu = strtoupper(trim((string) $phys));
+                if (isset($phys_to_name[$pu]) && isset($vals[$idx])) {
+                    $dims[$phys_to_name[$pu]] = trim((string) $vals[$idx]);
+                }
+            }
+            $out[$i] = $dims;
+        }
+        return $out;
     }
 
     /**
@@ -2108,63 +1878,156 @@ class Indicator_dsd_model extends CI_Model {
         return $out;
     }
 
+    /** Key in record `notes` for notes matched by scope (other keys are footnote columns). */
+    const CHART_MATCHED_NOTES_KEY = '_matched';
+
     /**
-     * Replace FastAPI `attributes` on chart records with `notes` ({DSD footnote column => ids[]}) and
-     * return the dictionary of notes used: { id => { note, column? } }. IDs without text are listed in $missing.
+     * Attach notes to chart records and return the dictionary of notes used.
+     *
+     * - Footnote columns: FastAPI `attributes` become `notes[COLUMN] = [note_idno…]`.
+     * - Scoped notes matching a record: `notes._matched = ['#<id>'…]`.
+     * - A scoped note that matches every record is not marked per record: it goes to $view_notes.
+     * - With $drop_unnoted_missing, records without a value and without notes are removed.
+     *
+     * Dictionary keys: note_idno for notes attached through the data, '#<id>' for scoped notes.
+     * Entries: { note, type, type_label, scope }. note_idno used in the data without a note go to $missing.
      *
      * @param int   $sid
      * @param array $page
-     * @param array $records  modified in place
-     * @param array $missing  set to ids used in records but not defined in data_notes
+     * @param array $records      modified in place (re-indexed)
+     * @param array $record_dims  chart_record_dims()
+     * @param bool  $drop_unnoted_missing
+     * @param array $missing      set
+     * @param array $view_notes   set: [ { id, note, type, type_label, scope } ]
      * @return array
      */
-    private function attach_chart_notes($sid, $page, array &$records, &$missing)
+    private function attach_chart_notes($sid, $page, array &$records, array $record_dims, $drop_unnoted_missing, &$missing, &$view_notes)
     {
+        $this->load->library('Indicator_notes_service');
         $missing = array();
+        $view_notes = array();
+        $notes = $this->get_chart_notes($sid);
+        $by_idno = Indicator_data_notes::data_notes_by_idno($notes);
+        $by_id = array();
+        foreach ($notes as $n) {
+            $by_id[(int) $n['id']] = $n;
+        }
+        $matcher = Indicator_notes_service::build_matcher($notes);
         $phys_to_name = array_flip($this->chart_footnote_columns($sid, $page));
-        $used = array();
+
+        $used_idno = array();
+        $kept = array();
+        $match_count = array();
         foreach ($records as $i => $rec) {
             $attrs = isset($rec['attributes']) && is_array($rec['attributes']) ? $rec['attributes'] : array();
-            unset($records[$i]['attributes']);
-            $notes = array();
+            unset($rec['attributes']);
+            $rec_notes = array();
             foreach ($attrs as $phys => $value) {
                 if (!isset($phys_to_name[$phys])) {
                     continue;
                 }
                 $ids = Indicator_data_notes::split_ids($value);
                 if (!empty($ids)) {
-                    $notes[$phys_to_name[$phys]] = $ids;
+                    $rec_notes[$phys_to_name[$phys]] = $ids;
                     foreach ($ids as $id) {
-                        $used[$id] = true;
+                        $used_idno[$id] = true;
                     }
                 }
             }
-            if (!empty($notes)) {
-                $records[$i]['notes'] = $notes;
+            $matched = array();
+            if (!empty($matcher)) {
+                $range = Indicator_notes_service::parse_period(isset($rec['time_period']) ? $rec['time_period'] : '');
+                $matched = Indicator_notes_service::match_row($matcher, isset($record_dims[$i]) ? $record_dims[$i] : array(), $range);
+            }
+            $no_value = !isset($rec['observation_value']) || $rec['observation_value'] === null || $rec['observation_value'] === '';
+            if ($drop_unnoted_missing && $no_value && empty($rec_notes) && empty($matched)) {
+                continue;
+            }
+            foreach ($matched as $id) {
+                $match_count[$id] = isset($match_count[$id]) ? $match_count[$id] + 1 : 1;
+            }
+            $rec['_matched_ids'] = $matched;
+            if (!empty($rec_notes)) {
+                $rec['notes'] = $rec_notes;
+            }
+            $kept[] = $rec;
+        }
+
+        // Scoped notes that cover every record are listed once for the view instead of marking every cell.
+        $n_records = count($kept);
+        $whole_view = array();
+        foreach ($match_count as $id => $count) {
+            if ($n_records > 1 && $count === $n_records) {
+                $whole_view[$id] = true;
             }
         }
 
+        $columns = empty($match_count) ? array() : $this->indicator_notes_service->key_columns($sid);
+        $entry = function (array $n) use ($columns) {
+            return array(
+                'note' => (string) $n['note'],
+                'type' => Indicator_notes_service::normalize_type($n['type']),
+                'type_label' => $this->indicator_notes_service->type_label($n['type']),
+                'scope' => Indicator_notes_service::describe_scope($n, $columns),
+            );
+        };
+
         $dictionary = array();
-        if (empty($used)) {
-            return $dictionary;
-        }
-        foreach ($this->indicator_data_notes->get_notes($sid) as $n) {
-            $id = isset($n['id']) ? trim((string) $n['id']) : '';
-            if ($id === '' || !isset($used[$id])) {
-                continue;
+        foreach ($kept as $i => $rec) {
+            $keys = array();
+            foreach ($rec['_matched_ids'] as $id) {
+                if (!isset($whole_view[$id])) {
+                    $keys[] = '#' . $id;
+                    if (!isset($dictionary['#' . $id])) {
+                        $dictionary['#' . $id] = $entry($by_id[$id]);
+                    }
+                }
             }
-            $entry = array('note' => isset($n['note']) ? (string) $n['note'] : '');
-            if (!empty($n['column'])) {
-                $entry['column'] = (string) $n['column'];
-            }
-            $dictionary[$id] = $entry;
-        }
-        foreach (array_keys($used) as $id) {
-            if (!isset($dictionary[$id])) {
-                $missing[] = (string) $id;
+            unset($kept[$i]['_matched_ids']);
+            if (!empty($keys)) {
+                if (!isset($kept[$i]['notes'])) {
+                    $kept[$i]['notes'] = array();
+                }
+                $kept[$i]['notes'][self::CHART_MATCHED_NOTES_KEY] = $keys;
             }
         }
+        foreach ($notes as $n) {
+            if (isset($whole_view[(int) $n['id']])) {
+                $view_notes[] = array_merge(array('id' => '#' . $n['id']), $entry($n));
+            }
+        }
+        foreach (array_keys($used_idno) as $idno) {
+            $idno = (string) $idno;
+            if (isset($by_idno[$idno])) {
+                $dictionary[$idno] = $entry($by_idno[$idno]);
+            } else {
+                $missing[] = $idno;
+            }
+        }
+
+        $records = $kept;
         return $dictionary;
+    }
+
+    /**
+     * Dataset notes for chart/table views: [ { id, note, type, type_label } ].
+     *
+     * @param int $sid
+     * @return array
+     */
+    private function chart_dataset_notes($sid)
+    {
+        $this->load->library('Indicator_notes_service');
+        $out = array();
+        foreach (Indicator_data_notes::dataset_notes($this->get_chart_notes($sid)) as $n) {
+            $out[] = array(
+                'id' => '#' . $n['id'],
+                'note' => (string) $n['note'],
+                'type' => Indicator_notes_service::normalize_type($n['type']),
+                'type_label' => $this->indicator_notes_service->type_label($n['type']),
+            );
+        }
+        return $out;
     }
 
     /**
@@ -2608,17 +2471,20 @@ class Indicator_dsd_model extends CI_Model {
      * @param array $raw FastAPI JSON
      * @return array
      */
-    private function normalize_chart_aggregate_response($sid, $page, array $raw)
+    private function normalize_chart_aggregate_response($sid, $page, array $raw, array $spec = array())
     {
         $records = isset($raw['records']) && is_array($raw['records']) ? $raw['records'] : array();
         $metadata = isset($raw['metadata']) && is_array($raw['metadata']) ? $raw['metadata'] : array();
 
+        $record_dims = $this->chart_record_dims($sid, $page, $records, $metadata);
         $slice_dimensions = $this->enrich_chart_aggregate_records_from_dsd($sid, $page, $records, $metadata);
 
         $notes_missing = array();
-        $notes = !empty($metadata['include_columns'])
-            ? $this->attach_chart_notes($sid, $page, $records, $notes_missing)
-            : array();
+        $view_notes = array();
+        $notes = $this->attach_chart_notes(
+            $sid, $page, $records, $record_dims, !empty($spec['include_missing_rows']), $notes_missing, $view_notes
+        );
+        $metadata['total_records'] = count($records);
 
         $out = array(
             'records' => $records,
@@ -2627,6 +2493,7 @@ class Indicator_dsd_model extends CI_Model {
                 : array(),
             'metadata' => $metadata,
             'notes' => (object) $notes,
+            'view_notes' => $view_notes,
         );
         $out['metadata']['source'] = 'duckdb';
         $out['metadata']['slice_dimensions'] = $slice_dimensions;
@@ -2663,7 +2530,7 @@ class Indicator_dsd_model extends CI_Model {
             return null;
         }
 
-        return $this->normalize_chart_aggregate_response($sid, $page, $raw);
+        return $this->normalize_chart_aggregate_response($sid, $page, $raw, $spec);
     }
 
     /**
@@ -2680,7 +2547,7 @@ class Indicator_dsd_model extends CI_Model {
         $duck_ok = is_array($page) && empty($page['error']) && !empty($page['columns']) && is_array($page['columns']);
 
         $this->load->library('Indicator_data_notes');
-        $table_notes = $this->indicator_data_notes->get_table_notes($sid);
+        $table_notes = $this->chart_dataset_notes($sid);
 
         if ($duck_ok) {
             $agg = $this->try_get_chart_data_duckdb($sid, $filters, $page);
@@ -2929,55 +2796,6 @@ class Indicator_dsd_model extends CI_Model {
         }
 
         return $this->normalize_duckdb_staging_column_names($names);
-    }
-
-    /**
-     * Column names to pass to DuckDB replace-from-csv (staging CSV may still contain extra columns).
-     * When $keep_extra_columns is false (default), returns DSD columns only — FastAPI should not load extras.
-     * When true, appends extra CSV columns (normalized) after DSD columns in CSV header order.
-     *
-     * @param string[] $expected_column_names Normalized DSD column names
-     * @param array    $validation Result from validate_csv_headers_for_dsd()
-     * @param bool     $keep_extra_columns
-     * @return string[]
-     */
-    public function build_csv_import_column_names(array $expected_column_names, array $validation, $keep_extra_columns = false)
-    {
-        if (!$keep_extra_columns) {
-            return $expected_column_names;
-        }
-
-        $csv_headers = isset($validation['csv_columns']) && is_array($validation['csv_columns'])
-            ? $validation['csv_columns']
-            : array();
-        $seen = array();
-        $out = array();
-
-        foreach ($expected_column_names as $exp) {
-            $out[] = $exp;
-            $seen[$exp] = true;
-        }
-
-        foreach ($csv_headers as $hdr) {
-            $matched_dsd = false;
-            foreach ($expected_column_names as $exp) {
-                if ($this->mapping_csv_column_matches_header($exp, $hdr)) {
-                    $matched_dsd = true;
-                    break;
-                }
-            }
-            if ($matched_dsd) {
-                continue;
-            }
-            $norm = $this->normalize_csv_header_token($hdr);
-            if ($norm === '' || isset($seen[$norm])) {
-                continue;
-            }
-            $out[] = $norm;
-            $seen[$norm] = true;
-        }
-
-        return $out;
     }
 
     /**

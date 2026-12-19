@@ -535,62 +535,67 @@ Vue.component('catalog-publications', {
     template: `
     <div class="catalog-publications-panel">
 
-        <v-alert v-if="error" type="error" dense outlined class="mb-3">{{ error }}</v-alert>
+        <v-alert v-if="error" type="error" dense text class="mb-3">{{ error }}</v-alert>
 
         <template v-if="embeddedPanel === 'queue'">
-            <div class="d-flex align-center flex-wrap mb-3">
-                <div class="flex-grow-1 pr-2 text-subtitle-2 grey--text text--darken-1">
+            <div class="d-flex align-center justify-space-between flex-wrap mb-4" style="gap: 12px;">
+                <div class="page-card-sub flex-grow-1" style="margin-top: 0;">
                     {{ $t('publication_queue_note') || 'Submit publish requests to shared connections. Curators are notified and publish the project.' }}
                 </div>
                 <v-btn
                     v-if="canEdit && hasOfficialCatalogs"
-                    small
-                    outlined
                     color="primary"
+                    small
+                    depressed
+                    class="page-btn page-btn-primary"
                     @click="openMarkDialog()"
                 >
+                    <v-icon left small>mdi-plus</v-icon>
                     {{ $t('add_to_queue') || 'Submit request…' }}
                 </v-btn>
             </div>
 
-            <v-alert v-if="validationWarnings && !validationWarnings.valid" type="warning" dense outlined class="mb-3">
+            <v-alert v-if="validationWarnings && !validationWarnings.valid" type="warning" dense text class="mb-3">
                 <div>{{ $t('publish_queue_validation_warning') || 'Study validation has issues. You can still submit a publish request; curators may ask for fixes before publishing.' }}</div>
-                <v-btn text small color="primary" class="mt-2 px-0" @click="openValidationReport">
+                <v-btn outlined small class="page-btn mt-2" @click="openValidationReport">
                     {{ $t('view_full_validation_report') || 'View full validation report' }}
                 </v-btn>
             </v-alert>
 
-            <v-alert v-if="notifyWarnings.length" type="warning" dense outlined class="mb-3">
+            <v-alert v-if="notifyWarnings.length" type="warning" dense text class="mb-3">
                 <div v-for="(warn, idx) in notifyWarnings" :key="'notify-warn-' + idx" :class="idx > 0 ? 'mt-2' : ''">
                     {{ warn.message }}
                 </div>
             </v-alert>
 
-            <v-alert v-if="!loading && !hasOfficialCatalogs" type="info" dense outlined class="mb-3">
+            <v-alert v-if="!loading && !hasOfficialCatalogs" type="info" dense text class="mb-3">
                 {{ $t('publish_submit_no_official_catalogs') || 'No shared connections are configured. Contact a site administrator.' }}
             </v-alert>
 
-            <v-alert v-if="!loading && returnedCatalogs.length > 0" type="warning" dense outlined class="mb-3">
+            <v-alert v-if="!loading && returnedCatalogs.length > 0" type="warning" dense text class="mb-3">
                 <div>{{ returnedCalloutText }}</div>
-                <v-btn text small color="primary" class="mt-2 px-0" @click="goToHistoryTab">
+                <v-btn outlined small class="page-btn mt-2" @click="goToHistoryTab">
                     {{ $t('view_publication_history') || 'View history' }}
                 </v-btn>
             </v-alert>
 
-            <v-progress-linear v-if="loading" indeterminate color="primary" class="mb-3"></v-progress-linear>
+            <div v-if="loading" class="idsd-loading">
+                <v-progress-circular indeterminate size="20" width="2" color="primary"></v-progress-circular>
+                <span>Loading...</span>
+            </div>
 
-            <v-card v-if="!loading && pendingQueue.length > 0" elevation="2" class="mb-3">
-                <div class="p-3 pb-0">
+            <div v-else-if="pendingQueue.length > 0">
+                <div class="d-flex align-center mb-3">
                     <v-text-field
                         v-model="search"
                         :placeholder="$t('search') || 'Search'"
+                        outlined
                         dense
-                        solo
-                        flat
                         hide-details
                         clearable
                         prepend-inner-icon="mdi-magnify"
-                        style="max-width:220px;"
+                        class="page-field"
+                        style="max-width: 260px;"
                     ></v-text-field>
                 </div>
                 <v-data-table
@@ -598,14 +603,14 @@ Vue.component('catalog-publications', {
                     :items="pendingQueue"
                     :items-per-page="25"
                     :search="search"
-                    class="elevation-0 catalog-publications-table"
+                    class="idsd-data-table elevation-0 catalog-publications-table"
                     hide-default-footer
                 >
                     <template v-slot:item.catalog_title="{ item }">
                         <div>
                             <div
                                 class="font-weight-medium"
-                                :class="{ 'primary--text text-decoration-underline': canEdit && hasOfficialCatalogs, 'catalog-publications-title-clickable': canEdit && hasOfficialCatalogs }"
+                                :class="{ 'page-table-link catalog-publications-title-clickable': canEdit && hasOfficialCatalogs }"
                                 :style="canEdit && hasOfficialCatalogs ? 'cursor:pointer;' : ''"
                                 @click="openPlacementDialog(item)"
                             >{{ item.catalog_title || ('Catalog #' + item.catalog_id) }}</div>
@@ -614,7 +619,7 @@ Vue.component('catalog-publications', {
                                 :href="item.catalog_url"
                                 target="_blank"
                                 rel="noopener"
-                                class="text-caption grey--text text--darken-1"
+                                class="text-caption text--secondary"
                                 @click.stop
                             >{{ item.catalog_url }}</a>
                         </div>
@@ -643,7 +648,7 @@ Vue.component('catalog-publications', {
                     </template>
 
                     <template v-slot:item.actions="{ item }">
-                        <div class="d-flex justify-end flex-wrap" style="gap:2px;">
+                        <div class="d-flex justify-end flex-wrap" style="gap: 4px;">
                             <v-btn
                                 v-if="canEdit && placementIsReady(item)"
                                 icon
@@ -652,46 +657,49 @@ Vue.component('catalog-publications', {
                                 :title="$t('edit_queue_options') || 'Edit queue options'"
                                 @click.stop="openEditDialog(item)"
                             >
-                                <v-icon>mdi-pencil</v-icon>
+                                <v-icon small>mdi-pencil-outline</v-icon>
                             </v-btn>
                             <v-btn
                                 v-if="canEdit && placementIsReady(item)"
                                 icon
                                 x-small
-                                color="secondary"
+                                color="error"
                                 :loading="clearingCatalogId === item.catalog_id"
                                 :title="$t('remove_from_queue') || 'Withdraw request'"
                                 @click.stop="clearReadyForRow(item)"
                             >
-                                <v-icon>mdi-close-circle-outline</v-icon>
+                                <v-icon small>mdi-close-circle-outline</v-icon>
                             </v-btn>
                         </div>
                     </template>
                 </v-data-table>
-            </v-card>
+            </div>
 
-            <div v-else-if="!loading" class="text-muted pa-3 mb-3">
+            <div v-else class="page-empty-state">
                 {{ $t('no_queue_entries_yet') || 'No publish requests yet.' }}
             </div>
         </template>
 
         <template v-else-if="embeddedPanel === 'history'">
-            <v-alert v-if="historyError" type="error" dense outlined class="mb-3">{{ historyError }}</v-alert>
+            <v-alert v-if="historyError" type="error" dense text class="mb-3">{{ historyError }}</v-alert>
 
-            <v-progress-linear v-if="historyLoading" indeterminate color="primary" class="mb-3"></v-progress-linear>
+            <div v-if="historyLoading" class="idsd-loading">
+                <v-progress-circular indeterminate size="20" width="2" color="primary"></v-progress-circular>
+                <span>Loading...</span>
+            </div>
 
-            <v-card v-if="!historyLoading && historyRows.length > 0" elevation="2" class="mb-3">
-                <div class="p-3 pb-0">
+            <div v-else-if="historyRows.length > 0">
+                <div class="d-flex align-center mb-3">
                     <v-text-field
                         v-model="historySearch"
                         :placeholder="$t('search') || 'Search'"
+                        outlined
                         dense
-                        solo
-                        flat
                         hide-details
                         clearable
                         prepend-inner-icon="mdi-magnify"
-                        style="max-width:220px;"
+                        class="page-field"
+                        style="max-width: 260px;"
                     ></v-text-field>
                 </div>
                 <v-data-table
@@ -699,12 +707,12 @@ Vue.component('catalog-publications', {
                     :items="historyRows"
                     :items-per-page="50"
                     :search="historySearch"
-                    class="elevation-0 catalog-publications-history-table history-event-table"
+                    class="idsd-data-table elevation-0 catalog-publications-history-table history-event-table"
                     hide-default-footer
                     @click:row="openHistoryDetailDialog"
                 >
                     <template v-slot:item.created="{ item }">
-                        {{ formatTimestamp(item.created) }}
+                        <span class="text-no-wrap">{{ formatTimestamp(item.created) }}</span>
                     </template>
 
                     <template v-slot:item.catalog_title="{ item }">
@@ -715,7 +723,7 @@ Vue.component('catalog-publications', {
                                 :href="item.catalog_url"
                                 target="_blank"
                                 rel="noopener"
-                                class="text-caption grey--text text--darken-1"
+                                class="text-caption text--secondary"
                                 @click.stop
                             >{{ item.catalog_url }}</a>
                         </div>
@@ -733,7 +741,7 @@ Vue.component('catalog-publications', {
 
                     <template v-slot:item.note="{ item }">
                         <div class="d-flex align-center">
-                            <span class="text-body-2 flex-grow-1">{{ historyEventNotePreview(item) }}</span>
+                            <span class="flex-grow-1">{{ historyEventNotePreview(item) }}</span>
                             <v-btn
                                 v-if="historyEventHasDetail(item)"
                                 icon
@@ -742,52 +750,60 @@ Vue.component('catalog-publications', {
                                 :title="$t('view_details') || 'View details'"
                                 @click.stop="openHistoryDetailDialog(item)"
                             >
-                                <v-icon>mdi-information-outline</v-icon>
+                                <v-icon small>mdi-information-outline</v-icon>
                             </v-btn>
                         </div>
                     </template>
 
                     <template v-slot:item.actions="{ item }">
-                        <v-btn
-                            v-if="canEdit && item.event === 'returned'"
-                            icon
-                            x-small
-                            color="primary"
-                            :title="$t('add_to_queue_again') || 'Submit again'"
-                            @click.stop="requeueFromHistory(item)"
-                        >
-                            <v-icon>mdi-send-check</v-icon>
-                        </v-btn>
-                        <v-btn
-                            v-if="item.can_delete"
-                            icon
-                            x-small
-                            color="secondary"
-                            :loading="deletingHistoryId === item.id"
-                            :title="$t('delete') || 'Delete'"
-                            @click.stop="openDeleteHistoryDialog(item)"
-                        >
-                            <v-icon>mdi-delete-outline</v-icon>
-                        </v-btn>
+                        <div class="d-flex justify-end" style="gap: 4px;">
+                            <v-btn
+                                v-if="canEdit && item.event === 'returned'"
+                                icon
+                                x-small
+                                color="primary"
+                                :title="$t('add_to_queue_again') || 'Submit again'"
+                                @click.stop="requeueFromHistory(item)"
+                            >
+                                <v-icon small>mdi-send-check</v-icon>
+                            </v-btn>
+                            <v-btn
+                                v-if="item.can_delete"
+                                icon
+                                x-small
+                                color="error"
+                                :loading="deletingHistoryId === item.id"
+                                :title="$t('delete') || 'Delete'"
+                                @click.stop="openDeleteHistoryDialog(item)"
+                            >
+                                <v-icon small>mdi-delete-outline</v-icon>
+                            </v-btn>
+                        </div>
                     </template>
                 </v-data-table>
-            </v-card>
+            </div>
 
-            <div v-else-if="!historyLoading && historyLoaded" class="text-muted pa-3 mb-3">
+            <div v-else-if="historyLoaded" class="page-empty-state">
                 {{ $t('no_publication_activity_yet') || 'No publication activity yet.' }}
             </div>
 
-            <v-dialog v-if="embeddedPanel === 'history'" v-model="deleteHistoryDialog" max-width="480">
-                <v-card>
-                    <v-card-title class="text-h6">{{ $t('delete_publication_history_entry') || 'Delete publish record?' }}</v-card-title>
-                    <v-card-text>
-                        {{ $t('delete_publication_history_confirm') || 'Remove this publish record from history? This does not delete the study from the catalog.' }}
-                    </v-card-text>
-                    <v-card-actions class="pa-3">
-                        <v-spacer></v-spacer>
-                        <v-btn text :disabled="deletingHistoryId !== null" @click="closeDeleteHistoryDialog">{{ $t('cancel') || 'Cancel' }}</v-btn>
-                        <v-btn color="error" text :loading="deletingHistoryId !== null" @click="confirmDeleteHistory">{{ $t('delete') || 'Delete' }}</v-btn>
-                    </v-card-actions>
+            <v-dialog v-if="embeddedPanel === 'history'" v-model="deleteHistoryDialog" max-width="480" content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{ $t('delete_publication_history_entry') || 'Delete publish record?' }}</h2>
+                        <v-btn icon small class="page-dialog-close" :disabled="deletingHistoryId !== null" @click="closeDeleteHistoryDialog">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <div class="pissues-body-text">
+                            {{ $t('delete_publication_history_confirm') || 'Remove this publish record from history? This does not delete the study from the catalog.' }}
+                        </div>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn" :disabled="deletingHistoryId !== null" @click="closeDeleteHistoryDialog">{{ $t('cancel') || 'Cancel' }}</v-btn>
+                        <v-btn outlined small class="page-btn page-btn-danger" :loading="deletingHistoryId !== null" @click="confirmDeleteHistory">{{ $t('delete') || 'Delete' }}</v-btn>
+                    </div>
                 </v-card>
             </v-dialog>
 
@@ -798,17 +814,20 @@ Vue.component('catalog-publications', {
             ></history-event-detail-dialog>
         </template>
 
-        <v-dialog v-if="embeddedPanel === 'queue' || embeddedPanel === 'history'" v-model="markDialog" max-width="640" scrollable persistent>
-            <v-card>
-                <v-card-title class="text-h6">
-                    {{ $t('add_to_publication_queue') || 'Submit publish request' }}
-                </v-card-title>
-                <v-card-subtitle class="pb-0">
-                    {{ $t('add_to_queue_dialog_note') || 'Curators for the selected catalog will be notified. This does not publish the project.' }}
-                </v-card-subtitle>
-                <v-card-text class="pt-4">
-                    <div class="mb-4">
-                        <label class="d-block text-body-2 font-weight-medium mb-1">{{ $t('select_catalog') || 'Select catalog connection' }}</label>
+        <v-dialog v-if="embeddedPanel === 'queue' || embeddedPanel === 'history'" v-model="markDialog" max-width="620" scrollable persistent content-class="page-dialog">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div>
+                        <h2 class="page-dialog-title">{{ $t('add_to_publication_queue') || 'Submit publish request' }}</h2>
+                        <div class="page-card-sub">{{ $t('add_to_queue_dialog_note') || 'Curators for the selected catalog will be notified. This does not publish the project.' }}</div>
+                    </div>
+                    <v-btn icon small class="page-dialog-close" :disabled="saving" @click="closeMarkDialog">
+                        <v-icon small>mdi-close</v-icon>
+                    </v-btn>
+                </div>
+                <div class="page-dialog-body">
+                    <div class="pissues-field-group">
+                        <label class="pissues-field-label">{{ $t('select_catalog') || 'Select catalog connection' }}</label>
                         <v-select
                             v-model="dialogCatalogId"
                             :items="catalogSelectItems"
@@ -818,57 +837,61 @@ Vue.component('catalog-publications', {
                             outlined
                             dense
                             hide-details
+                            class="page-field"
                             @change="onDialogCatalogChange"
                         ></v-select>
                     </div>
 
                     <template v-if="dialogCatalogId && dialogIsNada && dialogPublishFields.length">
-                        <v-divider class="mb-4"></v-divider>
-                        <div v-for="field in dialogPublishFields" :key="'dlg-' + dialogCatalogId + '-' + field.key">
-                            <template v-if="fieldVisible(field, dialogOptions)">
-                                <div class="mb-3">
-                                    <label class="d-block text-body-2 font-weight-medium mb-1">{{ fieldLabel(field) }}</label>
-                                    <v-select
-                                        v-if="field.display_type === 'dropdown' && field.enum"
-                                        v-model="dialogOptions[field.key]"
-                                        :items="field.enum"
-                                        item-text="label"
-                                        item-value="code"
-                                        outlined
-                                        dense
-                                        hide-details
-                                        clearable
-                                    ></v-select>
-                                    <v-combobox
-                                        v-else-if="field.display_type === 'dropdown-custom' && field.enum"
-                                        v-model="dialogOptions[field.key]"
-                                        :items="field.enum.map(function(item){ return item.code; })"
-                                        outlined
-                                        dense
-                                        hide-details
-                                        clearable
-                                    ></v-combobox>
-                                    <v-text-field
-                                        v-else
-                                        v-model="dialogOptions[field.key]"
-                                        outlined
-                                        dense
-                                        hide-details
-                                        clearable
-                                    ></v-text-field>
-                                    <div v-if="field.help_text" class="text-caption grey--text mt-1">{{ field.help_text }}</div>
-                                </div>
-                            </template>
+                        <div class="pt-3" style="border-top: 1px solid #eef0f5;">
+                            <div v-for="field in dialogPublishFields" :key="'dlg-' + dialogCatalogId + '-' + field.key">
+                                <template v-if="fieldVisible(field, dialogOptions)">
+                                    <div class="pissues-field-group">
+                                        <label class="pissues-field-label">{{ fieldLabel(field) }}</label>
+                                        <v-select
+                                            v-if="field.display_type === 'dropdown' && field.enum"
+                                            v-model="dialogOptions[field.key]"
+                                            :items="field.enum"
+                                            item-text="label"
+                                            item-value="code"
+                                            outlined
+                                            dense
+                                            hide-details
+                                            clearable
+                                            class="page-field"
+                                        ></v-select>
+                                        <v-combobox
+                                            v-else-if="field.display_type === 'dropdown-custom' && field.enum"
+                                            v-model="dialogOptions[field.key]"
+                                            :items="field.enum.map(function(item){ return item.code; })"
+                                            outlined
+                                            dense
+                                            hide-details
+                                            clearable
+                                            class="page-field"
+                                        ></v-combobox>
+                                        <v-text-field
+                                            v-else
+                                            v-model="dialogOptions[field.key]"
+                                            outlined
+                                            dense
+                                            hide-details
+                                            clearable
+                                            class="page-field"
+                                        ></v-text-field>
+                                        <div v-if="field.help_text" class="page-card-sub mt-1">{{ field.help_text }}</div>
+                                    </div>
+                                </template>
+                            </div>
                         </div>
                     </template>
-                </v-card-text>
-                <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn text :disabled="saving" @click="closeMarkDialog">{{ $t('cancel') || 'Cancel' }}</v-btn>
-                    <v-btn color="primary" :loading="saving" :disabled="!dialogCanSubmit" @click="submitMarkReady">
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn outlined small class="page-btn" :disabled="saving" @click="closeMarkDialog">{{ $t('cancel') || 'Cancel' }}</v-btn>
+                    <v-btn color="primary" small depressed class="page-btn page-btn-primary" :loading="saving" :disabled="!dialogCanSubmit" @click="submitMarkReady">
                         {{ $t('add_to_queue_confirm') || 'Submit request' }}
                     </v-btn>
-                </v-card-actions>
+                </div>
             </v-card>
         </v-dialog>
 

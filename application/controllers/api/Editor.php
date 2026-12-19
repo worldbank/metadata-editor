@@ -54,6 +54,45 @@ class Editor extends MY_REST_Controller
 
 	
 	/**
+	 *
+	 * Add collaborators and first / last names to a page of projects (two queries in total)
+	 *
+	 */
+	private function add_people($projects)
+	{
+		$this->load->model("Editor_owners_model");
+		$collaborators=$this->Editor_owners_model->get_collaborators_by_projects(array_column($projects,'id'));
+
+		$user_ids=array_merge(array_column($projects,'created_by'),array_column($projects,'changed_by'));
+		foreach($projects as $project){
+			$user_ids=array_merge($user_ids,array_column($project['versions'],'version_created_by'));
+		}
+		foreach($collaborators as $people){
+			$user_ids=array_merge($user_ids,array_column($people['users'],'user_id'));
+		}
+		$names=$this->Editor_owners_model->get_display_names($user_ids);
+
+		foreach($projects as $key=>$project){
+			$projects[$key]['owner_name']=$this->Editor_owners_model->display_name($names,$project['created_by'],$project['username_cr']);
+			$projects[$key]['changed_by_name']=$this->Editor_owners_model->display_name($names,$project['changed_by'],$project['username']);
+
+			foreach($project['versions'] as $idx=>$version){
+				$projects[$key]['versions'][$idx]['version_created_by_name']=$this->Editor_owners_model->display_name($names,$version['version_created_by'],$version['version_created_by_name']);
+			}
+
+			$people=$collaborators[$project['id']] ?? null;
+			if ($people){
+				foreach($people['users'] as $idx=>$user){
+					$people['users'][$idx]['display_name']=$this->Editor_owners_model->display_name($names,$user['user_id'],$user['username']);
+				}
+			}
+			$projects[$key]['collaborators']=$people;
+		}
+		return $projects;
+	}
+
+
+	/**
 	 * 
 	 * 
 	 * Return all datasets
@@ -97,6 +136,11 @@ class Editor extends MY_REST_Controller
 				foreach($result['result'] as $key=>$row){
 					$result['result'][$key]['collections']=isset($collections[$row['id']]) ? $collections[$row['id']] : array();
 					$result['result'][$key]['tags']=isset($tags[$row['id']]) ? $tags[$row['id']] : array();
+				}
+
+				//add collaborators and people's names, for the projects page only: API clients can request thousands of rows
+				if (count($project_id_list)<=100){
+					$result['result']=$this->add_people($result['result']);
 				}
 			}
 
@@ -933,7 +977,8 @@ class Editor extends MY_REST_Controller
 	 * Download project metadata as JSON
 	 * 
 	 * @exclude_private_fields - exclude private fields - 0 = include, 1 = exclude
-	 * @querystring params - version
+	 * @querystring params - version, external_resources, admin_metadata, exclude_variables,
+	 *   indicator_notes (1 = add an indicator_notes block; indicator/timeseries only)
 	 * 
 	 */
 	function json_get($sid=null,$exclude_private_fields=0)
@@ -983,11 +1028,17 @@ class Editor extends MY_REST_Controller
 				$exclude_variables=1;
 			}
 
+			$inc_indicator_notes=0;
+			if ((int)$this->input->get("indicator_notes")===1){
+				$inc_indicator_notes=1;
+			}
+
 			$options=array(
 				'exclude_private_fields'=>$exclude_private_fields,
 				'external_resources'=>$inc_ext_resources,
 				'admin_metadata'=>$inc_adm_meta,
 				'exclude_variables'=>$exclude_variables,
+				'indicator_notes'=>$inc_indicator_notes,
 				'user_id'=>$this->get_api_user_id()
 			);
 
@@ -1060,11 +1111,17 @@ class Editor extends MY_REST_Controller
 				$exclude_variables=1;
 			}
 
+			$inc_indicator_notes=0;
+			if ((int)$this->input->get("indicator_notes")===1){
+				$inc_indicator_notes=1;
+			}
+
 			$options=array(
 				'exclude_private_fields'=>$exclude_private_fields,
 				'external_resources'=>$inc_ext_resources,
 				'admin_metadata'=>$inc_adm_meta,
 				'exclude_variables'=>$exclude_variables,
+				'indicator_notes'=>$inc_indicator_notes,
 				'user_id'=>$this->get_api_user_id()
 			);
 
@@ -1731,7 +1788,13 @@ class Editor extends MY_REST_Controller
 
 	/**
 	 * 
-	 * Transfer project ownership
+	 * Transfer ownership of one or more projects
+	 * 
+	 * Body: { "owner_id": int, "projects": [id|idno, ...] }
+	 * 
+	 * All projects are resolved and access-checked before any change is made,
+	 * so a request either transfers every project or none of them.
+	 * Projects already owned by the new owner are skipped.
 	 * 
 	 */
 	function transfer_ownership_post()
@@ -1751,58 +1814,117 @@ class Editor extends MY_REST_Controller
 			}
 
 			$new_user_id=(int)$options['owner_id'];
-			
+
+			//new owner must exist and be active
+			$this->db->select('id,active');
+			$this->db->where('id',$new_user_id);
+			$new_owner=$this->db->get('users')->row_array();
+
+			if (!$new_owner){
+				throw new Exception("New owner not found");
+			}
+
+			if ((int)$new_owner['active']!==1){
+				throw new Exception("New owner account is not active");
+			}
+
+			//resolve to main project IDs and check access for all before changing anything
+			$to_transfer=array();//sid => previous owner id
+			$skipped=array();
+
 			foreach($options['projects'] as $project_id){
+				$sid=(int)$this->editor_acl->get_project_main_id($this->get_sid($project_id));
 
-				$sid=$this->get_sid($project_id);
-				$this->editor_acl->user_has_project_access($sid,$permission='admin',$this->api_user);
-
-				$previous_owner_id=0;
-				$this->load->model('editor_owners_model');
-				$previous_owner=$this->editor_owners_model->get_project_owner($sid);
-				if (is_array($previous_owner) && !empty($previous_owner['id'])){
-					$previous_owner_id=(int)$previous_owner['id'];
+				if (isset($to_transfer[$sid]) || in_array($sid,$skipped)){
+					continue;
 				}
 
-				$result=$this->Editor_model->transfer_ownership($project_id,$new_user_id);
+				//owner id is read from the project row, not the users table, so
+				//projects whose owner account was deleted can still be transferred
+				$this->db->select('created_by');
+				$this->db->where('id',$sid);
+				$project_row=$this->db->get('editor_projects')->row_array();
+
+				if (!$project_row){
+					throw new Exception("Project not found: ".$project_id);
+				}
+
+				try{
+					$this->editor_acl->user_has_project_access($sid,$permission='admin',$this->api_user);
+				}
+				catch(Exception $e){
+					throw new Exception($e->getMessage().": ".$project_id);
+				}
+
+				$previous_owner_id=(int)$project_row['created_by'];
+
+				if ($previous_owner_id===$new_user_id){
+					$skipped[]=$sid;
+					continue;
+				}
+
+				$to_transfer[$sid]=$previous_owner_id;
+			}
+
+			$this->db->trans_start();
+			try{
+				foreach($to_transfer as $sid=>$previous_owner_id){
+					$this->Editor_model->transfer_ownership($sid,$new_user_id);
+				}
+			}
+			catch(Exception $e){
+				$this->db->trans_rollback();
+				throw $e;
+			}
+			$this->db->trans_complete();
+
+			if ($this->db->trans_status()===false){
+				throw new Exception("Failed to transfer ownership");
+			}
+
+			$this->load->library('Notification_service');
+
+			foreach($to_transfer as $sid=>$previous_owner_id){
 				$this->audit_log->log_event(
 					$obj_type='project',
-					$obj_id=$project_id,
+					$obj_id=$sid,
 					$action='ownership', 
-					$metadata=array('new_owner_id'=>$new_user_id),
+					$metadata=array(
+						'new_owner_id'=>$new_user_id,
+						'previous_owner_id'=>$previous_owner_id
+					),
 					$user_id
 				);
 
-				if ($new_user_id > 0 && $new_user_id !== $previous_owner_id){
-					$context=array(
-						'sid'=>(int)$sid,
-						'new_owner_id'=>$new_user_id,
-						'previous_owner_id'=>$previous_owner_id,
-					);
-					$this->load->library('Notification_service');
-					$new_context=$context;
-					$new_context['audience']='new';
+				$context=array(
+					'sid'=>(int)$sid,
+					'new_owner_id'=>$new_user_id,
+					'previous_owner_id'=>$previous_owner_id,
+				);
+				$new_context=$context;
+				$new_context['audience']='new';
+				$this->notification_service->notify_safe(
+					'project.ownership_transferred',
+					array($new_user_id),
+					$new_context,
+					$user_id
+				);
+				if ($previous_owner_id > 0){
+					$previous_context=$context;
+					$previous_context['audience']='previous';
 					$this->notification_service->notify_safe(
 						'project.ownership_transferred',
-						array($new_user_id),
-						$new_context,
+						array($previous_owner_id),
+						$previous_context,
 						$user_id
 					);
-					if ($previous_owner_id > 0){
-						$previous_context=$context;
-						$previous_context['audience']='previous';
-						$this->notification_service->notify_safe(
-							'project.ownership_transferred',
-							array($previous_owner_id),
-							$previous_context,
-							$user_id
-						);
-					}
 				}
 			}
 
 			$response=array(
-				'status'=>'success'
+				'status'=>'success',
+				'transferred'=>array_keys($to_transfer),
+				'skipped'=>$skipped
 			);
 
 			$this->set_response($response, REST_Controller::HTTP_OK);

@@ -4,7 +4,7 @@ Vue.component('vue-summary-collections', {
     data: function () {    
         return {
             project_collections: [],
-            dialog_share_collection: true,
+            dialog_share_collection: false,
             dialog_share_collection_options: {},
         }
     },
@@ -24,6 +24,9 @@ Vue.component('vue-summary-collections', {
         ProjectID(){
             return this.$store.state.project_id;
         },
+        canEdit(){
+            return this.$store.getters.getUserHasEditAccess;
+        },
     },
     methods:{        
         loadProjectCollections: function(){
@@ -42,7 +45,6 @@ Vue.component('vue-summary-collections', {
             });            
         },
         getCollectionsList: async function() {
-            vm = this;
             let url = CI.base_url + '/api/collections/tree';
             let response = await axios.get(url);
   
@@ -53,8 +55,8 @@ Vue.component('vue-summary-collections', {
             return response.data;
         },
         addProjectToCollection: async function() {
+            let vm = this;
             try {
-                let vm = this;
                 let collections = await this.getCollectionsList();
 
                 this.dialog_share_collection_options = {
@@ -69,10 +71,8 @@ Vue.component('vue-summary-collections', {
             }
         },  
         onAddProjectsToCollection: async function(obj) {
+            let vm = this;
             try {
-              let vm = this;
-              console.log("add projects to collection", obj);
-  
               let form_data = obj;
               let url = CI.base_url + '/api/collections/add_projects';
   
@@ -88,18 +88,22 @@ Vue.component('vue-summary-collections', {
                 vm.$alert(message, { color: 'error'});
             }
           },
-          removeFromCollection: async function(collection_id) {
-            if (!confirm("Are you sure you want to remove this collection from the project?")) {
+          removeFromCollection: async function(collection) {
+            let vm = this;
+            const confirmed = await PageConfirm.ask({
+              title: this.$t('remove'),
+              message: this.$t('remove_from_collection_confirm', { title: collection.title }),
+              confirmLabel: this.$t('remove'),
+              danger: true
+            });
+            if (!confirmed) {
               return false;
             }
-  
+
             try {
-              let vm = this;
-              console.log("remove collection", collection_id);
-  
               let form_data = {
                 'projects': this.ProjectID,
-                'collections': collection_id
+                'collections': collection.id
               };
               let url = CI.base_url + '/api/collections/remove_projects/';
   
@@ -110,53 +114,40 @@ Vue.component('vue-summary-collections', {
               this.loadProjectCollections();
             } catch (e) {
               console.log("removeCollection error", e);
-              if(e.response && e.response.data && e.response.data.message){
-                await vm.$alert(e.response.data.message, { color: 'error'});
-              }
-              else if(e.response && e.response.data){
-                await vm.$alert(JSON.stringify(e.response.data), { color: 'error'});
-              }
-              
-              await vm.$alert("Failed to remove collection", { color: 'error'});
+              let message = vm.$extractErrorMessage(e) || vm.$t('failed');
+              await vm.$alert(message, { color: 'error'});
             }
           },
     },    
     template: `
     <div class="project-collections-component">
-        
-        <div class="component-container">
-
-            <v-card>
-                <v-card-title class="d-flex justify-space-between">
-                    <h6>{{$t("Collections")}}</h6>
-                    <v-btn icon @click="addProjectToCollection">
-                        <v-icon>mdi-folder-plus</v-icon>
+        <v-card class="page-card">
+            <div class="page-card-head">
+                <h6 class="page-card-title">
+                    {{$t("Collections")}}
+                    <span v-if="project_collections.length" class="page-group-count">{{project_collections.length}}</span>
+                </h6>
+                <div class="page-card-actions">
+                    <v-btn v-if="canEdit" class="page-btn" outlined small @click="addProjectToCollection">
+                        <v-icon small>mdi-folder-plus-outline</v-icon>{{$t("add_to_collection")}}
                     </v-btn>
-                </v-card-title>
-
-            <v-card-text>
-
-                <div v-if="project_collections.length==0" class="text-muted text-secondary">
-                    {{$t("None")}}
                 </div>
-                
-                <template v-for="collection in project_collections">
-                    <v-chip small color="#dce3f7" class="mr-1" close @click:close="removeFromCollection(collection.id)">
-                        {{collection.title}}                                      
-                    </v-chip>
-                </template>
+            </div>
+            <div class="ov-card-body">
+                <div v-if="project_collections.length==0" class="ov-empty">{{$t("no_collections")}}</div>
+                <div v-else class="ov-tags ov-collections">
+                    <span v-for="collection in project_collections" :key="collection.id" class="ov-tag">
+                        <v-icon x-small class="ov-tag-icon">mdi-folder-outline</v-icon>
+                        {{collection.title}}
+                        <button v-if="canEdit" type="button" class="ov-tag-remove" @click="removeFromCollection(collection)" :title="$t('remove')" :aria-label="$t('remove')">
+                            <v-icon x-small>mdi-close</v-icon>
+                        </button>
+                    </span>
+                </div>
+            </div>
+        </v-card>
 
-
-            </v-card-text>
-            </v-card>
-
-            
-
-        </div>
-
-        <vue-collection-share v-model="dialog_share_collection" v-bind="dialog_share_collection_options" v-on:share-with-collection="onAddProjectsToCollection"></vue-collection-share>
-
-    </div>          
-    `    
+        <vue-collection-share v-model="dialog_share_collection" v-bind="dialog_share_collection_options" :existing="project_collections.map(function(c){ return c.id; })" v-on:share-with-collection="onAddProjectsToCollection"></vue-collection-share>
+    </div>
+    `
 });
-

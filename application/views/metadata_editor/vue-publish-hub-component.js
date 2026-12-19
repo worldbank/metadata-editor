@@ -123,43 +123,50 @@ Vue.component('publish-hub', {
         },
     },
     template: `
-    <div class="import-options-component mt-5 p-3 publish-hub">
-        <v-card>
-            <v-card-title class="py-3">
-                <div>{{ $t('publish_to_catalog') || 'Publish to catalog' }}</div>
-            </v-card-title>
-            <v-card-text class="pt-0">
-                <v-tabs v-model="activeTab" class="mb-3">
-                    <v-tab>{{ $t('publish_to_nada') || 'Publish to NADA' }}</v-tab>
-                    <v-tab>{{ $t('publication_queue_tab') || 'Publish requests' }}</v-tab>
-                    <v-tab>{{ $t('publication_history_tab') || 'History' }}</v-tab>
-                </v-tabs>
-                <v-tabs-items v-model="activeTab">
-                    <v-tab-item eager>
+    <div class="publish-hub container-fluid pt-5 mt-5 mb-5 pb-5">
+        <v-card class="page-card">
+            <div class="page-card-head">
+                <h1 class="page-card-title">
+                    <v-icon class="page-card-title-icon">mdi-cloud-upload-outline</v-icon>
+                    {{ $t('publish_to_catalog') || 'Publish to catalog' }}
+                </h1>
+            </div>
+            <v-tabs v-model="activeTab" class="pissues-tabs" slider-color="primary">
+                <v-tab>{{ $t('publish_to_nada') || 'Publish to NADA' }}</v-tab>
+                <v-tab>{{ $t('publication_queue_tab') || 'Publish requests' }}</v-tab>
+                <v-tab>{{ $t('publication_history_tab') || 'History' }}</v-tab>
+            </v-tabs>
+            <v-tabs-items v-model="activeTab" class="pissues-tab-items">
+                <v-tab-item eager>
+                    <div class="pa-5">
                         <publish-options
                             ref="publishOptions"
                             embedded
                             :publication-id="routePublicationId"
                         ></publish-options>
-                    </v-tab-item>
-                    <v-tab-item>
+                    </div>
+                </v-tab-item>
+                <v-tab-item>
+                    <div class="pa-5">
                         <catalog-publications
                             v-if="queueTabSeen"
                             ref="queuePanel"
                             embedded-panel="queue"
                             @history-changed="onHistoryChanged"
                         ></catalog-publications>
-                    </v-tab-item>
-                    <v-tab-item>
+                    </div>
+                </v-tab-item>
+                <v-tab-item>
+                    <div class="pa-5">
                         <catalog-publications
                             v-if="historyTabSeen"
                             ref="historyPanel"
                             embedded-panel="history"
                             :panel-active="activeTab === 2"
                         ></catalog-publications>
-                    </v-tab-item>
-                </v-tabs-items>
-            </v-card-text>
+                    </div>
+                </v-tab-item>
+            </v-tabs-items>
         </v-card>
     </div>
     `,

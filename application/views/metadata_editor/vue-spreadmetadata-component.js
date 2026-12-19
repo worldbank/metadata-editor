@@ -21,9 +21,14 @@ Vue.component('spread-metadata', {
                     'var_txt',
                     'var_notes',
                     'var_universe',
-                    'var_resp_unit',
+                    'var_respunit',
+                    'var_concept',
                     'var_imputation',
-                    'var_codinstr'
+                    'var_derivation',
+                    'var_security',
+                    'var_codinstr',
+                    'var_forward',
+                    'var_backward'
                 ],
                 'question':[
                     "var_qstn_preqtxt",
@@ -210,148 +215,114 @@ Vue.component('spread-metadata', {
                 <v-dialog
                     v-model="value"
                     persistent
-                    max-width="1200"
+                    max-width="1100"
                     width="90vw"
-                    content-class="spread-metadata-dialog"
+                    content-class="page-dialog spread-metadata-dialog"
                 >
-                    <v-card class="d-flex flex-column" style="max-height: 85vh; height: 100%;">
-                        <v-toolbar flat dense class="flex-grow-0">
-                            <v-toolbar-title>
+                    <v-card class="page-card d-flex flex-column" style="max-height: 85vh;">
+                        <div class="page-dialog-head">
+                            <div class="page-dialog-title">
                                 {{ $t('spread_metadata') }}
-                                <span v-if="variable_matches.length > 0" class="grey--text text--darken-1 font-weight-regular">[{{ variable_matches.length }} {{ $t('matches') }}]</span>
-                            </v-toolbar-title>
-                            <v-spacer></v-spacer>
-                            <v-btn small icon @click="$emit('input', false)">
-                                <v-icon>mdi-close</v-icon>
-                            </v-btn>
-                        </v-toolbar>
-                        <v-divider></v-divider>
-                        <v-card-text class="flex-grow-1 overflow-auto pa-0">
-                            <v-container fluid class="fill-height pa-4" style="max-width: 100%;!important">
-                                <v-row class="fill-height">
-                                    <v-col cols="12" md="4" lg="3" class="d-flex flex-column">
-                                        <div class="subtitle-2 mb-3 v-font-weight-bold">{{ $t('spread_metadata_options')}}</div>
-                                        
-                                            <v-checkbox v-model="options" value="info" hide-details class="mt-0 v-font-weight-normal">
-                                                <template v-slot:label><span class="body-2">{{ $t('variable_label') }}</span></template>
-                                            </v-checkbox>                                            
-                                        
+                                <span v-if="variable_matches.length > 0" class="page-dialog-count">{{ variable_matches.length }} {{ $t('matches') }}</span>
+                            </div>
+                            <v-btn icon small @click="$emit('input', false)" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                        </div>
+                        <div class="page-dialog-body flex-grow-1 spread-metadata-body">
+                            <div class="spread-metadata-options page-dialog-checks">
+                                <label class="page-dialog-label">{{ $t('spread_metadata_options') }}</label>
+                                <v-checkbox v-model="options" value="info" :label="$t('variable_label')" hide-details dense></v-checkbox>
+                                <v-checkbox v-model="options" value="documentation" hide-details dense>
+                                    <template v-slot:label>
+                                        {{ $t('variable_documentation') }}
                                         <v-tooltip bottom max-width="280">
-                                            <template v-slot:activator="{ on }">
-                                                <div v-on="on" class="d-inline-block">
-                                                    <v-checkbox v-model="options" value="documentation" hide-details class="mt-0 v-font-weight-normal">
-                                                        <template v-slot:label>
-                                                            <span class="body-2">{{ $t('variable_documentation') }}</span> <v-icon small color="info">mdi-information-outline</v-icon>
-                                                        </template>
-                                                    </v-checkbox>
-                                                </div>
-                                            </template>
+                                            <template v-slot:activator="{ on }"><v-icon small class="spread-metadata-hint" v-on="on">mdi-information-outline</v-icon></template>
                                             <span>{{ $t('variable_documentation_tooltip') }}</span>
                                         </v-tooltip>
+                                    </template>
+                                </v-checkbox>
+                                <v-checkbox v-model="options" value="categories" hide-details dense>
+                                    <template v-slot:label>
+                                        {{ $t('categories') }}
                                         <v-tooltip bottom max-width="280">
-                                            <template v-slot:activator="{ on }">
-                                                <div v-on="on" class="d-inline-block">
-                                                    <v-checkbox v-model="options" value="categories" hide-details class="mt-0 v-font-weight-normal">
-                                                        <template v-slot:label>
-                                                            <span class="body-2">{{ $t('categories') }}</span> <v-icon small color="info">mdi-information-outline</v-icon>
-                                                        </template>
-                                                    </v-checkbox>
-                                                </div>
-                                            </template>
+                                            <template v-slot:activator="{ on }"><v-icon small class="spread-metadata-hint" v-on="on">mdi-information-outline</v-icon></template>
                                             <span>{{ $t('categories_tooltip') }}</span>
                                         </v-tooltip>
+                                    </template>
+                                </v-checkbox>
+                                <v-checkbox v-model="options" value="question" hide-details dense>
+                                    <template v-slot:label>
+                                        {{ $t('question_and_instructions') }}
                                         <v-tooltip bottom max-width="280">
-                                            <template v-slot:activator="{ on }">
-                                                <div v-on="on" class="d-inline-block">
-                                                    <v-checkbox v-model="options" value="question" hide-details class="mt-0 v-font-weight-normal">
-                                                        <template v-slot:label>
-                                                            <span class="body-2">{{ $t('question_and_instructions') }}</span> <v-icon small color="info">mdi-information-outline</v-icon>
-                                                        </template>
-                                                    </v-checkbox>
-                                                </div>
-                                            </template>
+                                            <template v-slot:activator="{ on }"><v-icon small class="spread-metadata-hint" v-on="on">mdi-information-outline</v-icon></template>
                                             <span>{{ $t('question_and_instructions_tooltip') }}</span>
-                                        </v-tooltip>                                        
-                                    </v-col>
-                                    <v-col cols="12" md="8" lg="9" class="d-flex flex-column overflow-hidden">
-                                        <div class="d-flex align-center mb-2" v-if="variable_matches.length > 0">
-                                            <span class="body-2 mr-2">{{ $t('filter_by_fid')}}:</span>
-                                            <v-menu offset-y left>
-                                                <template v-slot:activator="{ on, attrs }">
-                                                    <v-btn x-small depressed v-bind="attrs" v-on="on" class="text-capitalize">
-                                                        {{ currentFilterLabel }}
-                                                        <v-icon right small>mdi-chevron-down</v-icon>
-                                                    </v-btn>
-                                                </template>
-                                                <v-list dense>
-                                                    <v-list-item v-for="opt in filterFidOptions" :key="opt.value" @click="filterFid = opt.value">
-                                                        <v-list-item-title class="body-2">{{ opt.text }}</v-list-item-title>
-                                                    </v-list-item>
-                                                </v-list>
-                                            </v-menu>
-                                            <span class="body-2 grey--text ml-2" v-if="filterFid">({{ filteredVariableMatches.length }} {{ $t('matches') }})</span>
-                                        </div>
-                                        <div v-if="matches_loading" class="body-2 grey--text">
-                                            {{ $t('loading') }}...
-                                        </div>
-                                        <div v-else-if="matches_error" class="body-2 red--text">
-                                            {{ matches_error }}
-                                        </div>
-                                        <div v-else-if="filteredVariableMatches.length === 0" class="body-2 grey--text">
-                                            {{ variable_matches.length === 0 ? $t('no_matches_found') : $t('no_matches_for_filter') }}
-                                        </div>
-                                        <v-simple-table v-else-if="filteredVariableMatches.length > 0" dense class="elevation-1" style="font-size: 0.875rem; min-height: 0;">
-                                            <thead>
-                                                <tr>
-                                                    <th class="text-left" style="width: 48px;">
-                                                        <v-checkbox
-                                                            :input-value="allFilteredSelected"
-                                                            :indeterminate="someFilteredSelected"
-                                                            @change="toggleSelection"
-                                                            hide-details
-                                                            class="mt-0 pt-0"
-                                                        ></v-checkbox>
-                                                    </th>
-                                                    <th class="text-left">{{ $t('fid') }}</th>
-                                                    <th class="text-left">{{ $t('dataset') }}</th>
-                                                    <th class="text-left">{{ $t('variable') }}</th>
-                                                    <th class="text-left">{{ $t('type') }}</th>
-                                                    <th class="text-left">{{ $t('type_match') }}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr v-for="match in filteredVariableMatches" :key="match.vid + '-' + match.fid">
-                                                    <td>
-                                                        <v-checkbox
-                                                            v-model="match.selected"
-                                                            hide-details
-                                                            class="mt-0 pt-0"
-                                                        ></v-checkbox>
-                                                    </td>
-                                                    <td>{{ match.fid }}</td>
-                                                    <td>{{ match.filename || match.file_name }}</td>
-                                                    <td>{{ match.name }}</td>
-                                                    <td>{{ match.field_dtype }}</td>
-                                                    <td>
-                                                        <v-icon v-if="match.type_match" small color="success">mdi-check-circle</v-icon>
-                                                        <v-icon v-else small color="grey">mdi-close-circle</v-icon>
-                                                    </td>
-                                                </tr>
-                                            </tbody>
-                                        </v-simple-table>
-                                    </v-col>
-                                </v-row>
-                            </v-container>
-                        </v-card-text>
-                        <v-divider></v-divider>
-                        <v-card-actions class="pa-4 flex-grow-0">
-                            <v-btn small color="primary" :disabled="spreading || matches_loading" :loading="spreading" @click="spreadMetadata">
-                                {{ $t('spread_metadata') }}
-                            </v-btn>
-                            <v-btn small text @click="$emit('input', false)">
-                                {{ $t('cancel') }}
-                            </v-btn>
-                        </v-card-actions>
+                                        </v-tooltip>
+                                    </template>
+                                </v-checkbox>
+                            </div>
+                            <div class="spread-metadata-matches">
+                                <div class="spread-metadata-filter" v-if="variable_matches.length > 0">
+                                    <label class="page-dialog-label mb-0">{{ $t('filter_by_fid') }}</label>
+                                    <v-menu offset-y left>
+                                        <template v-slot:activator="{ on, attrs }">
+                                            <v-btn class="page-btn" outlined small v-bind="attrs" v-on="on">
+                                                {{ currentFilterLabel }}
+                                                <v-icon small class="ml-1 mr-0">mdi-chevron-down</v-icon>
+                                            </v-btn>
+                                        </template>
+                                        <v-list dense>
+                                            <v-list-item v-for="opt in filterFidOptions" :key="opt.value" @click="filterFid = opt.value">
+                                                <v-list-item-title>{{ opt.text }}</v-list-item-title>
+                                            </v-list-item>
+                                        </v-list>
+                                    </v-menu>
+                                    <span class="page-dialog-count" v-if="filterFid">{{ filteredVariableMatches.length }} {{ $t('matches') }}</span>
+                                </div>
+                                <div v-if="matches_loading" class="page-dialog-note">{{ $t('loading') }}...</div>
+                                <div v-else-if="matches_error" class="page-dialog-note is-error">{{ matches_error }}</div>
+                                <div v-else-if="filteredVariableMatches.length === 0" class="page-dialog-note">
+                                    {{ variable_matches.length === 0 ? $t('no_matches_found') : $t('no_matches_for_filter') }}
+                                </div>
+                                <div v-else class="spread-metadata-table-wrap">
+                                <table class="page-dialog-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 40px;">
+                                                <v-checkbox
+                                                    :input-value="allFilteredSelected"
+                                                    :indeterminate="someFilteredSelected"
+                                                    @change="toggleSelection"
+                                                    hide-details
+                                                    dense
+                                                ></v-checkbox>
+                                            </th>
+                                            <th>{{ $t('fid') }}</th>
+                                            <th>{{ $t('dataset') }}</th>
+                                            <th>{{ $t('variable') }}</th>
+                                            <th>{{ $t('type') }}</th>
+                                            <th>{{ $t('type_match') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="match in filteredVariableMatches" :key="match.vid + '-' + match.fid">
+                                            <td><v-checkbox v-model="match.selected" hide-details dense></v-checkbox></td>
+                                            <td>{{ match.fid }}</td>
+                                            <td>{{ match.filename || match.file_name }}</td>
+                                            <td class="spread-metadata-name">{{ match.name }}</td>
+                                            <td>{{ match.field_dtype }}</td>
+                                            <td>
+                                                <v-icon v-if="match.type_match" small color="success">mdi-check-circle</v-icon>
+                                                <v-icon v-else small color="grey">mdi-close-circle</v-icon>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="page-dialog-actions">
+                            <v-btn class="page-btn" outlined small @click="$emit('input', false)">{{ $t('cancel') }}</v-btn>
+                            <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="spreading || matches_loading" :loading="spreading" @click="spreadMetadata">{{ $t('spread_metadata') }}</v-btn>
+                        </div>
                     </v-card>
                 </v-dialog>
             </div>

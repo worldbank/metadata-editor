@@ -679,25 +679,12 @@ class Datafiles extends MY_REST_Controller
 
 			$filename_param = $this->input->get('filename');
 			if ($filename_param !== null && $filename_param !== '') {
-				$safe_name = basename($filename_param);
-				if ($safe_name === '' || strpos($filename_param, '..') !== false) {
-					throw new Exception("Invalid filename");
-				}
-				$project_folder = $this->Editor_model->get_project_folder($sid);
-				if (!$project_folder) {
-					throw new Exception("Project folder not found");
-				}
-				$tmp_dir = rtrim($project_folder, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR;
-				$tmp_dir_real = realpath($tmp_dir);
-				if ($tmp_dir_real === false || !is_dir($tmp_dir_real)) {
+				$this->load->library('Export_storage');
+				$filepath = $this->export_storage->find_file($sid, $filename_param);
+				if (!$filepath) {
 					throw new Exception("File not found");
 				}
-				$filepath = $tmp_dir_real . DIRECTORY_SEPARATOR . $safe_name;
-				$resolved = realpath($filepath);
-				if ($resolved === false || !is_file($resolved) || strpos($resolved, $tmp_dir_real) !== 0) {
-					throw new Exception("File not found");
-				}
-				force_download2($resolved);
+				force_download2($filepath);
 				return;
 			}
 
@@ -715,6 +702,35 @@ class Datafiles extends MY_REST_Controller
 				'error'=>$e->getMessage()
 			);
 			$this->set_response($error, REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+	/**
+	 * Download an exported file by name, e.g. the ZIP created by batch_export_zip.
+	 *
+	 * GET /api/datafiles/export_file/{sid}?filename=survey_CSV.zip
+	 */
+	function export_file_get($sid=null)
+	{
+		try{
+			$sid=$this->get_sid($sid);
+			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user);
+
+			$this->load->helper("download");
+			$this->load->library('Export_storage');
+			$filepath=$this->export_storage->find_file($sid,$this->input->get('filename'));
+
+			if (!$filepath){
+				throw new Exception("File not found. Exported files are kept for a short time; please export it again.");
+			}
+
+			force_download2($filepath);
+		}
+		catch(Exception $e){
+			$this->set_response(array(
+				'status'=>'failed',
+				'message'=>$e->getMessage()
+			), REST_Controller::HTTP_BAD_REQUEST);
 		}
 	}
 
@@ -787,11 +803,12 @@ class Datafiles extends MY_REST_Controller
 
 	/**
 	 * 
-	 * Create a zip of exported tmp files in project data/tmp.
+	 * Create a zip of exported files. Download it with export_file/{sid}?filename={zip_filename}.
 	 * 
 	 * POST /api/datafiles/batch_export_zip/{sid}
 	 * Body: { "filenames": [ "survey1.csv", "survey1.dta", ... ], "zip_filename": "optional.zip", "stata_version": 14 }
 	 * zip_filename: optional; if omitted, computed from project idno and formats (see compute_export_zip_filename).
+	 * remove_files: optional, true to delete the individual files once they are in the zip
 	 * stata_version: optional, 8-15; used when zip contains only Stata (.dta) files for naming {idno}_STATA{version}.zip
 	 * 
 	 */
@@ -815,12 +832,8 @@ class Datafiles extends MY_REST_Controller
 				throw new Exception("Missing or empty filenames array");
 			}
 
-			$project_folder = $this->Editor_model->get_project_folder($sid);
-			$tmp_folder = rtrim($project_folder, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR;
-			$tmp_folder_real = realpath($tmp_folder);
-			if ($tmp_folder_real === false || !is_dir($tmp_folder_real)) {
-				throw new Exception("Project tmp folder not found");
-			}
+			$this->load->library('Export_storage');
+			$tmp_folder_real = $this->export_storage->get_write_folder($sid);
 
 			// Set time limit to 5 minutes (300 seconds)
 			set_time_limit(300);
@@ -831,15 +844,11 @@ class Datafiles extends MY_REST_Controller
 				if ($base === '' || strpos($name, '..') !== false) {
 					continue;
 				}
-				$full = $tmp_folder_real . DIRECTORY_SEPARATOR . $base;
-				if (!file_exists($full) || !is_file($full)) {
-					throw new Exception("File not found in tmp: " . $base);
+				$full = $this->export_storage->find_file($sid, $base);
+				if (!$full) {
+					throw new Exception("Exported file not found: " . $base);
 				}
-				$resolved = realpath($full);
-				if ($resolved === false || strpos($resolved, $tmp_folder_real) !== 0) {
-					throw new Exception("Invalid path: " . $base);
-				}
-				$files_to_add[] = array('full' => $resolved, 'entry' => $base);
+				$files_to_add[] = array('full' => $full, 'entry' => $base);
 			}
 			if (empty($files_to_add)) {
 				throw new Exception("No valid files to add to zip");
@@ -870,7 +879,9 @@ class Datafiles extends MY_REST_Controller
 				foreach ($files_to_add as $f) {
 					$zip->addFile($f['full'], $f['entry']);
 				}
-				$zip->close();
+				if (!$zip->close()) {
+					throw new Exception("Could not create zip file");
+				}
 			} else {
 				$zipFile = new \PhpZip\ZipFile();
 				try {
@@ -885,10 +896,14 @@ class Datafiles extends MY_REST_Controller
 				}
 			}
 
-			$zip_path_relative = 'data/tmp/' . $zip_filename;
+			if (!empty($body['remove_files'])) {
+				foreach ($files_to_add as $f) {
+					@unlink($f['full']);
+				}
+			}
+
 			$output = array(
 				'status' => 'success',
-				'zip_path' => $zip_path_relative,
 				'zip_filename' => $zip_filename
 			);
 			$this->set_response($output, REST_Controller::HTTP_OK);

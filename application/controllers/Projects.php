@@ -85,6 +85,7 @@ class Projects extends MY_Controller {
 			$options['template_uid']=isset($template['uid']) ? $template['uid'] : '';
 			$options['post_url']=site_url('api/editor/update/'.$project['type'].'/'.$project['id']);
 			$options['user_has_edit_access']=$this->user_has_edit_access($project['id']);
+			$options['user_has_edit_permission']=$this->user_has_edit_permission($project['id']);
 
 			$options['project_data_upgrade_blocked'] = false;
 			if ($this->Editor_model->editor_projects_has_data_version_column()) {
@@ -198,6 +199,22 @@ class Projects extends MY_Controller {
 		redirect('templates/'.$uid);		
 	}
 
+
+	/**
+	 * 
+	 * Check if user has edit permission on the project, locked or not
+	 * 
+	 */
+	private function user_has_edit_permission($sid)
+	{
+		try{
+			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			return true;
+		}
+		catch(Exception $e){
+			return false;
+		}
+	}
 
 	/**
 	 * 

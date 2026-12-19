@@ -1,4 +1,20 @@
 //vue table-grid component
+
+// Lists saved as objects with numbered keys ({"0": {...}, "1": {...}}) are read as lists, in key order.
+// Other values are returned unchanged.
+function numberedObjectToList(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return value;
+    }
+    var keys = Object.keys(value);
+    if (keys.length === 0 || !keys.every(function (k) { return /^\d+$/.test(k); })) {
+        return value;
+    }
+    return keys
+        .sort(function (a, b) { return Number(a) - Number(b); })
+        .map(function (k) { return value[k]; });
+}
+
 Vue.component('table-grid-component', {
     props: {
         value: {default: null},
@@ -40,23 +56,12 @@ Vue.component('table-grid-component', {
     },
     computed: {
         local(){
-            let value= this.value ? this.value : [{}];
+            let value= numberedObjectToList(this.value);
 
-            if (value.length<1){
+            if (!Array.isArray(value) || value.length<1){
                 value= [{}];
             }
 
-            //if dictionary object, convert to array
-            if (typeof value=='object'){
-                //do nothing
-                return value;                
-            }
-
-
-            if (!Array.isArray(value)){
-                value=[{}];
-            }
-        
             return value;
         },
         //get columns that require unique values
@@ -178,7 +183,8 @@ Vue.component('table-grid-component', {
             return true;
         },
         onEnumSelection: function (selection) {
-            var rows = Array.isArray(this.value) ? JSON.parse(JSON.stringify(this.value)) : [];
+            var list = numberedObjectToList(this.value);
+            var rows = Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : [];
             var self = this;
             rows = rows.filter(function (r) {
                 return !self.isRowEmpty(r);
@@ -221,10 +227,23 @@ Vue.component('table-grid-component', {
             this.$emit('input', JSON.parse(JSON.stringify(this.local)));
         },
         remove: function (index){
-            if (!confirm("Are you sure you want to delete this row?")){
+            var vm = this;
+            if (this.isRowEmpty(this.local[index])) {
+                this.removeRow(index);
                 return;
             }
-            
+            PageConfirm.ask({
+                title: vm.$t('delete_row'),
+                message: vm.$t('confirm_delete_row', { number: index + 1 }),
+                confirmLabel: vm.$t('delete'),
+                danger: true
+            }).then(function (ok) {
+                if (ok) {
+                    vm.removeRow(index);
+                }
+            });
+        },
+        removeRow: function (index){
             this.local.splice(index,1);
             this.$emit('input', JSON.parse(JSON.stringify(this.local)));
         },
@@ -428,18 +447,19 @@ Vue.component('table-grid-component', {
             <table class="table table-striped table-sm border-bottom">
                 <thead class="thead-light">
                 <tr>
-                    <th>
-                    <!--options -->
-                    <v-menu bottom left v-if="!isFieldReadOnly">
+                    <th class="grid-handle-col">
+                    <v-menu bottom right v-if="!isFieldReadOnly">
                         <template v-slot:activator="{ on, attrs }">
                         <v-btn
                             light
                             icon
                             x-small
+                            class="grid-menu-btn"
                             v-bind="attrs"
                             v-on="on"
+                            :aria-label="$t('more_options')"
                         >
-                            <v-icon>mdi-dots-vertical</v-icon>
+                            <v-icon small>mdi-dots-vertical</v-icon>
                         </v-btn>
                         </template>
 
@@ -482,17 +502,17 @@ Vue.component('table-grid-component', {
                         </v-list>
                         </v-card>
                     </v-menu>
-                    <!-- end points -->
                     </th>
                     <th v-for="(column,idx_col) in columns" scope="col">
-                        <span @click="sortColumn(column.key)" role="button" title="Click to sort">
+                        <span @click="sortColumn(column.key)" role="button" :title="$t('click_to_sort')">
                             {{column.title}}
                             <i v-if="sort_field==column.key && !sort_asc" class="fas fa-caret-down"></i>
                             <i v-if="sort_field==column.key && sort_asc==true" class="fas fa-caret-up"></i>
                         </span>
                     </th>
-                    <th scope="col">
-                    <span class="float-right" v-show="showEnumPicker">
+                    <th scope="col" class="grid-actions-col">
+                    <div class="grid-actions-head">
+                    <span v-show="showEnumPicker">
                     <v-btn
                             light
                             icon
@@ -503,6 +523,7 @@ Vue.component('table-grid-component', {
                             <v-icon>mdi-form-dropdown</v-icon>
                         </v-btn>
                         </span>
+                    </div>
                     </th>
                 </tr>
                 </thead>
@@ -510,7 +531,7 @@ Vue.component('table-grid-component', {
                 <!--start-v-for-->
                 <tbody is="draggable" :list="local" tag="tbody" handle=".handle" :disabled="!allowDrag || isFieldReadOnly" @end="onDragEnd">
                 <tr  v-for="(item,index) in local">
-                    <td v-if="allowDrag"><span class="move-row handle" ><i class="fas fa-grip-vertical"></i></span></td>
+                    <td v-if="allowDrag" class="grid-handle-col"><span class="move-row handle" ><i class="fas fa-grip-vertical"></i></span></td>
                     <td v-else style="width:8px"></td>
                     <td v-for="(column,idx_col) in localColumns" scope="row">
                         <div v-if="fieldDisplayType(column)=='textarea'" >
@@ -555,7 +576,7 @@ Vue.component('table-grid-component', {
                         </div>
                         
                     </td>
-                    <td scope="row">        
+                    <td scope="row" class="grid-actions-col">
                         <div class="mr-1">
                             <v-icon  v-if="!isFieldReadOnly" class="v-delete-icon" v-on:click="remove(index)">mdi-trash-can-outline</v-icon>
                         </div>

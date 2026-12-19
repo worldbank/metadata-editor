@@ -137,19 +137,21 @@ class DdiVariable
         $output["loc_rec_seg_no"] = $this->get_attribute_value($location,'RecSegNo');
 
         $output["labl"] = $this->get_element_value('labl');
-        $output["var_imputation"] = $this->get_element_value('imputation');
-        $output["var_security"] = $this->get_element_value('security');
-        $output["var_resp_unit"] = $this->get_element_value('respUnit');
-        $output["var_analysis_unit"] = $this->get_element_value('anlysUnit');
+        $output["var_imputation"] = $this->get_text_value($xml_obj,'imputation');
+        $output["var_security"] = $this->get_text_value($xml_obj,'security');
+        $output["var_respunit"] = $this->get_text_value($xml_obj,'respUnit');
+        $output["var_analysis_unit"] = $this->get_text_value($xml_obj,'anlysUnit');
 
         //question
         $question=$this->get_simple_element('qstn');
-        $output["var_qstn_preqtxt"] = $this->get_element_value('preQTxt',$question);
-        $output["var_qstn_qstnlit"] = $this->get_element_value('qstnLit',$question);
-        $output["var_qstn_postqtxt"] = $this->get_element_value('postQTxt',$question);
-        $output["var_qstn_ivulnstr"] = $this->get_element_value('ivuInstr',$question);
+        $output["var_qstn_preqtxt"] = $this->get_text_value($xml_obj,'preQTxt','qstn');
+        $output["var_qstn_qstnlit"] = $this->get_text_value($xml_obj,'qstnLit','qstn');
+        $output["var_qstn_postqtxt"] = $this->get_text_value($xml_obj,'postQTxt','qstn');
+        $output["var_qstn_ivulnstr"] = $this->get_text_value($xml_obj,'ivuInstr','qstn');
+        $output["var_forward"] = $this->get_skip_value('forward',$question);
+        $output["var_backward"] = $this->get_skip_value('backward',$question);
 
-        $output["var_universe"] = $this->get_element_value('universe');
+        $output["var_universe"] = $this->get_text_value($xml_obj,'universe');
         $output["var_universe_clusion"] = $this->get_attribute_value($this->get_simple_element('universe'),'clusion');
 
         //sumStat
@@ -163,7 +165,7 @@ class DdiVariable
             );
         }
         $output["var_sumstat"]=$sum_stats;
-        $output["var_txt"] = $this->get_element_value('txt');
+        $output["var_txt"] = $this->get_text_value($xml_obj,'txt');
 
         $has_positive_invd = $this->sumstat_has_positive_invd($sum_stats);
 
@@ -246,7 +248,7 @@ class DdiVariable
             $output['var_invalrng']['ranges'] = $missing_ranges;
         }
 
-        $output["var_codinstr"] = $this->get_element_value('codInstr');
+        $output["var_codinstr"] = $this->get_text_value($xml_obj,'codInstr');
         
         $concepts=[];
         $concept_list=(array)$this->get_repeatable_element('concept');        
@@ -258,6 +260,31 @@ class DdiVariable
             );
         }
         $output["var_concept"] = $concepts;
+
+        //derivation - var_derivation holds the description (drvdesc) only;
+        //drvcmd and @var are not stored
+        $output["var_derivation"] = $this->get_derivation_value();
+
+        //stdCatgry - DDI form: <stdCatgry date="" URI="">name</stdCatgry>
+        //also accepts child elements (<name>, <source>, <date>, <uri>) as written by Editor_DDI_Writer
+        $std_catgry=$this->get_simple_element('stdCatgry');
+        if (is_array($std_catgry) && !empty($std_catgry)){
+            $std=array(
+                'name'=>$this->get_element_text($std_catgry),
+                'source'=>null,
+                'date'=>$this->get_attribute_value($std_catgry,'date'),
+                'uri'=>$this->get_attribute_value($std_catgry,'URI')
+            );
+            foreach(array_keys($std) as $std_key){
+                if (($std[$std_key]===null || $std[$std_key]==='') && isset($std_catgry[$std_key])){
+                    $std[$std_key]=$this->get_element_text($this->get_simple_element($std_key,$std_catgry));
+                }
+            }
+            $std=array_filter($std,function($v){ return $v!==null && $v!==''; });
+            if (!empty($std)){
+                $output["var_std_catgry"]=array($std); //editor stores as a one-row array
+            }
+        }
         
         //format
         $var_format=$this->get_simple_element('varFormat');
@@ -268,7 +295,7 @@ class DdiVariable
             "name" => $this->get_attribute_value($var_format,'formatname')
         );
 
-        $output["var_notes"] = $this->get_element_value('notes');
+        $output["var_notes"] = $this->get_text_value($xml_obj,'notes');
 
         //range
         $range=$this->get_simple_element('range',$this->get_simple_element('valrng'));
@@ -279,6 +306,125 @@ class DdiVariable
             )
         );                
         return $output;
+    }
+
+
+    /**
+     * Text of a child element as a single string.
+     *
+     * Repeated elements are joined by newline, and inline markup (e.g. <emph>, <p>)
+     * is reduced to its text, so string fields never end up as arrays or lose content.
+     *
+     * @param SimpleXMLElement $xml_obj var element
+     * @param string $name child element name
+     * @param string|null $parent read from the first child with this name (e.g. qstn)
+     * @return string|null
+     */
+    private function get_text_value($xml_obj,$name,$parent=null)
+    {
+        $node=dom_import_simplexml($xml_obj);
+
+        if ($parent!==null){
+            $parents=$this->get_child_nodes($node,$parent);
+            if (empty($parents)){
+                return null;
+            }
+            $node=$parents[0];
+        }
+
+        $parts=array();
+        foreach($this->get_child_nodes($node,$name) as $child){
+            $text=trim($this->get_node_text($child));
+            if ($text!==''){
+                $parts[]=$text;
+            }
+        }
+
+        return empty($parts) ? null : implode("\n",$parts);
+    }
+
+    private function get_child_nodes($node,$name)
+    {
+        $nodes=array();
+        foreach($node->childNodes as $child){
+            if ($child->nodeType===XML_ELEMENT_NODE && $child->localName===$name){
+                $nodes[]=$child;
+            }
+        }
+        return $nodes;
+    }
+
+    /**
+     * Node text, with a line break after block-level markup
+     */
+    private function get_node_text($node)
+    {
+        $text='';
+        foreach($node->childNodes as $child){
+            if ($child->nodeType===XML_TEXT_NODE || $child->nodeType===XML_CDATA_SECTION_NODE){
+                $text.=$child->nodeValue;
+            }
+            else if ($child->nodeType===XML_ELEMENT_NODE){
+                $text.=$this->get_node_text($child);
+                if (in_array($child->localName,array('p','br','div','head','item','itm','li'),true)){
+                    $text=rtrim($text)."\n";
+                }
+            }
+        }
+        return $text;
+    }
+
+
+    /**
+     * qstn/forward or qstn/backward: text, or the @qstn IDREFS when the element has no text
+     */
+    private function get_skip_value($name,$question)
+    {
+        if (!is_array($question) || !isset($question[$name])){
+            return null;
+        }
+
+        $text=$this->get_element_value($name,$question);
+        if (is_array($text)){
+            $text=implode("\n",array_filter($text,'strlen'));
+        }
+        if ($text!==null && $text!==''){
+            return $text;
+        }
+
+        return $this->get_attribute_value($this->get_simple_element($name,$question),'qstn');
+    }
+
+    /**
+     * derivation/drvdesc text (repeated drvdesc joined by newline)
+     */
+    private function get_derivation_value()
+    {
+        $derivation=$this->get_simple_element('derivation');
+        if (!is_array($derivation) || empty($derivation)){
+            return null;
+        }
+
+        $parts=array();
+        if (isset($derivation['drvdesc'])){
+            $value=$this->get_element_value('drvdesc',$derivation);
+            $value=is_array($value) ? $value : array($value);
+            foreach($value as $v){
+                if ($v!==null && trim($v)!==''){
+                    $parts[]=$v;
+                }
+            }
+        }
+
+        //plain text inside <derivation> (no child elements)
+        if (empty($parts)){
+            $text=$this->get_element_text($derivation);
+            if ($text!==null && $text!==''){
+                $parts[]=$text;
+            }
+        }
+
+        return empty($parts) ? null : implode("\n",$parts);
     }
 
 

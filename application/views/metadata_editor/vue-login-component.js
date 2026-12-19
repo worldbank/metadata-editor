@@ -65,41 +65,42 @@ Vue.component('v-login', {
         }*/
     },
     template: `
-        <div class="v-login"   >
-
-        <template>
-            
-            <v-row justify="center">
+        <div class="v-login">
             <v-dialog
                 v-model="value"
                 persistent
-                max-width="500"
+                max-width="460"
+                content-class="page-dialog"
             >
-                <v-card>
-                    <button type="button"  @click="$emit('input', false)" class="float-right btn btn-default">
-                        <v-icon aria-hidden="false">mdi-close</v-icon>
-                    </button>
-
-                    <v-card-title class="text-h5">{{$t('login')}}</v-card-title>
-                    <v-card-text v-if="is_logged_in">
-                        <div class="alert alert-success">{{$t('you_are_logged_in')}}</div>
-                        <v-btn block color="primary" @click="closeDialog">{{$t("close")}}</v-btn>
-                    </v-card-text>
-                    <v-card-text v-else>
-
-                        <div class="alert alert-warning mb-3">{{$t('session_expired_warning')}}</div>
-
-                        <div v-if="login_error.data" class="alert alert-danger mt-2">{{login_error.data.message}}</div>
-
-                        <v-btn block color="primary" @click="loginRedirect">{{$t('login_opens_new_tab')}}</v-btn>
-
-                    </v-card-text>
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{$t('login')}}</h2>
+                        <v-btn icon small class="page-dialog-close" @click="$emit('input', false)">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <template v-if="is_logged_in">
+                        <div class="page-dialog-body">
+                            <div class="page-dialog-note is-success">{{$t('you_are_logged_in')}}</div>
+                        </div>
+                        <div class="page-dialog-actions">
+                            <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="closeDialog">{{$t("close")}}</v-btn>
+                        </div>
+                    </template>
+                    <template v-else>
+                        <div class="page-dialog-body">
+                            <div class="page-dialog-note is-warning">{{$t('session_expired_warning')}}</div>
+                            <div v-if="login_error.data" class="page-dialog-note is-error">{{login_error.data.message}}</div>
+                        </div>
+                        <div class="page-dialog-actions">
+                            <v-btn outlined small class="page-btn" @click="$emit('input', false)">{{$t('cancel') || 'Cancel'}}</v-btn>
+                            <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="loginRedirect">
+                                <v-icon left small>mdi-open-in-new</v-icon>{{$t('login_opens_new_tab')}}
+                            </v-btn>
+                        </div>
+                    </template>
                 </v-card>
-
             </v-dialog>
-            </v-row>
-        </template>
-            
         </div>
     `
 });

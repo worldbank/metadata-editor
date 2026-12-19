@@ -79,6 +79,7 @@ class Datafile_update
 		}
 
 		//replace original data file
+		$this->ci->Editor_model->storage_changed($sid);
 		rename($datafile_path,$target_filepath);
 
 		$source_update=$this->ci->Editor_datafile_model->build_source_fields_from_path(

@@ -1,6 +1,10 @@
 //form input component
 Vue.component("form-input", {
   props: ["value", "field", "title"],
+  // a create page provides false, so empty required fields are not flagged before the user edits or saves
+  inject: {
+    validateImmediately: { default: true },
+  },
   data: function () {
     return {};
   },
@@ -61,9 +65,10 @@ Vue.component("form-input", {
         }
         
         const enumList = this.dropdownEnumList;
-        const enumItem = enumList.find(
-          (code) => code.code === this.getEnumCodeFromLabel(this.local)
-        );
+        const code = this.getEnumCodeFromLabel(this.local);
+        // values stored as the label only (enum_store_column=label) have no code to match
+        const enumItem = enumList.find((item) => item.code === code)
+          || enumList.find((item) => item.label === this.local);
 
         // Return the enum object so v-combobox can display the label properly
         // The validation rule will accept enum objects for dropdown-custom fields
@@ -109,6 +114,16 @@ Vue.component("form-input", {
       }
       return Array.isArray(this.field.enum) ? this.field.enum : [];
     },
+    // v-select shows nothing for a value that isn't one of its items, so list a stored value
+    // that matches no code or label (e.g. imported, or saved with another template's labels)
+    dropdownSelectItems: function () {
+      const list = this.dropdownEnumList;
+      const current = this.fieldEnumByCode;
+      if (typeof current !== "string" || current === "") {
+        return list;
+      }
+      return list.concat([{ code: current, label: current }]);
+    },
   },
   template: `
             <div class="form-input-field mt-3" :class="'form-input-' + field.type"  >
@@ -116,11 +131,10 @@ Vue.component("form-input", {
                 <div v-if="field.type=='nested_array'">
                     <div class="form-field form-field-table">
                         <div class="d-flex align-center flex-nowrap">
-                            <label :for="'field-' + field.key">{{field.title}}</label>
+                            <label :for="'field-' + field.key">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn></label>
                             <field-issues v-if="projectId && field.key" :field-path="field.key" :project-id="projectId"></field-issues>
                         </div>
-                        <span class="small" v-if="field.help_text" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(field.key)" ><i class="far fa-question-circle"></i></span>
-                        <small :id="'field-toggle-' + normalizeClassID(field.key)" class="collapse help-text form-text text-muted mb-2">{{field.help_text}}</small>
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
                         
                         <nested-array
                             :key="field.key" 
@@ -137,11 +151,10 @@ Vue.component("form-input", {
                 <div v-else-if="field.type=='array'">                
                     <div class="form-field form-field-table">
                         <div class="d-flex align-center flex-nowrap">
-                            <label :for="'field-' + field.key">{{field.title}}</label>
-                            <span v-if="field.help_text" class="small ml-1" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(field.key)" aria-label="Help"><i class="far fa-question-circle"></i></span>
+                            <label :for="'field-' + field.key">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn></label>
                             <field-issues v-if="projectId && field.key" :field-path="field.key" :project-id="projectId"></field-issues>
                         </div>
-                        <small :id="'field-toggle-' + normalizeClassID(field.key)" class="collapse help-text form-text text-muted mb-2">{{field.help_text}}</small>
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
                         <table-grid-component 
                             v-model="local" 
                             :columns="field.props"
@@ -155,11 +168,10 @@ Vue.component("form-input", {
                 <div v-else-if="field.type=='coordinate_pairs'">
                     <div class="form-field form-field-coordinate-pairs">
                         <div class="d-flex align-center flex-nowrap">
-                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}}</label>
-                            <span v-if="field.help_text" class="small ml-1" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(field.key)" aria-label="Help"><i class="far fa-question-circle"></i></span>
+                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn></label>
                             <field-issues v-if="projectId && field.key" :field-path="field.key" :project-id="projectId"></field-issues>
                         </div>
-                        <small :id="'field-toggle-' + normalizeClassID(field.key)" class="collapse help-text form-text text-muted mb-2">{{field.help_text}}</small>
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
                         <editor-coordinate-pairs-field
                             :value="local"
                             @input="update($event)"
@@ -170,11 +182,10 @@ Vue.component("form-input", {
                 <div v-else-if="field.type=='simple_array'" >
                     <div class="form-field form-field-table">
                         <div class="d-flex align-center flex-nowrap">
-                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}}</label>
-                            <span v-if="field.help_text" class="small ml-1" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(field.key)" aria-label="Help"><i class="far fa-question-circle"></i></span>
+                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn></label>
                             <field-issues v-if="projectId && field.key" :field-path="field.key" :project-id="projectId"></field-issues>
                         </div>
-                        <small :id="'field-toggle-' + normalizeClassID(field.key)" class="collapse help-text form-text text-muted mb-2">{{field.help_text}}</small>
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
                     <div v-if="fieldDisplayType(field)=='text' || fieldDisplayType(field)=='textarea' || fieldDisplayType(field)=='number' || fieldDisplayType(field)=='integer' || fieldDisplayType(field)=='date' " >
                         <repeated-field
                                 v-model=" local"
@@ -215,16 +226,16 @@ Vue.component("form-input", {
                 <div  v-else-if="fieldDisplayType(field)=='text'">                            
                     <div class="form-field" :class="['field-' + field.key] ">
                         <div class="d-flex align-center flex-nowrap">
-                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}}
-                                <span class="small" v-if="field.help_text" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(field.key)" ><i class="far fa-question-circle"></i></span>
+                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn>
                                 <span v-if="isRequired" class="required-label"> * </span>
                             </label>
                         </div>
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
 
                         <validation-provider 
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >            
@@ -238,7 +249,6 @@ Vue.component("form-input", {
                                     <field-issues :field-path="field.key" :project-id="projectId"></field-issues>
                                 </template>
                             </v-text-field>
-                                                                                        <small :id="'field-toggle-' + normalizeClassID(field.key)" class="collapse help-text form-text text-muted">{{field.help_text}}</small>
 
                             <span v-if="errors[0]" class="field-error">{{errors[0]}}</span>
                         </validation-provider>
@@ -249,16 +259,16 @@ Vue.component("form-input", {
                 <div v-else-if="fieldDisplayType(field)=='number'">
                     <div class="form-field" :class="['field-' + field.key] ">
                         <div class="d-flex align-center flex-nowrap">
-                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}}
-                                <span class="small" v-if="field.help_text" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(field.key)" ><i class="far fa-question-circle"></i></span>
+                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn>
                                 <span v-if="isRequired" class="required-label"> * </span>
                             </label>
                         </div>
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
 
                         <validation-provider
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >            
@@ -273,7 +283,6 @@ Vue.component("form-input", {
                                     <field-issues :field-path="field.key" :project-id="projectId"></field-issues>
                                 </template>
                             </v-text-field>
-                                                                                        <small :id="'field-toggle-' + normalizeClassID(field.key)" class="collapse help-text form-text text-muted">{{field.help_text}}</small>
 
                             <span v-if="errors[0]" class="field-error">{{errors[0]}}</span>
                         </validation-provider>
@@ -282,16 +291,18 @@ Vue.component("form-input", {
                 </div>
 
                 <div v-else-if="fieldDisplayType(field)=='textarea'">
-                    <div class="form-field-textarea"">
-                        <label :for="'field-' + normalizeClassID(field.key)">{{field.title}}
-                            <span v-if="isRequired" class="required-label"> * </span>
-                        </label>                
-                        <span class="small" v-if="field.help_text" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(field.key)" ><i class="far fa-question-circle"></i></span>
+                    <div class="form-field-textarea">
+                        <div class="d-flex align-center flex-nowrap">
+                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn>
+                                <span v-if="isRequired" class="required-label"> * </span>
+                            </label>
+                        </div>
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
 
                         <validation-provider 
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >   
@@ -304,24 +315,18 @@ Vue.component("form-input", {
                             
                             <v-textarea
                                 v-else
-                                variant="outlined"
                                 :disabled="isFieldReadOnly"
                                 v-model="local"
                                 v-bind="formTextFieldStyle"
                                 class="v-textarea-field"
                                 auto-grow
-                                clearable
                                 rows="2"
                                 row-height="40"
-                                max-height="200"
-                                max-rows="5"                            
-                                density="compact"
                             >
                                 <template v-slot:append v-if="projectId && field.key">
                                     <field-issues :field-path="field.key" :project-id="projectId"></field-issues>
                                 </template>
                             </v-textarea>
-                            <small :id="'field-toggle-' + normalizeClassID(field.key)" class="collapse help-text form-text text-muted mb-2">{{field.help_text}}</small>
 
                         <span v-if="errors[0]" class="field-error">{{errors[0]}}</span>
                         </validation-provider>
@@ -331,17 +336,16 @@ Vue.component("form-input", {
                 <div v-else-if="fieldDisplayType(field)=='dropdown-custom'">
                     <div class="form-field-dropdown-custom">
                         <div class="d-flex align-center flex-nowrap">
-                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}}
+                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn>
                                 <span v-if="isRequired" class="required-label"> * </span>
                             </label>
-                            <span class="small ml-1" v-if="field.help_text" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(field.key)" aria-label="Help"><i class="far fa-question-circle"></i></span>
                         </div>
-                        <small :id="'field-toggle-' + normalizeClassID(field.key)" class="collapse help-text form-text text-muted mb-2">{{field.help_text}}</small>
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
                         
                         <validation-provider 
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"
                             :name="field.title"
                             >
@@ -374,25 +378,23 @@ Vue.component("form-input", {
                             <template v-slot:append v-if="projectId && field.key">
                                 <field-issues :field-path="field.key" :project-id="projectId"></field-issues>
                             </template>
-                        </v-combobox>                        
-                        <small class="text-muted">{{field.enum_store_column}} - {{local}}</small>                        
+                        </v-combobox>
                     </div>
                 </div>
                 
                 <div v-else-if="fieldDisplayType(field)=='dropdown'">
                     <div class="form-field-dropdown">
                         <div class="d-flex align-center flex-nowrap">
-                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}}
+                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn>
                                 <span v-if="isRequired" class="required-label"> * </span>
                             </label>
-                            <span class="small ml-1" v-if="field.help_text" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(field.key)" aria-label="Help"><i class="far fa-question-circle"></i></span>
                         </div>
-                        <small :id="'field-toggle-' + normalizeClassID(field.key)" class="collapse help-text form-text text-muted mb-2">{{field.help_text}}</small>                        
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
                         
                         <validation-provider 
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >
@@ -409,7 +411,7 @@ Vue.component("form-input", {
                             <v-select
                                 v-else
                                 v-model="fieldEnumByCode"
-                                :items="dropdownEnumList"  
+                                :items="dropdownSelectItems"
                                 item-text="label"
                                 item-value="code"                            
                                 label=""
@@ -425,44 +427,41 @@ Vue.component("form-input", {
                             </v-select>
                             <span v-if="errors[0]" class="field-error">{{errors[0]}}</span>
                         </validation-provider>
-                        
-                        <small class="text-muted">{{local}}</small>
                     </div>
                 </div>
 
                 <div v-else-if="fieldDisplayType(field)=='date'">
                     <div class="form-field-date">
                         <div class="d-flex align-center flex-nowrap">
-                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}}
+                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn>
                                 <span v-if="isRequired" class="required-label"> * </span>
                             </label>
                             <field-issues v-if="projectId && field.key" :field-path="field.key" :project-id="projectId"></field-issues>
                         </div>
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
                         <validation-provider 
                             :rules="getValidationRules(field)" 
                             :debounce=500
-                            immediate
+                            :immediate="validateImmediately"
                             v-slot="{ errors }"                            
                             :name="field.title"
                             >
-                            <editor-date-field v-model="local" :field="field"></editor-date-field>
+                            <editor-date-field v-model="local" :field="field" :hide-format-error="!!errors[0]"></editor-date-field>
                             <span v-if="errors[0]" class="field-error">{{errors[0]}}</span>
                         </validation-provider>
-                        <small class="help-text form-text text-muted">{{field.help_text}}</small>                            
                     </div>
                 </div>
 
                 <div v-else-if="fieldDisplayType(field)=='bounding_box'">
                     <div class="form-field-bounding-box">
                         <div class="d-flex align-center flex-nowrap">
-                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}}
-                                <span class="small" v-if="field.help_text" role="button" data-toggle="collapse" :data-target="'#field-toggle-' + normalizeClassID(field.key)" ><i class="far fa-question-circle"></i></span>
+                            <label :for="'field-' + normalizeClassID(field.key)">{{field.title}} <field-help-btn :field-key="field.key" :text="field.help_text"></field-help-btn>
                                 <span v-if="isRequired" class="required-label"> * </span>
                             </label>
                             <field-issues v-if="projectId && field.key" :field-path="field.key" :project-id="projectId"></field-issues>
                         </div>
+                        <field-help :field-key="field.key" :text="field.help_text"></field-help>
                         <editor-bounding-box-field v-model="local" :field="field"></editor-bounding-box-field>
-                        <small :id="'field-toggle-' + normalizeClassID(field.key)" class="collapse help-text form-text text-muted mb-2">{{field.help_text}}</small>
                     </div>
                 </div>               
                 

@@ -1,89 +1,54 @@
+/**
+ * Access for an administrative metadata template, in two tabs:
+ * who can manage the template (sharing), and who can fill in administrative metadata with it.
+ * v-model: open; template: the template row ({uid, name, owner_name})
+ */
 Vue.component('vue-template-acl', {
-    props: ['value','users','template_id'],
+    props: ['value', 'template'],
     data() {
         return {
-            tab: null,
-        }
+            tab: 'share'
+        };
     },
-    created:function(){
-        
-    },
-    watch:{
-        search (val) {
-            if (!val) return
-            if (this.is_loading) return
-            this.is_loading = true
-  
-          let vm=this;
-          this.searchUsers(val);
-        }          
-    },
-    methods: {   
-    },
-    computed:{
+    computed: {
         dialog: {
-            get: function () {
+            get: function() {
                 return this.value;
             },
-            set: function (newValue) {
-                this.$emit('input', newValue);               
+            set: function(value) {
+                this.$emit('input', value);
             }
-       },
+        },
+        tabs() {
+            return [
+                {value: 'share', text: this.$t('template_access_tab')},
+                {value: 'admin_meta', text: this.$t('template_admin_meta_tab')}
+            ];
+        }
     },
     template: `
-        <div class="vue-project-share">
-
-        <template>        
-            <div class="text-center">
-                <v-dialog
-                v-model="dialog"
-                width="800px"
-                scrollable                
-                >
-
-                   <v-card>
-
-                    <v-card-text>
-
-                     <v-tabs v-model="tab" align-with-title>
-                        <v-tabs-slider color="yellow"></v-tabs-slider>
-
-                        <v-tab key="share">{{$t('share')}}</v-tab>
-                        <v-tab key="acl">{{$t('acl')}}</v-tab>
-                    </v-tabs>
-
-                    <v-tabs-items v-model="tab">
-                        <v-tab-item key="share">
-                            <vue-template-share-common :key="template_id" :template_id="template_id"></vue-template-share-common>
-                        </v-tab-item>
-
-                        <v-tab-item key="acl">
-                            <vue-template-acl-common :key="template_id" :template_id="template_id"></vue-template-acl-common>
-                        </v-tab-item>
-                    </v-tabs-items>
-
-                    </v-card-text>
-
-                    <v-divider></v-divider>
-
-                    <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn
-                        color="primary"
-                        text
-                        @click="dialog = false"
-                    >
-                        {{$t('close')}}
-                    </v-btn>
-                    </v-card-actions>
-                </v-card>
-               
-
-                </v-dialog>
-            </div>
-        </template>
-        
-    </div>
+        <v-dialog v-model="dialog" max-width="640" scrollable content-class="page-dialog">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div class="page-dialog-title">{{ $t('share_template') }}</div>
+                    <v-btn icon small @click="dialog = false" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                </div>
+                <div class="page-dialog-body">
+                    <div class="template-dialog-subject" dir="auto">{{ template.name }}</div>
+                    <div class="projects-tabs template-dialog-tabs" role="tablist">
+                        <button v-for="item in tabs" :key="item.value" type="button" class="projects-tab" role="tab"
+                            :class="{'is-on': tab === item.value}" :aria-selected="String(tab === item.value)" @click="tab = item.value">{{ item.text }}</button>
+                    </div>
+                    <p class="page-dialog-help">{{ tab === 'share' ? $t('template_share_help') : $t('template_admin_meta_help') }}</p>
+                    <template v-if="dialog">
+                        <vue-template-people v-show="tab === 'share'" :template_id="template.uid" list="share" :owner="{name: template.owner_name}"></vue-template-people>
+                        <vue-template-people v-show="tab === 'admin_meta'" :template_id="template.uid" list="admin_meta"></vue-template-people>
+                    </template>
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn class="page-btn" outlined small @click="dialog = false">{{ $t('done') }}</v-btn>
+                </div>
+            </v-card>
+        </v-dialog>
     `
 });
-

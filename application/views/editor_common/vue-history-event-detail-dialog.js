@@ -262,17 +262,22 @@ Vue.component('history-event-detail-dialog', {
         },
     },
     template: `
-    <v-dialog v-model="dialogVisible" max-width="720" scrollable @click:outside="close">
-        <v-card v-if="row">
-            <v-card-title class="text-h6 py-3">
-                {{ $t('publication_history_details') || 'Publication history details' }}
-            </v-card-title>
-            <v-card-text class="pt-0">
-                <v-card outlined class="mb-4">
-                    <v-card-subtitle class="pb-1 pt-3 font-weight-medium">
+    <v-dialog v-model="dialogVisible" max-width="720" scrollable content-class="page-dialog" @click:outside="close">
+        <v-card v-if="row" class="page-card">
+            <div class="page-dialog-head">
+                <h2 class="page-dialog-title">
+                    {{ $t('publication_history_details') || 'Publication history details' }}
+                </h2>
+                <v-btn icon small class="page-dialog-close" @click="close">
+                    <v-icon small>mdi-close</v-icon>
+                </v-btn>
+            </div>
+            <div class="page-dialog-body">
+                <v-card outlined class="sub-card mb-4">
+                    <v-card-title class="sub-card-title">
                         {{ $t('publication_history_request_section') || 'Publish request' }}
-                    </v-card-subtitle>
-                    <v-card-text class="pt-0">
+                    </v-card-title>
+                    <v-card-text class="pa-3">
                         <v-simple-table dense class="history-event-detail-table">
                             <tbody>
                                 <tr v-if="variant === 'global'">
@@ -283,22 +288,22 @@ Vue.component('history-event-detail-dialog', {
                                             :href="projectEditUrl"
                                             target="_blank"
                                             rel="noopener"
-                                            class="text-decoration-none font-weight-medium"
+                                            class="page-table-link font-weight-medium"
                                         >{{ row.project_title || ('Project #' + row.sid) }}</a>
                                         <span v-else>{{ row.project_title || '—' }}</span>
-                                        <div v-if="row.project_idno" class="text-caption grey--text">{{ row.project_idno }}</div>
+                                        <div v-if="row.project_idno" class="text-caption text--secondary">{{ row.project_idno }}</div>
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td class="text-muted">{{ $t('catalog') || 'Catalog connection' }}</td>
+                                    <td class="text-muted" style="width:160px;">{{ $t('catalog') || 'Catalog connection' }}</td>
                                     <td>
-                                        <div>{{ row.catalog_title || ('Catalog #' + row.catalog_id) }}</div>
+                                        <div class="font-weight-medium">{{ row.catalog_title || ('Catalog #' + row.catalog_id) }}</div>
                                         <a
                                             v-if="row.catalog_url"
                                             :href="row.catalog_url"
                                             target="_blank"
                                             rel="noopener"
-                                            class="text-caption grey--text text--darken-1"
+                                            class="text-caption text--secondary"
                                         >{{ row.catalog_url }}</a>
                                     </td>
                                 </tr>
@@ -327,14 +332,14 @@ Vue.component('history-event-detail-dialog', {
                     </v-card-text>
                 </v-card>
 
-                <v-card outlined>
-                    <v-card-subtitle class="pb-1 pt-3 font-weight-medium d-flex align-center">
+                <v-card outlined class="sub-card">
+                    <v-card-title class="sub-card-title d-flex align-center">
                         <span>{{ $t('publication_history_action_section') || 'Reviewer action' }}</span>
                         <v-spacer></v-spacer>
                         <v-chip x-small :color="eventColor()" dark>{{ eventLabel() }}</v-chip>
-                    </v-card-subtitle>
-                    <v-card-text class="pt-0">
-                        <v-simple-table dense class="history-event-detail-table mb-4">
+                    </v-card-title>
+                    <v-card-text class="pa-3">
+                        <v-simple-table dense class="history-event-detail-table" :class="hasPublishMetadata ? 'mb-4' : ''">
                             <tbody>
                                 <tr>
                                     <td class="text-muted" style="width:160px;">{{ $t('date') || 'Date' }}</td>
@@ -354,7 +359,7 @@ Vue.component('history-event-detail-dialog', {
                         </v-simple-table>
 
                         <div v-if="hasPublishMetadata">
-                            <div class="text-subtitle-2 mb-2">{{ $t('publication_history_metadata') || 'Publication details' }}</div>
+                            <div class="pissues-field-label mb-2">{{ $t('publication_history_metadata') || 'Publication details' }}</div>
                             <v-simple-table dense class="history-event-detail-table">
                                 <tbody>
                                     <tr v-if="publishStatus">
@@ -363,12 +368,12 @@ Vue.component('history-event-detail-dialog', {
                                     </tr>
                                     <tr v-if="remoteId">
                                         <td class="text-muted">{{ $t('remote_study_id') || 'Catalog study ID' }}</td>
-                                        <td>{{ remoteId }}</td>
+                                        <td><span class="schemas-code">{{ remoteId }}</span></td>
                                     </tr>
                                     <tr v-if="remoteUrl">
                                         <td class="text-muted">{{ $t('url') || 'URL' }}</td>
                                         <td>
-                                            <a :href="remoteUrl" target="_blank" rel="noopener">{{ remoteUrl }}</a>
+                                            <a :href="remoteUrl" target="_blank" rel="noopener" class="page-table-link text-break">{{ remoteUrl }}</a>
                                         </td>
                                     </tr>
                                     <tr v-if="publishSource">
@@ -380,11 +385,10 @@ Vue.component('history-event-detail-dialog', {
                         </div>
                     </v-card-text>
                 </v-card>
-            </v-card-text>
-            <v-card-actions class="pa-3">
-                <v-spacer></v-spacer>
-                <v-btn text @click="close">{{ $t('close') || 'Close' }}</v-btn>
-            </v-card-actions>
+            </div>
+            <div class="page-dialog-actions">
+                <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="close">{{ $t('close') || 'Close' }}</v-btn>
+            </div>
         </v-card>
     </v-dialog>
     `,

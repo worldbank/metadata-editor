@@ -19,6 +19,12 @@ class Variable_groups_tree
 		'definition',
 	);
 
+	/** Allowed group_type codes, same list as variable-group-schema.json */
+	const GROUP_TYPES = array(
+		'subject', 'section', 'multiResp', 'grid', 'display', 'repetition', 'version',
+		'iteration', 'analysis', 'pragmatic', 'record', 'file', 'randomized', 'other',
+	);
+
 	/**
 	 * Strict normalize for writes.
 	 *
@@ -173,6 +179,32 @@ class Variable_groups_tree
 	}
 
 	/**
+	 * Reduce a stored type to its schema code where possible.
+	 *
+	 * Older editor versions saved the dropdown value as "Label [code]",
+	 * e.g. "Sujet [subject]". Unrecognized values are returned trimmed.
+	 *
+	 * @param mixed $type
+	 * @return string
+	 */
+	public static function normalize_group_type($type)
+	{
+		$type = trim((string) $type);
+		$code = $type;
+		if (preg_match('/\[([^\[\]]+)\]$/', $type, $match)) {
+			$code = trim($match[1]);
+		}
+		$code = self::from_ddi_group_type($code);
+
+		foreach (self::GROUP_TYPES as $valid) {
+			if (strcasecmp($code, $valid) === 0) {
+				return $valid;
+			}
+		}
+		return $type;
+	}
+
+	/**
 	 * Rewrite membership UIDs after a project/version copy.
 	 * Unmapped UIDs are dropped.
 	 *
@@ -242,6 +274,10 @@ class Variable_groups_tree
 			if (array_key_exists($field, $group) && $group[$field] !== null && is_scalar($group[$field])) {
 				$normalized[$field] = (string) $group[$field];
 			}
+		}
+
+		if (isset($normalized['group_type']) && is_string($normalized['group_type'])) {
+			$normalized['group_type'] = self::normalize_group_type($normalized['group_type']);
 		}
 
 		if (isset($group['concepts']) && is_array($group['concepts'])) {
@@ -467,9 +503,10 @@ class Variable_groups_tree
 			}
 
 			$row = array('vgid' => $vgid);
-			$type = isset($group['group_type']) ? (string) $group['group_type'] : '';
+			$type = isset($group['group_type']) && is_scalar($group['group_type']) ? self::normalize_group_type($group['group_type']) : '';
 			if ($type !== '') {
-				$row['group_type'] = $type;
+				// the schema and DDI only accept the listed types
+				$row['group_type'] = in_array($type, self::GROUP_TYPES, true) ? $type : 'other';
 			}
 
 			foreach (array('label', 'txt', 'universe', 'notes', 'definition') as $field) {

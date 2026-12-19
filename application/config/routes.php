@@ -118,6 +118,7 @@ $route['api/schemas/detail/(:any)'] = "api/schemas/detail/$1";
 $route['api/schemas/update/(:any)'] = "api/schemas/update/$1";
 $route['api/schemas/files/(:any)'] = "api/schemas/files/$1";
 $route['api/schemas/file/(:any)/(:any)'] = "api/schemas/file/$1/$2";
+$route['api/schemas/download/(:any)'] = "api/schemas/download/$1";
 $route['api/schemas/openapi/(:any)'] = "api/schemas/openapi/$1";
 $route['api/schemas/compiled_schema/(:any)'] = "api/schemas/compiled_schema/$1";
 $route['api/schemas/fields/(:any)'] = "api/schemas/fields/$1";

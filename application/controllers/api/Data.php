@@ -470,6 +470,7 @@ class Data extends MY_REST_Controller
 			// Summary stats is the last import step when data is not stored (no CSV export runs),
 			// so purge physical data here for store_data=0 (metadata-only)
 			$this->_cleanup_if_not_stored($sid, $file_id);
+			$this->Editor_model->storage_changed($sid);
 
 			$output = array(
 				'status' => 'success',
@@ -720,6 +721,13 @@ class Data extends MY_REST_Controller
 	function generate_csv_job_status_get($sid,$file_id,$job_id)
 	{
 		try{
+			$exists=$this->Editor_model->check_id_exists($sid);
+
+			if(!$exists){
+				throw new Exception("Project not found");
+			}
+
+			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user());
 
 			//get the output of the job
 			$api_response=$this->datautils->get_job_status($job_id);
@@ -753,6 +761,9 @@ class Data extends MY_REST_Controller
 			}
 
 			$csv_file_path=$this->Editor_datafile_model->check_csv_exists($sid, $file_id);
+			if ($job_status === 'done' || $job_status === 'completed') {
+				$this->Editor_model->storage_changed($sid);
+			}
 
 			// Keep source file; only purge when store_data=0 (metadata-only)
 			$this->_cleanup_if_not_stored($sid, $file_id);

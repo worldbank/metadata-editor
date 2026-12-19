@@ -9,31 +9,22 @@ Vue.component('data-structure-projects', {
             projects: [],
             total: 0,
             page: 1,
-            itemsPerPage: 25,
-            structureLabel: '',
-            headers: [
-                { text: 'ID', value: 'id', sortable: false, width: '72px' },
-                { text: 'Title', value: 'title', sortable: false },
-                { text: 'Type', value: 'type', sortable: false, width: '100px' },
-                { text: 'Status', value: 'status', sortable: false, width: '110px' }
-            ],
-            tableOptions: { page: 1, itemsPerPage: 25 }
+            perPage: 15,
+            structureLabel: ''
         };
     },
     computed: {
         numericId: function () {
             return parseInt(this.id, 10);
+        },
+        pageOffset: function () {
+            return (this.page - 1) * this.perPage;
         }
     },
     watch: {
         id: function () {
+            this.page = 1;
             this.bootstrap();
-        },
-        tableOptions: {
-            deep: true,
-            handler: function () {
-                this.loadProjects();
-            }
         }
     },
     mounted: function () {
@@ -46,7 +37,7 @@ Vue.component('data-structure-projects', {
         },
         notifyFail: function (err) {
             var m = 'Request failed';
-            if (err.response && err.response.data && err.response.data.message) {
+            if (err && err.response && err.response.data && err.response.data.message) {
                 m = err.response.data.message;
             }
             if (typeof EventBus !== 'undefined') {
@@ -70,19 +61,15 @@ Vue.component('data-structure-projects', {
         },
         loadProjects: function () {
             var vm = this;
-            var page = (vm.tableOptions && vm.tableOptions.page) ? vm.tableOptions.page : 1;
-            var perPage = (vm.tableOptions && vm.tableOptions.itemsPerPage) ? vm.tableOptions.itemsPerPage : 25;
-            vm.page = page;
-            vm.itemsPerPage = perPage;
             vm.loading = true;
             axios.get(vm.apiBase() + '/projects/' + vm.numericId, {
-                params: { page: page, per_page: perPage }
+                params: { page: vm.page, per_page: vm.perPage }
             })
                 .then(function (res) {
                     vm.loading = false;
                     if (res.data && res.data.status === 'success') {
                         vm.projects = res.data.projects || [];
-                        vm.total = res.data.total != null ? res.data.total : vm.projects.length;
+                        vm.total = res.data.total != null ? Number(res.data.total) : vm.projects.length;
                     }
                 })
                 .catch(function (err) {
@@ -90,8 +77,23 @@ Vue.component('data-structure-projects', {
                     vm.notifyFail(err);
                 });
         },
+        prevPage: function () {
+            if (this.page > 1 && !this.loading) {
+                this.page--;
+                this.loadProjects();
+            }
+        },
+        nextPage: function () {
+            if (this.pageOffset + this.perPage < this.total && !this.loading) {
+                this.page++;
+                this.loadProjects();
+            }
+        },
         back: function () {
             this.$router.push('/');
+        },
+        goViewDsd: function () {
+            this.$router.push('/view/' + this.numericId);
         },
         projectUrl: function (item) {
             var base = (typeof CI !== 'undefined' && CI.site_url) ? CI.site_url.replace(/\/$/, '') : '';
@@ -107,47 +109,89 @@ Vue.component('data-structure-projects', {
             if (s === 'draft') return 'Draft';
             return String(status);
         },
-        projectStatusColor: function (status) {
-            if (status === null || status === undefined || status === '') {
-                return 'grey lighten-3';
-            }
-            var s = String(status).toLowerCase();
-            if (s === 'complete') return 'green';
-            if (s === 'archived') return 'blue-grey';
-            if (s === 'draft') return 'grey';
-            return 'grey';
+        projectStatusBadgeClass: function (status) {
+            var s = String(status || '').toLowerCase();
+            if (s === 'complete') return 'is-default';
+            if (s === 'archived') return '';
+            return '';
         }
     },
     template: `
-        <div>
-            <v-btn text class="mb-2" @click="back"><v-icon left>mdi-arrow-left</v-icon> Back</v-btn>
-            <v-card class="mb-4">
-                <v-card-title class="text-subtitle-1">
-                    Projects using this data structure
-                    <span v-if="structureLabel" class="text-body-2 grey--text ml-2">{{ structureLabel }}</span>
-                </v-card-title>
-                <v-data-table
-                    :headers="headers"
-                    :items="projects"
-                    :loading="loading"
-                    :options.sync="tableOptions"
-                    :server-items-length="total"
-                    :footer-props="{ 'items-per-page-options': [10, 25, 50, 100] }"
-                    disable-sort
-                    class="elevation-0"
-                >
-                    <template v-slot:item.title="{ item }">
-                        <a :href="projectUrl(item)" class="text-decoration-none" target="_blank" rel="noopener">
-                            {{ item.title || item.id }}
-                        </a>
-                    </template>
-                    <template v-slot:item.status="{ item }">
-                        <v-chip v-if="item.status" x-small :color="projectStatusColor(item.status)" dark>
-                            {{ projectStatusLabel(item.status) }}
-                        </v-chip>
-                        <span v-else class="grey--text">—</span>
-                    </template>
-                </v-data-table>
+        <div class="schemas-form-page codelists-view-page">
+            <a href="#/" class="members-back" @click.prevent="back">
+                <v-icon small>mdi-arrow-left</v-icon>{{ $t('back_to_data_structures') }}
+            </a>
+
+            <div class="projects-head">
+                <div class="d-flex align-center flex-wrap" style="gap: 10px;">
+                    <h1 class="projects-title">
+                        {{ $t('projects_using_dsd') }}
+                        <span v-if="structureLabel" class="members-collection" dir="auto">{{ structureLabel }}</span>
+                    </h1>
+                </div>
+                <div class="projects-head-actions" v-if="numericId">
+                    <v-btn small outlined class="page-btn" @click="goViewDsd">
+                        <v-icon left small>mdi-eye-outline</v-icon>{{ $t('view_data_structure') }}
+                    </v-btn>
+                </div>
+            </div>
+
+            <v-card class="page-card schemas-section">
+                <div class="page-card-head">
+                    <div class="d-flex align-center" style="gap: 8px;">
+                        <h2 class="page-card-title">{{ $t('dsd_projects') }}</h2>
+                        <span class="page-group-count">{{ total }}</span>
+                    </div>
+                </div>
+                <v-progress-linear v-if="loading" indeterminate height="2" color="primary"></v-progress-linear>
+                <div v-if="projects.length" class="projects-table-wrap">
+                    <table class="page-table codelists-view-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 80px;">ID</th>
+                                <th>{{ $t('title') }}</th>
+                                <th style="width: 120px;">Type</th>
+                                <th style="width: 110px;">{{ $t('status') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="item in projects" :key="item.id">
+                                <td class="schemas-mono codelists-muted">{{ item.id }}</td>
+                                <td>
+                                    <a :href="projectUrl(item)" class="projects-item-title" target="_blank" rel="noopener" dir="auto">
+                                        {{ item.title || item.id }}
+                                    </a>
+                                </td>
+                                <td>
+                                    <span v-if="item.type" class="codelists-lang-tag">{{ item.type }}</span>
+                                    <span v-else class="codelists-muted">—</span>
+                                </td>
+                                <td>
+                                    <span v-if="item.status" class="templates-badge" :class="projectStatusBadgeClass(item.status)">
+                                        {{ projectStatusLabel(item.status) }}
+                                    </span>
+                                    <span v-else class="codelists-muted">—</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div v-else-if="!loading" class="schemas-section-body schemas-empty">
+                    {{ $t('no_projects_using_dsd') }}
+                </div>
+                <div v-if="total > perPage || page > 1" class="codelists-pager">
+                    <span class="projects-count">
+                        {{ (pageOffset + 1).toLocaleString() }}–{{ Math.min(pageOffset + perPage, total).toLocaleString() }} of {{ total.toLocaleString() }}
+                    </span>
+                    <div class="d-flex align-center" style="gap: 4px;">
+                        <v-btn icon small class="page-btn" :disabled="page <= 1 || loading" @click="prevPage" aria-label="Previous page">
+                            <v-icon small>mdi-chevron-left</v-icon>
+                        </v-btn>
+                        <v-btn icon small class="page-btn" :disabled="pageOffset + perPage >= total || loading" @click="nextPage" aria-label="Next page">
+                            <v-icon small>mdi-chevron-right</v-icon>
+                        </v-btn>
+                    </div>
+                </div>
             </v-card>
         </div>
     `

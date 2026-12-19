@@ -1,60 +1,77 @@
-<div class="container-fluid mt-4">
-    <div class="row mb-3">
-        <div class="col-12">
-            <h1 class="page-title"><?php echo $page_title; ?></h1>
-            <p class="text-muted">
-                Migration Version: <strong><?php echo htmlspecialchars($version); ?></strong>
-                <?php if ($before_version && $after_version): ?>
-                    <br>Version: <?php echo htmlspecialchars($before_version); ?> → <?php echo htmlspecialchars($after_version); ?>
-                <?php endif; ?>
-            </p>
-        </div>
-    </div>
-    
-    <?php if ($migration_success): ?>
-        <div class="alert alert-success">
-            <strong>✓ Migration completed successfully!</strong>
-            <?php if ($db_debug_was_enabled): ?>
-                <br><small>Note: Database debug mode was temporarily disabled during migration.</small>
-            <?php endif; ?>
-        </div>
-    <?php else: ?>
-        <div class="alert alert-danger">
-            <strong>✗ Migration failed!</strong>
-            <?php if ($error_message): ?>
-                <br><?php echo htmlspecialchars($error_message); ?>
-            <?php endif; ?>
-        </div>
-    <?php endif; ?>
-    
-    <?php if (!empty($migration_output)): ?>
-        <div class="card mb-3">
-            <div class="card-header">
-                <h5 class="mb-0">Migration Output</h5>
-            </div>
-            <div class="card-body p-0">
-                <pre class="mb-0 p-3 bg-light border-0" style="font-family: 'Courier New', Courier, monospace; font-size: 13px; line-height: 1.5; max-height: 600px; overflow-y: auto; white-space: pre-wrap; word-wrap: break-word;"><?php echo htmlspecialchars($migration_output); ?></pre>
-            </div>
-        </div>
-    <?php else: ?>
-        <div class="alert alert-info">
-            No output was captured from the migration.
-        </div>
-    <?php endif; ?>
-    
-    <div class="row">
-        <div class="col-12">
-            <a href="<?php echo site_url('admin/database_migration'); ?>" class="btn btn-primary">
-                ← Return to Migrations
-            </a>
-        </div>
-    </div>
+<?php
+$this->load->view('admin/_shell_start', array(
+    'page_title' => isset($page_title) ? $page_title : 'Migration Output',
+    'active' => 'database_migration',
+));
+?>
+
+<a href="<?php echo html_escape(site_url('admin/database_migration')); ?>" class="members-back">
+  <span class="mdi mdi-arrow-left" aria-hidden="true"></span>
+  <span><?php echo html_escape(t('Database Updates')); ?></span>
+</a>
+
+<div class="projects-head">
+  <div>
+    <h1 class="projects-title"><?php echo html_escape(isset($page_title) ? $page_title : 'Migration Output'); ?></h1>
+    <p class="projects-sub">
+      Target: <code class="dash-code"><?php echo html_escape($version); ?></code>
+      <?php if (!empty($before_version) && !empty($after_version)): ?>
+        &middot; Version: <code class="dash-code"><?php echo html_escape($before_version); ?></code> &rarr; <code class="dash-code"><?php echo html_escape($after_version); ?></code>
+      <?php endif; ?>
+    </p>
+  </div>
+  <div class="projects-head-actions">
+    <a href="<?php echo html_escape(site_url('admin/database_migration')); ?>" class="profile-btn is-primary">
+      <span class="mdi mdi-arrow-left" aria-hidden="true"></span>
+      <span>Return to Migrations</span>
+    </a>
+  </div>
 </div>
 
-<style>
-pre {
-    background-color: #f8f9fa;
-    border: 1px solid #dee2e6;
-    border-radius: 0.25rem;
-}
-</style>
+<?php if (!empty($migration_success)): ?>
+  <div class="schemas-note dash-key-alert is-success" role="status">
+    <span class="dash-key-icon" aria-hidden="true">
+      <span class="mdi mdi-check-circle-outline" style="font-size: 24px;"></span>
+    </span>
+    <div class="dash-key-body">
+      <div class="dash-key-title">Migration completed successfully</div>
+      <?php if (!empty($db_debug_was_enabled)): ?>
+        <div class="dash-key-foot">Note: Database debug mode was temporarily disabled during migration.</div>
+      <?php endif; ?>
+    </div>
+  </div>
+<?php else: ?>
+  <div class="schemas-note dash-key-alert is-error" role="alert">
+    <span class="dash-key-icon" aria-hidden="true">
+      <span class="mdi mdi-alert-circle-outline" style="font-size: 24px;"></span>
+    </span>
+    <div class="dash-key-body">
+      <div class="dash-key-title">Migration failed</div>
+      <?php if (!empty($error_message)): ?>
+        <div class="dash-key-msg"><?php echo html_escape($error_message); ?></div>
+      <?php endif; ?>
+    </div>
+  </div>
+<?php endif; ?>
+
+<?php if (!empty($migration_output)): ?>
+  <v-card class="page-card schemas-section">
+    <div class="page-card-head">
+      <h2 class="page-card-title">Captured Output</h2>
+    </div>
+    <div class="dash-card-body" style="padding: 0;">
+      <pre class="dash-pre mig-output"><?php echo html_escape($migration_output); ?></pre>
+    </div>
+  </v-card>
+<?php else: ?>
+  <div class="schemas-note is-info" role="status">
+    <span class="mdi mdi-information-outline" aria-hidden="true"></span>
+    <span>No output was captured from the migration.</span>
+  </div>
+<?php endif; ?>
+
+<?php
+$this->load->view('admin/_shell_end', array(
+    'translations' => isset($translations) ? $translations : null,
+));
+?>

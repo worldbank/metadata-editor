@@ -89,6 +89,11 @@ class Editor_partial_import
 		//project's data files through it; data files themselves are only updated or
 		//created when "data_files" is selected (FINDINGS F-35).
 		$files=(array)$parser->get_data_files();
+		$import_data_files=in_array("data_files",$import_options);
+		$import_variables=$import_data_files || !empty(array_intersect(
+			array("variable_info","variable_documentation","variable_categories","variable_questions","variable_weights"),
+			$import_options
+		));
 
 		//check if data file is empty
 		foreach($files as $idx =>$file){
@@ -119,7 +124,7 @@ class Editor_partial_import
 			);
 		}
 
-		if (in_array("data_files",$import_options)){
+		if ($import_data_files){
 			// import data files
 			// - match by data file name
 			// - if exists: update only the description field
@@ -184,7 +189,7 @@ class Editor_partial_import
 
 
 		$this->ci->load->library('DDI_Utils');
-		$variable_iterator=$parser->get_variable_iterator();
+		$variable_iterator=$import_variables ? $parser->get_variable_iterator() : array();
 		$variable_warnings=array();
 
 		foreach($variable_iterator as $var_obj)
@@ -281,8 +286,8 @@ class Editor_partial_import
 						throw new Exception("Failed to update variable '{$variable['name']}': " . $e->getMessage());
 					}
 				} else {
-					// Only create new variable if $import_new_data is true
-					if ($import_new_data) {
+					// Only create new variables when data files are imported too
+					if ($import_new_data && $import_data_files) {
 						// Create new variable
 						$fid = isset($db_datafiles_names_map[$data_file_name]) ? $db_datafiles_names_map[$data_file_name] : null;
 						if (!$fid) {
@@ -324,7 +329,7 @@ class Editor_partial_import
 						}
 					} else {
 						// Skip creating new variable when $import_new_data is false
-						log_message('debug', "Skipping creation of new variable '{$variable['name']}' - import_new_data is false");
+						log_message('debug', "Skipping creation of new variable '{$variable['name']}' - new data is not imported");
 					}
 				}
 			}
@@ -396,13 +401,16 @@ class Editor_partial_import
 			$patch['var_qstn_postqtxt'] = $value('var_qstn_postqtxt');
 			$patch['var_qstn_ivulnstr'] = isset($variable['var_qstn_ivulnstr']) ? $variable['var_qstn_ivulnstr']
 				: (isset($variable['var_qstn_ivuinstr']) ? $variable['var_qstn_ivuinstr'] : '');
+			$patch['var_forward'] = $value('var_forward');
+			$patch['var_backward'] = $value('var_backward');
 		}
 
 		if (in_array("variable_documentation", $import_options)) {
-			foreach (array('var_imputation', 'var_security', 'var_resp_unit', 'var_analysis_unit', 'var_universe',
-				'var_txt', 'var_codinstr', 'var_concept', 'var_notes') as $key) {
+			foreach (array('var_imputation', 'var_security', 'var_analysis_unit', 'var_universe',
+				'var_txt', 'var_codinstr', 'var_concept', 'var_notes', 'var_derivation', 'var_std_catgry') as $key) {
 				$patch[$key] = $value($key);
 			}
+			$patch['var_respunit'] = Editor_variable_model::var_respunit_value($variable);
 			if (isset($variable['var_format']) && is_array($variable['var_format'])) {
 				// Merge: the DDI carries type / format name only; keys it leaves empty
 				// (dtype and schema from the data file) are kept.
@@ -489,6 +497,8 @@ class Editor_partial_import
 				?? $variable_import['var_qstn_ivuinstr']
 				?? ($variable_db['var_qstn_ivulnstr'] ?? '');
 			unset($variable_db['var_qstn_ivuinstr']);
+			$variable_db['var_forward'] = $variable_import['var_forward'] ?? null;
+			$variable_db['var_backward'] = $variable_import['var_backward'] ?? null;
 		}
 
 		//variable documentation - everything except questions, categories, and labl
@@ -497,11 +507,14 @@ class Editor_partial_import
 			//$variable_db['var_dcml']=$variable_import['var_dcml'];
 			$variable_db['var_imputation']=$variable_import['var_imputation'];
 			$variable_db['var_security']=$variable_import['var_security'];
-			$variable_db['var_resp_unit']=$variable_import['var_resp_unit'];
+			$variable_db['var_respunit'] = Editor_variable_model::var_respunit_value($variable_import);
+			unset($variable_db['var_resp_unit']);
 			$variable_db['var_analysis_unit']=$variable_import['var_analysis_unit'];
 			$variable_db['var_universe']=$variable_import['var_universe'];
 			$variable_db['var_txt']=$variable_import['var_txt'];
 			$variable_db['var_codinstr']=$variable_import['var_codinstr'];
+			$variable_db['var_derivation'] = $variable_import['var_derivation'] ?? null;
+			$variable_db['var_std_catgry'] = $variable_import['var_std_catgry'] ?? null;
 			$variable_db['var_concept']=$variable_import['var_concept'];
 			$variable_db['var_format']=$variable_import['var_format'];
 			$variable_db['var_notes']=$variable_import['var_notes'];

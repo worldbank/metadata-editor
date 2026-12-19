@@ -270,7 +270,7 @@ Vue.component('nada-treeview', {
             <div class="nada-treeview-component">
             <template>            
               <v-treeview                   
-                  color="warning"
+                  color="primary"
                   :open.sync="initiallyOpen" 
                   :active.sync="TreeActiveItems"
                   @update:open="onTreeOpen" 

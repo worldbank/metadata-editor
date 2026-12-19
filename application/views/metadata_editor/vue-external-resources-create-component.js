@@ -1,22 +1,19 @@
 //external resources
 const VueExternalResourcesCreate= Vue.component('external-resources-create', {
     props: ['index'],
+    provide: {
+        validateImmediately: false
+    },
     data() {
         return {
-            file:null,
-            uploadedFileName:'',
             errors:[],
-            errors_file_upload:[],
             is_dirty:false,
             is_saving:false,
-            is_uploading:false,
-            attachment_type:'',
             resource:{},
             selected_datafile_ids:[],
-            attachment_url:'',
             resource_template:'',
-            resource_template_custom_fields:[ "filename" ], //fields not to render
-            upload_file_exists:false,
+            attachment_pending:false,
+            has_invalid_fields:false,
             dc_types:{                
                 "doc/adm":"Document, Administrative [doc/adm]",
                 "doc/anl":"Document, Analytical [doc/anl]",
@@ -46,53 +43,30 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
                 if (!oldVal){return;}
                 this.is_dirty=true;
                 this.errors='';
+                this.has_invalid_fields=false;
             },
             deep: true
-        },
-        attachment_url: function(val){
-            this.is_dirty=true;
-            this.errors=''; 
-        },
-        file: function(val){
-            this.is_dirty=true;
-            this.errors=''; 
         }
     },
     beforeRouteLeave(to, from, next) {
-        if (!this.showUnsavedMessage()){
-            return false;
-        }
-        next();
+        this.showUnsavedMessage().then(next);
     },
     beforeRouteUpdate(to, from, next) {
-        if (!this.showUnsavedMessage()){
-            return false;
-        }
-        next();
+        this.showUnsavedMessage().then(next);
     },
     methods: {
         localValue: function(key){
             return _.get(this.Resource,key);
         },
+        // resolves true when the user may leave the page
         showUnsavedMessage: function(){
             if (this.is_dirty){
-                // Warn if file is selected but not uploaded
-                if (this.attachment_type=='file' && this.file && this.file instanceof File && !this.uploadedFileName){
-                    if (!confirm(this.$t("confirm_unsaved_changes_file_not_uploaded") || "You have unsaved changes and a file selected but not uploaded. Are you sure you want to leave?")){
-                        return false;
-                    }
-                } else {
-                    if (!confirm(this.$t("confirm_unsaved_changes"))){
-                        return false;
-                    }
-                }
-            } else if (this.attachment_type=='file' && this.file && this.file instanceof File && !this.uploadedFileName){
-                // File selected but not uploaded, and no other changes
-                if (!confirm(this.$t("confirm_file_not_uploaded") || "You have selected a file but not uploaded it. Are you sure you want to leave?")){
-                    return false;
-                }
+                return PageConfirm.leaveUnsaved(this, this.attachment_pending ? this.$t("confirm_unsaved_changes_file_not_uploaded") : '');
             }
-            return true;
+            if (this.attachment_pending){
+                return PageConfirm.leaveUnsaved(this, this.$t("confirm_file_not_uploaded"));
+            }
+            return Promise.resolve(true);
         },        
         loadResourceTemplate: function(){
             vm=this;
@@ -140,37 +114,38 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
                 return;
             }
             form.validate().then(function(isValid) {
+                vm.has_invalid_fields = !isValid;
                 if (!isValid) {
                     vm.is_saving = false;
-                    vm.is_uploading = false;
-                    alert(vm.$t('validation_errors') || 'Validation errors');
+                    vm.scrollToFirstError();
                     return;
                 }
                 callback();
             });
         },
+        scrollToFirstError: function() {
+            const vm = this;
+            vm.$nextTick(function() {
+                const error = vm.$el.querySelector('.resource-form .field-error');
+                if (!error) {
+                    return;
+                }
+                const field = error.closest('.form-field') || error;
+                field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                const input = field.querySelector('input, textarea');
+                if (input) {
+                    input.focus({ preventScroll: true });
+                }
+            });
+        },
         saveResource: function()
         {
             const vm = this;
+            if (vm.attachment_pending) {
+                return;
+            }
             vm.errors = '';
-
-            if (vm.attachment_type == 'url') {
-                vm.Resource.filename = vm.attachment_url;
-            } else if (vm.attachment_type == 'file') {
-                if (vm.file && vm.file instanceof File && !vm.uploadedFileName) {
-                    vm.errors = vm.$t('file_must_be_uploaded_before_saving');
-                    vm.is_saving = false;
-                    alert(vm.$t('Please upload the file first') || 'Please upload the file first. Click the Upload button in the file upload component.');
-                    return;
-                }
-                vm.Resource.filename = vm.uploadedFileName || '';
-            } else {
-                vm.Resource.filename = vm.attachment_type == 'url' ? vm.attachment_url : '';
-            }
-
-            if (vm.errors != '') {
-                return false;
-            }
+            vm.is_saving = true;
 
             vm.validateFormThen(function() {
                 const url = CI.base_url + '/api/resources/' + vm.ProjectID;
@@ -185,13 +160,11 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
                         vm.$store.dispatch('loadExternalResources', { dataset_id: vm.ProjectID });
                         vm.is_dirty = false;
                         vm.is_saving = false;
-                        vm.is_uploading = false;
                         router.push('/external-resources');
                     };
                     if (resourceId && vm.isMicrodataResource && vm.selected_datafile_ids.length > 0) {
                         vm.saveDatafileLinks(resourceId).then(done).catch(function(err) {
                             vm.is_saving = false;
-                            vm.is_uploading = false;
                             alert(vm.$t('microdata_links_save_failed') || 'Resource saved but data file links failed: ' + (err.message || err));
                             done();
                         });
@@ -201,7 +174,6 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
                 }).catch(function(response) {
                     vm.errors = response;
                     vm.is_saving = false;
-                    vm.is_uploading = false;
                 });
             });
         },
@@ -209,139 +181,8 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
             this.$store.dispatch('loadExternalResources',{dataset_id:this.ProjectID});
             router.push('/external-resources');
         },
-        uploadFile: function ()
-        {
-            this.is_saving=true;
-            this.errors='';
-            
-            // If file attachment type and file is selected but not uploaded yet, prevent saving
-            if (this.attachment_type=='file' && this.file && this.file instanceof File && !this.uploadedFileName){
-                this.is_saving=false;
-                alert(this.$t("Please upload the file first") || "Please upload the file first. Click the 'Upload' button in the file upload component.");
-                return;
-            }
-            
-            this.saveResource();
-        },
-        handleFileUploadComplete: function(event){
-            this.uploadedFileName = event.filename;
-            this.Resource.filename = event.filename;
-            this.file = null;
-            this.is_uploading = false;
-            this.is_dirty = true;
-            
-            this.resourceFileExists();
-        },
-        handleFileUploadError: function(event){
-            this.is_uploading = false;
-            this.errors_file_upload = event;
-            this.is_saving = false;
-            alert(this.$t("failed_to_upload_file") + ": " + (event.message || this.$t("unknown_error")));
-        },
-        handleFileUploadProgress: function(event){
-            this.is_uploading = true;
-        },
-        handleFileSelect: function(event){
-            const selectedFile = event.file || event;
-            
-            // Only set file if it's actually a File object
-            if (selectedFile && selectedFile instanceof File) {
-                this.file = selectedFile;
-                this.uploadedFileName = '';
-                this.errors = '';
-                this.attachment_type = 'file';
-                this.resourceFileExists();
-            } else {
-                this.handleFileCleared();
-            }
-        },
-        handleFileCleared: function(){
-            this.file = null;
-            this.uploadedFileName = '';
-            this.errors = '';
-
-            if (this.attachment_type == 'file') {
-                this.attachment_type = '';
-            }
-
-            if (this.Resource && this.Resource.filename) {
-                this.Resource.filename = '';
-            }
-            this.upload_file_exists = false;
-        },
-        isValidUrl: function(string) {
-            let url;
-            
-            try {
-              url = new URL(string);
-            } catch (_) {
-              return false;  
-            }
-          
-            return url.protocol === "http:" || url.protocol === "https:";
-        },
-        resourceFileExists: function()
-        {
-            const fileName = this.uploadedFileName || (this.file ? this.file.name : '');
-            
-            if (!fileName){
-                this.upload_file_exists = false;
-                return false;
-            }
-
-            formData= new FormData();
-            formData.append('file_name', fileName);
-            formData.append('doc_type', 'documentation');
-
-            vm=this;
-            let url=CI.base_url + '/api/files/exists/'+ this.ProjectID;
-
-            axios.post( url,
-                formData,
-                {
-                    headers: {
-                        'Content-Type': 'multipart/form-data'
-                    }
-                }
-            ).then(function(response){
-                vm.upload_file_exists = response.data.exists ? true : false;
-            })
-            .catch(function(response){
-                console.log("resourceFileExists",response);
-                vm.upload_file_exists = false;
-            });    
-        },
-        resourceDeleteFile: function()
-        {
-            if (!confirm(this.$t("confirm_delete_file"))){
-                return false;
-            }
-
-            vm=this;
-            let formData= new FormData();
-            let url=CI.base_url + '/api/files/delete_resource_file/'+ this.ProjectID + '/' + this.Resource['id'];
-
-            axios.post( url,
-                formData,
-                {
-                    headers: {
-                        'Content-Type': 'multipart/form-data'
-                    }
-                }
-            ).then(function(response){
-                vm.Resource.filename='';
-                vm.file = null;
-                vm.uploadedFileName = '';
-                vm.upload_file_exists = false;
-                vm.attachment_type = '';
-                if (vm.$refs.fileUpload) {
-                    vm.$refs.fileUpload.clearFile();
-                }
-            })
-            .catch(function(response){
-                vm.errors=response;
-                alert(vm.$t("failed_to_delete_file"));
-            });    
+        setFilename: function(filename){
+            Vue.set(this.Resource, 'filename', filename);
         },
         findTemplateByItemKey: function (items,key){
             let item=null;
@@ -408,19 +249,8 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
         Resource(){
             return this.resource;
         },        
-        ResourceAttachmentType()
-        {
-            if (this.isValidUrl(this.Resource.filename)){
-                return 'url';
-            }
-
-            return 'file';
-        },
         ProjectID(){
             return this.$store.state.project_id;
-        },
-        ResourceFileExists(){
-            return this.resourceFileExists();
         },
         isMicrodataResource(){
             return this.isMicrodataDctype(this.Resource && this.Resource.dctype);
@@ -453,22 +283,30 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
 
             <section style="display: flex; flex-flow: column;height: calc(100vh - 140px);" v-if="Resource">
 
-            <v-card class="mt-4 mb-2">                    
-                    <v-card-title class="d-flex justify-space-between">
-                        <div style="font-weight:normal">{{$t("Create new resource")}}</div>
-
+            <v-card class="page-card resource-head">
+                    <div class="page-card-head">
                         <div>
+                            <h5 class="page-card-title">{{$t("Create new resource")}}</h5>
+                        </div>
+                        <div class="page-card-actions">
+                            <field-help-toggle></field-help-toggle>
+                            <v-btn class="page-btn" outlined small @click="cancelSave" :disabled="is_saving">{{$t("cancel")}}</v-btn>
                             <v-btn 
                                 color="primary" 
+                                class="page-btn page-btn-primary"
+                                depressed
                                 small 
-                                @click="uploadFile" 
-                                :disabled="!isProjectEditable || is_saving || is_uploading || (attachment_type=='file' && file && file instanceof File && !uploadedFileName)"
-                                :loading="is_saving || is_uploading">
-                                {{$t("Save")}} <span v-if="is_dirty || (attachment_type=='file' && file && file instanceof File && !uploadedFileName)">*</span>
+                                @click="saveResource" 
+                                :disabled="!isProjectEditable || is_saving || attachment_pending"
+                                :loading="is_saving">
+                                {{$t("save_resource")}} <span v-if="is_dirty">*</span>
                             </v-btn>
-                            <v-btn @click="cancelSave" small :disabled="is_saving">{{$t("cancel")}}</v-btn>
                         </div>
-                    </v-card-title>
+                    </div>
+
+                    <v-card-text v-if="has_invalid_fields">
+                        <v-alert type="error" dense outlined class="mb-0">{{$t("fix_highlighted_fields")}}</v-alert>
+                    </v-card-text>
 
                     <v-card-text v-if="errors && errors.response">
                         <v-alert type="error" v-if="errors.response.data && errors.response.data.errors">
@@ -488,7 +326,7 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
                 </v-card>
 
 
-            <v-card style="flex: 1;overflow:auto;">
+            <v-card class="page-card section-form resource-form" style="flex: 1;overflow:auto;">
             <v-card-text class="mb-5" v-if="ResourceTemplate && ResourceTemplate.items">
 
 
@@ -516,76 +354,15 @@ const VueExternalResourcesCreate= Vue.component('external-resources-create', {
                 </template>
             </div>
                         
-            <v-card class="mt-2">
-                <v-card-title class="d-flex justify-space-between">
-                    <div style="font-weight:normal">{{$t("resource_attachment")}}</div>
-                </v-card-title>
+            <resource-attachment
+                :value="Resource.filename || ''"
+                :project-id="ProjectID"
+                :disabled="!isProjectEditable || is_saving"
+                @input="setFilename"
+                @pending="attachment_pending = $event"
+            ></resource-attachment>
 
-            <v-card-text>
-            <div>                
-                <div class="bg-light border p-2 text-small" style="font-size:12px;">                    
-                    {{Resource.filename}}
-                    <span v-if="Resource.filename">
-                        <i class="mdi mdi-check-circle text-success" title="File attached"></i>
-                        <button type="button" class="btn btn-link btn-sm" @click="resourceDeleteFile">{{$t("remove")}}</button>
-                    </span>
-                    <span v-else>{{$t("no_file_attached")}}</span>
-                    
-                    <div v-if="attachment_type=='file' && file && file instanceof File && !uploadedFileName" class="border bg-info text-dark p-2 m-2">
-                        <strong>{{file.name}}</strong> {{$t("file_selected_but_not_uploaded") || "File selected but not uploaded. Click 'Upload' button to upload the file."}}
-                    </div>
-                </div>
-
-                <div class="form-check mt-2" >
-                    <input class="form-check-input" type="radio" name="gridRadios" id="gridRadios1" value="file" v-model="attachment_type" >
-                    <label class="form-check-label" for="gridRadios1">
-                    {{$t("upload_file")}}
-                    </label>
-                </div>
-
-                <div class="file-group form-field m-1 p-3 border-bottom">
-                    <div class="bg-white">                    
-                        <resumable-file-upload
-                            ref="fileUpload"
-                            :project-id="ProjectID"
-                            file-type="documentation"
-                            :disabled="!isProjectEditable || is_saving"
-                            @file-selected="handleFileSelect"
-                            @file-cleared="handleFileCleared"
-                            @upload-complete="handleFileUploadComplete"
-                            @upload-error="handleFileUploadError"
-                            @upload-progress="handleFileUploadProgress"
-                        ></resumable-file-upload>
-                        
-                    </div>     
-                </div>
-
-                <div class="form-check">
-                    <input class="form-check-input" type="radio" name="gridRadios" id="gridRadios2" value="url" v-model="attachment_type">
-                    <label class="form-check-label" for="gridRadios2">
-                    {{$t("url")}}
-                    </label>
-                </div>
-
-                <div class="form-group form-field m-1 p-3">
-                    <v-text-field
-                        v-model="attachment_url"
-                        outlined
-                        dense
-                        hide-details
-                        prepend-inner-icon="mdi-link"
-                        :label="$t('url')"
-                        @focus="attachment_type='url'"
-                        @click="attachment_type='url'"
-                        :disabled="!isProjectEditable || is_saving"
-                    ></v-text-field>
-                </div>
-
-            </div>
-            </v-card-text>
-            </v-card>
-
-            <v-card v-if="isMicrodataResource" class="mt-2">
+            <v-card v-if="isMicrodataResource" outlined class="mt-4 sub-card">
                 <v-card-text>
                     <microdata-resource-datafile-links
                         v-model="selected_datafile_ids"

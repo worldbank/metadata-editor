@@ -16,7 +16,8 @@
             height: 100%;
         }
     </style>
-    <script src="https://cdn.redoc.ly/redoc/latest/bundles/redoc.standalone.js"></script>
+    <!-- ReDoc 2.5.4; ReDoc 3 no longer exposes window.Redoc -->
+    <script src="<?php echo base_url(); ?>vue-app/assets/redoc.standalone.js"></script>
 </head>
 <body>
     <div id="redoc-container"></div>
@@ -41,7 +42,10 @@
             }
 
             function initRedoc() {
-                if (!window.Redoc) {
+                if (!window.Redoc || typeof window.Redoc.init !== 'function') {
+                    var container = document.getElementById('redoc-container');
+                    container.style.padding = '24px';
+                    container.textContent = <?php echo json_encode(isset($translations['redoc_not_available']) ? $translations['redoc_not_available'] : 'Schema preview is unavailable (Redoc script not loaded).'); ?>;
                     return;
                 }
                 Redoc.init(specUrl, {

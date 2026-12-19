@@ -18,6 +18,10 @@ Vue.component('issue-detail-view', {
         issueId: {
             type: Number,
             required: true
+        },
+        canEdit: {
+            type: Boolean,
+            default: false
         }
     },
     data() {
@@ -26,6 +30,7 @@ Vue.component('issue-detail-view', {
             loading: true,
             saving: false,
             loadError: null,
+            feedback: null,
             resolutionNotes: '',
             advancedPanel: undefined,
             diffRoot: null,
@@ -60,7 +65,7 @@ Vue.component('issue-detail-view', {
             return this.baseUrl + '/editor/edit/' + this.localIssue.project_id;
         },
         isEditable() {
-            return this.localIssue &&
+            return this.canEdit && this.localIssue &&
                 (this.localIssue.status === 'open' || this.localIssue.status === 'accepted');
         },
         hasCurrentMetadata() {
@@ -103,6 +108,7 @@ Vue.component('issue-detail-view', {
             return opt ? opt.text : (code || '');
         },
         showAlert(message, type) {
+            this.feedback = { text: message, error: type === 'error' };
             if (typeof EventBus !== 'undefined') {
                 EventBus.$emit(type === 'error' ? 'onFail' : 'onSuccess', message);
             }
@@ -128,7 +134,7 @@ Vue.component('issue-detail-view', {
                 .finally(() => { this.loading = false; });
         },
         async saveField(field, value) {
-            if (!this.localIssue) return;
+            if (!this.canEdit || !this.localIssue) return;
             try {
                 const payload = {};
                 payload[field] = value;
@@ -147,7 +153,7 @@ Vue.component('issue-detail-view', {
             }
         },
         async resolve(newStatus) {
-            if (!this.localIssue) return;
+            if (!this.canEdit || !this.localIssue) return;
             this.saving = true;
             try {
                 if (this.resolutionNotes.trim()) {
@@ -241,7 +247,15 @@ Vue.component('issue-detail-view', {
             }
         },
         formatStatus(status) {
-            return (status || '').replace(/_/g, ' ');
+            const key = 'status_' + status;
+            return this.$te(key) ? this.$t(key) : (status || '').replace(/_/g, ' ');
+        },
+        statusBadgeClass(status) {
+            if (status === 'fixed') return 'is-default';
+            if (status === 'open' || status === 'accepted') return 'is-info';
+            if (status === 'rejected') return 'is-error';
+            if (status === 'false_positive') return 'is-draft';
+            return '';
         },
         getSeverityColor(severity) {
             const colors = { low: 'blue', medium: 'orange', high: 'deep-orange', critical: 'red' };
@@ -256,74 +270,87 @@ Vue.component('issue-detail-view', {
         }
     },
     template: `
-        <v-card>
-            <v-progress-linear v-if="loading" indeterminate color="primary"></v-progress-linear>
+        <div>
+            <a :href="issuesListUrl" class="members-back">
+                <v-icon small>mdi-arrow-left</v-icon>{{ $t('back_to_issues') }}
+            </a>
 
-            <v-card-text v-else-if="loadError" class="pa-6">
-                <v-alert type="error" class="mb-4">{{ loadError }}</v-alert>
-                <v-btn :href="issuesListUrl" outlined>
-                    <v-icon left>mdi-arrow-left</v-icon>
-                    {{ $t('back_to_issues') }}
-                </v-btn>
-            </v-card-text>
+            <div v-if="loading" class="page-card page-empty-state">
+                <v-progress-circular indeterminate color="primary"></v-progress-circular>
+            </div>
 
-            <v-card-text v-else-if="localIssue" class="pa-6">
+            <div v-else-if="loadError" class="page-card page-empty-state">
+                <v-icon size="40">mdi-alert-circle-outline</v-icon>
+                <div>{{ loadError }}</div>
+                <v-btn :href="issuesListUrl" class="page-btn" small outlined>{{ $t('back_to_issues') }}</v-btn>
+            </div>
 
-                <!-- Breadcrumb -->
-                <div class="d-flex align-center mb-4">
-                    <v-btn text small :href="issuesListUrl" class="pl-0">
-                        <v-icon left small>mdi-arrow-left</v-icon>
-                        {{ $t('issues') }}
-                    </v-btn>
-                    <v-icon small class="mx-1 text--disabled">mdi-chevron-right</v-icon>
-                    <span class="text-caption text--secondary">#{{ localIssue.id }}</span>
+            <template v-else-if="localIssue">
+                <div class="projects-head">
+                    <h1 class="projects-title d-flex align-center flex-wrap" style="gap: 8px;" dir="auto">
+                        <span class="codelists-mono projects-not-shared">#{{ localIssue.id }}</span>
+                        <span>{{ localIssue.title || '(no title)' }}</span>
+                        <span class="templates-badge" :class="statusBadgeClass(localIssue.status)">{{ formatStatus(localIssue.status) }}</span>
+                    </h1>
+                    <div class="projects-head-actions">
+                        <v-btn
+                            v-if="localIssue.project_id"
+                            :href="projectUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="page-btn"
+                            outlined
+                            small
+                        >
+                            <v-icon small left>mdi-open-in-new</v-icon>{{ $t('issue_project') }}
+                        </v-btn>
+                    </div>
                 </div>
 
-                <!-- Title -->
-                <h2 class="text-h6 font-weight-medium mb-4">#{{ localIssue.id }} — {{ localIssue.title }}</h2>
+                <div v-if="feedback" class="schemas-note mb-4 d-flex align-center" :class="feedback.error ? 'is-error' : 'is-info'" style="gap: 8px;" role="status">
+                    <v-icon small>{{ feedback.error ? 'mdi-alert-circle-outline' : 'mdi-check-circle-outline' }}</v-icon>
+                    <span class="flex-grow-1">{{ feedback.text }}</span>
+                    <v-btn icon x-small @click="feedback = null" :aria-label="$t('clear')">
+                        <v-icon small>mdi-close</v-icon>
+                    </v-btn>
+                </div>
 
-                <!-- Two-column layout -->
-                <v-row>
+                <div class="schemas-detail-grid">
+                    <div>
+                        <v-card class="page-card schemas-section mb-4">
+                            <div class="page-card-head">
+                                <h2 class="page-card-title">{{ $t('issue_description') }}</h2>
+                            </div>
+                            <div class="schemas-section-body">
+                                <div class="body-2" style="white-space: pre-wrap;" dir="auto">{{ localIssue.description || '–' }}</div>
 
-                    <!-- Main content -->
-                    <v-col cols="12" md="8">
-
-                        <!-- Description + Field Reference card -->
-                        <v-card outlined class="mb-4">
-                            <v-card-text class="pa-5">
-
-                                <div class="text-caption text--secondary mb-1">{{ $t('issue_description') }}</div>
-                                <div class="body-2 mb-2" style="white-space: pre-wrap;">{{ localIssue.description || '—' }}</div>
-
-                                <!-- Field Reference collapsible -->
                                 <template v-if="localIssue.field_path || hasAnyMetadata">
                                     <v-divider class="my-4"></v-divider>
-                                    <v-expansion-panels v-model="advancedPanel" elevation-1>
-                                        <v-expansion-panel>
+                                    <v-expansion-panels v-model="advancedPanel" flat>
+                                        <v-expansion-panel style="border: 1px solid #e5e7ef; border-radius: 8px;">
                                             <v-expansion-panel-header>
-                                                <div style="width: 100%; text-align: left;">
-                                                    <v-icon left small>mdi-code-tags</v-icon>
+                                                <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                                    <v-icon small>mdi-code-tags</v-icon>
                                                     <span class="text-subtitle-2">{{ $t('issue_field_reference') }}</span>
-                                                    <code v-if="localIssue.field_path" class="ml-2 text-caption">{{ localIssue.field_path }}</code>
+                                                    <code v-if="localIssue.field_path" class="schemas-code">{{ localIssue.field_path }}</code>
                                                 </div>
                                             </v-expansion-panel-header>
                                             <v-expansion-panel-content>
-
                                                 <v-row v-if="hasAnyMetadata" class="mt-1">
                                                     <v-col cols="12" md="6">
                                                         <div class="text-subtitle-2 mb-2">
                                                             <v-icon left small>mdi-file-document-outline</v-icon>
                                                             {{ $t('issue_current_value') }}
                                                         </div>
-                                                        <pre style="background-color:#f5f5f5;padding:10px;border-radius:4px;overflow:auto;font-size:12px;line-height:1.5;max-height:220px;white-space:pre-wrap;word-wrap:break-word;">{{ formatMetadata(localIssue.current_metadata) }}</pre>
+                                                        <pre style="background-color:#f6f7fb;border:1px solid #e5e7ef;padding:10px;border-radius:6px;overflow:auto;font-size:12px;line-height:1.5;max-height:220px;white-space:pre-wrap;word-wrap:break-word;">{{ formatMetadata(localIssue.current_metadata) }}</pre>
                                                     </v-col>
                                                     <v-col cols="12" md="6">
-                                                        <div class="text-subtitle-2 mb-2">
-                                                            <v-icon left small color="primary">mdi-file-document-edit-outline</v-icon>
-                                                            {{ $t('issue_suggested_value') }}
-                                                            <v-chip v-if="localIssue.applied" x-small color="success" class="ml-1">{{ $t('issue_applied') }}</v-chip>
+                                                        <div class="text-subtitle-2 mb-2 d-flex align-center" style="gap: 6px;">
+                                                            <v-icon small color="primary">mdi-file-document-edit-outline</v-icon>
+                                                            <span>{{ $t('issue_suggested_value') }}</span>
+                                                            <span v-if="localIssue.applied" class="templates-badge is-default">{{ $t('issue_applied') }}</span>
                                                         </div>
-                                                        <pre style="background-color:#f5f5f5;padding:10px;border-radius:4px;overflow:auto;font-size:12px;line-height:1.5;max-height:220px;white-space:pre-wrap;word-wrap:break-word;">{{ formatMetadata(localIssue.suggested_metadata) }}</pre>
+                                                        <pre style="background-color:#f6f7fb;border:1px solid #e5e7ef;padding:10px;border-radius:6px;overflow:auto;font-size:12px;line-height:1.5;max-height:220px;white-space:pre-wrap;word-wrap:break-word;">{{ formatMetadata(localIssue.suggested_metadata) }}</pre>
                                                     </v-col>
                                                 </v-row>
 
@@ -333,113 +360,107 @@ Vue.component('issue-detail-view', {
                                                             <v-icon left small>mdi-compare</v-icon>
                                                             {{ $t('issue_diff') }}
                                                         </div>
-                                                        <div ref="metadataDiffContainer" style="min-height:100px;max-height:350px;overflow:auto;background-color:#fafafa;border-radius:4px;padding:8px;"></div>
+                                                        <div ref="metadataDiffContainer" style="min-height:100px;max-height:350px;overflow:auto;background-color:#fafafa;border:1px solid #e5e7ef;border-radius:6px;padding:8px;"></div>
                                                     </v-col>
                                                 </v-row>
-
                                             </v-expansion-panel-content>
                                         </v-expansion-panel>
                                     </v-expansion-panels>
                                 </template>
-
-                            </v-card-text>
+                            </div>
                         </v-card>
 
-                        <!-- Resolution card -->
-                        <v-card outlined>
-                            <v-card-title class="text-subtitle-1 pb-0">{{ $t('issue_resolution') }}</v-card-title>
-                            <v-card-text class="pt-3">
+                        <v-card class="page-card schemas-section">
+                            <div class="page-card-head">
+                                <h2 class="page-card-title">{{ $t('issue_resolution') }}</h2>
+                            </div>
+                            <div class="schemas-section-body">
+                                <div v-if="localIssue.notes" class="schemas-note is-info mb-4" style="white-space: pre-wrap;" dir="auto">{{ localIssue.notes }}</div>
 
-                                <div class="body-2 mb-1">{{ $t('issue_notes') }}</div>
-                                <v-textarea
-                                    v-model="resolutionNotes"
-                                    outlined
-                                    rows="2"
-                                    :placeholder="$t('placeholder_notes')"
-                                    hide-details
-                                    class="mb-4"
-                                ></v-textarea>
+                                <template v-if="isEditable">
+                                    <label class="page-dialog-label">{{ $t('issue_notes') }}</label>
+                                    <v-textarea
+                                        v-model="resolutionNotes"
+                                        outlined
+                                        rows="2"
+                                        :placeholder="$t('placeholder_notes')"
+                                        hide-details
+                                        class="mb-4"
+                                    ></v-textarea>
 
-                                <!-- Open -->
-                                <template v-if="localIssue.status === 'open'">
-                                    <v-btn outlined small color="success" class="mr-2 mb-2" @click="resolve('accepted')" :loading="saving">
-                                        <v-icon left small>mdi-check</v-icon>{{ $t('action_accept') }}
-                                    </v-btn>
-                                    <v-btn outlined small color="success" class="mr-2 mb-2" @click="resolve('fixed')" :loading="saving">
-                                        <v-icon left small>mdi-wrench</v-icon>{{ $t('action_mark_fixed') }}
-                                    </v-btn>
-                                    <v-btn outlined small color="error" class="mr-2 mb-2" @click="resolve('rejected')" :loading="saving">
-                                        <v-icon left small>mdi-close</v-icon>{{ $t('action_reject') }}
-                                    </v-btn>
-                                    <v-btn outlined small class="mr-2 mb-2" @click="resolve('dismissed')" :loading="saving">
-                                        <v-icon left small>mdi-minus-circle</v-icon>{{ $t('action_dismiss') }}
-                                    </v-btn>
-                                    <v-btn outlined small class="mr-2 mb-2" @click="resolve('false_positive')" :loading="saving">
-                                        <v-icon left small>mdi-alert-remove</v-icon>{{ $t('action_false_positive') }}
-                                    </v-btn>
+                                    <div v-if="localIssue.status === 'open'" class="d-flex flex-wrap" style="gap: 8px;">
+                                        <v-btn class="page-btn" outlined small color="success" @click="resolve('accepted')" :loading="saving">
+                                            <v-icon left small>mdi-check</v-icon>{{ $t('action_accept') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small color="success" @click="resolve('fixed')" :loading="saving">
+                                            <v-icon left small>mdi-wrench</v-icon>{{ $t('action_mark_fixed') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small color="error" @click="resolve('rejected')" :loading="saving">
+                                            <v-icon left small>mdi-close</v-icon>{{ $t('action_reject') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small @click="resolve('dismissed')" :loading="saving">
+                                            <v-icon left small>mdi-minus-circle-outline</v-icon>{{ $t('action_dismiss') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small @click="resolve('false_positive')" :loading="saving">
+                                            <v-icon left small>mdi-alert-remove-outline</v-icon>{{ $t('action_false_positive') }}
+                                        </v-btn>
+                                    </div>
+
+                                    <div v-else-if="localIssue.status === 'accepted'" class="d-flex flex-wrap" style="gap: 8px;">
+                                        <v-btn class="page-btn" outlined small color="success" @click="resolve('fixed')" :loading="saving">
+                                            <v-icon left small>mdi-wrench</v-icon>{{ $t('action_mark_fixed') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small color="error" @click="resolve('rejected')" :loading="saving">
+                                            <v-icon left small>mdi-close</v-icon>{{ $t('action_reject') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small @click="resolve('dismissed')" :loading="saving">
+                                            <v-icon left small>mdi-minus-circle-outline</v-icon>{{ $t('action_dismiss') }}
+                                        </v-btn>
+                                        <v-btn class="page-btn" outlined small @click="resolve('open')" :loading="saving">
+                                            <v-icon left small>mdi-refresh</v-icon>{{ $t('action_reopen') }}
+                                        </v-btn>
+                                    </div>
                                 </template>
 
-                                <!-- Accepted -->
-                                <template v-else-if="localIssue.status === 'accepted'">
-                                    <v-btn outlined small color="success" class="mr-2 mb-2" @click="resolve('fixed')" :loading="saving">
-                                        <v-icon left small>mdi-wrench</v-icon>{{ $t('action_mark_fixed') }}
-                                    </v-btn>
-                                    <v-btn outlined small color="error" class="mr-2 mb-2" @click="resolve('rejected')" :loading="saving">
-                                        <v-icon left small>mdi-close</v-icon>{{ $t('action_reject') }}
-                                    </v-btn>
-                                    <v-btn outlined small class="mr-2 mb-2" @click="resolve('dismissed')" :loading="saving">
-                                        <v-icon left small>mdi-minus-circle</v-icon>{{ $t('action_dismiss') }}
-                                    </v-btn>
-                                    <v-btn outlined small class="mr-2 mb-2" @click="resolve('open')" :loading="saving">
+                                <template v-else-if="localIssue.status !== 'open' && localIssue.status !== 'accepted'">
+                                    <div class="text-caption grey--text mb-3">{{ $t('issue_is_closed') }}</div>
+                                    <v-btn v-if="canEdit" class="page-btn" outlined small @click="resolve('open')" :loading="saving">
                                         <v-icon left small>mdi-refresh</v-icon>{{ $t('action_reopen') }}
                                     </v-btn>
                                 </template>
 
-                                <!-- Closed -->
-                                <template v-else>
-                                    <div class="text-caption text--secondary mb-3">{{ $t('issue_is_closed') }}</div>
-                                    <v-btn outlined small class="mr-2 mb-2" @click="resolve('open')" :loading="saving">
-                                        <v-icon left small>mdi-refresh</v-icon>{{ $t('action_reopen') }}
-                                    </v-btn>
-                                </template>
-
-                            </v-card-text>
+                                <div v-else class="text-caption grey--text">
+                                    {{ formatStatus(localIssue.status) }}
+                                </div>
+                            </div>
                         </v-card>
+                    </div>
 
-                    </v-col>
-
-                    <!-- Sidebar -->
-                    <v-col cols="12" md="4">
-                        <v-card outlined>
-                            <v-card-text class="pa-3">
-
-                                <!-- Status -->
-                                <div class="text-caption text--secondary mb-1">{{ $t('issue_status') }}</div>
-                                <div class="mb-3">
-                                    <issue-status-badge :status="localIssue.status" small></issue-status-badge>
+                    <div>
+                        <v-card class="page-card schemas-section">
+                            <div class="page-card-head">
+                                <h2 class="page-card-title">{{ $t('issue_detail') }}</h2>
+                            </div>
+                            <div class="schemas-section-body">
+                                <div class="text-caption grey--text mb-1">{{ $t('issue_status') }}</div>
+                                <div class="mb-4">
+                                    <span class="templates-badge" :class="statusBadgeClass(localIssue.status)">{{ formatStatus(localIssue.status) }}</span>
                                 </div>
 
-                                <v-divider class="mb-3"></v-divider>
-
-                                <!-- Severity -->
-                                <div class="text-caption text--secondary mb-1">{{ $t('issue_severity') }}</div>
-                                <div class="mb-3">
+                                <div class="text-caption grey--text mb-1">{{ $t('issue_severity') }}</div>
+                                <div class="mb-4">
                                     <v-select
                                         :value="localIssue.severity"
                                         :items="severityOptions"
                                         outlined dense hide-details clearable
                                         :placeholder="$t('placeholder_not_set')"
                                         :disabled="!isEditable"
-                                        style="font-size: 13px;"
                                         @change="saveField('severity', $event)"
                                     ></v-select>
                                 </div>
 
-                                <v-divider class="mb-3"></v-divider>
-
-                                <!-- Category -->
-                                <div class="text-caption text--secondary mb-1">{{ $t('issue_category') }}</div>
-                                <div class="mb-3">
+                                <div class="text-caption grey--text mb-1">{{ $t('issue_category') }}</div>
+                                <div class="mb-4">
                                     <v-select
                                         :value="localIssue.category"
                                         :items="categoryOptions"
@@ -448,49 +469,42 @@ Vue.component('issue-detail-view', {
                                         outlined dense hide-details clearable
                                         :placeholder="$t('placeholder_not_set')"
                                         :disabled="!isEditable"
-                                        style="font-size: 13px;"
                                         @change="saveField('category', $event)"
                                     ></v-select>
                                 </div>
 
-                                <v-divider class="mb-3"></v-divider>
-
-                                <!-- Project -->
-                                <div class="text-caption text--secondary mb-1">{{ $t('issue_project') }}</div>
-                                <div class="mb-3">
-                                    <a :href="projectUrl" target="_blank" class="body-2 d-flex align-center text-decoration-none">
-                                        <v-icon x-small class="mr-1">mdi-open-in-new</v-icon>
-                                        {{ localIssue.project_title || ('Project ' + localIssue.project_id) }}
+                                <div class="text-caption grey--text mb-1">{{ $t('issue_project') }}</div>
+                                <div class="mb-4">
+                                    <a :href="projectUrl" target="_blank" rel="noopener noreferrer" class="projects-link d-inline-flex align-center" style="gap: 4px;" dir="auto">
+                                        <v-icon x-small>mdi-open-in-new</v-icon>
+                                        <span>{{ localIssue.project_title || ('Project ' + localIssue.project_id) }}</span>
                                     </a>
                                 </div>
 
-                                <v-divider class="mb-3"></v-divider>
+                                <v-divider class="my-3"></v-divider>
 
-                                <!-- Activity -->
-                                <div class="text-caption text--secondary">
+                                <div class="text-caption grey--text">
                                     <div v-if="localIssue.created" class="mb-1">
-                                        Created {{ formatDate(localIssue.created) }}<span v-if="localIssue.created_by_username"> by {{ localIssue.created_by_username }}</span>
+                                        {{ $t('activity_created') }} {{ formatDate(localIssue.created) }}<span v-if="localIssue.created_by_username"> &middot; {{ localIssue.created_by_username }}</span>
                                     </div>
                                     <div v-if="localIssue.assigned_to_username" class="mb-1">
-                                        Assigned to {{ localIssue.assigned_to_username }}
+                                        {{ String($t('activity_assigned_to')).replace(':user', localIssue.assigned_to_username) }}
                                     </div>
                                     <div v-if="localIssue.resolved" class="mb-1">
-                                        Resolved {{ formatDate(localIssue.resolved) }}<span v-if="localIssue.resolved_by_username"> by {{ localIssue.resolved_by_username }}</span>
+                                        {{ String($t('activity_resolved')).replace(':date', formatDate(localIssue.resolved)).replace(':user', localIssue.resolved_by_username || '–') }}
                                     </div>
                                     <div v-if="localIssue.applied_on" class="mb-1">
-                                        Applied {{ formatDate(localIssue.applied_on) }}<span v-if="localIssue.applied_by_username"> by {{ localIssue.applied_by_username }}</span>
+                                        {{ String($t('activity_applied')).replace(':date', formatDate(localIssue.applied_on)).replace(':user', localIssue.applied_by_username || '–') }}
                                     </div>
                                     <div v-if="localIssue.source" class="mt-2">
-                                        Source: <span class="text-capitalize">{{ localIssue.source }}</span>
+                                        {{ $t('issue_source') }}: <span class="text-capitalize">{{ localIssue.source }}</span>
                                     </div>
                                 </div>
-
-                            </v-card-text>
+                            </div>
                         </v-card>
-                    </v-col>
-
-                </v-row>
-            </v-card-text>
-        </v-card>
+                    </div>
+                </div>
+            </template>
+        </div>
     `
 });
