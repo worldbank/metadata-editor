@@ -91,6 +91,11 @@ class Geospatial_metadata_writer
 				$feature['aliases'] = json_decode($feature['aliases'], true);
 			}
 
+			// Older imports of project JSON stored the definition in the metadata column
+			if (empty($feature['definition']) && !empty($feature['metadata']['definition'])) {
+				$feature['definition'] = $feature['metadata']['definition'];
+			}
+
 			$featureType = array(
 				'typeName' => $feature['name'],
 				'code' => isset($feature['code']) && !empty($feature['code']) ? $feature['code'] : $feature['name'],

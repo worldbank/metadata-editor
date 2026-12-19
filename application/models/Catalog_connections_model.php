@@ -1,6 +1,30 @@
 <?php
 
 /**
+ * API keys cannot be stored or read on this site (key file, folder, sodium or database
+ * not ready). The message is detailed: show it to administrators only.
+ */
+class Catalog_credential_storage_exception extends Exception {
+
+	private $public_message;
+
+	/**
+	 * @param string $message        Detailed message (may contain paths): for logs only
+	 * @param string $public_message Message without server details, for administrators
+	 */
+	public function __construct($message, $public_message = null)
+	{
+		parent::__construct($message);
+		$this->public_message = $public_message;
+	}
+
+	public function public_message()
+	{
+		return $this->public_message !== null ? $this->public_message : 'Catalog API keys cannot be saved right now.';
+	}
+}
+
+/**
  * Shared and personal catalogs (publish destinations) and per-user API keys.
  */
 class Catalog_connections_model extends CI_Model {
@@ -25,6 +49,7 @@ class Catalog_connections_model extends CI_Model {
 		$catalogs = $this->db->get('editor_catalogs')->result_array();
 
 		$key_by_catalog = $this->credential_catalog_ids($user_id);
+		$credentials = $this->user_credentials($user_id);
 
 		$visible = array();
 		foreach ($catalogs as $catalog) {
@@ -32,7 +57,8 @@ class Catalog_connections_model extends CI_Model {
 				continue;
 			}
 			$catalog = $this->normalize_catalog_row($catalog);
-			$catalog['has_credential'] = !empty($key_by_catalog[(int) $catalog['id']]);
+			$credential = isset($credentials[(int) $catalog['id']]) ? $credentials[(int) $catalog['id']] : false;
+			$catalog = array_merge($catalog, $this->credential_summary($credential));
 			$visible[] = $catalog;
 		}
 
@@ -40,7 +66,8 @@ class Catalog_connections_model extends CI_Model {
 	}
 
 	/**
-	 * Catalog plus this user's API key (null if none). False if missing or not visible.
+	 * Catalog plus this user's credential status (never the key). False if missing or not visible.
+	 * Use require_connection() to get the decrypted key for publishing.
 	 *
 	 * @param int $user_id
 	 * @param int $id
@@ -60,8 +87,7 @@ class Catalog_connections_model extends CI_Model {
 			return false;
 		}
 
-		$catalog['api_key'] = $credential ? $credential['api_key'] : null;
-		$catalog['has_credential'] = $credential ? true : false;
+		$catalog = array_merge($catalog, $this->credential_summary($credential));
 		$catalog['user_id'] = $user_id;
 
 		return $catalog;
@@ -80,9 +106,24 @@ class Catalog_connections_model extends CI_Model {
 		if (!$conn) {
 			throw new Exception('Target catalog connection was not found');
 		}
-		if (empty($conn['api_key'])) {
+
+		if (!$this->credentials_encrypted()) {
+			throw new Exception('Catalog API keys are not available until the database is updated. Ask your administrator to run the database migrations.');
+		}
+
+		$credential = $this->get_credential((int) $id, (int) $user_id);
+		if (!$credential || empty($credential['api_key_enc'])) {
 			throw new Exception('API key not found for this catalog. Add your API key in catalog settings.');
 		}
+
+		$this->load->library('Catalog_credentials_key');
+		try {
+			$conn['api_key'] = $this->catalog_credentials_key->decrypt($credential['api_key_enc']);
+		} catch (Catalog_credentials_key_exception $e) {
+			log_message('error', 'Catalog credential ' . (int) $credential['id'] . ' cannot be decrypted: ' . $e->getMessage());
+			throw new Exception('Your saved API key for this catalog cannot be read (the catalog credentials key is missing or has changed). Re-enter your API key in catalog settings.');
+		}
+
 		return $conn;
 	}
 
@@ -181,10 +222,26 @@ class Catalog_connections_model extends CI_Model {
 			'created_by' => $user_id,
 		);
 
-		$this->db->insert('editor_catalogs', $data);
-		$catalog_id = (int) $this->db->insert_id();
+		$api_key = isset($options['api_key']) ? trim((string) $options['api_key']) : '';
+		if ($api_key !== '') {
+			$this->assert_credential_storage();
+		}
 
-		$this->upsert_credential($catalog_id, $user_id, isset($options['api_key']) ? $options['api_key'] : null);
+		// Catalog and key together: a failed key save must not leave a catalog behind
+		$this->db->trans_begin();
+		try {
+			$this->db->insert('editor_catalogs', $data);
+			$catalog_id = (int) $this->db->insert_id();
+			$this->upsert_credential($catalog_id, $user_id, $api_key);
+		} catch (Exception $e) {
+			$this->db->trans_rollback();
+			throw $e;
+		}
+		if ($this->db->trans_status() === FALSE) {
+			$this->db->trans_rollback();
+			throw new Exception('Failed to create catalog connection');
+		}
+		$this->db->trans_commit();
 
 		return $catalog_id;
 	}
@@ -482,25 +539,166 @@ class Catalog_connections_model extends CI_Model {
 			return;
 		}
 
+		$this->assert_credential_storage();
+
+		$this->load->library('Catalog_credentials_key');
+		try {
+			$encrypted = array(
+				'api_key_enc' => $this->catalog_credentials_key->encrypt($api_key),
+				'key_fingerprint' => $this->catalog_credentials_key->fingerprint(),
+				'key_last4' => substr($api_key, -4),
+			);
+		} catch (Catalog_credentials_key_exception $e) {
+			throw new Catalog_credential_storage_exception('Cannot save the API key: ' . $e->getMessage(), $e->public_message());
+		}
+
 		$now = time();
 		$existing = $this->get_credential($catalog_id, $user_id);
 		if ($existing) {
 			$this->db
 				->where('id', (int) $existing['id'])
-				->update('editor_catalog_credentials', array(
-					'api_key' => $api_key,
+				->update('editor_catalog_credentials', array_merge($encrypted, array(
 					'changed' => $now,
-				));
+				)));
 			return;
 		}
 
-		$this->db->insert('editor_catalog_credentials', array(
+		$this->db->insert('editor_catalog_credentials', array_merge($encrypted, array(
 			'catalog_id' => (int) $catalog_id,
 			'user_id' => (int) $user_id,
-			'api_key' => $api_key,
 			'created' => $now,
 			'changed' => $now,
-		));
+		)));
+	}
+
+	/**
+	 * Whether API keys can be saved and read on this site, without creating anything.
+	 *
+	 * @return array available (bool), message (string|null, detailed: administrators only)
+	 */
+	function credential_storage_status()
+	{
+		if (!$this->credentials_encrypted()) {
+			return array(
+				'available' => false,
+				'reason' => 'migration_needed',
+				'message' => 'Run the database migrations before catalog API keys can be saved.',
+				'detail' => 'editor_catalog_credentials.api_key_enc is missing: run php index.php cli/migrate latest.',
+			);
+		}
+		$this->load->library('Catalog_credentials_key');
+		return $this->catalog_credentials_key->storage_status();
+	}
+
+	/**
+	 * @throws Catalog_credential_storage_exception
+	 */
+	private function assert_credential_storage()
+	{
+		$status = $this->credential_storage_status();
+		if (!$status['available']) {
+			throw new Catalog_credential_storage_exception('Cannot save the API key: ' . $status['detail'], $status['message']);
+		}
+	}
+
+	/**
+	 * The encrypted-credentials migration has run.
+	 */
+	private function credentials_encrypted()
+	{
+		static $migrated = null;
+		if ($migrated === null) {
+			$migrated = $this->db->field_exists('api_key_enc', 'editor_catalog_credentials');
+		}
+		return $migrated;
+	}
+
+	/**
+	 * This user's credential rows keyed by catalog id (encrypted values only).
+	 *
+	 * @param int $user_id
+	 * @return array<int, array>
+	 */
+	private function user_credentials($user_id)
+	{
+		$out = array();
+		if (!$user_id || !$this->credentials_encrypted()) {
+			return $out;
+		}
+		$query = $this->db
+			->select('id, catalog_id, api_key_enc, key_fingerprint, key_last4')
+			->where('user_id', (int) $user_id)
+			->get('editor_catalog_credentials');
+		$rows = $query ? $query->result_array() : array();
+		foreach ($rows as $row) {
+			$out[(int) $row['catalog_id']] = $row;
+		}
+		return $out;
+	}
+
+	/**
+	 * has_credential: a key is saved and can be read with the current catalog credentials key.
+	 * credential_unreadable: a key is saved but was encrypted with a key that is gone.
+	 *
+	 * @param array|false $credential
+	 * @return array
+	 */
+	private function credential_summary($credential)
+	{
+		if (!$credential || empty($credential['api_key_enc'])) {
+			return array('has_credential' => false, 'credential_unreadable' => false, 'key_last4' => null);
+		}
+
+		$readable = isset($credential['key_fingerprint'])
+			&& $credential['key_fingerprint'] !== ''
+			&& $credential['key_fingerprint'] === $this->current_fingerprint();
+
+		return array(
+			'has_credential' => $readable,
+			'credential_unreadable' => !$readable,
+			'key_last4' => $readable ? $credential['key_last4'] : null,
+		);
+	}
+
+	/**
+	 * Fingerprint of the catalog credentials key, or NULL when there is no usable key.
+	 */
+	private function current_fingerprint()
+	{
+		$this->load->library('Catalog_credentials_key');
+		try {
+			return $this->catalog_credentials_key->fingerprint(false);
+		} catch (Catalog_credentials_key_exception $e) {
+			return null;
+		}
+	}
+
+	/**
+	 * Saved keys that cannot be decrypted with the current catalog credentials key (for the dashboard check).
+	 *
+	 * @param string|null $fingerprint
+	 * @return int
+	 */
+	function count_unreadable_credentials($fingerprint)
+	{
+		$this->db->from('editor_catalog_credentials');
+		if ($fingerprint !== null && $fingerprint !== '') {
+			$this->db->group_start()
+				->where('key_fingerprint IS NULL', null, false)
+				->or_where('key_fingerprint !=', $fingerprint)
+				->group_end();
+		}
+		return (int) $this->db->count_all_results();
+	}
+
+	/**
+	 * Remove all of a user's saved catalog keys (user deletion).
+	 *
+	 * @param int $user_id
+	 */
+	function delete_user_credentials($user_id)
+	{
+		$this->db->where('user_id', (int) $user_id)->delete('editor_catalog_credentials');
 	}
 
 	private function allocate_uid($title)

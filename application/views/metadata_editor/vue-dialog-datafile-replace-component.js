@@ -83,74 +83,57 @@ Vue.component('dialog-datafile-replace', {
         <div class="vue-dialog-datafile-replace-component" style="z-index:7000">
 
             <!-- dialog -->
-            <v-dialog v-model="dialog" width="700" height="400" persistent>
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        Replace data file
-                    </v-card-title>
-
-                    <v-card-text>
-
-                    <p class="text-secondary" >Replace the data file with a new file. The new file must have the same structure as the original file.</p>
-
-                    <div>
-                        <!-- card text -->
-
-                        <div class="">
-
-                        <label class="" for="customFile">Select a file (CSV, DTA, SAV)</label>
-                        <v-file-input
-                            accept=".csv,.dta,.sav"
-                            label=""
-                            outlined
-                            truncate-length="50"
-                            dense
-                            clearable
-                            prepend-icon=""
-                            prepend-inner-icon="mdi-paperclip"
-                            @change="handleFileUpload( $event )"
-                            ref="fileUpload"
-                         ></v-file-input>
-
+            <v-dialog v-model="dialog" max-width="600" persistent content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div>
+                            <h2 class="page-dialog-title">Replace data file</h2>
+                            <div class="page-card-sub">Replace the data file with a new file. The new file must have the same structure as the original file.</div>
                         </div>
-                        
-                                            
-                        <div v-if="errors && errors.length>0" class="mt-3">
-                            <div class="alert alert-danger" role="alert" style="max-height:300px;overflow:auto;">
-                                <div v-for="error in errors">{{error}}</div>
-                            </div>    
-                        </div> 
-
-                        <div v-if="success" class="mt-3">
-                            <div class="alert alert-success" role="alert" style="max-height:300px;overflow:auto;">
-                                {{success}}
-                            </div>
-                        </div>
-                        
-
-                        <!-- end card text -->
+                        <v-btn icon small class="page-dialog-close" :disabled="is_processing==true" @click="closeDialog">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
                     </div>
-                    </v-card-text>
 
-                    <v-card-actions>
-                    <v-spacer></v-spacer>
-                      
-                        <v-progress-circular v-if="is_processing==true" style="width:16px;height:16px;"                        
-                        color="red"
-                        indeterminate
-                      ></v-progress-circular>
+                    <div class="page-dialog-body">
+                        <div class="pissues-field-group mb-0">
+                            <label class="pissues-field-label" for="customFile">Select a file (CSV, DTA, SAV)</label>
+                            <v-file-input
+                                accept=".csv,.dta,.sav"
+                                outlined
+                                truncate-length="50"
+                                dense
+                                hide-details
+                                clearable
+                                prepend-icon=""
+                                prepend-inner-icon="mdi-paperclip"
+                                class="page-field"
+                                @change="handleFileUpload( $event )"
+                                ref="fileUpload"
+                            ></v-file-input>
+                        </div>
 
-                        
-                        <v-btn color="primary" text :disabled="!file || is_processing==true"  @click="replaceFile">Replace file</v-btn>
+                        <v-alert v-if="errors && errors.length>0" type="error" dense text class="mt-3 mb-0" style="max-height:240px;overflow:auto;">
+                            <div v-for="(error, idx) in errors" :key="'rep-err-' + idx">{{error}}</div>
+                        </v-alert>
 
-                        <v-btn color="primary" text @click="closeDialog" >
+                        <v-alert v-if="success" type="success" dense text class="mt-3 mb-0">
+                            {{success}}
+                        </v-alert>
+                    </div>
+
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn" :disabled="is_processing==true" @click="closeDialog">
                             Close
                         </v-btn>
-                    </v-card-actions>
+                        <v-btn color="primary" small depressed class="page-btn page-btn-primary" :loading="is_processing==true" :disabled="!file || is_processing==true" @click="replaceFile">
+                            Replace file
+                        </v-btn>
+                    </div>
                 </v-card>
-                </v-dialog>
+            </v-dialog>
             <!-- end dialog -->
-        
+
         </div>
     `
 });

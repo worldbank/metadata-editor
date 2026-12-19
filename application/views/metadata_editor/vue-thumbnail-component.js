@@ -68,95 +68,84 @@ Vue.component('project-thumbnail', {
         }
     },  
     template: `
-            <div class="thumbnail-component">
+        <div class="thumbnail-component">
+            <div class="thumb-preview" @click="show_dialog=true">
+                <v-img
+                    :lazy-src="base_asset_url + '/files/placeholder.png'"
+                    max-height="200"
+                    aspect-ratio="1"
+                    contain
+                    :src="thumbnail"
+                    class="thumb-preview-img"
+                >
+                    <v-btn
+                        fab
+                        x-small
+                        depressed
+                        class="thumb-preview-btn"
+                        @click.stop="show_dialog=true"
+                        :title="$t('upload_thumbnail')"
+                    >
+                        <v-icon small>mdi-pencil</v-icon>
+                    </v-btn>
+                </v-img>
+            </div>
 
-                <div class="row">
-                    <div class="col-12" @click="show_dialog=true">
-                        <div>
-                            <div class="text-center text-no-wrap rounded-xl" style="background:#4b6dce;">
-                                <v-img
-                                    :lazy-src="base_asset_url + '/files/placeholder.png'" 
-                                    max-height="200"
-                                    aspect-ratio="1"
-                                    border
-                                    contain                               
-                                    :src="thumbnail" 
-                                    class="rounded-xl"                                                                   
-                                >
-                                <v-btn                                 
-                                    style="position:absolute; right:10px; bottom:10px;"
-                                    fab x-small color="white" @click="show_dialog=true" ><v-icon>mdi-pencil</v-icon></v-btn>
-                                </v-img>                                
-                            </div>
+            <v-dialog v-model="show_dialog" max-width="480" content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{$t("upload_thumbnail")}}</h2>
+                        <v-btn icon small class="page-dialog-close" @click="show_dialog=false">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
+                    <div class="page-dialog-body">
+                        <div class="pissues-field-group mb-0">
+                            <label class="pissues-field-label">{{$t("upload_thumbnail")}}</label>
+                            <v-file-input
+                                id="xcustomFile"
+                                label=""
+                                accept="image/jpeg,image/png,image/gif"
+                                outlined
+                                dense
+                                hide-details
+                                prepend-icon=""
+                                prepend-inner-icon="mdi-image-outline"
+                                truncate-length="40"
+                                class="page-field"
+                                @change="file = $event || ''"
+                            ></v-file-input>
+                            <div class="page-card-sub mt-1">{{$t("allowed_file_types")}}: jpg, jpeg, gif, png</div>
                         </div>
-                        
+
+                        <v-alert v-if="errors && errors.length > 0" type="error" dense text class="mt-3 mb-0">
+                            {{errors}}
+                        </v-alert>
                     </div>
-                    <div class="col-auto">
-                        
+
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn page-btn-danger" @click="RemoveThumbnail">
+                            {{$t("remove")}}
+                        </v-btn>
+                        <v-spacer></v-spacer>
+                        <v-btn outlined small class="page-btn" @click="show_dialog=false">
+                            {{$t("cancel")}}
+                        </v-btn>
+                        <v-btn
+                            color="primary"
+                            small
+                            depressed
+                            class="page-btn page-btn-primary"
+                            :disabled="!file"
+                            @click="UploadThumbnail()"
+                        >
+                            {{$t("upload")}}
+                        </v-btn>
                     </div>
-                </div>
-
-
-                <!--dialog-->
-                <template>
-                    <div class="text-center">
-                        <v-dialog
-                        v-model="show_dialog"
-                        width="500"
-                        >                        
-
-                        <v-card>
-                            <v-card-title class="text-h5 grey lighten-2">
-                            {{$t("upload_thumbnail")}}
-                            </v-card-title>
-
-                            <v-card-text>
-                                <div class="xcustom-file">
-                                    <input type="file" class="border p-1" style="width:100%;" id="xcustomFile" @change="handleFileUpload( $event )">
-                                </div>
-                                
-                                <div class="text-secondary">{{$t("allowed_file_types")}}: jpg, jpeg, gif, png</div>
-
-                                <div v-if="errors.length>0">{{errors}}</div>
-                            </v-card-text>
-
-                            <v-divider></v-divider>
-
-                            <v-card-actions>
-                                <v-btn 
-                                    color="secondary"
-                                    text
-                                    @click="RemoveThumbnail"
-                                >
-                                {{$t("remove")}}
-                                </v-btn>
-                                <v-spacer></v-spacer>
-                                <v-btn 
-                                    color="secondary"
-                                    text
-                                    @click="show_dialog=false"
-                                >
-                                {{$t("cancel")}}
-                                </v-btn>
-                                <v-btn :disabled="!file"
-                                    color="primary"
-                                    text
-                                    @click="UploadThumbnail()"
-                                >
-                                    {{$t("upload")}}
-                                </v-btn>
-                            </v-card-actions>
-                        </v-card>
-                        </v-dialog>
-                    </div>
-                    </template>
-                <!--end dialog -->
-
-
-
-
-            </div>          
-            `    
+                </v-card>
+            </v-dialog>
+        </div>
+    `    
 });
 

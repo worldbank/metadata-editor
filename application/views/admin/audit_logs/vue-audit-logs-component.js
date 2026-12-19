@@ -11,10 +11,10 @@ Vue.component('vue-audit-logs-component', {
                 totalPages: 0
             },
             filters: {
-                user_id: null,
-                obj_type: null,
-                action_type: null,
-                obj_ref_id: null
+                user_id: '',
+                obj_type: '',
+                action_type: '',
+                obj_ref_id: ''
             },
             filter_options: {
                 users: [],
@@ -33,89 +33,79 @@ Vue.component('vue-audit-logs-component', {
                     { value: 'patch', text: 'Patch' }
                 ]
             },
-            expanded_rows: [],
-            show_filters: false,
+            expanded_id: null,
             error_message: '',
             success_message: '',
             loading_details: {},
             detailed_logs: {}
-        }
+        };
     },
-    
-    mounted: function() {
+
+    mounted: function () {
         this.loadAuditLogs();
         this.loadUsers();
     },
-    
+
     computed: {
-        table_headers() {
-            return [
-                { text: this.$t('date_time'), value: 'created', sortable: true },
-                { text: this.$t('user'), value: 'username', sortable: true },
-                { text: this.$t('object_type'), value: 'obj_type', sortable: true },
-                { text: this.$t('object_id'), value: 'obj_id', sortable: true },
-                { text: this.$t('action'), value: 'action_type', sortable: true }
-            ];
+        hasActiveFilters: function () {
+            return Boolean(
+                this.filters.user_id ||
+                this.filters.obj_type ||
+                this.filters.action_type ||
+                this.filters.obj_ref_id
+            );
         },
-        
-        combinedMetadata() {
-            return (logEntry) => {
-                if (!logEntry) return '';
-                
-                const combined = {};
-                
-                // Add original metadata
-                if (logEntry.metadata) {
-                    Object.assign(combined, logEntry.metadata);
-                }
-                
-                // Add project info if available
-                if (logEntry.project_info) {
-                    combined.project_info = logEntry.project_info;
-                }
-                
-                // Add collection info if available
-                if (logEntry.collection_info) {
-                    combined.collection_info = logEntry.collection_info;
-                }
-                
-                return this.formatMetadata(combined);
-            };
-        },
-        
-        current_offset() {
+
+        current_offset: function () {
             return (this.pagination.page - 1) * this.pagination.itemsPerPage;
+        },
+
+        totalPages: function () {
+            return Math.max(1, Math.ceil((this.pagination.total || 0) / this.pagination.itemsPerPage));
+        },
+
+        rangeStart: function () {
+            return this.pagination.total > 0 ? this.current_offset + 1 : 0;
+        },
+
+        rangeEnd: function () {
+            return Math.min(this.current_offset + this.pagination.itemsPerPage, this.pagination.total || 0);
         }
     },
-    
+
     methods: {
-        loadAuditLogs() {
-            this.loading = true;
-            this.error_message = '';
-            
-            // Build query parameters
-            const params = new URLSearchParams();
-            params.append('limit', this.pagination.itemsPerPage);
-            params.append('offset', this.current_offset);
-            
-            // Add filters
-            if (this.filters.user_id) {
-                params.append('user_id', this.filters.user_id);
+        tr: function (key, fallback) {
+            var text = this.$t ? this.$t(key) : '';
+            return text && text !== key ? text : (fallback || key);
+        },
+
+        apiBase: function () {
+            return (CI.site_url || '').replace(/\/?$/, '/') + 'api/';
+        },
+
+        loadAuditLogs: function () {
+            var vm = this;
+            vm.loading = true;
+            vm.error_message = '';
+
+            var params = new URLSearchParams();
+            params.append('limit', vm.pagination.itemsPerPage);
+            params.append('offset', vm.current_offset);
+
+            if (vm.filters.user_id) {
+                params.append('user_id', vm.filters.user_id);
             }
-            if (this.filters.obj_type) {
-                params.append('obj_type', this.filters.obj_type);
+            if (vm.filters.obj_type) {
+                params.append('obj_type', vm.filters.obj_type);
             }
-            if (this.filters.action_type) {
-                params.append('action_type', this.filters.action_type);
+            if (vm.filters.action_type) {
+                params.append('action_type', vm.filters.action_type);
             }
-            if (this.filters.obj_ref_id) {
-                params.append('obj_ref_id', this.filters.obj_ref_id);
+            if (vm.filters.obj_ref_id !== '' && vm.filters.obj_ref_id !== null) {
+                params.append('obj_ref_id', vm.filters.obj_ref_id);
             }
-            
-            // Make API call
-            const url = `${CI.site_url}/api/audit_logs/index?${params.toString()}`;
-            
-            fetch(url, {
+
+            fetch(vm.apiBase() + 'audit_logs/index?' + params.toString(), {
                 method: 'GET',
                 headers: {
                     'Content-Type': 'application/json',
@@ -123,28 +113,35 @@ Vue.component('vue-audit-logs-component', {
                 },
                 credentials: 'same-origin'
             })
-            .then(response => response.json())
-            .then(data => {
-                if (data.status === 'success') {
-                    this.audit_logs = data.data;
-                    this.pagination.total = data.pagination.total;
-                    this.pagination.totalPages = data.pagination.total_pages;
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (data && data.status === 'success') {
+                    var total = (data.pagination && data.pagination.total) || 0;
+                    var maxPage = Math.max(1, Math.ceil(total / vm.pagination.itemsPerPage));
+                    if (vm.pagination.page > maxPage) {
+                        vm.pagination.page = maxPage;
+                        vm.loadAuditLogs();
+                        return;
+                    }
+                    vm.audit_logs = data.data || [];
+                    vm.pagination.total = total;
+                    vm.pagination.totalPages = (data.pagination && data.pagination.total_pages) || maxPage;
                 } else {
-                    this.error_message = data.message || this.$t('error_loading_logs');
+                    vm.error_message = (data && data.message) || vm.tr('error_loading_logs', 'Failed to load audit logs.');
                 }
             })
-            .catch(error => {
+            .catch(function (error) {
                 console.error('Error loading audit logs:', error);
-                this.error_message = this.$t('error_loading_logs');
+                vm.error_message = vm.tr('error_loading_logs', 'Failed to load audit logs.');
             })
-            .finally(() => {
-                this.loading = false;
+            .finally(function () {
+                vm.loading = false;
             });
         },
-        
-        loadUsers() {
-            // Load users for filter dropdown
-            fetch(`${CI.site_url}/api/users`, {
+
+        loadUsers: function () {
+            var vm = this;
+            fetch(vm.apiBase() + 'users', {
                 method: 'GET',
                 headers: {
                     'Content-Type': 'application/json',
@@ -152,62 +149,70 @@ Vue.component('vue-audit-logs-component', {
                 },
                 credentials: 'same-origin'
             })
-            .then(response => response.json())
-            .then(data => {
-                if (data.status === 'success' && data.users) {
-                    this.filter_options.users = data.users.map(user => ({
-                        value: user.id,
-                        text: user.username || user.email
-                    }));
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (data && data.status === 'success' && data.users) {
+                    vm.filter_options.users = data.users.map(function (user) {
+                        return {
+                            value: String(user.id),
+                            text: user.display_name || user.username || ('User #' + user.id)
+                        };
+                    });
                 }
             })
-            .catch(error => {
+            .catch(function (error) {
                 console.error('Error loading users:', error);
             });
         },
-        
-        onPageChange(page) {
-            this.pagination.page = page;
+
+        applyFilters: function () {
+            this.pagination.page = 1;
+            this.expanded_id = null;
             this.loadAuditLogs();
         },
-        
-        onItemsPerPageChange(itemsPerPage) {
-            this.pagination.itemsPerPage = itemsPerPage;
-            this.pagination.page = 1; // Reset to first page
-            this.loadAuditLogs();
-        },
-        
-        applyFilters() {
-            this.pagination.page = 1; // Reset to first page
-            this.loadAuditLogs();
-        },
-        
-        clearFilters() {
+
+        clearFilters: function () {
             this.filters = {
-                user_id: null,
-                obj_type: null,
-                action_type: null,
-                obj_ref_id: null
+                user_id: '',
+                obj_type: '',
+                action_type: '',
+                obj_ref_id: ''
             };
             this.pagination.page = 1;
+            this.expanded_id = null;
             this.loadAuditLogs();
         },
-        
-        refreshLogs() {
+
+        goToPage: function (page) {
+            if (page < 1 || page > this.totalPages || page === this.pagination.page) {
+                return;
+            }
+            this.pagination.page = page;
+            this.expanded_id = null;
             this.loadAuditLogs();
         },
-        
-        formatDate(dateString) {
+
+        onItemsPerPageChange: function () {
+            this.pagination.page = 1;
+            this.expanded_id = null;
+            this.loadAuditLogs();
+        },
+
+        refreshLogs: function () {
+            this.loadAuditLogs();
+        },
+
+        formatDate: function (dateString) {
             if (!dateString) return '';
             return moment(dateString).format('YYYY-MM-DD HH:mm:ss');
         },
-        
-        formatDateRelative(dateString) {
+
+        formatDateRelative: function (dateString) {
             if (!dateString) return '';
             return moment.utc(dateString).local().fromNow();
         },
-        
-        formatMetadata(metadata) {
+
+        formatMetadata: function (metadata) {
             if (!metadata) return '';
             if (typeof metadata === 'string') {
                 try {
@@ -218,52 +223,48 @@ Vue.component('vue-audit-logs-component', {
             }
             return JSON.stringify(metadata, null, 2);
         },
-        
-        getActionColor(action) {
-            const colors = {
-                'create': 'success',
-                'update': 'info',
-                'delete': 'error',
-                'patch': 'warning'
-            };
-            return colors[action] || 'default';
-        },
-        
-        getActionIcon(action) {
-            const icons = {
-                'create': 'mdi-plus-circle',
-                'update': 'mdi-pencil',
-                'delete': 'mdi-delete',
-                'patch': 'mdi-patch'
-            };
-            return icons[action] || 'mdi-help-circle';
-        },
-        
-        toggleRowExpansion(item) {
-            // Check if this row is already expanded
-            const index = this.expanded_rows.indexOf(item);
-            if (index > -1) {
-                // If already expanded, collapse it
-                this.expanded_rows.splice(index, 1);
-            } else {
-                // Collapse all other rows first (only allow one expanded at a time)
-                this.expanded_rows = [item];
-                // Load detailed information when expanding
-                this.loadLogDetails(item.id);
+
+        combinedMetadata: function (logEntry) {
+            if (!logEntry) return '';
+            var combined = {};
+            if (logEntry.metadata) {
+                Object.assign(combined, logEntry.metadata);
             }
+            if (logEntry.project_info) {
+                combined.project_info = logEntry.project_info;
+            }
+            if (logEntry.collection_info) {
+                combined.collection_info = logEntry.collection_info;
+            }
+            return this.formatMetadata(combined);
         },
-        
-        loadLogDetails(logId) {
-            // Check if we already have the details
-            if (this.detailed_logs[logId]) {
+
+        actionBadgeClass: function (action) {
+            var map = {
+                create: 'is-default',
+                update: 'is-info',
+                delete: 'is-error',
+                patch: 'is-draft'
+            };
+            return map[action] || '';
+        },
+
+        toggleRow: function (item) {
+            if (this.expanded_id === item.id) {
+                this.expanded_id = null;
                 return;
             }
-            
-            // Set loading state
-            this.$set(this.loading_details, logId, true);
-            
-            // Make API call to get detailed information
-            fetch(`${CI.site_url}/api/audit_logs/info/${logId}`, {
+            this.expanded_id = item.id;
+            this.loadLogDetails(item.id);
+        },
+
+        loadLogDetails: function (logId, force) {
+            var vm = this;
+            if (!force && vm.detailed_logs[logId]) {
+                return;
+            }
+            vm.$set(vm.loading_details, logId, true);
+            fetch(vm.apiBase() + 'audit_logs/info/' + logId, {
                 method: 'GET',
                 headers: {
                     'Content-Type': 'application/json',
@@ -271,315 +272,194 @@ Vue.component('vue-audit-logs-component', {
                 },
                 credentials: 'same-origin'
             })
-            .then(response => response.json())
-            .then(data => {
-                if (data.status === 'success') {
-                    this.$set(this.detailed_logs, logId, data.data);
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (data && data.status === 'success') {
+                    vm.$set(vm.detailed_logs, logId, data.data);
                 } else {
-                    console.error('Error loading log details:', data.message);
+                    vm.$delete(vm.detailed_logs, logId);
                 }
             })
-            .catch(error => {
+            .catch(function (error) {
                 console.error('Error loading log details:', error);
+                vm.$delete(vm.detailed_logs, logId);
             })
-            .finally(() => {
-                this.$set(this.loading_details, logId, false);
+            .finally(function () {
+                vm.$set(vm.loading_details, logId, false);
             });
         }
     },
-    
+
     template: `
-        <div class="audit-logs-component">
-            <v-row class="fill-height">
-                <!-- Left Sidebar - Filters -->
-                <v-col cols="12" md="3" lg="2" class="d-flex flex-column">
-                    <v-card class="flex-grow-1 sidebar-filters" flat style="max-height: calc(100vh - 160px); overflow-y: auto;">
-                        <v-card-title class="pb-2">
-                            <v-icon class="mr-2">mdi-filter</v-icon>
-                            {{$t('filters')}}
-                            <v-spacer></v-spacer>
-                            <v-chip 
-                                v-if="filters.user_id || filters.obj_type || filters.action_type || filters.obj_ref_id"
-                                small 
-                                color="primary" 
-                                outlined
-                            >
-                                {{$t('active')}}
-                            </v-chip>
-                        </v-card-title>
-                        
-                        <v-card-text class="pt-0">
-                            <v-form>
-                                <div class="mb-3">
-                                    <label class="text-caption font-weight-medium">{{$t('user')}}</label>
-                                    <v-select
-                                        v-model="filters.user_id"
-                                        :items="filter_options.users"
-                                        clearable
-                                        outlined
-                                        dense
-                                        hide-details
-                                    ></v-select>
-                                </div>
-                                
-                                <div class="mb-3">
-                                    <label class="text-caption font-weight-medium">{{$t('object_type')}}</label>
-                                    <v-select
-                                        v-model="filters.obj_type"
-                                        :items="filter_options.object_types"
-                                        clearable
-                                        outlined
-                                        dense
-                                        hide-details
-                                    ></v-select>
-                                </div>
-                                
-                                <div class="mb-3">
-                                    <label class="text-caption font-weight-medium">{{$t('action_type')}}</label>
-                                    <v-select
-                                        v-model="filters.action_type"
-                                        :items="filter_options.action_types"
-                                        clearable
-                                        outlined
-                                        dense
-                                        hide-details
-                                    ></v-select>
-                                </div>
-                                
-                                <div class="mb-4">
-                                    <label class="text-caption font-weight-medium">{{$t('object_reference_id')}}</label>
-                                    <v-text-field
-                                        v-model="filters.obj_ref_id"
-                                        outlined
-                                        dense
-                                        type="number"
-                                        clearable
-                                        hide-details
-                                    ></v-text-field>
-                                </div>
-                                
-                                <v-btn 
-                                    color="#526bc7" 
-                                    dark
-                                    block
-                                    @click="applyFilters"
-                                    :loading="loading"
-                                    class="mb-2"
-                                    elevation="2"
-                                >
-                                    <v-icon class="mr-1">mdi-magnify</v-icon>
-                                    {{$t('apply_filters')}}
-                                </v-btn>
-                                
-                                <v-btn 
-                                    color="secondary" 
-                                    outlined 
-                                    block
-                                    @click="clearFilters"
-                                >
-                                    <v-icon class="mr-1">mdi-close</v-icon>
-                                    {{$t('clear_filters')}}
-                                </v-btn>
-                            </v-form>
-                        </v-card-text>
-                    </v-card>
-                </v-col>
-                
-                <!-- Main Content Area -->
-                <v-col cols="12" md="9" lg="10" class="d-flex flex-column">
-                    <v-card class="flex-grow-1 d-flex flex-column" style="max-height: calc(100vh - 160px);">
-                        <v-card-title>
-                            <v-icon class="mr-2">mdi-history</v-icon>
-                            {{$t('audit_logs')}}
-                            
-                            <v-spacer></v-spacer>
-                            
-                            <v-btn 
-                                color="primary" 
-                                outlined 
-                                small 
-                                @click="refreshLogs"
-                                :loading="loading"
-                            >
-                                <v-icon class="mr-1">mdi-refresh</v-icon>
-                                {{$t('refresh')}}
-                            </v-btn>
-                        </v-card-title>
-                        
-                        <!-- Success/Error Messages -->
-                        <v-alert
-                            v-if="success_message"
-                            type="success"
-                            dismissible
-                            v-model="success_message"
-                            class="ma-2"
-                        >
-                            {{success_message}}
-                        </v-alert>
-                        
-                        <v-alert
-                            v-if="error_message"
-                            type="error"
-                            dismissible
-                            v-model="error_message"
-                            class="ma-2"
-                        >
-                            {{error_message}}
-                        </v-alert>
-                
-                        <!-- Data Table -->
-                        <div class="flex-grow-1" style="overflow-y: auto;">
-                            <v-data-table
-                                :headers="table_headers"
-                                :items="audit_logs"
-                                :loading="loading"
-                                :server-items-length="pagination.total"
-                                :items-per-page="pagination.itemsPerPage"
-                                :page.sync="pagination.page"
-                                @update:page="onPageChange"
-                                @update:items-per-page="onItemsPerPageChange"
-                                class="elevation-1"
-                                show-expand
-                                :expanded.sync="expanded_rows"
-                                :footer-props="{
-                                    'items-per-page-options': [10, 15, 25, 50]
-                                }"
-                                @click:row="toggleRowExpansion"
-                            >
-                    <!-- Date/Time Column -->
-                    <template v-slot:item.created="{ item }">
-                        <div>
-                            <div class="text-caption font-weight-medium">
-                                {{formatDate(item.created)}}
-                            </div>
-                            <div class="text-caption text--secondary">
-                                {{formatDateRelative(item.created)}}
-                            </div>
-                        </div>
-                    </template>
-                    
-                    <!-- User Column -->
-                    <template v-slot:item.username="{ item }">
-                        <div class="d-flex align-center">
-                            <v-avatar size="24" class="mr-2">
-                                <v-icon>mdi-account</v-icon>
-                            </v-avatar>
-                            <span>{{item.username || $t('system')}}</span>
-                        </div>
-                    </template>
-                    
-                    <!-- Object Type Column -->
-                    <template v-slot:item.obj_type="{ item }">
-                        <v-chip 
-                            small 
-                            outlined 
-                            color="primary"
-                        >
-                            {{item.obj_type}}
-                        </v-chip>
-                    </template>
-                    
-                    <!-- Action Type Column -->
-                    <template v-slot:item.action_type="{ item }">
-                        <v-chip 
-                            :color="getActionColor(item.action_type)" 
-                            small 
-                            outlined
-                        >
-                            <v-icon left small>{{getActionIcon(item.action_type)}}</v-icon>
-                            {{item.action_type}}
-                        </v-chip>
-                    </template>
-                    
-                    
-                    <!-- Expandable Row Content -->
-                    <template v-slot:expanded-item="{ headers, item }">
-                        <td :colspan="headers.length">
-                            <div class="pa-4" >
-                                    <!-- Loading State -->
-                                    <div v-if="loading_details[item.id]" class="text-center pa-4">
-                                        <v-progress-circular indeterminate color="primary" size="24"></v-progress-circular>
-                                        <div class="text-caption mt-2">{{$t('loading_details')}}</div>
-                                    </div>
-                                    
-                                    <!-- Detailed Information -->
-                                    <div v-else-if="detailed_logs[item.id]">
-                                        <v-row>                                            
-                                            <v-col cols="6" md="6" class="pr-4">
-                                                <v-simple-table dense class="details-table mt-3 mb-5">
-                                                    <tbody>
-                                                        <tr>
-                                                            <td><strong>{{$t('object_id')}}:</strong></td>
-                                                            <td>{{detailed_logs[item.id].obj_id}}</td>
-                                                        </tr>
-                                                        <tr v-if="detailed_logs[item.id].obj_ref_id">
-                                                            <td><strong>{{$t('object_reference_id')}}:</strong></td>
-                                                            <td>{{detailed_logs[item.id].obj_ref_id}}</td>
-                                                        </tr>
-                                                        <tr v-if="detailed_logs[item.id].email">
-                                                            <td><strong>{{$t('user_email')}}:</strong></td>
-                                                            <td>{{detailed_logs[item.id].email}}</td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td><strong>{{$t('date_time')}}:</strong></td>
-                                                            <td>{{formatDate(detailed_logs[item.id].created)}}</td>
-                                                        </tr>
-                                                        <tr>
-                                                            <td><strong>{{$t('action_type')}}:</strong></td>
-                                                            <td>{{detailed_logs[item.id].action_type}}</td>
-                                                        </tr>
-                                                    </tbody>
-                                                </v-simple-table>
-                                            </v-col>
-                                            <v-col cols="6" md="6" class="pl-4">
-                                                <pre class="metadata-display pa-3 mt-3" style="padding:5px;height: 200px; width: 100%; overflow: auto; background-color: #e9ecef; word-wrap: break-word; white-space: pre-wrap;">{{combinedMetadata(detailed_logs[item.id])}}</pre>
-                                            </v-col>
-                                        </v-row>
-                                    </div>
-                                    
-                                    <!-- Error State -->
-                                    <div v-else class="text-center pa-4">
-                                        <v-icon color="error" size="48">mdi-alert-circle</v-icon>
-                                        <div class="text-h6 text--secondary mt-2">{{$t('error_loading_details')}}</div>
-                                        <v-btn 
-                                            small 
-                                            color="primary" 
-                                            outlined 
-                                            @click="loadLogDetails(item.id)"
-                                            class="mt-2"
-                                        >
-                                            <v-icon class="mr-1">mdi-refresh</v-icon>
-                                            {{$t('retry')}}
-                                        </v-btn>
-                                    </div>
-                            </div>
-                        </td>
-                    </template>
-                    
-                                <!-- No Data Template -->
-                                <template v-slot:no-data>
-                                    <div class="text-center pa-4">
-                                        <v-icon size="64" color="grey">mdi-history</v-icon>
-                                        <div class="text-h6 mt-2">{{$t('no_audit_logs_found')}}</div>
-                                        <div class="text-caption">{{$t('try_adjusting_filters')}}</div>
-                                    </div>
-                                </template>
-                            </v-data-table>
-                        </div>
-                
-                        <!-- Footer Info -->
-                        <v-card-text v-if="!loading && audit_logs.length > 0">
-                            <div class="text-caption text-center">
-                                {{$t('showing_logs_range', {
-                                    start: current_offset + 1, 
-                                    end: Math.min(current_offset + pagination.itemsPerPage, pagination.total), 
-                                    total: pagination.total
-                                })}}
-                            </div>
-                        </v-card-text>
-                    </v-card>
-                </v-col>
-            </v-row>
+        <div class="audit-logs-page">
+            <div class="projects-head">
+                <div>
+                    <h1 class="projects-title">{{ tr('audit_logs', 'Audit logs') }}</h1>
+                </div>
+                <div class="projects-head-actions">
+                    <v-btn class="page-btn" outlined small @click="refreshLogs" :loading="loading">
+                        <v-icon left small>mdi-refresh</v-icon>
+                        {{ tr('refresh', 'Refresh') }}
+                    </v-btn>
+                </div>
+            </div>
+
+            <div class="projects-toolbar audit-filter-bar">
+                <select class="profile-input audit-filter-select" v-model="filters.user_id" @change="applyFilters" :aria-label="tr('user', 'User')">
+                    <option value="">{{ tr('user', 'User') }}: All</option>
+                    <option v-for="u in filter_options.users" :key="u.value" :value="u.value">{{ u.text }}</option>
+                </select>
+
+                <select class="profile-input audit-filter-select" v-model="filters.obj_type" @change="applyFilters" :aria-label="tr('object_type', 'Object type')">
+                    <option value="">{{ tr('object_type', 'Object type') }}: All</option>
+                    <option v-for="t in filter_options.object_types" :key="t.value" :value="t.value">{{ t.text }}</option>
+                </select>
+
+                <select class="profile-input audit-filter-select" v-model="filters.action_type" @change="applyFilters" :aria-label="tr('action_type', 'Action')">
+                    <option value="">{{ tr('action_type', 'Action') }}: All</option>
+                    <option v-for="a in filter_options.action_types" :key="a.value" :value="a.value">{{ a.text }}</option>
+                </select>
+
+                <input
+                    type="number"
+                    class="profile-input audit-filter-ref"
+                    v-model="filters.obj_ref_id"
+                    :placeholder="tr('object_reference_id', 'Object ref ID')"
+                    :aria-label="tr('object_reference_id', 'Object ref ID')"
+                    @keydown.enter="applyFilters"
+                >
+
+                <v-btn class="page-btn" outlined small @click="applyFilters" :loading="loading">
+                    {{ tr('apply_filters', 'Apply') }}
+                </v-btn>
+
+                <button v-if="hasActiveFilters" type="button" class="projects-link" @click="clearFilters">
+                    {{ tr('clear_filters', 'Clear filters') }}
+                </button>
+            </div>
+
+            <div v-if="success_message" class="schemas-note is-info" role="status">
+                <v-icon small>mdi-check-circle-outline</v-icon>
+                <div style="flex: 1 1 auto;">{{ success_message }}</div>
+                <v-btn icon x-small @click="success_message = ''"><v-icon small>mdi-close</v-icon></v-btn>
+            </div>
+
+            <div v-if="error_message" class="schemas-note is-error" role="alert">
+                <v-icon small>mdi-alert-circle-outline</v-icon>
+                <div style="flex: 1 1 auto;">{{ error_message }}</div>
+                <v-btn icon x-small @click="error_message = ''"><v-icon small>mdi-close</v-icon></v-btn>
+            </div>
+
+            <v-card class="page-card projects-card">
+                <div v-if="loading && audit_logs.length === 0" class="page-empty-state">
+                    <v-progress-circular indeterminate color="primary" size="32"></v-progress-circular>
+                </div>
+
+                <div v-else-if="audit_logs.length === 0" class="page-empty-state">
+                    <v-icon size="40">mdi-history</v-icon>
+                    <div>{{ tr('no_audit_logs_found', 'No audit logs found') }}</div>
+                    <div class="dash-card-meta">{{ tr('try_adjusting_filters', 'Try adjusting your filters.') }}</div>
+                    <v-btn v-if="hasActiveFilters" class="page-btn" outlined small @click="clearFilters">
+                        {{ tr('clear_filters', 'Clear filters') }}
+                    </v-btn>
+                </div>
+
+                <div v-else class="projects-table-wrap" :class="{ 'is-updating': loading }">
+                    <table class="table page-table projects-table codelists-table">
+                        <thead>
+                            <tr>
+                                <th class="audit-col-toggle"></th>
+                                <th class="audit-col-date">{{ tr('date_time', 'Date / time') }}</th>
+                                <th>{{ tr('user', 'User') }}</th>
+                                <th>{{ tr('object_type', 'Object type') }}</th>
+                                <th>{{ tr('object_id', 'Object ID') }}</th>
+                                <th>{{ tr('action', 'Action') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template v-for="item in audit_logs">
+                                <tr :key="'row-' + item.id" class="audit-row" :class="{ 'is-expanded': expanded_id === item.id }" @click="toggleRow(item)">
+                                    <td class="audit-col-toggle">
+                                        <v-icon small>{{ expanded_id === item.id ? 'mdi-chevron-down' : 'mdi-chevron-right' }}</v-icon>
+                                    </td>
+                                    <td class="audit-col-date">
+                                        <div style="font-weight: 500; font-size: 13px;">{{ formatDate(item.created) }}</div>
+                                        <div class="dash-card-meta">{{ formatDateRelative(item.created) }}</div>
+                                    </td>
+                                    <td>{{ item.username || tr('system', 'System') }}</td>
+                                    <td><span class="templates-badge">{{ item.obj_type }}</span></td>
+                                    <td><code class="dash-code">{{ item.obj_id }}</code></td>
+                                    <td><span class="templates-badge" :class="actionBadgeClass(item.action_type)">{{ item.action_type }}</span></td>
+                                </tr>
+                                <tr v-if="expanded_id === item.id" :key="'det-' + item.id" class="audit-detail-row">
+                                    <td colspan="6">
+                                        <div class="audit-detail-panel">
+                                            <div v-if="loading_details[item.id]" class="dash-empty">
+                                                <v-progress-circular indeterminate color="primary" size="22"></v-progress-circular>
+                                            </div>
+                                            <div v-else-if="detailed_logs[item.id]" class="dash-grid-2" style="margin-bottom: 0;">
+                                                <div class="dash-kv-grid">
+                                                    <div>
+                                                        <div class="dash-kv-label">{{ tr('object_id', 'Object ID') }}</div>
+                                                        <div class="dash-kv-value"><code class="dash-code">{{ detailed_logs[item.id].obj_id }}</code></div>
+                                                    </div>
+                                                    <div v-if="detailed_logs[item.id].obj_ref_id">
+                                                        <div class="dash-kv-label">{{ tr('object_reference_id', 'Object ref ID') }}</div>
+                                                        <div class="dash-kv-value">{{ detailed_logs[item.id].obj_ref_id }}</div>
+                                                    </div>
+                                                    <div v-if="detailed_logs[item.id].email">
+                                                        <div class="dash-kv-label">{{ tr('user_email', 'Email') }}</div>
+                                                        <div class="dash-kv-value">{{ detailed_logs[item.id].email }}</div>
+                                                    </div>
+                                                    <div>
+                                                        <div class="dash-kv-label">{{ tr('date_time', 'Date / time') }}</div>
+                                                        <div class="dash-kv-value">{{ formatDate(detailed_logs[item.id].created) }}</div>
+                                                    </div>
+                                                    <div>
+                                                        <div class="dash-kv-label">{{ tr('action_type', 'Action') }}</div>
+                                                        <div class="dash-kv-value">{{ detailed_logs[item.id].action_type }}</div>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <div class="dash-kv-label" style="margin-bottom: 6px;">{{ tr('metadata', 'Metadata') }}</div>
+                                                    <pre class="dash-pre" style="max-height: 240px;">{{ combinedMetadata(detailed_logs[item.id]) || '{}' }}</pre>
+                                                </div>
+                                            </div>
+                                            <div v-else class="dash-empty">
+                                                <div style="margin-bottom: 8px;">{{ tr('error_loading_details', 'Failed to load log details.') }}</div>
+                                                <v-btn class="page-btn" outlined small @click.stop="loadLogDetails(item.id, true)">
+                                                    {{ tr('retry', 'Retry') }}
+                                                </v-btn>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div v-if="pagination.total > 0" class="codelists-pager">
+                    <span class="dash-card-meta">
+                        {{ rangeStart }}&ndash;{{ rangeEnd }} / {{ pagination.total.toLocaleString() }}
+                    </span>
+                    <div class="d-flex align-center" style="gap: 8px;">
+                        <select class="profile-input audit-pager-size" v-model.number="pagination.itemsPerPage" @change="onItemsPerPageChange" aria-label="Rows per page">
+                            <option :value="10">10</option>
+                            <option :value="15">15</option>
+                            <option :value="25">25</option>
+                            <option :value="50">50</option>
+                        </select>
+                        <v-btn class="page-btn" icon small :disabled="pagination.page <= 1 || loading" @click="goToPage(pagination.page - 1)" aria-label="Previous page">
+                            <v-icon small>mdi-chevron-left</v-icon>
+                        </v-btn>
+                        <span class="dash-card-meta">{{ pagination.page }} / {{ totalPages }}</span>
+                        <v-btn class="page-btn" icon small :disabled="pagination.page >= totalPages || loading" @click="goToPage(pagination.page + 1)" aria-label="Next page">
+                            <v-icon small>mdi-chevron-right</v-icon>
+                        </v-btn>
+                    </div>
+                </div>
+            </v-card>
         </div>
     `
 });

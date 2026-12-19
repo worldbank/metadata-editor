@@ -34,7 +34,7 @@ class Packager extends MY_REST_Controller
 
 		try{
 			$sid=$this->get_sid($sid);
-			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->require_package_access($sid);
 
 			$this->load->library("ProjectPackage");
 			$zip_path=$this->projectpackage->prepare_package($sid);
@@ -63,17 +63,20 @@ class Packager extends MY_REST_Controller
 		
 		try{
 			$sid=$this->get_sid($sid);
-			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->require_package_access($sid);
 
-			$this->load->library('zip');
 			$this->load->library("ProjectPackage");
+			$this->load->library("Export_storage");
 
-			$path = $this->Editor_model->get_project_folder($sid);
 			$project=$this->Editor_model->get_basic_info($sid);
-			$basename = $this->projectpackage->package_basename($project);
-			$zip_path = $path . '/' . $basename . '.zip';
+			$zip_path=false;
 
-			if ($generate==1){
+			if ($generate!=1){
+				$zip_path = $this->export_storage->find_file($sid, $this->projectpackage->package_basename($project) . '.zip');
+			}
+
+			// Packages are temporary: generate it again when it is gone
+			if (!$zip_path){
 				$zip_path = $this->projectpackage->prepare_package($sid);
 			}
 
@@ -96,7 +99,7 @@ class Packager extends MY_REST_Controller
 	{		
 		try{
 			$sid=$this->get_sid($sid);
-			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->require_package_access($sid);
 
 			$this->load->library("ProjectPackage");
 
@@ -118,6 +121,20 @@ class Packager extends MY_REST_Controller
 		}
 	}
 
+
+
+	/**
+	 * The package holds all project files, so view access is not enough.
+	 */
+	private function require_package_access($sid)
+	{
+		try{
+			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+		}
+		catch(Exception $e){
+			throw new Exception("You need edit access to the project to export the project package.");
+		}
+	}
 
 
 	function _auth_override_check()

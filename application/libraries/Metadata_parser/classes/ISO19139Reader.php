@@ -2,6 +2,8 @@
 
 class ISO19139Reader
 {
+    const NS_SRV = 'http://www.isotc211.org/2005/srv';
+
     private $xml;
     private $root_tag='gmi:MI_Metadata';//'gmd:MD_Metadata';
     private $xpath_map;
@@ -172,12 +174,15 @@ class ISO19139Reader
         $result = array();
 
         $nodes=$this->xml->xpath('//gmd:identificationInfo/gmd:MD_DataIdentification');
+        $serviceNodes=$this->xml->xpath('//gmd:identificationInfo/srv:SV_ServiceIdentification');
 
-        if (empty($nodes)){
+        if (empty($nodes) && empty($serviceNodes)){
             return null;
         }
 
-        $node=$nodes[0]; // Get the first node, as only one identificationInfo is expected
+        // Get the first node, as only one identificationInfo of each type is expected.
+        // A service-only record has its citation, abstract, contacts etc. on the service node
+        $node=!empty($nodes) ? $nodes[0] : $serviceNodes[0];
 
         $result= [
             'citation' =>[
@@ -187,7 +192,7 @@ class ISO19139Reader
                 "date" => (array) $this->getDateArray($node->xpath('gmd:citation/gmd:CI_Citation/gmd:date/gmd:CI_Date')),
                 "edition" => (string) $this->xpath_query('gmd:citation/gmd:CI_Citation/gmd:edition/gco:CharacterString', $node),
                 "editionDate" => (string) $this->xpath_query('gmd:citation/gmd:CI_Citation/gmd:editionDate/gco:Date', $node),
-                "identifier" => (array) $this->getIdentifiers($node->xpath('gmd:citation/gmd:CI_Citation/gmd:identifier/gmd:RS_Identifier')),
+                "identifier" => (array) $this->getIdentifiers($node->xpath('gmd:citation/gmd:CI_Citation/gmd:identifier/*[self::gmd:RS_Identifier or self::gmd:MD_Identifier]')),
                 "citedResponsibleParty" => (array) $this->parseContacts($node->xpath('gmd:citation/gmd:CI_Citation/gmd:citedResponsibleParty/gmd:CI_ResponsibleParty')),
                 "presentationForm" => (array) $this->getPresentationForm($node->xpath('gmd:citation/gmd:CI_Citation/gmd:presentationForm')),
                 //series
@@ -215,17 +220,157 @@ class ISO19139Reader
     
             'resourceSpecificUsage' => (array) $this->getResourceSpecificUsage($node->xpath('gmd:resourceSpecificUsage/gmd:MD_Usage')),
             //'aggregationInfo' 
-            'extent' => $this->getExtent($node->xpath('gmd:extent/gmd:EX_Extent')),
+            'extent' => $this->getExtent(!empty($nodes) ? $node->xpath('gmd:extent/gmd:EX_Extent') : $this->serviceXpath($node, 'srv:extent/gmd:EX_Extent')),
             'spatialRepresentationType' => (array) $this->xpath_query('gmd:spatialRepresentationType/gmd:MD_SpatialRepresentationTypeCode/@codeListValue', $node, true),
             'spatialResolution' => (array) $this->getSpatialResolution($node->xpath('gmd:spatialResolution')),
             'language' => (array) $this->xpath_query('gmd:language/gco:CharacterString', $node),
             'characterSet' => (array) $this->getCharacterSetArray($node->xpath('gmd:characterSet')),
             'topicCategory' => (array) $this->getTopicCategory($node->xpath('gmd:topicCategory')),
             'supplementalInformation' => (string) $this->xpath_query('gmd:supplementalInformation/gco:CharacterString', $node),
-            //'serviceIdentification'
         ];
+
+        if (!empty($serviceNodes)) {
+            $result['serviceIdentification'] = $this->getServiceIdentification($serviceNodes[0]);
+        }
         
         return $result;
+    }
+
+
+    /**
+     * Service details (ISO 19119)
+     */
+    private function getServiceIdentification($node)
+    {
+        $order = 'srv:accessProperties/gmd:MD_StandardOrderProcess/';
+        $result = [
+            'serviceType' => $this->serviceText($node, 'srv:serviceType/*'),
+            'serviceTypeVersion' => $this->serviceText($node, 'srv:serviceTypeVersion/*'),
+            'accessProperties' => [
+                'fees' => $this->serviceText($node, $order . 'gmd:fees/*'),
+                'plannedAvailableDateTime' => $this->serviceText($node, $order . 'gmd:plannedAvailableDateTime/*'),
+                'orderingInstructions' => $this->serviceText($node, $order . 'gmd:orderingInstructions/*'),
+                'turnaround' => $this->serviceText($node, $order . 'gmd:turnaround/*'),
+            ],
+            'restrictions' => [],
+            'keywords' => $this->getDescriptiveKeywords($this->serviceXpath($node, 'srv:keywords/gmd:MD_Keywords')),
+            'coupledResource' => [],
+            'couplingType' => $this->serviceText($node, 'srv:couplingType/srv:SV_CouplingType/@codeListValue'),
+            'containsOperations' => [],
+            'operatesOn' => [],
+        ];
+
+        foreach ($this->serviceXpath($node, 'srv:restrictions/gmd:MD_LegalConstraints') as $row) {
+            $result['restrictions'][] = ['legalConstraints' => $this->getResourceConstraints([$row])];
+        }
+
+        foreach ($this->serviceXpath($node, 'srv:restrictions/gmd:MD_SecurityConstraints') as $row) {
+            $result['restrictions'][] = ['securityConstraints' => [
+                'useLimitation' => $this->serviceTexts($row, 'gmd:useLimitation/*'),
+                'classification' => $this->serviceText($row, 'gmd:classification/gmd:MD_ClassificationCode/@codeListValue'),
+                'userNote' => $this->serviceText($row, 'gmd:userNote/*'),
+                'classificationSystem' => $this->serviceText($row, 'gmd:classificationSystem/*'),
+                'handlingDescription' => $this->serviceText($row, 'gmd:handlingDescription/*'),
+            ]];
+        }
+
+        foreach ($this->serviceXpath($node, 'srv:coupledResource/srv:SV_CoupledResource') as $row) {
+            $result['coupledResource'][] = [
+                'operationName' => $this->serviceText($row, 'srv:operationName/*'),
+                'identifier' => $this->serviceText($row, 'srv:identifier/*'),
+            ];
+        }
+
+        foreach ($this->serviceXpath($node, 'srv:containsOperations/srv:SV_OperationMetadata') as $row) {
+            $result['containsOperations'][] = $this->getServiceOperation($row);
+        }
+
+        // the dataset is referenced by uuidref or by a link to its metadata record
+        foreach ($this->serviceXpath($node, 'srv:operatesOn') as $row) {
+            $uuidref = $this->serviceText($row, '@uuidref');
+            if ($uuidref === '') {
+                $uuidref = $this->serviceText($row, '@xlink:href');
+            }
+            if ($uuidref !== '') {
+                $result['operatesOn'][] = ['uuidref' => $uuidref];
+            }
+        }
+
+        return $result;
+    }
+
+    private function getServiceOperation($node)
+    {
+        $result = [
+            'operationName' => $this->serviceText($node, 'srv:operationName/*'),
+            'DCP' => $this->serviceTexts($node, 'srv:DCP/srv:DCPList/@codeListValue'),
+            'operationDescription' => $this->serviceText($node, 'srv:operationDescription/*'),
+            'invocationName' => $this->serviceText($node, 'srv:invocationName/*'),
+            'parameters' => [],
+            'dependsOn' => [],
+        ];
+
+        foreach ($this->serviceXpath($node, 'srv:parameters/srv:SV_Parameter') as $row) {
+            $parameter = [
+                'name' => $this->serviceText($row, 'srv:name/gco:aName/* | srv:name/gco:MemberName/gco:aName/*'),
+                'direction' => $this->serviceText($row, 'srv:direction/srv:SV_ParameterDirection'),
+                'description' => $this->serviceText($row, 'srv:description/*'),
+                'optionality' => $this->serviceText($row, 'srv:optionality/*'),
+                'valueType' => $this->serviceText($row, 'srv:valueType/gco:TypeName/gco:aName/gco:CharacterString'),
+            ];
+            $repeatability = $this->serviceText($row, 'srv:repeatability/gco:Boolean');
+            if ($repeatability !== '') {
+                $parameter['repeatability'] = in_array($repeatability, ['true', '1'], true);
+            }
+            $result['parameters'][] = $parameter;
+        }
+
+        // the JSON schema allows one connect point per operation
+        $connectPoints = $this->serviceXpath($node, 'srv:connectPoint/gmd:CI_OnlineResource');
+        if ($connectPoints) {
+            $result['connectPoint'] = [
+                'linkage' => $this->serviceText($connectPoints[0], 'gmd:linkage/*'),
+                'name' => $this->serviceText($connectPoints[0], 'gmd:name/*'),
+                'description' => $this->serviceText($connectPoints[0], 'gmd:description/*'),
+                'protocol' => $this->serviceText($connectPoints[0], 'gmd:protocol/*'),
+                'function' => $this->serviceText($connectPoints[0], 'gmd:function/gmd:CI_OnLineFunctionCode/@codeListValue'),
+            ];
+        }
+
+        foreach ($this->serviceXpath($node, 'srv:dependsOn/srv:SV_OperationMetadata') as $row) {
+            $result['dependsOn'][] = $this->getServiceOperation($row);
+        }
+
+        return $result;
+    }
+
+    /**
+     * XPath with the service namespaces registered, whatever prefixes the file uses
+     */
+    private function serviceXpath($node, $xpath)
+    {
+        $node->registerXPathNamespace('srv', self::NS_SRV);
+        $node->registerXPathNamespace('gmd', 'http://www.isotc211.org/2005/gmd');
+        $node->registerXPathNamespace('gco', 'http://www.isotc211.org/2005/gco');
+        $node->registerXPathNamespace('xlink', 'http://www.w3.org/1999/xlink');
+        return $node->xpath($xpath) ?: [];
+    }
+
+    private function serviceTexts($node, $xpath)
+    {
+        $values = [];
+        foreach ($this->serviceXpath($node, $xpath) as $row) {
+            $value = trim((string) $row);
+            if ($value !== '') {
+                $values[] = $value;
+            }
+        }
+        return $values;
+    }
+
+    private function serviceText($node, $xpath)
+    {
+        return $this->serviceTexts($node, $xpath)[0] ?? '';
     }
 
 
@@ -869,6 +1014,9 @@ class ISO19139Reader
         foreach ($namespaces as $prefix => $uri) {
             $this->xml->registerXPathNamespace($prefix, $uri);
         }
+        // not declared in every file
+        $this->xml->registerXPathNamespace('srv', self::NS_SRV);
+        $this->xml->registerXPathNamespace('gmi', 'http://www.isotc211.org/2005/gmi');
     }
 
 
@@ -915,7 +1063,7 @@ class ISO19139Reader
                         "electronicMailAddress" => (string) $this->xpath_query('gmd:contactInfo/gmd:CI_Contact//gmd:CI_Address/gmd:electronicMailAddress/gco:CharacterString' ,$contactNode),
                     ],
                     "onlineResource"=>[
-                        "linkage"=> (string) $this->xpath_query('gmd:contactInfo/gmd:CI_Contact/gmd:onlineResource/gmd:CI_OnlineResource/gmd:linkage/gco:CharacterString' ,$contactNode),
+                        "linkage"=> (string) $this->xpath_query('gmd:contactInfo/gmd:CI_Contact/gmd:onlineResource/gmd:CI_OnlineResource/gmd:linkage/*' ,$contactNode),
                         "name"=> (string) $this->xpath_query('gmd:contactInfo/gmd:CI_Contact/gmd:onlineResource/gmd:CI_OnlineResource/gmd:name/gco:CharacterString' ,$contactNode),
                         "description"=> (string) $this->xpath_query('gmd:contactInfo/gmd:CI_Contact/gmd:onlineResource/gmd:CI_OnlineResource/gmd:description/gco:CharacterString' ,$contactNode),
                     ]

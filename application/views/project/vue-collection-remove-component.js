@@ -13,42 +13,30 @@ Vue.component('vue-collection-remove-dialog', {
             }
         },
         removeFromCollection: async function(project_id, collection_id) {
-            if (!confirm(this.$t("Are you sure you want to remove this collection from the project?"))) {
-              return false;
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('remove_from_collection'),
+                message: this.$t('confirm_remove_project_from_collection'),
+                confirmLabel: this.$t('remove'),
+                danger: true
+            });
+            if (!confirmed) {
+                return false;
             }
-  
+
+            this.is_processing = true;
             try {
-              let vm = this;
-              console.log("remove collection", project_id, collection_id);
-  
-              let form_data = {
-                'projects': project_id,
-                'collections': collection_id
-              };
-              let url = CI.site_url + '/api/collections/remove_projects/';
-  
-              let response = await axios.post(url,
-                form_data
-              );
-              
-              vm.$emit('collection-removed', 1);
-              vm.removeCollectionFromList(collection_id);                              
+                await axios.post(CI.site_url + '/api/collections/remove_projects/', {
+                    'projects': project_id,
+                    'collections': collection_id
+                });
+                this.$emit('collection-removed', 1);
+                this.removeCollectionFromList(collection_id);
             } catch (e) {
-              console.log("removeCollection error", e);
-              let message = (e.response.data.message) ? e.response.data.message : JSON.stringify(e.response.data);
-              alert("Failed: " + message);
+                console.log("removeCollection error", e);
+                this.$alert(this.$extractErrorMessage(e), { color: 'error' });
+            } finally {
+                this.is_processing = false;
             }
-          },
-        errorResponseMessage: function(error) {
-            if (error.response.data.error) {
-                return error.response.data.error;
-            }
-    
-            if (error.response){
-                return JSON.stringify(error.response.data);
-            }
-    
-            return JSON.stringify(error);
         }
     },
     computed:{
@@ -63,57 +51,31 @@ Vue.component('vue-collection-remove-dialog', {
     },
     template: `
         <div class="vue-collection-remove-dialog">
-
-        <v-app>
-        <template>        
-            <div class="text-center">
-                <v-dialog
-                v-model="dialog"
-                width="600px"
-                scrollable
-                >
-
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        {{$t('Collections')}}
-                    </v-card-title>
-                    <v-card-text>
-                        
-                        <template v-for="collection in collections">
-                            <v-chip small color="#dce3f7" class="m-2" close @click:close="removeFromCollection(collection.sid,collection.id)">
-                            {{collection.title}}                                      
-                            </v-chip>
-                        </template>
-
-                    </v-card-text>
-
-                    <v-divider></v-divider>
-
-                    <v-card-actions>
-
-                    <v-spacer></v-spacer>
-
-                    
-                    <v-btn
-                        class="ma-2"
-                        outlined
-                        color="indigo"
-                        small
-                        v-if="!is_processing"
-                        @click="selected=[];dialog = false"
-                    >
-                        {{$t('Close')}}
-                    </v-btn>
-                    
-                    </v-card-actions>
-                    
+            <v-dialog v-model="dialog" max-width="560" scrollable content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{ $t('collections') }}</div>
+                        <v-btn icon small @click="dialog = false" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <div class="share-people">
+                            <div v-for="collection in collections" :key="collection.id" class="share-person">
+                                <v-icon small>mdi-folder-outline</v-icon>
+                                <div class="share-person-main" :title="collection.path || collection.title">
+                                    <div class="share-person-name">{{ collection.title }}</div>
+                                </div>
+                                <v-btn icon x-small class="share-remove" :disabled="is_processing" @click="removeFromCollection(collection.sid, collection.id)" :title="$t('remove')" :aria-label="$t('remove') + ' ' + collection.title">
+                                    <v-icon small>mdi-trash-can-outline</v-icon>
+                                </v-btn>
+                            </div>
+                            <div v-if="!collections || !collections.length" class="share-empty">{{ $t('no_collections') }}</div>
+                        </div>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small @click="dialog = false">{{ $t('done') }}</v-btn>
+                    </div>
                 </v-card>
-                </v-dialog>
-            </div>
-        </template>
-        </v-app>
-        
-    </div>
+            </v-dialog>
+        </div>
     `
 });
-

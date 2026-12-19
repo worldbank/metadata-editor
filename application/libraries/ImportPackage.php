@@ -49,6 +49,8 @@ class ImportPackage
             throw new Exception("ZIP file not found: " . $zip_path);
         }
 
+        $this->ci->Editor_model->storage_changed($sid);
+
         // Extract ZIP to project folder
         $project_path = $this->extract_zip($sid, $zip_path);
 
@@ -210,19 +212,8 @@ class ImportPackage
 
         $this->validate_zip_entries($zip_path);
 
-        // Extract ZIP using PhpZip
-        $zipFile = new \PhpZip\ZipFile();
-        try {
-            $zipFile
-                ->openFile($zip_path)
-                ->extractTo($project_folder_path);
-        }
-        catch(\PhpZip\Exception\ZipException $e){
-            throw new Exception("Failed to extract ZIP file: " . $e->getMessage());
-        }
-        finally {
-            $zipFile->close();
-        }
+        $this->ci->load->library('Storage_guard');
+        $this->ci->storage_guard->extract_zip($zip_path, $project_folder_path);
 
         return $project_folder_path;
     }

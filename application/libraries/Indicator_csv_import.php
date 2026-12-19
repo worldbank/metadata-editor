@@ -48,6 +48,7 @@ class Indicator_csv_import
 	public function prepare($sid, $source_path, $is_php_upload = false, $delimiter = ',', $distinct_limit = 2000, $user_id = null)
 	{
 		$sid = (int) $sid;
+		$this->ci->Editor_model->check_project_editable($sid);
 		$delimiter = (is_string($delimiter) && strlen($delimiter) === 1) ? $delimiter : ',';
 
 		$lock = $this->lock($sid);
@@ -55,6 +56,7 @@ class Indicator_csv_import
 			$this->assert_no_running_import($sid, $user_id);
 			$ready = $this->ci->Indicator_dsd_model->assert_ready_for_data_upload($sid, false, false);
 
+			$this->ci->Editor_model->storage_changed($sid);
 			$this->remove_staging_files($sid);
 
 			$relative = 'data/' . self::STAGING_PREFIX . bin2hex(random_bytes(8)) . '.csv';
@@ -138,6 +140,7 @@ class Indicator_csv_import
 	public function queue_import($sid, $user_id = null, $keep_extra_columns = false, array $time_overrides = array(), $indicator_value = null)
 	{
 		$sid = (int) $sid;
+		$this->ci->Editor_model->check_project_editable($sid);
 		$lock = $this->lock($sid);
 		try {
 			$this->assert_no_running_import($sid, $user_id);
@@ -381,6 +384,7 @@ class Indicator_csv_import
 			$result['data_notes'] = $notes_report;
 		}
 
+		$this->ci->Editor_model->storage_changed($sid);
 		$staging = $this->staging_realpath($sid, $state, false);
 		if ($staging) {
 			@unlink($staging);

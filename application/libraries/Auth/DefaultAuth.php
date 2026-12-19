@@ -1,8 +1,10 @@
 <?php
 require_once 'application/libraries/Auth/AuthInterface.php';
+require_once 'application/libraries/Auth/Api_key_profile_actions.php';
 
 class DefaultAuth implements AuthInterface
 {
+	use Api_key_profile_actions;
 
 	protected $ci;
 
@@ -48,22 +50,6 @@ class DefaultAuth implements AuthInterface
 		header( 'Pragma: no-cache' );
 	}
 	
-	function generate_api_key()
-	{
-		$this->_is_logged_in();
-		$this->ci->ion_auth->set_api_key($this->ci->session->userdata('user_id'));
-		redirect("auth/profile", 'refresh');
-	}
-
-
-	function delete_api_key()
-	{
-		$this->_is_logged_in();
-		$this->ci->ion_auth->delete_api_key($this->ci->session->userdata('user_id'),$this->ci->input->get("api_key"));
-		redirect("auth/profile", 'refresh');
-	}
-
-
 	function profile()
 	{
 		//don't let browsers cache this page
@@ -78,16 +64,12 @@ class DefaultAuth implements AuthInterface
 		$data['user']= $this->ci->ion_auth->get_user($this->ci->session->userdata('user_id'));
 
 		//get user api keys
-		$data['api_keys']=$this->ci->ion_auth->get_api_keys($this->ci->session->userdata('user_id'));
+		$data=array_merge($data, $this->api_key_profile_data());
 
 		//get user licensed requests
 		//$data['lic_requests']=$this->ci->Licensed_model->get_user_requests($data['user']->id);
 
-		$content=$this->ci->load->view('auth/profile_view',$data,TRUE);
-
-		$this->ci->template->write('title', t('profile'),true);
-		$this->ci->template->write('content', $content,true);
-	  	$this->ci->template->render();
+		echo $this->ci->load->view('auth/profile_view',$data,TRUE);
 	}
 
 	function edit_profile()
@@ -119,11 +101,7 @@ class DefaultAuth implements AuthInterface
        		redirect("auth/profile", 'refresh');
 		}
 		$data['csrf']=$csrf;
-		$content=$this->ci->load->view('auth/profile_edit',$data,TRUE);
-
-		$this->ci->template->write('title', t('edit_profile'),true);
-		$this->ci->template->write('content', $content,true);
-	  	$this->ci->template->render();
+		echo $this->ci->load->view('auth/profile_edit',$data,TRUE);
 	}
 
 
@@ -259,11 +237,7 @@ class DefaultAuth implements AuthInterface
                                              );
 			$this->data['captcha_question']=$this->ci->captcha_lib->get_html();
 			
-			$content=$this->ci->load->view('auth/login', $this->data,TRUE);
-
-			$this->ci->template->write('content', $content,true);
-			$this->ci->template->write('title', t('login'),true);
-			$this->ci->template->render();
+			echo $this->ci->load->view('auth/login', $this->data,TRUE);
 		}
     }
 
@@ -287,11 +261,7 @@ class DefaultAuth implements AuthInterface
 		$this->data['title'] = "Login Successful";
 		$this->data['popup_mode'] = $this->ci->input->get('mode') === 'popup';
 		
-		$content = $this->ci->load->view('auth/login_success', $this->data, TRUE);
-		
-		$this->ci->template->write('content', $content, true);
-		$this->ci->template->write('title', "Login Successful", true);
-		$this->ci->template->render();
+		echo $this->ci->load->view('auth/login_success', $this->data, TRUE);
 	}
 
 	function login_ajax()
@@ -388,11 +358,7 @@ class DefaultAuth implements AuthInterface
         												  'value'   => $user->id,
         												 );
 			$this->data['csrf']=$csrf;
-        	$output=$this->ci->load->view('auth/change_password', $this->data,TRUE);
-
-			$this->ci->template->write('content', $output,true);
-			$this->ci->template->write('title', t('change_password'),true);
-			$this->ci->template->render();
+        	echo $this->ci->load->view('auth/change_password', $this->data,TRUE);
 	    }
     else{
         $identity = $this->ci->session->userdata($this->ci->config->item('identity'));
@@ -425,11 +391,7 @@ class DefaultAuth implements AuthInterface
         						   	    );
 	    	//set any errors and display the form
         	$this->data['message'] = (validation_errors()) ? validation_errors() : $this->ci->session->flashdata('message');
-    		$content=$this->ci->load->view('auth/forgot_password', $this->data,true);
-
-			$this->ci->template->write('content', $content,true);
-			$this->ci->template->write('title', t('forgot_password'),true);
-		  	$this->ci->template->render();
+        	echo $this->ci->load->view('auth/forgot_password', $this->data,true);
 	    }
 	    else
 		{
@@ -444,13 +406,10 @@ class DefaultAuth implements AuthInterface
 			{
 				//$this->ci->session->set_flashdata('message', $this->message);
 	            //redirect("auth/login", 'refresh'); //we should display a confirmation page here instead of the login page
-				$contents=$this->ci->load->view('auth/forgot_pass_confirm',NULL,TRUE);
-				$this->ci->template->write('content', $contents,true);
-				$this->ci->template->write('title', t('forgot_password'),true);
-				$this->ci->template->render();
+				echo $this->ci->load->view('auth/forgot_pass_confirm',NULL,TRUE);
 			}
 			else {
-				$this->ci->session->set_flashdata('message', t('email_failed'));
+				$this->ci->session->set_flashdata('error', t('email_failed'));
 	            redirect("auth/forgot_password", 'refresh');
 			}
 	    }
@@ -491,11 +450,7 @@ class DefaultAuth implements AuthInterface
                                                       	  'type'    => 'password',
         												 );			
 			$data['code']=$code;
-        	$output=$this->ci->load->view('auth/reset_password', $data,TRUE);
-
-			$this->ci->template->write('content', $output,true);
-			$this->ci->template->write('title', t('reset_password'),true);
-			$this->ci->template->render();
+			echo $this->ci->load->view('auth/reset_password', $data,TRUE);
 	    }
 	    else{
 			$result=$this->ci->ion_auth_model->reset_password($user->email,$this->ci->input->post('new'));
@@ -544,11 +499,7 @@ class DefaultAuth implements AuthInterface
 			$data['failed']=true;
         }
 
-		$content=$this->ci->load->view('auth/msg_account_activation',$data,TRUE);
-		$this->ci->template->write('title', t('user_account_activation'),true);
-		$this->ci->template->write('content', $content,true);
-		$this->ci->template->write('title', t('user_account_activation'),true);
-		$this->ci->template->render();
+		echo $this->ci->load->view('auth/msg_account_activation',$data,TRUE);
     }
 
     //deactivate the user
@@ -660,10 +611,7 @@ class DefaultAuth implements AuthInterface
 			$content=$this->ci->load->view('auth/create_user', $this->data,TRUE);
 		}
 
-		//render final output
-		$this->ci->template->write('content', $content,true);
-		$this->ci->template->write('title', $this->data['title'],true);
-		$this->ci->template->render();
+		echo $content;
     }
 
 
@@ -676,16 +624,6 @@ class DefaultAuth implements AuthInterface
 		}
 
 		$this->_create_user();
-	}
-
-
-	//get public site menu
-	function _menu()
-	{
-		$this->ci->load->model('menu_model');
-		$data['menus']= $this->ci->menu_model->select_all();
-		$content=$this->ci->load->view('default_menu', $data,true);
-		return $content;
 	}
 
 
@@ -722,11 +660,7 @@ class DefaultAuth implements AuthInterface
 		{
 	    	//set any errors and display the form
         	$this->data['message'] = (validation_errors()) ? validation_errors() : $this->ci->session->flashdata('message');
-    		$content=$this->ci->load->view('auth/verify_otp', null,true);
-
-			$this->ci->template->write('content', $content,true);
-			$this->ci->template->write('title', t('verify_otp'),true);
-		  	$this->ci->template->render();
+        	echo $this->ci->load->view('auth/verify_otp', $this->data,true);
 	    }
 	    else
 		{

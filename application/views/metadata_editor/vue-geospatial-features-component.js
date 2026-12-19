@@ -49,21 +49,19 @@ Vue.component('geospatial-features', {
         },
         
         
-        editFeature: function(index) {
-            const feature = this.geospatialFeatures[index];
+        editFeature: function(feature) {
             if (feature && feature.id) {
                 this.$router.push('/geospatial-features/edit/' + feature.id);
             }
         },
         
         
-        deleteFeature: function(index) {
-            if (!confirm(this.$t("confirm_delete") + ' ' + this.geospatialFeatures[index].name)) {
+        deleteFeature: function(feature) {
+            if (!confirm(this.$t("confirm_delete") + ' ' + feature.name)) {
                 return;
             }
             
             vm = this;
-            let feature = this.geospatialFeatures[index];
             let url = CI.base_url + '/api/geospatial-features/' + feature.id;
             
             axios.delete(url)
@@ -77,9 +75,7 @@ Vue.component('geospatial-features', {
             });
         },
         
-        refreshFeatureMetadata: function(index) {
-            const feature = this.geospatialFeatures[index];
-            
+        refreshFeatureMetadata: function(feature) {
             if (!feature || !feature.id) {
                 return;
             }
@@ -143,7 +139,10 @@ Vue.component('geospatial-features', {
                 if (response.data.status === 'success') {
                     // Refresh completed successfully
                     vm.refresh_dialog.is_refreshing = false;
-                    vm.refresh_dialog.status_message = vm.$t('Metadata refreshed successfully!')
+                    vm.refresh_dialog.status_message = vm.$t('Metadata refreshed successfully!');
+                    if (response.data.not_in_file && response.data.not_in_file.length > 0) {
+                        vm.refresh_dialog.status_message += ' ' + vm.$t('fields_not_in_file') + ': ' + response.data.not_in_file.join(', ');
+                    }
                     
                     // Reload features list
                     vm.loadGeospatialFeatures();
@@ -175,6 +174,35 @@ Vue.component('geospatial-features', {
             this.refresh_dialog.feature_id = null;
         },
         
+        // features: the features to export, or nothing for all
+        exportFeatures: function(features) {
+            const not_exported = (features || this.geospatialFeatures).filter(feature => !feature.file_name).map(feature => feature.name);
+            if (not_exported.length > 0) {
+                alert(this.$t('features_without_file_not_exported') + ': ' + not_exported.join(', '));
+            }
+            let url = CI.base_url + '/api/geospatial_features/export_metadata/' + this.ProjectID;
+            if (features) {
+                url += '?feature_ids=' + features.map(feature => feature.id).join(',');
+            }
+            window.open(url, '_blank');
+        },
+
+        sortBy: function(column) {
+            this.sort_order = this.sort_by === column && this.sort_order === 'ASC' ? 'DESC' : 'ASC';
+            this.sort_by = column;
+        },
+
+        sortValue: function(feature, column) {
+            let value = feature[column];
+            if (column === 'file_size' && !feature.source_file_exists) {
+                value = null; // not shown
+            }
+            if (value === null || value === undefined || value === '') {
+                return null;
+            }
+            return column === 'id' || column === 'file_size' ? Number(value) : String(value);
+        },
+
         batchDelete: function() {
             if (this.selected_features.length === 0) {
                 alert(this.$t("select_features_to_delete"));
@@ -358,6 +386,40 @@ Vue.component('geospatial-features', {
         isGeospatialProject() {
             return this.ProjectType === 'geospatial';
         },
+        columns() {
+            return [
+                { key: 'id', title: this.$t('feature') + '#', width: '100px' },
+                { key: 'name', title: this.$t('feature_name') },
+                { key: 'file_type', title: this.$t('file_type') },
+                { key: 'file_size', title: this.$t('file_size') },
+                { key: 'upload_status', title: this.$t('status') },
+                { key: 'changed', title: this.$t('modified') }
+            ];
+        },
+        sortedFeatures() {
+            const direction = this.sort_order === 'DESC' ? -1 : 1;
+            return this.geospatialFeatures.slice().sort((a, b) => {
+                const x = this.sortValue(a, this.sort_by);
+                const y = this.sortValue(b, this.sort_by);
+                let result = 0;
+                if (x === null || y === null) {
+                    // Empty values are last in both directions
+                    result = (x === null) - (y === null);
+                } else if (typeof x === 'number') {
+                    result = (x - y) * direction;
+                } else {
+                    result = x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }) * direction;
+                }
+                return result || Number(a.id) - Number(b.id);
+            });
+        },
+        selectedFeatures() {
+            return this.geospatialFeatures.filter(feature => this.selected_features.includes(feature.id));
+        },
+        hasExportableFeatures() {
+            const features = this.selectedFeatures.length > 0 ? this.selectedFeatures : this.geospatialFeatures;
+            return features.some(feature => feature.file_name);
+        },
         isProjectEditable() {
             return this.$store.getters.getUserHasEditAccess;
         }
@@ -376,32 +438,37 @@ Vue.component('geospatial-features', {
             </div>
             
             <div v-else class="container-fluid pt-5 mt-5 mb-5 pb-5">
-                <v-card>
-                    <v-card-title>{{$t("geospatial_features")}}</v-card-title>
+                <v-card class="page-card">
+                    <div class="page-card-head">
+                        <div>
+                            <h5 class="page-card-title">{{$t("geospatial_features")}}</h5>
+                            <div class="page-card-sub">{{geospatialFeatures.length}} {{$t("features")}}</div>
+                        </div>
+                        <div class="page-card-actions">
+                            <button v-if="selected_features.length>0" 
+                                    type="button" 
+                                    class="btn btn-sm btn-outline-danger" 
+                                    @click="batchDelete">
+                                {{$t("delete")}} {{selected_features.length}} {{$t("selected")}}
+                            </button>
+                            <v-btn class="page-btn"
+                                   @click="exportFeatures(selectedFeatures.length > 0 ? selectedFeatures : null)"
+                                   :disabled="!hasExportableFeatures"
+                                   :title="$t('export_features_hint')"
+                                   outlined small>
+                                <v-icon small left>mdi-download</v-icon>{{selectedFeatures.length > 0 ? $t("export_selected_features") : $t("export_all_features")}}
+                            </v-btn>
+                            <v-btn class="page-btn"
+                                   :to="'geospatial-features/import'" 
+                                   :disabled="!isProjectEditable"
+                                   outlined small>
+                                <v-icon small left>mdi-upload</v-icon>{{$t("import_files")}}
+                            </v-btn>
+                        </div>
+                    </div>
                     <v-card-text>
                         <div>
-                            <strong>{{geospatialFeatures.length}}</strong> {{$t("features")}}
-                            
-                            <v-row>
-                                <v-col md="8">
-                                    <button v-if="selected_features.length>0" 
-                                            type="button" 
-                                            class="btn btn-sm btn-outline-danger" 
-                                            @click="batchDelete">
-                                        {{$t("delete")}} {{selected_features.length}} {{$t("selected")}}
-                                    </button>
-                                </v-col>
-                                <v-col md="4" align="right" class="mb-2">
-                                    <v-btn color="primary" 
-                                           :to="'geospatial-features/import'" 
-                                           :disabled="!isProjectEditable"
-                                           outlined small>
-                                        {{$t("import_files")}}
-                                    </v-btn>
-                                </v-col>
-                            </v-row>
-                            
-                            <table class="table table-striped" v-if="geospatialFeatures.length>0">
+                            <table class="table page-table" v-if="geospatialFeatures.length>0">
                                 <thead>
                                     <tr>
                                         <th>
@@ -409,36 +476,40 @@ Vue.component('geospatial-features', {
                                                    v-model="select_all_features" 
                                                    @change="toggleFeaturesSelection" />
                                         </th>
-                                        <th style="width:80px;">{{$t("feature")}}#</th>
-                                        <th>{{$t("feature_name")}}</th>
-                                        <th>{{$t("file_type")}}</th>
-                                        <th>{{$t("file_size")}}</th>
-                                        <th>{{$t("status")}}</th>
-                                        <th>{{$t("modified")}}</th>
+                                        <th v-for="column in columns" :key="column.key" 
+                                            :style="{ width: column.width, cursor: 'pointer', whiteSpace: 'nowrap' }"
+                                            :aria-sort="sort_by === column.key ? (sort_order === 'ASC' ? 'ascending' : 'descending') : 'none'"
+                                            :title="$t('sort_by') + ' ' + column.title"
+                                            tabindex="0"
+                                            @click="sortBy(column.key)" 
+                                            @keydown.enter="sortBy(column.key)">
+                                            {{column.title}}
+                                            <v-icon x-small :style="{ opacity: sort_by === column.key ? 1 : 0.3 }">{{sort_by !== column.key ? 'mdi-unfold-more-horizontal' : (sort_order === 'ASC' ? 'mdi-arrow-up' : 'mdi-arrow-down')}}</v-icon>
+                                        </th>
                                         <th style="width: 50px;">{{$t("actions")}}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr v-for="(feature, index) in geospatialFeatures" :key="feature.id">
+                                    <tr v-for="feature in sortedFeatures" :key="feature.id">
                                         <td>
                                             <input type="checkbox" 
                                                    v-model="selected_features" 
                                                    :value="feature.id" />
                                         </td>
                                         <td>
-                                            <v-icon color="primary">mdi-map-marker</v-icon> 
+                                            <v-icon small class="page-table-icon">mdi-map-marker-outline</v-icon> 
                                             {{feature.id}}
                                         </td>
                                         <td>
-                                            <div style="cursor:pointer;color:#0D47A1;font-weight:500" 
-                                                 @click="editFeature(index)">
+                                            <div class="page-table-link" role="link" tabindex="0"
+                                                 @click="editFeature(feature)" @keydown.enter="editFeature(feature)">
                                                 {{feature.name}}
                                             </div>
                                             <!-- File name under feature name -->
-                                            <div class="text-muted text-small mt-2" v-if="feature.file_name">                                                
+                                            <div class="text-muted text-small mt-1" v-if="feature.file_name">                                                
                                                 {{feature.file_name}}
                                             </div>
-                                            <div v-else class="text-muted text-small mt-2">
+                                            <div v-else class="text-muted text-small mt-1">
                                                 <v-icon color="grey" small class="mr-1">mdi-file-remove</v-icon>
                                                 {{$t("no_file")}}
                                             </div>
@@ -451,8 +522,12 @@ Vue.component('geospatial-features', {
                                             </v-chip>
                                         </td>
                                         <td>
-                                            <span v-if="feature.file_size">
+                                            <span v-if="feature.source_file_exists && feature.file_size">
                                                 {{formatFileSize(feature.file_size)}}
+                                            </span>
+                                            <span v-else-if="feature.file_name" class="text-muted"
+                                                  :title="feature.file_size ? $t('feature_source_not_on_server') + ': ' + formatFileSize(feature.file_size) : $t('refresh_needs_file')">
+                                                –
                                             </span>
                                         </td>
                                         <td>
@@ -476,7 +551,7 @@ Vue.component('geospatial-features', {
                                                     </template>
                                                     
                                                     <v-list dense>
-                                                        <v-list-item @click="editFeature(index)">
+                                                        <v-list-item @click="editFeature(feature)">
                                                             <v-list-item-icon>
                                                                 <v-icon>mdi-file-edit</v-icon>
                                                             </v-list-item-icon>
@@ -503,18 +578,31 @@ Vue.component('geospatial-features', {
                                                         <v-divider></v-divider>
                                                         
                                                         <v-list-item v-if="feature.file_name" 
-                                                                   @click="refreshFeatureMetadata(index)"
-                                                                   :disabled="!isProjectEditable"
+                                                                   @click="refreshFeatureMetadata(feature)"
+                                                                   :disabled="!isProjectEditable || !feature.source_file_exists"
                                                                    :title="$t('refresh_metadata_from_file')">
                                                             <v-list-item-icon>
-                                                                <v-icon color="blue">mdi-refresh</v-icon>
+                                                                <v-icon :color="feature.source_file_exists ? 'blue' : 'grey'">mdi-refresh</v-icon>
                                                             </v-list-item-icon>
-                                                            <v-list-item-title class="blue--text">{{$t("refresh")}}</v-list-item-title>
+                                                            <v-list-item-content>
+                                                                <v-list-item-title :class="{ 'blue--text': feature.source_file_exists }">{{$t("refresh")}}</v-list-item-title>
+                                                                <v-list-item-subtitle v-if="!feature.source_file_exists">{{$t("refresh_needs_file")}}</v-list-item-subtitle>
+                                                            </v-list-item-content>
+                                                        </v-list-item>
+
+                                                        <v-list-item @click="exportFeatures([feature])" :disabled="!feature.file_name">
+                                                            <v-list-item-icon>
+                                                                <v-icon>mdi-download</v-icon>
+                                                            </v-list-item-icon>
+                                                            <v-list-item-content>
+                                                                <v-list-item-title>{{$t("export_feature")}}</v-list-item-title>
+                                                                <v-list-item-subtitle v-if="!feature.file_name">{{$t("no_file")}}</v-list-item-subtitle>
+                                                            </v-list-item-content>
                                                         </v-list-item>
                                                         
                                                         <v-divider></v-divider>
                                                         
-                                                        <v-list-item @click="deleteFeature(index)" class="red--text">
+                                                        <v-list-item @click="deleteFeature(feature)" class="red--text">
                                                             <v-list-item-icon>
                                                                 <v-icon color="red">mdi-delete-outline</v-icon>
                                                             </v-list-item-icon>
@@ -541,95 +629,93 @@ Vue.component('geospatial-features', {
             </div>
 
             <!-- Dialog -->
-            <v-dialog v-model="dialog.show" width="500" height="300" persistent>
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        {{dialog.title}}
-                    </v-card-title>
+            <v-dialog v-model="dialog.show" max-width="460" persistent content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{dialog.title}}</h2>
+                        <v-btn v-if="dialog.is_loading==false" icon small class="page-dialog-close" @click="dialog.show=false">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-                    <v-card-text>
-                        <div>
-                            <div v-if="dialog.is_loading">{{dialog.loading_message}}</div>
-                            <v-app>
-                                <v-progress-linear v-if="dialog.is_loading"
-                                    indeterminate
-                                    color="green">
-                                </v-progress-linear>
-                            </v-app>
+                    <div class="page-dialog-body">
+                        <template v-if="dialog.is_loading">
+                            <div class="text-body-2 mb-2">{{dialog.loading_message}}</div>
+                            <v-progress-linear indeterminate color="primary" height="4" rounded></v-progress-linear>
+                        </template>
 
-                            <div class="alert alert-success" v-if="dialog.message_success" type="success">
-                                {{dialog.message_success}}
-                            </div>
+                        <v-alert v-if="dialog.message_success" type="success" dense text class="mb-0">
+                            {{dialog.message_success}}
+                        </v-alert>
 
-                            <div class="alert alert-danger" v-if="dialog.message_error" type="error">
-                                {{dialog.message_error}}
-                            </div>
-                        </div>
-                    </v-card-text>
+                        <v-alert v-if="dialog.message_error" type="error" dense text class="mb-0">
+                            {{dialog.message_error}}
+                        </v-alert>
+                    </div>
 
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn color="primary" text @click="dialog.show=false" v-if="dialog.is_loading==false">
+                    <div class="page-dialog-actions" v-if="dialog.is_loading==false">
+                        <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="dialog.show=false">
                             {{$t("close")}}
                         </v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
 
             <!-- Refresh Metadata Dialog -->
-            <v-dialog v-model="refresh_dialog.show" width="600" persistent>
-                <v-card>
-                    <v-card-title class="text-h5 blue lighten-4">
-                        <v-icon left color="blue">mdi-refresh</v-icon>
-                        {{$t("refresh_metadata")}}
-                    </v-card-title>
+            <v-dialog v-model="refresh_dialog.show" max-width="560" persistent content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">
+                            <v-icon small color="primary" class="mr-1">mdi-refresh</v-icon>
+                            {{$t("refresh_metadata")}}
+                        </h2>
+                        <v-btn icon small class="page-dialog-close" :disabled="refresh_dialog.is_refreshing" @click="closeRefreshDialog">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-                    <v-card-text class="pt-4">
-                        <div>
-                            <div class="mb-3">
-                                <strong>{{$t("feature")}}:</strong> {{refresh_dialog.feature_name}}
-                            </div>
-                            
-                            <!-- Loading State -->
-                            <div v-if="refresh_dialog.is_refreshing" class="text-center py-4">
-                                <v-progress-circular indeterminate color="blue" size="64"></v-progress-circular>
-                                <div class="mt-3 text-body-1">{{refresh_dialog.status_message}}</div>
-                            </div>
-                            
-                            <!-- Success State -->
-                            <v-alert v-if="!refresh_dialog.is_refreshing && !refresh_dialog.error_message && refresh_dialog.status_message" 
-                                   type="success" 
-                                   outlined 
-                                   class="mt-3">
-                                <div class="d-flex align-center">                                    
-                                    <div>{{refresh_dialog.status_message}}</div>
-                                </div>
-                            </v-alert>
-                            
-                            <!-- Error State -->
-                            <v-alert v-if="refresh_dialog.error_message" 
-                                   type="error" 
-                                   outlined 
-                                   class="mt-3">
-                                <div class="d-flex align-center">                                    
-                                    <div>
-                                        <div class="text-h6">{{$t("error")}}</div>
-                                        <div class="mt-2">{{refresh_dialog.error_message}}</div>
-                                    </div>
-                                </div>
-                            </v-alert>
+                    <div class="page-dialog-body">
+                        <div class="geo-import-meta mb-3">
+                            <span class="pissues-field-label mb-0">{{$t("feature")}}:</span>
+                            <span class="font-weight-medium ml-1">{{refresh_dialog.feature_name}}</span>
                         </div>
-                    </v-card-text>
 
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn color="primary" 
-                               text 
-                               @click="closeRefreshDialog" 
-                               :disabled="refresh_dialog.is_refreshing">
+                        <!-- Loading State -->
+                        <div v-if="refresh_dialog.is_refreshing" class="idsd-loading justify-center py-4">
+                            <v-progress-circular indeterminate color="primary" size="22" width="2"></v-progress-circular>
+                            <span>{{refresh_dialog.status_message}}</span>
+                        </div>
+
+                        <!-- Success State -->
+                        <v-alert v-if="!refresh_dialog.is_refreshing && !refresh_dialog.error_message && refresh_dialog.status_message"
+                            type="success"
+                            dense
+                            text
+                            class="mb-0">
+                            {{refresh_dialog.status_message}}
+                        </v-alert>
+
+                        <!-- Error State -->
+                        <v-alert v-if="refresh_dialog.error_message"
+                            type="error"
+                            dense
+                            text
+                            class="mb-0">
+                            <div class="font-weight-medium">{{$t("error")}}</div>
+                            <div class="mt-1">{{refresh_dialog.error_message}}</div>
+                        </v-alert>
+                    </div>
+
+                    <div class="page-dialog-actions">
+                        <v-btn color="primary"
+                            small
+                            depressed
+                            class="page-btn page-btn-primary"
+                            @click="closeRefreshDialog"
+                            :disabled="refresh_dialog.is_refreshing">
                             {{$t("close")}}
                         </v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
         </div>

@@ -51,6 +51,12 @@ class Ion_auth
 	protected $errors = array();
 
 	/**
+	 * Last X-API-KEY checked by get_api_user_id() and its user id (false if invalid)
+	 **/
+	private $api_key_checked = null;
+	private $api_key_user_id = false;
+
+	/**
 	 * error start delimiter
 	 *
 	 * @var string
@@ -611,23 +617,24 @@ class Ion_auth
 
 	function get_api_user_id()
 	{
-		//check for API KEY
+		// Header only: a key in the URL ends up in server and proxy logs.
 		$api_key=$this->ci->input->get_request_header('X-API-KEY', true);
 
 		if (!$api_key){
 			return false;
 		}
 
-		//get user id from db
-		$this->ci->db->select("user_id");
-		$this->ci->db->where('api_key',$api_key);
-		$user=$this->ci->db->get('api_keys')->row_array();
-
-		if (!$user){
-			return false;
+		// Same key is checked several times in one request; validate once.
+		if ($this->api_key_checked === $api_key){
+			return $this->api_key_user_id;
 		}
 
-		return $user['user_id'];
+		$row=$this->ci->ion_auth_model->validate_api_key($api_key);
+
+		$this->api_key_checked=$api_key;
+		$this->api_key_user_id=$row ? (int)$row->user_id : false;
+
+		return $this->api_key_user_id;
 	}
 
 	/**
@@ -911,14 +918,19 @@ class Ion_auth
 		return $this->ci->ion_auth_model->get_api_keys($user_id);
 	}
 
-	function set_api_key($user_id,$token=NULL)
+	function set_api_key($user_id,$name=NULL,$expires_in_days=NULL)
 	{
-		return $this->ci->ion_auth_model->set_api_key($user_id,$token);
+		return $this->ci->ion_auth_model->set_api_key($user_id,$name,$expires_in_days);
 	}
 
-	function delete_api_key($user_id,$api_key)
+	function delete_api_key($user_id,$key_id)
 	{
-		return $this->ci->ion_auth_model->delete_api_key($user_id,$api_key);
+		return $this->ci->ion_auth_model->delete_api_key($user_id,$key_id);
+	}
+
+	function count_active_api_keys($user_id)
+	{
+		return $this->ci->ion_auth_model->count_active_api_keys($user_id);
 	}
 
 	function send_otp_code($user_id)

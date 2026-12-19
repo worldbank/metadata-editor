@@ -75,6 +75,15 @@ class MY_Lang extends CI_Lang {
 			return;
 		}
 
+		// English for the lines this language has no translation for. Not when the file is
+		// returned: the translation tool reads it to see what is missing.
+		$fallback = array();
+		if ($return === FALSE && $idiom !== 'english')
+		{
+			$fallback = $this->load($langfile, 'english', TRUE, FALSE, $alt_path);
+			$fallback = is_array($fallback) ? $fallback : array();
+		}
+
 		$found = FALSE;
 		$lang = array();
 
@@ -125,6 +134,13 @@ class MY_Lang extends CI_Lang {
 			}
 		}
 
+		if ($found !== TRUE && $fallback)
+		{
+			log_message('info', 'Language file not found, using english: language/'.$idiom.'/'.$langfile);
+			$lang = $fallback;
+			$found = TRUE;
+		}
+
 		if ($found !== TRUE)
 		{
 			//show_error('Unable to load the requested language file: language/'.$idiom.'/'.$langfile);
@@ -148,6 +164,7 @@ class MY_Lang extends CI_Lang {
 			return $lang;
 		}
 
+		$lang = array_merge($fallback, $lang);
 		$this->is_loaded[$langfile] = $idiom;
 		$this->language = array_merge($this->language, $lang);
 

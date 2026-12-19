@@ -423,9 +423,15 @@ if ( ! function_exists('get_dir_size'))
 	function get_dir_size($folder_path,$details=FALSE)
 	{	
 		$size = 0;
+		$file_count = 0;
 		$files=array();
 		foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($folder_path,RecursiveDirectoryIterator::SKIP_DOTS)) as $file){
+			//links point to files that are counted elsewhere, or no longer exist
+			if ($file->isLink() || !$file->isFile()){
+				continue;
+			}
 			$size_=$file->getSize();
+			$file_count++;
 			$files[]=array(
 				'name'=>$file->getFileName(),
 				'size'=>$size_,
@@ -438,6 +444,7 @@ if ( ! function_exists('get_dir_size'))
 			'size'=>$size,
 			'size_mb'=>get_size_to_mb($size),
 			'size_formatted'=>format_bytes($size),			
+			'file_count'=>$file_count,
 			'path'=>$folder_path
 		];
 

@@ -607,7 +607,8 @@ class Admin_metadata extends MY_REST_Controller
                 throw new Exception("Template not found: " . $template_uid);
             }
 
-			$result=$this->Admin_metadata_acl_model->list_users($template_id);
+			$this->load->model('Editor_owners_model');
+			$result=$this->Editor_owners_model->add_names_to_users($this->Admin_metadata_acl_model->list_users($template_id));
 				
 			$response=array(
 				'status'=>'success',

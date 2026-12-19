@@ -20,6 +20,7 @@ class Microdata_resource_generator
 		$this->ci->load->library('DataUtils');
 		$this->ci->load->library('Datafile_export');
 		$this->ci->load->library('Datafile_export_zip');
+		$this->ci->load->library('Export_storage');
 		$this->ci->load->library('Microdata_resource_mapper');
 		$this->ci->load->library('Data_dictionary_csv');
 	}
@@ -111,7 +112,7 @@ class Microdata_resource_generator
 			}
 		}
 
-		$tmp_folder = $this->ci->datafile_export_zip->ensure_tmp_folder($sid);
+		$tmp_folder = $this->ci->export_storage->get_write_folder($sid);
 		$doc_folder = $this->ci->datafile_export_zip->ensure_documentation_folder($sid);
 
 		$exported_files = array();
@@ -178,6 +179,7 @@ class Microdata_resource_generator
 		}
 
 		$dest_path = rtrim($doc_folder, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $artifact_basename;
+		$this->ci->Editor_model->storage_changed($sid);
 		if (!@copy($source_tmp_path, $dest_path)) {
 			throw new Exception('Failed to copy artifact to documentation folder');
 		}
@@ -374,7 +376,7 @@ class Microdata_resource_generator
 			$export_options = array('version' => (int) $export_version);
 		}
 
-		$api_response = $this->ci->datautils->export_datafile_queue($sid, $file_id, $export_format, $export_options);
+		$api_response = $this->ci->datautils->export_datafile_queue($sid, $file_id, $export_format, $export_options, $tmp_folder_real);
 		$status_code = isset($api_response['status_code']) ? (int) $api_response['status_code'] : 0;
 		$response = isset($api_response['response']) ? $api_response['response'] : array();
 
@@ -407,7 +409,11 @@ class Microdata_resource_generator
 		}
 
 		if (!is_file($path)) {
-			throw new Exception('Exported file not found in tmp: ' . $basename);
+			$path = $this->ci->export_storage->find_file($sid, $basename);
+		}
+
+		if (!$path) {
+			throw new Exception('Exported file not found: ' . $basename);
 		}
 
 		return array(

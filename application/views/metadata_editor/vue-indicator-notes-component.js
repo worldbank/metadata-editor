@@ -118,6 +118,7 @@ Vue.component('indicator-notes', {
             return vm.filteredNotes.map(function(n) {
                 var row = Object.assign({}, n);
                 var level = vm.noteLevel(n);
+                row.level = level;
                 row.level_label = levelLabels[level] || level;
                 row.level_color = levelColors[level] || '';
                 row.applies_parts = vm.appliesParts(n);
@@ -505,119 +506,144 @@ Vue.component('indicator-notes', {
         }
     },
     template: `
-        <div class="pa-4 mt-5 indicator-notes-page" style="max-width: 100%; background:#fff; margin:10px; border-radius:4px;">
-            <div class="d-flex flex-wrap align-start justify-space-between mb-2" style="gap:12px;">
-                <div style="flex:1 1 300px; min-width:0;">
-                    <h4 class="text-h6 font-weight-medium mb-1">{{ $t('indicator_notes') || 'Notes' }}</h4>
-                    <p class="caption grey--text mb-0">Notes are shown with the chart and table.</p>
-                </div>
-                <div class="d-flex flex-wrap justify-end align-center flex-shrink-0" style="gap:8px;">
-                    <v-btn v-if="canEdit" color="primary" small @click="openAdd" :disabled="!options.table_ready">
-                        <v-icon left small>mdi-plus</v-icon>Add note
-                    </v-btn>
-                    <v-btn v-if="canEdit" color="primary" outlined small @click="showImport = true" :disabled="!options.table_ready">
-                        <v-icon left small>mdi-upload</v-icon>{{ $t('import_data_notes') || 'Import notes' }}
-                    </v-btn>
-                    <v-btn color="primary" outlined small :href="exportUrl" :disabled="!notes.length">
-                        <v-icon left small>mdi-download</v-icon>Download CSV
-                    </v-btn>
-                </div>
-            </div>
-
-            <v-alert v-if="!options.table_ready" type="warning" dense outlined class="mb-3">
-                Notes are not available yet: run the database migration (indicator_notes).
-            </v-alert>
-            <v-alert v-if="error" type="error" dense outlined class="mb-3">{{ error }}</v-alert>
-
-            <div class="d-flex flex-wrap align-center mb-2" style="gap:12px;">
-                <v-select v-model="filterLevel" :items="levelFilterItems" dense outlined hide-details style="flex:0 1 200px;"></v-select>
-                <v-select v-model="filterType" :items="typeFilterItems" dense outlined hide-details style="flex:0 1 220px;"></v-select>
-                <v-text-field v-model="search" dense outlined hide-details clearable prepend-inner-icon="mdi-magnify" label="Search" style="flex:0 1 280px;"></v-text-field>
-            </div>
-
-            <div v-if="canEdit && selectedVisibleIds.length" class="d-flex align-center flex-wrap px-3 py-1 mb-2 blue lighten-5" style="gap:12px; border-radius:4px;">
-                <span class="text-body-2 font-weight-medium">{{ selectedVisibleIds.length }} selected</span>
-                <v-btn small text color="error" :loading="deletingSelected" @click="removeSelected">
-                    <v-icon left small>mdi-delete</v-icon>Delete
-                </v-btn>
-                <v-btn small text @click="clearSelection">Clear selection</v-btn>
-            </div>
-
-            <v-data-table
-                :headers="headers"
-                :items="rows"
-                v-model="selected"
-                :show-select="canEdit"
-                :loading="loading"
-                item-key="id"
-                dense
-                :items-per-page="50"
-                :footer-props="{ 'items-per-page-options': [25, 50, 100, -1] }"
-                no-data-text="No notes yet."
-                :class="{ 'indicator-notes-clickable': canEdit }"
-                @click:row="onRowClick"
-            >
-                <template v-slot:item.type_label="{ item }">
-                    <span v-if="isGeneralType(item)" class="grey--text">—</span>
-                    <v-chip v-else x-small label class="text-no-wrap">{{ item.type_label }}</v-chip>
-                    <v-tooltip v-if="!item.type_in_codelist" bottom>
-                        <template v-slot:activator="{ on, attrs }">
-                            <v-icon v-bind="attrs" v-on="on" x-small color="warning" class="ml-1">mdi-alert-outline</v-icon>
-                        </template>
-                        <span>{{ item.type }} is not in the note category codelist (CL_NOTE_TYPE).</span>
-                    </v-tooltip>
-                </template>
-                <template v-slot:item.level_label="{ item }">
-                    <v-chip x-small label :color="item.level_color" class="text-no-wrap">{{ item.level_label }}</v-chip>
-                </template>
-                <template v-slot:item.note="{ item }">
-                    <div :title="item.note" style="white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">{{ item.note }}</div>
-                </template>
-                <template v-slot:item.applies_sort="{ item }">
-                    <div class="d-flex flex-wrap py-1" style="gap:4px;">
-                        <span v-if="item.kind === 'dataset'" class="caption grey--text">All data</span>
-                        <template v-else v-for="(p, i) in item.applies_parts">
-                            <span v-if="p.muted" :key="i" class="caption grey--text" :title="p.title">{{ p.text }}</span>
-                            <v-chip v-else-if="p.id" :key="i" x-small label :title="p.title">{{ p.text }}</v-chip>
-                            <v-icon v-else-if="p.warning" :key="i" small color="warning" :title="p.text + ': ' + p.title">mdi-alert-outline</v-icon>
-                            <v-chip v-else-if="p.source" :key="i" x-small label :title="p.title">{{ p.text }}</v-chip>
-                            <v-chip v-else :key="i" x-small outlined :title="p.title">{{ p.text }}</v-chip>
-                        </template>
+        <div class="container-fluid pt-5 mt-5 mb-5 pb-5 indicator-notes-page">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div>
+                        <h5 class="page-card-title">
+                            <v-icon class="page-card-title-icon">mdi-note-text-outline</v-icon>
+                            {{ $t('indicator_notes') || 'Notes' }}
+                            <span v-if="!loading && notes.length" class="page-group-count">{{ notes.length }}</span>
+                        </h5>
+                        <div class="page-card-sub">Notes are shown with the chart and table.</div>
                     </div>
-                </template>
-                <template v-slot:item.actions="{ item }">
-                    <v-btn icon x-small @click.stop="openEdit(item)" title="Edit"><v-icon small>mdi-pencil</v-icon></v-btn>
-                    <v-btn icon x-small @click.stop="remove(item)" title="Delete"><v-icon small>mdi-delete</v-icon></v-btn>
-                </template>
-            </v-data-table>
-
-            <div class="caption grey--text mt-3">
-                <div class="font-weight-medium mb-1">Level</div>
-                <div v-for="l in attachmentLevels" :key="l.value" class="d-flex align-center mb-1" style="gap:8px;">
-                    <v-chip x-small label :color="l.color" class="text-no-wrap justify-center" style="min-width:72px;">{{ l.text }}</v-chip>
-                    <span>{{ l.description }}</span>
+                    <div class="page-card-actions">
+                        <v-btn v-if="canEdit" class="page-btn page-btn-primary" color="primary" depressed small @click="openAdd" :disabled="!options.table_ready">
+                            <v-icon left small>mdi-plus</v-icon>Add note
+                        </v-btn>
+                        <v-btn v-if="canEdit" class="page-btn" small outlined @click="showImport = true" :disabled="!options.table_ready">
+                            <v-icon left small>mdi-upload</v-icon>{{ $t('import_data_notes') || 'Import notes' }}
+                        </v-btn>
+                        <v-btn class="page-btn" small outlined :href="exportUrl" :disabled="!notes.length">
+                            <v-icon left small>mdi-download</v-icon>Download CSV
+                        </v-btn>
+                    </div>
                 </div>
-            </div>
 
-            <v-dialog :value="!!deleteTargets" max-width="440" persistent>
-                <v-card v-if="deleteTargets">
-                    <v-card-title>{{ deleteTargets.length === 1 ? 'Delete note?' : 'Delete selected notes?' }}</v-card-title>
-                    <v-card-text>
-                        {{ deleteTargets.length === 1 ? 'This will permanently delete the note.' : 'This will permanently delete the ' + deleteTargets.length + ' selected notes.' }}
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text :disabled="deletingSelected" @click="deleteTargets = null">Cancel</v-btn>
-                        <v-btn color="error" dark depressed :loading="deletingSelected" @click="confirmDelete">Delete</v-btn>
-                    </v-card-actions>
+                <v-card-text class="page-card-body">
+                    <div v-if="!options.table_ready" class="schemas-note is-warning">
+                        <v-icon small>mdi-alert-outline</v-icon>
+                        <div>Notes are not available yet: run the database migration (<code class="schemas-code">indicator_notes</code>).</div>
+                    </div>
+                    <div v-if="error" class="schemas-note is-error">
+                        <v-icon small>mdi-alert-circle-outline</v-icon>
+                        <div>{{ error }}</div>
+                    </div>
+
+                    <div class="idsd-notes-toolbar">
+                        <v-select v-model="filterLevel" :items="levelFilterItems" dense outlined hide-details class="page-field" style="flex:0 1 200px;"></v-select>
+                        <v-select v-model="filterType" :items="typeFilterItems" dense outlined hide-details class="page-field" style="flex:0 1 220px;"></v-select>
+                        <v-text-field v-model="search" dense outlined hide-details clearable prepend-inner-icon="mdi-magnify" placeholder="Search" class="page-field" style="flex:0 1 280px;"></v-text-field>
+                    </div>
+
+                    <div v-if="canEdit && selectedVisibleIds.length" class="users-bulk-bar">
+                        <span><strong>{{ selectedVisibleIds.length }}</strong> selected</span>
+                        <div class="users-bulk-actions">
+                            <v-btn class="page-btn page-btn-danger" small outlined :loading="deletingSelected" @click="removeSelected">
+                                <v-icon left small>mdi-delete-outline</v-icon>Delete
+                            </v-btn>
+                            <v-btn class="page-btn" small outlined @click="clearSelection">Clear selection</v-btn>
+                        </div>
+                    </div>
+
+                    <v-data-table
+                        :headers="headers"
+                        :items="rows"
+                        v-model="selected"
+                        :show-select="canEdit"
+                        :loading="loading"
+                        item-key="id"
+                        dense
+                        :items-per-page="50"
+                        :footer-props="{ 'items-per-page-options': [25, 50, 100, -1] }"
+                        no-data-text="No notes yet."
+                        class="idsd-data-table elevation-0"
+                        :class="{ 'indicator-notes-clickable': canEdit }"
+                        @click:row="onRowClick"
+                    >
+                        <template v-slot:item.type_label="{ item }">
+                            <span v-if="isGeneralType(item)" class="codelists-muted">—</span>
+                            <span v-else class="idsd-chip">{{ item.type_label }}</span>
+                            <v-tooltip v-if="!item.type_in_codelist" bottom>
+                                <template v-slot:activator="{ on, attrs }">
+                                    <v-icon v-bind="attrs" v-on="on" x-small color="warning" class="ml-1">mdi-alert-outline</v-icon>
+                                </template>
+                                <span>{{ item.type }} is not in the note category codelist (CL_NOTE_TYPE).</span>
+                            </v-tooltip>
+                        </template>
+                        <template v-slot:item.level_label="{ item }">
+                            <span class="idsd-level-badge" :class="'is-' + item.level">{{ item.level_label }}</span>
+                        </template>
+                        <template v-slot:item.note="{ item }">
+                            <div :title="item.note" class="idsd-note-text">{{ item.note }}</div>
+                        </template>
+                        <template v-slot:item.applies_sort="{ item }">
+                            <div class="d-flex flex-wrap py-1" style="gap:4px;">
+                                <span v-if="item.kind === 'dataset'" class="caption codelists-muted">All data</span>
+                                <template v-else v-for="(p, i) in item.applies_parts">
+                                    <span v-if="p.muted" :key="i" class="caption codelists-muted" :title="p.title">{{ p.text }}</span>
+                                    <span v-else-if="p.id" :key="i" class="idsd-chip schemas-mono" :title="p.title">{{ p.text }}</span>
+                                    <v-icon v-else-if="p.warning" :key="i" small color="warning" :title="p.text + ': ' + p.title">mdi-alert-outline</v-icon>
+                                    <span v-else-if="p.source" :key="i" class="idsd-chip" :title="p.title">{{ p.text }}</span>
+                                    <span v-else :key="i" class="idsd-chip is-outlined" :title="p.title">{{ p.text }}</span>
+                                </template>
+                            </div>
+                        </template>
+                        <template v-slot:item.actions="{ item }">
+                            <v-btn icon x-small @click.stop="openEdit(item)" title="Edit"><v-icon small>mdi-pencil-outline</v-icon></v-btn>
+                            <v-btn icon x-small @click.stop="remove(item)" title="Delete"><v-icon small>mdi-delete-outline</v-icon></v-btn>
+                        </template>
+                    </v-data-table>
+
+                    <div class="idsd-level-legend">
+                        <div v-for="l in attachmentLevels" :key="l.value" class="idsd-level-legend-item">
+                            <span class="idsd-level-badge" :class="'is-' + l.value">{{ l.text }}</span>
+                            <span>{{ l.description }}</span>
+                        </div>
+                    </div>
+                </v-card-text>
+            </v-card>
+
+            <v-dialog :value="!!deleteTargets" max-width="440" persistent content-class="page-dialog">
+                <v-card v-if="deleteTargets" class="page-card">
+                    <div class="page-dialog-head">
+                        <h3 class="page-dialog-title">{{ deleteTargets.length === 1 ? 'Delete note?' : 'Delete selected notes?' }}</h3>
+                        <v-btn icon small class="page-dialog-close" :disabled="deletingSelected" @click="deleteTargets = null">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <p class="mb-0">
+                            {{ deleteTargets.length === 1 ? 'This will permanently delete the note.' : 'This will permanently delete the ' + deleteTargets.length + ' selected notes.' }}
+                        </p>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small :disabled="deletingSelected" @click="deleteTargets = null">Cancel</v-btn>
+                        <v-btn class="page-btn fm-btn-danger" depressed small :loading="deletingSelected" @click="confirmDelete">Delete</v-btn>
+                    </div>
                 </v-card>
             </v-dialog>
 
-            <v-dialog v-model="dialog" max-width="760" persistent scrollable>
-                <v-card v-if="form">
-                    <v-card-title class="text-h6">{{ form.id ? 'Edit note' : 'Add note' }}</v-card-title>
-                    <v-card-text>
-                        <div class="text-subtitle-2 mb-1">Applies to</div>
+            <v-dialog v-model="dialog" max-width="760" persistent scrollable content-class="page-dialog">
+                <v-card v-if="form" class="page-card">
+                    <div class="page-dialog-head flex-shrink-0">
+                        <h3 class="page-dialog-title">{{ form.id ? 'Edit note' : 'Add note' }}</h3>
+                        <v-btn icon small class="page-dialog-close" :disabled="saving" @click="dialog = false">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <label class="page-dialog-label">Applies to</label>
                         <v-radio-group v-model="form.attach" class="mt-0" dense hide-details>
                             <v-radio value="dataset" label="All data"></v-radio>
                             <v-radio value="scoped" label="Selected data: dimension codes and/or a period"></v-radio>
@@ -625,78 +651,84 @@ Vue.component('indicator-notes', {
                         </v-radio-group>
 
                         <div v-if="form.attach === 'scoped'" class="mt-3">
-                            <p class="caption grey--text mb-2">
+                            <p class="page-dialog-help mb-2">
                                 Leave a dimension empty to apply the note to all its values; leave both periods empty for all periods.
                             </p>
                             <div v-for="dim in options.dimensions" :key="dim.name" class="mb-3">
-                                <div class="text-subtitle-2 mb-1">{{ dim.label }} <span class="caption grey--text">({{ dim.name }})</span></div>
+                                <label class="page-dialog-label">{{ dim.label }} <span class="schemas-mono codelists-muted">({{ dim.name }})</span></label>
                                 <v-autocomplete
                                     v-if="dim.codes && dim.codes.length"
                                     v-model="form.dims[dim.name]"
                                     :items="dimensionCodes(dim)"
                                     multiple chips small-chips deletable-chips dense outlined hide-details
+                                    class="page-field"
                                     placeholder="All values"
                                 ></v-autocomplete>
                                 <v-combobox
                                     v-else
                                     v-model="form.dims[dim.name]"
                                     multiple chips small-chips deletable-chips dense outlined hide-details
+                                    class="page-field"
                                     placeholder="All values (type a code and press Enter)"
                                 ></v-combobox>
                             </div>
                             <div class="d-flex flex-wrap" style="gap:12px;">
                                 <div style="flex:0 1 240px;">
-                                    <div class="text-subtitle-2 mb-1">From period</div>
-                                    <v-text-field v-model="form.time_from" dense outlined hint="e.g. 2015, 2015-Q1, 2015-03; empty = no start" persistent-hint></v-text-field>
+                                    <label class="page-dialog-label">From period</label>
+                                    <v-text-field v-model="form.time_from" dense outlined class="page-field" hint="e.g. 2015, 2015-Q1, 2015-03; empty = no start" persistent-hint></v-text-field>
                                 </div>
                                 <div style="flex:0 1 240px;">
-                                    <div class="text-subtitle-2 mb-1">To period</div>
-                                    <v-text-field v-model="form.time_to" dense outlined hint="Same as From for a single period; empty = no end" persistent-hint></v-text-field>
+                                    <label class="page-dialog-label">To period</label>
+                                    <v-text-field v-model="form.time_to" dense outlined class="page-field" hint="Same as From for a single period; empty = no end" persistent-hint></v-text-field>
                                 </div>
                             </div>
-                            <div v-if="timeRangeText" class="caption grey--text mt-2">{{ timeRangeText }}</div>
+                            <div v-if="timeRangeText" class="page-dialog-help mt-2 mb-0">{{ timeRangeText }}</div>
                         </div>
 
                         <div v-if="form.attach === 'data'" class="mt-3">
-                            <div class="text-subtitle-2 mb-1">Note ID</div>
-                            <v-text-field v-model="form.note_idno" dense outlined
+                            <label class="page-dialog-label">Note ID</label>
+                            <v-text-field v-model="form.note_idno" dense outlined class="page-field"
                                 :hint="options.footnote_columns.length ? 'The value used in ' + options.footnote_columns.join(', ') + ' (several IDs in a cell are separated by ;)' : 'The data structure has no footnote column yet (set Display as: Footnote on the note column).'"
                                 persistent-hint></v-text-field>
                         </div>
 
-                        <div class="text-subtitle-2 mb-1 mt-4">Category</div>
-                        <v-combobox
-                            v-model="form.type"
-                            :items="typeItems"
-                            :return-object="false"
-                            dense outlined clearable
-                            hint="Choose a category or type a new code; empty = General"
-                            persistent-hint
-                        ></v-combobox>
+                        <div class="page-dialog-section">
+                            <label class="page-dialog-label">Category</label>
+                            <v-combobox
+                                v-model="form.type"
+                                :items="typeItems"
+                                :return-object="false"
+                                dense outlined clearable
+                                class="page-field"
+                                hint="Choose a category or type a new code; empty = General"
+                                persistent-hint
+                            ></v-combobox>
+                        </div>
 
-                        <div class="text-subtitle-2 mb-1 mt-3">Note</div>
-                        <v-textarea v-model="form.note" outlined dense rows="3" auto-grow></v-textarea>
+                        <div class="page-dialog-section">
+                            <label class="page-dialog-label">Note</label>
+                            <v-textarea v-model="form.note" outlined dense rows="3" auto-grow class="page-field"></v-textarea>
+                        </div>
 
                         <div v-if="form.attach !== 'dataset'" class="d-flex align-center flex-wrap" style="gap:8px;">
-                            <v-btn small outlined :loading="previewLoading" @click="runPreview">
+                            <v-btn class="page-btn" small outlined :loading="previewLoading" @click="runPreview">
                                 <v-icon left small>mdi-counter</v-icon>Count matching rows
                             </v-btn>
                             <span v-if="preview && preview.errors && preview.errors.length" class="caption error--text">{{ preview.errors.join(' ') }}</span>
                             <span v-else-if="preview && preview.rows !== null && preview.rows !== undefined" class="caption">
                                 {{ preview.exact ? '' : 'At most ' }}{{ preview.rows }} row(s) of the data match.
-                                <span v-if="preview.message" class="grey--text">{{ preview.message }}</span>
+                                <span v-if="preview.message" class="codelists-muted">{{ preview.message }}</span>
                             </span>
-                            <span v-else-if="preview && preview.message" class="caption grey--text">{{ preview.message }}</span>
+                            <span v-else-if="preview && preview.message" class="caption codelists-muted">{{ preview.message }}</span>
                         </div>
 
-                        <v-alert v-if="formError" type="error" dense outlined class="mt-3 mb-0">{{ formError }}</v-alert>
-                        <div v-for="(w, i) in formWarnings" :key="'w' + i" class="caption warning--text mt-1">{{ w }}</div>
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text @click="dialog = false" :disabled="saving">Cancel</v-btn>
-                        <v-btn color="primary" depressed :loading="saving" :disabled="!form.note || !form.note.trim()" @click="save">Save</v-btn>
-                    </v-card-actions>
+                        <div v-if="formError" class="page-dialog-note is-error">{{ formError }}</div>
+                        <div v-for="(w, i) in formWarnings" :key="'w' + i" class="page-dialog-note is-warning">{{ w }}</div>
+                    </div>
+                    <div class="page-dialog-actions flex-shrink-0">
+                        <v-btn class="page-btn" outlined small @click="dialog = false" :disabled="saving">Cancel</v-btn>
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small :loading="saving" :disabled="!form.note || !form.note.trim()" @click="save">Save</v-btn>
+                    </div>
                 </v-card>
             </v-dialog>
 

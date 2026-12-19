@@ -30,43 +30,27 @@ Vue.component('vue-dialog-component', {
         <div class="vue-dialog-component">
 
             <!-- dialog -->
-            <v-dialog v-model="dialog.show" width="500" height="300" persistent>
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        {{dialog.title}}
-                    </v-card-title>
-
-                    <v-card-text>
-                    <div>
-                        <!-- card text -->
-                        <div v-if="dialog.is_loading">{{dialog.loading_message}}</div>
-                        <v-app>
-                        <v-progress-linear v-if="dialog.is_loading"
-                            indeterminate
-                            color="green"
-                            ></v-progress-linear>
-                        </v-app>
-
-                        <div class="alert alert-success" v-if="dialog.message_success" type="success">
-                            {{dialog.message_success}}
-                        </div>
-
-                        <div class="alert alert-danger" v-if="dialog.message_error" type="error">
-                            {{dialog.message_error}}
-                        </div>
-
-                        <!-- end card text -->
+            <v-dialog v-model="dialog.show" max-width="460" persistent content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{dialog.title}}</div>
                     </div>
-                    </v-card-text>
 
-                    <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn color="primary" text @click="dialog.show=false" v-if="dialog.is_loading==false">
-                        {{$t('close')}}
-                    </v-btn>
-                    </v-card-actions>
+                    <div class="page-dialog-body">
+                        <template v-if="dialog.is_loading">
+                            <p class="page-dialog-help">{{dialog.loading_message}}</p>
+                            <v-progress-linear indeterminate color="primary" height="3" rounded></v-progress-linear>
+                        </template>
+
+                        <div class="page-dialog-note is-success" v-if="dialog.message_success">{{dialog.message_success}}</div>
+                        <div class="page-dialog-note is-error" v-if="dialog.message_error">{{dialog.message_error}}</div>
+                    </div>
+
+                    <div class="page-dialog-actions" v-if="dialog.is_loading==false">
+                        <v-btn class="page-btn" outlined small @click="dialog.show=false">{{$t('close')}}</v-btn>
+                    </div>
                 </v-card>
-                </v-dialog>
+            </v-dialog>
             <!-- end dialog -->
         
         </div>

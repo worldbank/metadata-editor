@@ -422,6 +422,18 @@ $config['rest_logs_table'] = 'api_logs';
 
 /*
 |--------------------------------------------------------------------------
+| REST API Logs: redacted query parameters
+|--------------------------------------------------------------------------
+|
+| Query parameter names (case-insensitive) whose values are replaced with
+| [REDACTED] before the query string is stored in the logs table.
+| Set to an empty array to turn redaction off.
+|
+*/
+$config['rest_logs_redact_keys'] = array('token', 'key', 'api_key', 'x-api-key', 'password', 'secret', 'email');
+
+/*
+|--------------------------------------------------------------------------
 | REST Method Access Control
 |--------------------------------------------------------------------------
 | When set to TRUE, the REST API will check the access table to see if

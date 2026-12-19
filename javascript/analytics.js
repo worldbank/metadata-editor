@@ -602,6 +602,10 @@
                 
                 // Track unhandled promise rejections
                 window.addEventListener('unhandledrejection', function(e) {
+                    // Vue Router rejects when a link to the current page is clicked; not an error
+                    if (e.reason && /^Avoided redundant navigation/.test(e.reason.message || '')) {
+                        return;
+                    }
                     Analytics.trackError({
                         message: e.reason && e.reason.message ? e.reason.message : 'Unhandled Promise Rejection',
                         stack: e.reason && e.reason.stack ? e.reason.stack : null

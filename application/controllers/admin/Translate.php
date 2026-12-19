@@ -11,6 +11,7 @@ class Translate extends MY_Controller {
 		$this->template->set_template('admin5');
 
 		$this->lang->load("general");
+		$this->lang->load("site_menu");
 		$this->load->library('translator');
 		$this->acl_manager->has_access_or_die('translate', 'edit');
 		//$this->output->enable_profiler(TRUE);
@@ -32,11 +33,8 @@ class Translate extends MY_Controller {
 			$data['lang_info'][$lang]=$this->translator->get_language_info($lang);
 		}
 
-		$content=$this->load->view("translator/index_admin",$data,true);
-		
-		$this->template->write('title', $data['title'],true);
-		$this->template->write('content', $content,true);
-	  	$this->template->render();	
+		$data['translations']=$this->lang->language;
+		echo $this->load->view("translator/index_admin",$data,true);
 	}
  
 	function edit($language=NULL,$translation_file=NULL)
@@ -118,12 +116,8 @@ class Translate extends MY_Controller {
 			$data['edit_file']=array();
 		}
 
-		$content=$this->load->view("translator/edit",$data,true);
-		
-		//set page options and render output
-		$this->template->write('title', $data['title'],true);
-		$this->template->write('content', $content,true);
-	  	$this->template->render();
+		$data['translations']=$this->lang->language;
+		echo $this->load->view("translator/edit",$data,true);
 	}
 	
 	
@@ -284,10 +278,8 @@ class Translate extends MY_Controller {
 			}
 		}
 
-		$content=$this->load->view('translator/import', $data, true);
-		$this->template->write('title', $data['title'], true);
-		$this->template->write('content', $content, true);
-		$this->template->render();
+		$data['translations']=$this->lang->language;
+		echo $this->load->view('translator/import', $data, true);
 	}
 
 }

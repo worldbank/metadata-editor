@@ -126,91 +126,85 @@ Vue.component('template-apply-defaults-component', {
         }
     },
     template: `
-            <div class="template-apply-defaults-component">
+        <div class="template-apply-defaults-component">
+            <v-dialog v-model="dialog" max-width="620" scrollable persistent content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div>
+                            <h2 class="page-dialog-title">{{$t('apply_template_defaults')}}</h2>
+                            <div class="page-card-sub">{{$t('apply_template_defaults_description')}}</div>
+                        </div>
+                        <v-btn icon small class="page-dialog-close" @click="closeDialog">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-            <!-- dialog -->
-            <v-dialog v-model="dialog" max-width="620" scrollable persistent xstyle="z-index:5000">
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                        {{$t('apply_template_defaults')}}
-                    </v-card-title>
-                    <v-card-subtitle>
-                        <div class="pt-2">{{$t('apply_template_defaults_description')}}</div>
-                    </v-card-subtitle>
-                    <v-card-text style="min-height: 100px;">
-                    <div>
-
-                    <v-radio-group
-                        v-model="options"
-                        mandatory
+                    <div class="page-dialog-body">
+                        <v-radio-group
+                            v-model="options"
+                            mandatory
+                            dense
+                            hide-details
+                            class="mt-0 pt-0 mb-4 er-gen-check"
                         >
-                        <v-radio
-                            :label="$t('update_empty_fields')"
-                            value="empty"
-                            class="font-weigh-normal"
-                        ></v-radio>
-                        <v-radio
-                            :label="$t('update_all_fields')"
-                            value="all"
-                            class="font-weigh-normal"
-                        ></v-radio>
-                    </v-radio-group>
+                            <v-radio
+                                :label="$t('update_empty_fields')"
+                                value="empty"
+                                color="primary"
+                                class="mb-2"
+                            ></v-radio>
+                            <v-radio
+                                :label="$t('update_all_fields')"
+                                value="all"
+                                color="primary"
+                            ></v-radio>
+                        </v-radio-group>
 
-                    </div>
+                        <div v-if="!is_processed" class="pt-3" style="border-top: 1px solid #eef0f5;">
+                            <div class="pissues-field-label">
+                                {{ $t('template_defaults_preview_heading') }}
+                                <span v-if="previewFields.length" class="data-explorer-range ml-1">({{ previewFields.length }})</span>
+                            </div>
+                            <div v-if="previewFields.length === 0" class="page-empty-state">
+                                {{ $t('template_defaults_preview_empty') }}
+                            </div>
+                            <ul v-else class="ir-list" style="max-height: 240px; overflow: auto;">
+                                <li v-for="(entry, idx) in previewFields" :key="entry.key + '-' + idx" class="mb-2">
+                                    <strong>{{ fieldDisplayTitle(entry) }}</strong>
+                                    <span v-if="entry.willOverwrite" class="templates-badge is-draft ml-1">{{ $t('template_defaults_will_overwrite') }}</span>
+                                    <div class="mt-1"><code class="schemas-code">{{ entry.key }}</code></div>
+                                </li>
+                            </ul>
+                        </div>
 
-                    <div v-if="!is_processed">
-                        <v-divider class="mb-2"></v-divider>
-                        <div class="font-weight-medium mb-2">
-                            {{ $t('template_defaults_preview_heading') }}
-                            <span v-if="previewFields.length">({{ previewFields.length }})</span>
+                        <div v-if="is_processed && validation_report.length > 0" class="pt-3" style="border-top: 1px solid #eef0f5;">
+                            <v-alert type="success" dense text class="mb-3">
+                                {{$t('template_defaults_save_after_apply')}}
+                            </v-alert>
+                            <div class="pissues-field-label">{{$t('items_updated')}} ({{ validation_report.length }})</div>
+                            <ul class="ir-list" style="max-height: 220px; overflow: auto;">
+                                <li v-for="(item, idx) in validation_report" :key="item.key + '-' + idx" class="mb-1">
+                                    <strong>{{ fieldDisplayTitle(item) }}</strong>
+                                    <code class="schemas-code ml-1">{{item.key}}</code>
+                                </li>
+                            </ul>
                         </div>
-                        <div v-if="previewFields.length === 0" class="text-body-2 text--secondary">
-                            {{ $t('template_defaults_preview_empty') }}
-                        </div>
-                        <ul v-else class="pl-4 mb-0" style="max-height:240px;overflow:auto;">
-                            <li v-for="(entry, idx) in previewFields" :key="entry.key + '-' + idx" class="mb-1">
-                                <strong>{{ fieldDisplayTitle(entry) }}</strong>
-                                <span v-if="entry.willOverwrite" class="text-caption text--secondary ml-1">({{ $t('template_defaults_will_overwrite') }})</span>
-                                <div class="text-caption text--secondary">{{ entry.key }}</div>
-                            </li>
-                        </ul>
-                    </div>
 
-                    <div v-if="is_processed && validation_report.length>0">
-                        <v-divider></v-divider>
-                        <div>
-                            {{$t('items_updated')}}:
-                        </div>
-                        <ul style="margin-left:20px;">
-                            <template v-for="(item, idx) in validation_report">
-                            <li :key="item.key + '-' + idx"><strong>{{ fieldDisplayTitle(item) }}</strong>: {{item.key}}</li>
-                            </template>
-                        </ul>
-                        <div class="mt-2 text-caption">{{$t('template_defaults_save_after_apply')}}</div>
-                    </div>
-                    <div v-if="is_processed && validation_report.length==0">
-                        <v-divider></v-divider>
-                        <div>
-                            {{$t('no_items_updated')}}
+                        <div v-if="is_processed && validation_report.length == 0" class="pt-3" style="border-top: 1px solid #eef0f5;">
+                            <div class="page-empty-state">{{$t('no_items_updated')}}</div>
                         </div>
                     </div>
 
-
-                    </v-card-text>
-
-                    <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn color="primary" text @click="templateApplyDefaults" :disabled="!canApply">
-                        {{$t('apply')}}
-                    </v-btn>
-                    <v-btn color="primary" text @click="closeDialog" >
-                        {{$t('close')}}
-                    </v-btn>
-                    </v-card-actions>
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn" @click="closeDialog">
+                            {{$t('close')}}
+                        </v-btn>
+                        <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="templateApplyDefaults" :disabled="!canApply">
+                            {{$t('apply')}}
+                        </v-btn>
+                    </div>
                 </v-card>
-                </v-dialog>
-            <!-- end dialog -->
-
-            </div>
-            `
+            </v-dialog>
+        </div>
+    `
 });

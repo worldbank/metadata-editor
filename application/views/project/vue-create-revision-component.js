@@ -3,6 +3,7 @@ Vue.component('vue-create-revision-dialog', {
     data() {
         return {
             revision: {},
+            error: '',
             is_processing: false
         }
     },
@@ -13,44 +14,44 @@ Vue.component('vue-create-revision-dialog', {
             version_notes: ''
         }
     },
-    methods: {    
+    methods: {
         CreateRevision: function(){
-            this.is_processing = true;
-            vm=this;
-            let url=CI.site_url + '/api/versions/create';
-            let options={
+            const vm = this;
+            vm.is_processing = true;
+            vm.error = '';
+
+            axios.post(CI.site_url + '/api/versions/create', {
                 "id": vm.project_id,
                 "version_type": vm.revision.version_type,
                 "version_notes": vm.revision.version_notes
-            }
-
-            axios.post( url,
-                options
-            ).then(function(response){                
-                vm.is_processing = false;
-                vm.dialog=false;
-                alert(vm.$t('version_created_successfully'));
-                vm.$emit('revision-created',1);
             })
-            .catch(function(response){
-                vm.errors=response;
-                alert(vm.errorResponseMessage(response));
+            .then(function(){
+                vm.dialog = false;
+                EventBus.$emit('onSuccess', vm.$t('version_created_successfully'));
+                vm.$emit('revision-created', 1);
+            })
+            .catch(function(error){
+                vm.error = vm.$extractErrorMessage(error);
+            })
+            .finally(function(){
                 vm.is_processing = false;
-            }); 
-        },
-        errorResponseMessage: function(error) {
-            if (error.response.data.error) {
-                return error.response.data.error;
-            }
-    
-            if (error.response){
-                return JSON.stringify(error.response.data);
-            }
-    
-            return JSON.stringify(error);
+            });
         }
     },
     computed:{
+        versionTypes: function() {
+            return [
+                { value: 'major', text: this.$t('version_major') },
+                { value: 'minor', text: this.$t('version_minor') },
+                { value: 'patch', text: this.$t('version_patch') }
+            ];
+        },
+        isIndicator: function() {
+            return !!this.project && (this.project.type === 'indicator' || this.project.type === 'timeseries');
+        },
+        versions: function() {
+            return (this.project && this.project.versions) || [];
+        },
         dialog: {
             get: function () {
                 return this.value;
@@ -62,116 +63,57 @@ Vue.component('vue-create-revision-dialog', {
     },
     template: `
         <div class="vue-project-create-revision">
+            <v-dialog v-model="dialog" max-width="560" scrollable :persistent="is_processing" content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{ $t('create_version') }}</div>
+                        <v-btn icon small @click="dialog = false" :aria-label="$t('close')" :disabled="is_processing"><v-icon small>mdi-close</v-icon></v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <div v-if="project && project.title" class="page-dialog-subject" dir="auto">{{ project.title }}</div>
 
-        <v-app>
-        <template>        
-            <div class="text-center">
-                <v-dialog
-                v-model="dialog"
-                fullscreen
-                scrollable
-                >
+                        <div v-if="isIndicator" class="page-dialog-note">{{ $t('indicator_version_create_note') }}</div>
 
-                <v-card class="no-radius">
-                    <v-card-title class="text-h5 white--text primary" >
-                        {{project.title}}
-                    </v-card-title>
-                    <v-card-text class="mt-3">
-                        <h6 class="h3 mb-2">{{$t('create_version')}}</h6>
-                        <v-row>
-                            <v-col cols="9">
-                                <label class="mt-3">{{$t('version_type')}}</label>
-                                <v-select
-                                    v-model="revision.version_type"
-                                    :items="['major','minor', 'patch']"
-                                    label=""
-                                    outlined
-                                    dense
-                                ></v-select>
+                        <div class="page-dialog-section">
+                            <label class="page-dialog-label">{{ $t('version_type') }}</label>
+                            <v-select
+                                v-model="revision.version_type"
+                                :items="versionTypes"
+                                class="page-field page-field-short"
+                                :menu-props="{ offsetY: true, contentClass: 'page-field-menu' }"
+                                outlined
+                                dense
+                                hide-details
+                            ></v-select>
+                            <div class="page-dialog-note version-type-help" v-html="$t('version_type_help')"></div>
+                        </div>
 
-                                <label class="mt-3">{{$t('version_notes')}}</label>
-                                <v-textarea
-                                    v-model="revision.version_notes"
-                                    label=""
-                                    outlined
-                                    dense
-                                    rows="10"
-                                ></v-textarea>
+                        <div class="page-dialog-section">
+                            <label class="page-dialog-label">{{ $t('version_notes') }}</label>
+                            <v-textarea v-model="revision.version_notes" class="page-field" outlined dense hide-details rows="4"></v-textarea>
+                        </div>
 
-                                <v-spacer class="mt-3"></v-spacer>
+                        <div v-if="error" class="page-dialog-note is-error">{{ error }}</div>
 
-                                <v-btn
-                                    class="ma-2 mr-1"
-                                    color="primary"
-                                    small
-                                    
-                                    @click="CreateRevision"
-                                >
-                                    <span v-if="!is_processing">{{$t('create_version')}}</span>
-                                    <span v-else>Processing...</span>
-
-                                </v-btn>
-                                <v-btn
-                                    class="ma-2"
-                                    color="default"
-                                    small
-                                    v-if="!is_processing"
-                                    @click="selected=[];dialog = false"
-                                >
-                                    {{$t('close')}}
-                                </v-btn>
-
-
-                                <v-divider v-if="project.versions.length > 0" class="mt-5"></v-divider>
-
-                                <!-- show all versions for this project -->
-                                <v-card-text v-if="project.versions.length > 0">
-                                    <h6 class="h3 mb-5">{{$t('version_history')}}</h6>
-                                    <v-row v-for="version in project.versions" :key="version.id" class="mb-3">
-                                        <v-col cols="2">
-                                            <div class="h6">
-                                                {{momentDate(version.version_created)}}
-                                            </div>
-                                            <div class="text-caption text-muted">
-                                                {{version.version_created_by_name}}
-                                            </div>
-                                        </v-col>
-                                        <v-col cols="10">
-                                            <div class="d-flex align-start border p-3 rounded">
-                                                <div class="flex-grow-1">
-                                                    <div class="h4 mb-1">V{{version.version_number}}</div>
-                                                    <div class="text-body-2" v-if="version.version_notes" style="white-space: pre-wrap;">{{version.version_notes}}</div>
-                                                    <div class="text-caption text-muted" v-else>-</div>
-                                                </div>
-                                            </div>
-                                        </v-col>
-                                    </v-row>
-                                </v-card-text>
-
-
-                            </v-col>
-                            <v-col cols="3">
-                                <div class="pa-4">
-                                    <h6 class="text-h6 mb-3">{{$t('version_information')}}</h6>
-                                    <div class="mb-3">
-                                        <strong><v-icon small>mdi-information</v-icon> {{$t('version_type')}}</strong><br>
-                                        <span class="text-caption text-muted">
-                                            <div v-html="$t('version_type_help')"></div>
-                                        </span>
+                        <div v-if="versions.length" class="page-dialog-section">
+                            <div class="page-dialog-label">{{ $t('version_history') }} ({{ versions.length }})</div>
+                            <div class="share-people">
+                                <div v-for="version in versions" :key="version.id" class="share-person version-row">
+                                    <span class="version-number">V{{ version.version_number }}</span>
+                                    <div class="share-person-main">
+                                        <div class="version-notes">{{ version.version_notes || '–' }}</div>
+                                        <div class="share-person-email">{{ momentDate(version.version_created) }}<span v-if="version.version_created_by_name"> · {{ version.version_created_by_name }}</span></div>
                                     </div>
-                                </div>                                
-
-                            </v-col>
-                        </v-row>
-                    </v-card-text>
-
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small :disabled="is_processing" @click="dialog = false">{{ $t('cancel') }}</v-btn>
+                        <v-btn class="page-btn page-btn-primary" color="primary" depressed small :loading="is_processing" :disabled="is_processing" @click="CreateRevision">{{ $t('create_version') }}</v-btn>
+                    </div>
                 </v-card>
-                </v-dialog>
-            </div>
-        </template>
-        </v-app>
-        
-    </div>
+            </v-dialog>
+        </div>
     `
 });
-

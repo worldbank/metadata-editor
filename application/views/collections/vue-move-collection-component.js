@@ -1,166 +1,50 @@
 Vue.component('vue-move-collection', {
-    props: ['value'],
+    mixins: [collectionDialogMixin],
+    props: {
+        node: {type: Object, required: true},
+        nodes: {type: Array, required: true}
+    },
     data() {
         return {
-            is_loading: false,
-            is_updating: false,
-            collections: [],
-            source_collection_id: null,
-            target_collection_id: null,                   
+            target: Number(this.node.pid) || 0
+        };
+    },
+    computed: {
+        current() {
+            return Number(this.node.pid) || 0;
+        },
+        // not into itself, nor into anything under it
+        excluded() {
+            return [this.node.id].concat(this.idsInside(this.node));
         }
     },
-    created:function(){        
-        this.loadCollections();
-    },   
-    methods: {        
-        loadCollections: function() {
-            let vm=this;
-            let url = CI.site_url + '/api/collections/tree_flatten';
-            axios.get(url)
-            .then(response => {
-                vm.collections = response.data.collections;
-            })
-            .catch(function (error) {
-                alert(vm.$t("error") + ": " + error.response.data.message);
-                console.log(error);
+    methods: {
+        move: function() {
+            this.send('/move', {source_id: this.node.id, target_id: this.target}, {
+                message: this.$t('collection_moved', {title: this.node.title}),
+                open: this.target
             });
-        },
-        moveCollection: function() {
-            let vm=this;
-            let url = CI.site_url + '/api/collections/move';
-            
-            let form_data = {
-                'source_id':vm.source_collection_id,                
-                'target_id':vm.target_collection_id
-            };            
-
-            axios.post(url, form_data)
-            .then(response => {
-                console.log("move-collection",response);
-                vm.loadCollections();
-                alert(vm.$t("collection_moved_successfully"));
-                vm.dialog=false;
-                //trigger event
-                vm.$emit('collection-moved');
-            })
-            .catch(function (error) {
-                alert(vm.$t("error") + ": " + error.response.data.message);
-                console.log(error);
-            });
-        },
-    },
-    computed:{
-        dialog: {
-            get: function () {
-                return this.value;
-            },
-            set: function (newValue) {
-                this.$emit('input', newValue);               
-            }
-       },
-       isCopyDisabled: function() {
-            if (this.source_collection_id==null || this.target_collection_id==null){
-                return true;
-            }
-
-            if (this.source_collection_id==this.target_collection_id){
-                return true;
-            }
-
-        },
-        TargetCollections: function() {
-            let items=[];
-            items.push({id:0,title:"/"});
-            
-            //add the rest of the collections
-            for (let i=0;i<this.collections.length;i++){
-                let item=this.collections[i];
-                items.push(item);
-            }
-            return items;
         }
-            
     },
     template: `
-        <div class="vue-copy-collection container">
-        
-        <template v-if="value">
-            
-            <div class="text-center">
-
-                <v-dialog
-                    v-model="dialog"
-                    width="600px"
-                    scrollable
-                    persistent
-                >                
-
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                    Move collection                    
-                    </v-card-title>
-                    
-
-                    <v-card-text> 
-                        <div class="text-muted text-small">{{$t('select_source_and_target_collections_to_move_collection')}}</div>
-
-                        <div class="form-group mt-3">
-                            <label>Source</label>
-                            <v-select
-                                :items="collections"
-                                item-text="title"
-                                item-value="id"
-                                v-model="source_collection_id"
-                                label=""
-                                outlined
-                                dense
-                            ></v-select>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Target</label>                            
-                            <v-select
-                                :items="TargetCollections"
-                                item-text="title"
-                                item-value="id"
-                                v-model="target_collection_id"
-                                label=""
-                                outlined
-                                dense
-                            ></v-select>
-                        </div>
-                        
-                    </v-card-text>
-
-                    <v-divider></v-divider>
-
-                    <v-card-actions>
-                    
-                        <v-spacer></v-spacer>
-                        <v-btn 
-                            class="ma-2 mr-1"                                                    
-                            color="primary"
-                            small
-                            @click="moveCollection"
-                            :disabled="isCopyDisabled"
-                        >Move</v-btn>
-                        <v-btn
-                            class="ma-2"
-                            outlined
-                            color="indigo"
-                            small
-                            @click="dialog = false"
-                        >
-                            Close
-                        </v-btn>
-                    </v-card-actions>
-                    
-                </v-card>
-                </v-dialog>
-            </div>
-        </template>
-        
-        </div>
-        `
+        <v-dialog :value="true" max-width="560" scrollable :persistent="saving" content-class="page-dialog" @input="close">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div class="page-dialog-title">{{ $t('Move collection') }}</div>
+                    <v-btn icon small :disabled="saving" @click="close" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                </div>
+                <div class="page-dialog-body">
+                    <div class="collection-dialog-subject" dir="auto">{{ pathOf(node) }}</div>
+                    <p class="page-dialog-help">{{ $t('collection_move_help') }}</p>
+                    <div class="page-dialog-label">{{ $t('collection_move_into') }}</div>
+                    <vue-collection-picker v-model="target" :nodes="nodes" :exclude="excluded" top-level></vue-collection-picker>
+                    <div v-if="error" class="page-dialog-note is-error" role="alert">{{ error }}</div>
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn class="page-btn" outlined small :disabled="saving" @click="close">{{ $t('cancel') }}</v-btn>
+                    <v-btn class="page-btn page-btn-primary" color="primary" depressed small :loading="saving" :disabled="target === current" @click="move">{{ $t('move') }}</v-btn>
+                </div>
+            </v-card>
+        </v-dialog>
+    `
 });
-

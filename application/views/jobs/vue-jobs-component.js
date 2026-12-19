@@ -9,129 +9,151 @@ Vue.component('vue-jobs-component', {
             stale_count: 0,
             stale_config: null,
             loading: false,
+            loaded_once: false,
             loading_detail: false,
             loading_summary: false,
             error_message: '',
-            pagination: {
-                page: 1,
-                itemsPerPage: 25,
-                total: 0
-            },
-            view_tab: 0,
-            filter_panel: [0, 1, 2],
+            notice_message: '',
+            page: 1,
+            per_page: 25,
+            total: 0,
+            view_tab: 'active',
             filters: {
                 status: null,
                 job_type: null,
                 user_id: null,
-                stale_only: null,
-                created_from: null,
-                created_to: null
+                stale_only: false,
+                created_from: '',
+                created_to: ''
             },
+            date_menu: false,
             assessment_usage: null,
             selected_job: null,
             detail_dialog: false,
+            copied_uuid: false,
+            copy_timer: null,
             poll_timer: null,
-            highlight_uuid: null,
-            selected: [],
+            selected_uuids: [],
             action_loading: false
         };
     },
 
     mounted: function () {
-        this.highlight_uuid = this.getHighlightUuid();
+        var highlightUuid = this.getHighlightUuid();
         this.loadJobTypes();
         this.loadSummary();
         if (this.isAdmin) {
             this.loadUsers();
         }
         this.loadJobs();
-        if (this.highlight_uuid) {
-            this.openJobDetail(this.highlight_uuid);
+        if (highlightUuid) {
+            this.openJobDetail(highlightUuid);
         }
         this.startPolling();
     },
 
     beforeDestroy: function () {
         this.stopPolling();
+        if (this.copy_timer) {
+            clearTimeout(this.copy_timer);
+            this.copy_timer = null;
+        }
     },
 
     computed: {
         isAdmin: function () {
-            return CI && CI.user_info && CI.user_info.is_admin === true;
+            return Boolean(CI && CI.user_info && CI.user_info.is_admin === true);
         },
 
         pageTitle: function () {
             return this.isAdmin
-                ? (this.$t('background_jobs') || 'Background jobs')
-                : (this.$t('my_jobs') || 'My jobs');
+                ? this.tr('background_jobs', 'Background jobs')
+                : this.tr('my_jobs', 'My jobs');
         },
 
         apiBase: function () {
             return (CI.site_url || '').replace(/\/?$/, '/') + 'api/jobs';
         },
 
-        table_headers: function () {
-            var headers = [
-                { text: this.$t('status') || 'Status', value: 'status', sortable: false, width: '8%' },
-                { text: this.$t('type') || 'Type', value: 'job_type', sortable: false, width: '14%' },
-                { text: 'UUID', value: 'uuid', sortable: false },
-                { text: this.$t('created') || 'Created', value: 'created_at', sortable: false, width: '12%', cellClass: 'text-no-wrap' },
-                { text: this.$t('attempts') || 'Attempts', value: 'attempts', sortable: false, width: '7%', align: 'center' }
-            ];
-
-            if (this.isAdmin) {
-                headers.splice(3, 0, {
-                    text: this.$t('user') || 'User',
-                    value: 'user_id',
-                    sortable: false,
-                    width: '10%'
-                });
-            }
-
-            headers.push({
-                text: '',
-                value: 'actions',
-                sortable: false,
-                align: 'end',
-                width: '48px'
-            });
-
-            return headers;
-        },
-
         isActiveTab: function () {
-            return this.view_tab === 0;
+            return this.view_tab === 'active';
         },
 
-        isHistoryTab: function () {
-            return this.view_tab === 1;
+        activeCount: function () {
+            if (!this.queue_stats) {
+                return null;
+            }
+            return (Number(this.queue_stats.pending) || 0)
+                + (Number(this.queue_stats.held) || 0)
+                + (Number(this.queue_stats.processing) || 0);
+        },
+
+        historyCount: function () {
+            if (!this.queue_stats) {
+                return null;
+            }
+            return (Number(this.queue_stats.completed) || 0)
+                + (Number(this.queue_stats.failed) || 0)
+                + (Number(this.queue_stats.cancelled) || 0);
         },
 
         filterStatusOptions: function () {
             if (this.isActiveTab) {
                 return [
-                    { value: null, text: this.$t('all_active') || 'All active' },
-                    { value: 'pending', text: this.$t('pending') || 'Pending' },
-                    { value: 'held', text: this.$t('held') || 'Held' },
-                    { value: 'processing', text: this.$t('processing') || 'Processing' }
+                    { value: null, text: this.tr('all_active', 'All active') },
+                    { value: 'pending', text: this.tr('pending', 'Pending') },
+                    { value: 'held', text: this.tr('held', 'Held') },
+                    { value: 'processing', text: this.tr('processing', 'Processing') }
                 ];
             }
             return [
-                { value: null, text: this.$t('all_history') || 'All finished' },
-                { value: 'completed', text: this.$t('completed') || 'Completed' },
-                { value: 'failed', text: this.$t('failed') || 'Failed' },
-                { value: 'cancelled', text: this.$t('cancelled') || 'Cancelled' }
+                { value: null, text: this.tr('all_history', 'All finished') },
+                { value: 'completed', text: this.tr('completed', 'Completed') },
+                { value: 'failed', text: this.tr('failed', 'Failed') },
+                { value: 'cancelled', text: this.tr('cancelled', 'Cancelled') }
             ];
+        },
+
+        statusFilterLabel: function () {
+            if (!this.filters.status) {
+                return this.tr('status', 'Status');
+            }
+            var status = this.filters.status;
+            var match = this.filterStatusOptions.find(function (opt) { return opt.value === status; });
+            return match ? match.text : status;
+        },
+
+        jobTypeFilterLabel: function () {
+            if (!this.filters.job_type) {
+                return this.tr('job_type', 'Job type');
+            }
+            return this.jobTypeLabel(this.filters.job_type);
+        },
+
+        userFilterLabel: function () {
+            if (!this.filters.user_id) {
+                return this.tr('user', 'User');
+            }
+            return this.userLabel(this.filters.user_id);
+        },
+
+        dateFilterLabel: function () {
+            if (this.filters.created_from && this.filters.created_to) {
+                return this.filters.created_from + ' – ' + this.filters.created_to;
+            }
+            if (this.filters.created_from) {
+                return this.tr('date_from', 'From') + ' ' + this.filters.created_from;
+            }
+            if (this.filters.created_to) {
+                return this.tr('date_to', 'To') + ' ' + this.filters.created_to;
+            }
+            return this.tr('date_range', 'Date range');
         },
 
         emptyJobsMessage: function () {
             return this.isActiveTab
-                ? (this.$t('no_active_jobs_found') || 'No active jobs found')
-                : (this.$t('no_history_jobs_found') || 'No finished jobs found');
-        },
-
-        status_options: function () {
-            return this.filterStatusOptions;
+                ? this.tr('no_active_jobs_found', 'No active jobs found')
+                : this.tr('no_history_jobs_found', 'No finished jobs found');
         },
 
         has_active_jobs: function () {
@@ -140,87 +162,84 @@ Vue.component('vue-jobs-component', {
             });
         },
 
-        worker_banner: function () {
-            if (!this.isAdmin || !this.worker_status) {
+        workerIsRunning: function () {
+            return this.isAdmin && this.worker_status && this.worker_status.status === 'running';
+        },
+
+        workerAlert: function () {
+            if (!this.isAdmin || !this.worker_status || this.worker_status.status === 'running') {
                 return null;
             }
-            var status = this.worker_status.status || 'unknown';
-            if (status === 'running') {
+            if (this.worker_status.status === 'stopped') {
                 return {
-                    color: 'success',
-                    text: this.$t('worker_running') || 'Background worker is running'
-                };
-            }
-            if (status === 'stopped') {
-                return {
-                    color: 'error',
-                    text: this.$t('worker_stopped') || 'Background worker is not running — pending jobs will not be processed'
+                    cls: 'is-error',
+                    icon: 'mdi-alert-circle-outline',
+                    text: this.tr('worker_stopped', 'Background worker is not running — pending jobs will not be processed.')
                 };
             }
             return {
-                color: 'warning',
-                text: this.$t('worker_unknown') || 'Background worker status is unknown'
+                cls: 'is-warning',
+                icon: 'mdi-alert-outline',
+                text: this.tr('worker_unknown', 'Background worker status is unknown.')
             };
         },
 
-        current_offset: function () {
-            return (this.pagination.page - 1) * this.pagination.itemsPerPage;
+        pageOffset: function () {
+            return (this.page - 1) * this.per_page;
         },
 
-        selected_pending_count: function () {
-            return this.selected.filter(function (j) { return j.status === 'pending'; }).length;
+        selectedJobs: function () {
+            var uuids = this.selected_uuids;
+            if (!uuids.length) {
+                return [];
+            }
+            return this.jobs.filter(function (j) {
+                return j.uuid && uuids.indexOf(j.uuid) !== -1;
+            });
         },
 
-        selected_processing_count: function () {
-            return this.selected.filter(function (j) { return j.status === 'processing'; }).length;
+        allSelected: function () {
+            return this.jobs.length > 0 && this.selectedJobs.length === this.jobs.length;
         },
 
-        selected_cancellable_count: function () {
-            return this.selected.filter(function (j) {
-                return j.status === 'pending' || j.status === 'processing';
-            }).length;
+        someSelected: function () {
+            return this.selectedJobs.length > 0 && this.selectedJobs.length < this.jobs.length;
         },
 
-        selected_failed_count: function () {
-            return this.selected.filter(function (j) { return j.status === 'failed'; }).length;
-        },
-
-        selected_terminal_count: function () {
-            return this.selected.filter(function (j) {
-                return j.status === 'completed' || j.status === 'failed' || j.status === 'cancelled';
-            }).length;
-        },
-
-        can_batch_cancel: function () {
-            return this.selected_cancellable_count > 0;
-        },
-
-        can_batch_retry: function () {
-            return this.selected_failed_count > 0;
-        },
-
-        can_batch_delete: function () {
-            return this.isAdmin && this.selected_terminal_count > 0;
-        },
-
-        selected_held_count: function () {
-            return this.selected.filter(function (j) { return j.status === 'held'; }).length;
+        selectedLabel: function () {
+            return this.selectedJobs.length + ' ' + this.tr('selected', 'selected');
         },
 
         can_batch_hold: function () {
-            return this.isAdmin && this.selected_pending_count > 0;
+            return this.isAdmin && this.selectedJobs.some(function (j) { return j.status === 'pending'; });
         },
 
         can_batch_release: function () {
-            return this.isAdmin && this.selected_held_count > 0;
+            return this.isAdmin && this.selectedJobs.some(function (j) { return j.status === 'held'; });
+        },
+
+        can_batch_cancel: function () {
+            return this.selectedJobs.some(function (j) {
+                return j.status === 'pending' || j.status === 'processing';
+            });
+        },
+
+        can_batch_retry: function () {
+            return this.selectedJobs.some(function (j) { return j.status === 'failed'; });
+        },
+
+        can_batch_delete: function () {
+            return this.isAdmin && this.selectedJobs.some(function (j) {
+                return j.status === 'completed' || j.status === 'failed' || j.status === 'cancelled';
+            });
         },
 
         can_hold_all_pending: function () {
-            return this.isAdmin && this.queue_stats && (this.queue_stats.pending || 0) > 0;
+            return this.isAdmin && this.queue_stats && (Number(this.queue_stats.pending) || 0) > 0;
         },
 
         can_release_all_held: function () {
-            return this.isAdmin && this.queue_stats && (this.queue_stats.held || 0) > 0;
+            return this.isAdmin && this.queue_stats && (Number(this.queue_stats.held) || 0) > 0;
         },
 
         can_hold_selected_job: function () {
@@ -232,92 +251,27 @@ Vue.component('vue-jobs-component', {
         },
 
         can_retry_selected_job: function () {
-            return this.selected_job && this.selected_job.status === 'failed';
+            return Boolean(this.selected_job && this.selected_job.status === 'failed');
         },
 
         can_cancel_selected_job: function () {
-            return this.selected_job &&
-                (this.selected_job.status === 'pending' || this.selected_job.status === 'processing');
+            return Boolean(this.selected_job &&
+                (this.selected_job.status === 'pending' || this.selected_job.status === 'processing'));
         },
 
         can_delete_selected_job: function () {
-            return this.isAdmin && this.selected_job &&
+            return Boolean(this.isAdmin && this.selected_job &&
                 (this.selected_job.status === 'completed' || this.selected_job.status === 'failed' ||
-                 this.selected_job.status === 'cancelled');
-        },
-
-        stale_filter_options: function () {
-            return [
-                { value: null, text: this.$t('all') || 'All' },
-                { value: true, text: this.$t('stale_jobs') || 'Stale only' }
-            ];
-        },
-
-        hasActiveFilters: function () {
-            return !!(this.filters.status || this.filters.job_type || this.filters.user_id
-                || this.filters.stale_only || this.filters.created_from || this.filters.created_to);
+                 this.selected_job.status === 'cancelled'));
         },
 
         hasDateFilter: function () {
-            return !!(this.filters.created_from || this.filters.created_to);
+            return Boolean(this.filters.created_from || this.filters.created_to);
         },
 
-        activeFilterChips: function () {
-            var vm = this;
-            var chips = [];
-
-            if (vm.filters.status) {
-                var statusOpt = vm.filterStatusOptions.find(function (option) {
-                    return option.value === vm.filters.status;
-                });
-                chips.push({
-                    key: 'status',
-                    label: (statusOpt && statusOpt.text) || vm.filters.status,
-                    color: vm.statusColor(vm.filters.status)
-                });
-            }
-
-            if (vm.filters.job_type) {
-                chips.push({
-                    key: 'job_type',
-                    label: vm.jobTypeLabel(vm.filters.job_type),
-                    color: 'primary'
-                });
-            }
-
-            if (vm.isAdmin && vm.filters.user_id) {
-                chips.push({
-                    key: 'user_id',
-                    label: vm.userLabel(vm.filters.user_id),
-                    color: 'info'
-                });
-            }
-
-            if (vm.isActiveTab && vm.filters.stale_only) {
-                chips.push({
-                    key: 'stale_only',
-                    label: vm.$t('stale_jobs') || 'Stale only',
-                    color: 'warning'
-                });
-            }
-
-            if (vm.filters.created_from) {
-                chips.push({
-                    key: 'created_from',
-                    label: (vm.$t('date_from') || 'From') + ' ' + vm.filters.created_from,
-                    color: 'grey'
-                });
-            }
-
-            if (vm.filters.created_to) {
-                chips.push({
-                    key: 'created_to',
-                    label: (vm.$t('date_to') || 'To') + ' ' + vm.filters.created_to,
-                    color: 'grey'
-                });
-            }
-
-            return chips;
+        hasActiveFilters: function () {
+            return Boolean(this.filters.status || this.filters.job_type || this.filters.user_id
+                || this.filters.stale_only || this.filters.created_from || this.filters.created_to);
         },
 
         assessmentUsageBanner: function () {
@@ -326,35 +280,36 @@ Vue.component('vue-jobs-component', {
             }
             var usage = this.assessment_usage;
             if (usage.unlimited || !usage.limit || usage.limit <= 0) {
-                return this.$t('assessment_monthly_unlimited');
+                return this.tr('assessment_monthly_unlimited', 'Monthly metadata assessment limit: unlimited.');
             }
-            return this.$t('assessment_monthly_usage', {
-                used: usage.used_this_month,
-                limit: usage.limit
-            });
+            if (this.$te && this.$te('assessment_monthly_usage')) {
+                return this.$t('assessment_monthly_usage', {
+                    used: usage.used_this_month,
+                    limit: usage.limit
+                });
+            }
+            return 'Metadata assessments used this month: ' + usage.used_this_month + ' / ' + usage.limit;
         },
 
         dashboardStatCards: function () {
             return [
-                { key: 'pending', label: this.$t('pending') || 'Pending', color: 'grey' },
-                { key: 'processing', label: this.$t('processing') || 'Processing', color: 'primary' },
-                { key: 'held', label: this.$t('held') || 'Held', color: 'deep-orange' },
-                { key: 'stale', label: this.$t('stale_jobs') || 'Stale', color: 'warning', value: this.stale_count }
+                { key: 'pending', label: this.tr('pending', 'Pending'), cls: '' },
+                { key: 'processing', label: this.tr('processing', 'Processing'), cls: 'is-info' },
+                { key: 'held', label: this.tr('held', 'Held'), cls: 'is-draft' },
+                { key: 'stale', label: this.tr('stale_jobs', 'Stale'), cls: 'is-error', value: this.stale_count }
             ];
         }
     },
 
-    watch: {
-        'pagination.page': function () {
-            this.loadJobs();
-        },
-        'pagination.itemsPerPage': function () {
-            this.pagination.page = 1;
-            this.loadJobs();
-        }
-    },
-
     methods: {
+        tr: function (key, fallback) {
+            if (this.$te && this.$te(key)) {
+                return this.$t(key);
+            }
+            var val = this.$t ? this.$t(key) : key;
+            return (val && val !== key) ? val : fallback;
+        },
+
         getHighlightUuid: function () {
             try {
                 var params = new URLSearchParams(window.location.search);
@@ -364,14 +319,16 @@ Vue.component('vue-jobs-component', {
             }
         },
 
-        loadJobs: function () {
+        loadJobs: function (silent) {
             var vm = this;
-            vm.loading = true;
-            vm.error_message = '';
+            if (!silent) {
+                vm.loading = true;
+                vm.error_message = '';
+            }
 
             var params = new URLSearchParams();
-            params.append('limit', vm.pagination.itemsPerPage);
-            params.append('offset', vm.current_offset);
+            params.append('limit', vm.per_page);
+            params.append('offset', vm.pageOffset);
 
             if (vm.filters.job_type) {
                 params.append('job_type', vm.filters.job_type);
@@ -416,25 +373,44 @@ Vue.component('vue-jobs-component', {
             .then(function (response) { return response.json(); })
             .then(function (data) {
                 if (data.status === 'success') {
-                    vm.jobs = data.jobs || [];
-                    vm.pagination.total = data.total != null ? data.total : vm.jobs.length;
+                    var rows = data.jobs || [];
+                    var total = data.total != null ? Number(data.total) : rows.length;
+                    vm.total = total;
+                    if (!rows.length && total > 0 && vm.page > 1) {
+                        vm.page = Math.max(1, Math.ceil(total / vm.per_page));
+                        vm.loadJobs(silent);
+                        return;
+                    }
+                    vm.jobs = rows;
                     vm.assessment_usage = data.assessment_usage || null;
                     if (data.stale_config) {
                         vm.stale_config = data.stale_config;
                     }
-                } else {
-                    vm.error_message = data.message || (vm.$t('error_loading_jobs') || 'Failed to load jobs');
+                    if (vm.selected_uuids.length) {
+                        var present = {};
+                        rows.forEach(function (r) { if (r.uuid) { present[r.uuid] = true; } });
+                        vm.selected_uuids = vm.selected_uuids.filter(function (u) { return Boolean(present[u]); });
+                    }
+                    vm.loaded_once = true;
+                } else if (!silent) {
+                    vm.error_message = data.message || vm.tr('error_loading_jobs', 'Failed to load jobs.');
                     vm.jobs = [];
-                    vm.pagination.total = 0;
+                    vm.total = 0;
+                    vm.loaded_once = true;
                 }
             })
             .catch(function () {
-                vm.error_message = vm.$t('error_loading_jobs') || 'Failed to load jobs';
-                vm.jobs = [];
-                vm.pagination.total = 0;
+                if (!silent) {
+                    vm.error_message = vm.tr('error_loading_jobs', 'Failed to load jobs.');
+                    vm.jobs = [];
+                    vm.total = 0;
+                    vm.loaded_once = true;
+                }
             })
             .finally(function () {
-                vm.loading = false;
+                if (!silent) {
+                    vm.loading = false;
+                }
             });
         },
 
@@ -456,7 +432,7 @@ Vue.component('vue-jobs-component', {
 
         loadUsers: function () {
             var vm = this;
-            fetch(CI.site_url + '/api/users', {
+            fetch((CI.site_url || '').replace(/\/?$/, '/') + 'api/users', {
                 method: 'GET',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 credentials: 'same-origin'
@@ -467,7 +443,7 @@ Vue.component('vue-jobs-component', {
                     vm.users = data.users.map(function (user) {
                         return {
                             value: user.id,
-                            text: user.username || user.email || ('User #' + user.id)
+                            text: user.display_name || user.username || ('User #' + user.id)
                         };
                     });
                 }
@@ -497,10 +473,10 @@ Vue.component('vue-jobs-component', {
 
             Promise.all(requests)
             .then(function (results) {
-                if (results[0].status === 'success') {
+                if (results[0] && results[0].status === 'success') {
                     vm.queue_stats = results[0].queue || null;
                     vm.stale_count = (results[0].stale && results[0].stale.count != null)
-                        ? results[0].stale.count
+                        ? Number(results[0].stale.count)
                         : 0;
                     if (results[0].stale_config) {
                         vm.stale_config = results[0].stale_config;
@@ -522,8 +498,58 @@ Vue.component('vue-jobs-component', {
             });
         },
 
+        setTab: function (tab) {
+            if (this.view_tab === tab) {
+                return;
+            }
+            this.view_tab = tab;
+            this.filters.status = null;
+            this.filters.stale_only = false;
+            this.clearSelection();
+            this.page = 1;
+            this.loadJobs();
+            if (this.isActiveTab) {
+                this.startPolling();
+            } else {
+                this.stopPolling();
+            }
+        },
+
+        setStatusFilter: function (value) {
+            this.filters.status = value;
+            if (value) {
+                this.filters.stale_only = false;
+            }
+            this.applyFilters();
+        },
+
+        setJobTypeFilter: function (value) {
+            this.filters.job_type = value;
+            this.applyFilters();
+        },
+
+        setUserFilter: function (value) {
+            this.filters.user_id = value;
+            this.applyFilters();
+        },
+
+        toggleStaleFilter: function () {
+            this.filters.stale_only = !this.filters.stale_only;
+            if (this.filters.stale_only) {
+                this.filters.status = null;
+            }
+            this.applyFilters();
+        },
+
+        clearDateFilter: function () {
+            this.filters.created_from = '';
+            this.filters.created_to = '';
+            this.applyFilters();
+        },
+
         applyFilters: function () {
-            this.pagination.page = 1;
+            this.page = 1;
+            this.clearSelection();
             this.loadJobs();
         },
 
@@ -532,49 +558,31 @@ Vue.component('vue-jobs-component', {
                 status: null,
                 job_type: null,
                 user_id: null,
-                stale_only: null,
-                created_from: null,
-                created_to: null
+                stale_only: false,
+                created_from: '',
+                created_to: ''
             };
-            this.pagination.page = 1;
-            this.loadJobs();
-        },
-
-        removeFilterChip: function (key) {
-            if (key === 'status') {
-                this.filters.status = null;
-            } else if (key === 'job_type') {
-                this.filters.job_type = null;
-            } else if (key === 'user_id') {
-                this.filters.user_id = null;
-            } else if (key === 'stale_only') {
-                this.filters.stale_only = null;
-            } else if (key === 'created_from') {
-                this.filters.created_from = null;
-            } else if (key === 'created_to') {
-                this.filters.created_to = null;
-            }
-            this.applyFilters();
-        },
-
-        onStaleFilterChange: function () {
-            if (this.filters.stale_only) {
-                this.filters.status = null;
-            }
-            this.applyFilters();
-        },
-
-        onViewTabChange: function () {
-            this.filters.status = null;
-            this.filters.stale_only = null;
+            this.page = 1;
             this.clearSelection();
-            this.pagination.page = 1;
             this.loadJobs();
-            if (this.isActiveTab) {
-                this.startPolling();
-            } else {
-                this.stopPolling();
+        },
+
+        prevPage: function () {
+            if (this.page <= 1 || this.loading) {
+                return;
             }
+            this.page -= 1;
+            this.clearSelection();
+            this.loadJobs();
+        },
+
+        nextPage: function () {
+            if (this.pageOffset + this.per_page >= this.total || this.loading) {
+                return;
+            }
+            this.page += 1;
+            this.clearSelection();
+            this.loadJobs();
         },
 
         refresh: function () {
@@ -600,40 +608,54 @@ Vue.component('vue-jobs-component', {
         },
 
         applyDashboardFilter: function (key) {
-            var vm = this;
-            var toggleOff = vm.isDashboardStatActive(key);
-            var switchTab = vm.view_tab !== 0;
-
-            if (switchTab) {
-                vm.view_tab = 0;
-            }
-
-            var apply = function () {
-                if (toggleOff && vm.view_tab === 0) {
-                    vm.filters.status = null;
-                    vm.filters.stale_only = null;
-                } else if (key === 'stale') {
-                    vm.filters.stale_only = true;
-                    vm.filters.status = null;
-                } else {
-                    vm.filters.status = key;
-                    vm.filters.stale_only = null;
-                }
-                vm.clearSelection();
-                vm.applyFilters();
-                vm.startPolling();
-            };
-
-            if (switchTab) {
-                vm.$nextTick(apply);
+            var toggleOff = this.isDashboardStatActive(key);
+            this.view_tab = 'active';
+            if (toggleOff) {
+                this.filters.status = null;
+                this.filters.stale_only = false;
+            } else if (key === 'stale') {
+                this.filters.stale_only = true;
+                this.filters.status = null;
             } else {
-                apply();
+                this.filters.status = key;
+                this.filters.stale_only = false;
+            }
+            this.clearSelection();
+            this.page = 1;
+            this.loadJobs();
+            this.startPolling();
+        },
+
+        isSelected: function (item) {
+            return Boolean(item && item.uuid && this.selected_uuids.indexOf(item.uuid) !== -1);
+        },
+
+        toggleSelect: function (item) {
+            if (!item || !item.uuid) {
+                return;
+            }
+            var idx = this.selected_uuids.indexOf(item.uuid);
+            if (idx === -1) {
+                this.selected_uuids.push(item.uuid);
+            } else {
+                this.selected_uuids.splice(idx, 1);
             }
         },
 
-        onRowClick: function (item, slot) {
-            var event = (slot && slot.nativeEvent) || window.event;
-            if (event && event.target && event.target.closest('.v-input--selection-controls, .v-data-table__checkbox, .v-simple-checkbox')) {
+        toggleSelectAll: function () {
+            if (this.allSelected) {
+                this.selected_uuids = [];
+            } else {
+                this.selected_uuids = this.jobs.map(function (j) { return j.uuid; }).filter(Boolean);
+            }
+        },
+
+        clearSelection: function () {
+            this.selected_uuids = [];
+        },
+
+        onRowClick: function (item, event) {
+            if (event && event.target && event.target.closest('input, button, a, .projects-col-check, .projects-col-actions')) {
                 return;
             }
             if (!item || !item.uuid) {
@@ -650,6 +672,7 @@ Vue.component('vue-jobs-component', {
             vm.loading_detail = true;
             vm.detail_dialog = true;
             vm.selected_job = null;
+            vm.copied_uuid = false;
 
             fetch(vm.apiBase + '/' + encodeURIComponent(uuid), {
                 method: 'GET',
@@ -661,12 +684,12 @@ Vue.component('vue-jobs-component', {
                 if (data.status === 'success') {
                     vm.selected_job = data.job;
                 } else {
-                    vm.error_message = data.message || (vm.$t('error_loading_job') || 'Failed to load job details');
+                    vm.error_message = data.message || vm.tr('error_loading_job', 'Failed to load job details.');
                     vm.detail_dialog = false;
                 }
             })
             .catch(function () {
-                vm.error_message = vm.$t('error_loading_job') || 'Failed to load job details';
+                vm.error_message = vm.tr('error_loading_job', 'Failed to load job details.');
                 vm.detail_dialog = false;
             })
             .finally(function () {
@@ -677,13 +700,23 @@ Vue.component('vue-jobs-component', {
         closeDetail: function () {
             this.detail_dialog = false;
             this.selected_job = null;
+            this.copied_uuid = false;
         },
 
         copyUuid: function (uuid) {
+            var vm = this;
             if (!uuid || !navigator.clipboard) {
                 return;
             }
-            navigator.clipboard.writeText(uuid);
+            navigator.clipboard.writeText(uuid).then(function () {
+                vm.copied_uuid = true;
+                if (vm.copy_timer) {
+                    clearTimeout(vm.copy_timer);
+                }
+                vm.copy_timer = setTimeout(function () {
+                    vm.copied_uuid = false;
+                }, 1500);
+            }).catch(function () {});
         },
 
         jobTypeLabel: function (jobType) {
@@ -699,28 +732,47 @@ Vue.component('vue-jobs-component', {
             return jobType.replace(/_/g, ' ');
         },
 
-        statusColor: function (status) {
-            var colors = {
-                pending: 'grey',
-                held: 'deep-orange',
-                processing: 'primary',
-                completed: 'success',
-                failed: 'error',
-                cancelled: 'blue-grey'
+        statusBadgeClass: function (status) {
+            var map = {
+                completed: 'is-default',
+                processing: 'is-info',
+                held: 'is-draft',
+                failed: 'is-error'
             };
-            return colors[status] || 'grey';
+            return map[status] || '';
         },
 
-        staleChipColor: function (item) {
-            if (!item || !item.is_stale) {
-                return 'warning';
+        formatStatus: function (status) {
+            if (!status) {
+                return '–';
             }
-            return item.stale_level === 'critical' ? 'error' : 'warning';
+            return this.tr(status, status.charAt(0).toUpperCase() + status.slice(1));
+        },
+
+        jobIcon: function (status) {
+            var map = {
+                completed: 'mdi-check-circle-outline',
+                failed: 'mdi-alert-circle-outline',
+                processing: 'mdi-progress-clock',
+                held: 'mdi-pause-circle-outline',
+                cancelled: 'mdi-cancel'
+            };
+            return map[status] || 'mdi-clock-outline';
         },
 
         formatDate: function (value) {
             if (!value) {
-                return '—';
+                return '–';
+            }
+            if (typeof moment !== 'undefined') {
+                return moment(value).format('YYYY-MM-DD HH:mm');
+            }
+            return value;
+        },
+
+        formatDateTitle: function (value) {
+            if (!value) {
+                return '';
             }
             if (typeof moment !== 'undefined') {
                 return moment(value).format('YYYY-MM-DD HH:mm:ss');
@@ -730,7 +782,7 @@ Vue.component('vue-jobs-component', {
 
         formatJson: function (value) {
             if (value === null || value === undefined || value === '') {
-                return '—';
+                return '–';
             }
             if (typeof value === 'string') {
                 return value;
@@ -744,7 +796,7 @@ Vue.component('vue-jobs-component', {
 
         userLabel: function (userId) {
             if (!userId) {
-                return '—';
+                return '–';
             }
             var match = this.users.find(function (u) {
                 return String(u.value) === String(userId);
@@ -752,30 +804,12 @@ Vue.component('vue-jobs-component', {
             return match ? match.text : ('#' + userId);
         },
 
-        payloadSummary: function (job) {
-            if (!job || !job.payload) {
-                return '';
-            }
-            var payload = job.payload;
-            var parts = [];
-            if (payload.project_id) {
-                parts.push('project ' + payload.project_id);
-            }
-            if (payload.indicator_value) {
-                parts.push('indicator ' + payload.indicator_value);
-            }
-            if (payload.file_id) {
-                parts.push('file ' + payload.file_id);
-            }
-            return parts.join(', ');
-        },
-
         startPolling: function () {
             var vm = this;
             vm.stopPolling();
             vm.poll_timer = setInterval(function () {
-                if (vm.isActiveTab && vm.has_active_jobs) {
-                    vm.loadJobs();
+                if (vm.isActiveTab && vm.has_active_jobs && !vm.action_loading) {
+                    vm.loadJobs(true);
                     vm.loadSummary();
                 }
             }, 8000);
@@ -805,113 +839,40 @@ Vue.component('vue-jobs-component', {
         },
 
         handleActionError: function (result, fallback) {
-            var msg = fallback || 'Request failed';
+            var msg = fallback || 'Request failed.';
             if (result && result.data && result.data.message) {
                 msg = result.data.message;
             }
+            this.notice_message = '';
             this.error_message = msg;
-            if (typeof EventBus !== 'undefined') {
-                EventBus.$emit('alert', { message: msg });
+        },
+
+        setNotice: function (message) {
+            this.error_message = '';
+            this.notice_message = message;
+        },
+
+        askConfirm: function (opts) {
+            if (typeof PageConfirm !== 'undefined') {
+                return PageConfirm.ask(opts);
             }
+            return Promise.resolve(window.confirm(opts.message));
         },
 
-        clearSelection: function () {
-            this.selected = [];
-        },
-
-        confirmAction: function (message, onConfirm) {
-            if (typeof EventBus === 'undefined') {
-                if (window.confirm(message)) {
-                    onConfirm(true);
-                }
-                return;
-            }
-            EventBus.$emit('confirm', {
-                message: message,
-                resolve: function (ok) {
-                    if (ok) {
-                        onConfirm(true);
-                    }
-                },
-                reject: function () {}
-            });
-        },
-
-        retryJob: function (uuid) {
+        runJobAction: function (url, body, onSuccess, failFallback) {
             var vm = this;
             vm.action_loading = true;
             vm.error_message = '';
-            vm.postJson(vm.apiBase + '/' + encodeURIComponent(uuid) + '/retry', {})
+            return vm.postJson(url, body || {})
                 .then(function (result) {
                     if (result.data && result.data.status === 'success') {
-                        vm.loadJobs();
-                        vm.loadSummary();
-                        if (result.data.job) {
-                            vm.selected_job = result.data.job;
-                        }
-                        if (typeof EventBus !== 'undefined') {
-                            EventBus.$emit('alert', { message: vm.$t('job_retry_created') || 'Retry job created' });
-                        }
+                        onSuccess(result.data);
                     } else {
-                        vm.handleActionError(result, vm.$t('job_retry_failed') || 'Retry failed');
+                        vm.handleActionError(result, failFallback);
                     }
                 })
                 .catch(function () {
-                    vm.handleActionError(null, vm.$t('job_retry_failed') || 'Retry failed');
-                })
-                .finally(function () {
-                    vm.action_loading = false;
-                });
-        },
-
-        cancelJob: function (uuid) {
-            var vm = this;
-            vm.action_loading = true;
-            vm.error_message = '';
-            vm.postJson(vm.apiBase + '/' + encodeURIComponent(uuid) + '/cancel', {})
-                .then(function (result) {
-                    if (result.data && result.data.status === 'success') {
-                        vm.loadJobs();
-                        vm.loadSummary();
-                        if (vm.detail_dialog && vm.selected_job && vm.selected_job.uuid === uuid) {
-                            vm.openJobDetail(uuid);
-                        }
-                        if (typeof EventBus !== 'undefined') {
-                            EventBus.$emit('alert', { message: vm.$t('job_cancelled') || 'Job cancelled' });
-                        }
-                    } else {
-                        vm.handleActionError(result, vm.$t('job_cancel_failed') || 'Cancel failed');
-                    }
-                })
-                .catch(function () {
-                    vm.handleActionError(null, vm.$t('job_cancel_failed') || 'Cancel failed');
-                })
-                .finally(function () {
-                    vm.action_loading = false;
-                });
-        },
-
-        deleteJob: function (uuid) {
-            var vm = this;
-            vm.action_loading = true;
-            vm.error_message = '';
-            vm.postJson(vm.apiBase + '/' + encodeURIComponent(uuid) + '/delete', {})
-                .then(function (result) {
-                    if (result.data && result.data.status === 'success') {
-                        vm.detail_dialog = false;
-                        vm.selected_job = null;
-                        vm.loadJobs();
-                        vm.loadSummary();
-                        vm.clearSelection();
-                        if (typeof EventBus !== 'undefined') {
-                            EventBus.$emit('alert', { message: vm.$t('job_deleted') || 'Job deleted' });
-                        }
-                    } else {
-                        vm.handleActionError(result, vm.$t('job_delete_failed') || 'Delete failed');
-                    }
-                })
-                .catch(function () {
-                    vm.handleActionError(null, vm.$t('job_delete_failed') || 'Delete failed');
+                    vm.handleActionError(null, failFallback);
                 })
                 .finally(function () {
                     vm.action_loading = false;
@@ -920,8 +881,25 @@ Vue.component('vue-jobs-component', {
 
         confirmRetryJob: function (uuid) {
             var vm = this;
-            vm.confirmAction(vm.$t('confirm_retry_job') || 'Retry this job?', function () {
-                vm.retryJob(uuid);
+            vm.askConfirm({
+                title: vm.tr('retry_job', 'Retry job'),
+                message: vm.tr('confirm_retry_job', 'Retry this job?'),
+                confirmLabel: vm.tr('retry', 'Retry')
+            }).then(function (ok) {
+                if (!ok) { return; }
+                vm.runJobAction(
+                    vm.apiBase + '/' + encodeURIComponent(uuid) + '/retry',
+                    {},
+                    function (data) {
+                        vm.loadJobs();
+                        vm.loadSummary();
+                        if (data.job) {
+                            vm.selected_job = data.job;
+                        }
+                        vm.setNotice(vm.tr('job_retry_created', 'Retry job created.'));
+                    },
+                    vm.tr('job_retry_failed', 'Retry failed.')
+                );
             });
         },
 
@@ -932,704 +910,640 @@ Vue.component('vue-jobs-component', {
                 job = vm.jobs.find(function (j) { return j.uuid === uuid; }) || null;
             }
             var message = (job && job.status === 'processing')
-                ? (vm.$t('confirm_cancel_processing_job') || 'Cancel this running job? It may take a moment to stop.')
-                : (vm.$t('confirm_cancel_job') || 'Cancel this pending job?');
-            vm.confirmAction(message, function () {
-                vm.cancelJob(uuid);
+                ? vm.tr('confirm_cancel_processing_job', 'Cancel this running job? It may take a moment to stop.')
+                : vm.tr('confirm_cancel_job', 'Cancel this pending job?');
+            vm.askConfirm({
+                title: vm.tr('cancel_job', 'Cancel job'),
+                message: message,
+                confirmLabel: vm.tr('cancel_job', 'Cancel job'),
+                danger: true
+            }).then(function (ok) {
+                if (!ok) { return; }
+                vm.runJobAction(
+                    vm.apiBase + '/' + encodeURIComponent(uuid) + '/cancel',
+                    {},
+                    function () {
+                        vm.loadJobs();
+                        vm.loadSummary();
+                        if (vm.detail_dialog && vm.selected_job && vm.selected_job.uuid === uuid) {
+                            vm.openJobDetail(uuid);
+                        }
+                        vm.setNotice(vm.tr('job_cancelled', 'Job cancelled.'));
+                    },
+                    vm.tr('job_cancel_failed', 'Cancel failed.')
+                );
             });
         },
 
         confirmDeleteJob: function (uuid) {
             var vm = this;
-            vm.confirmAction(vm.$t('confirm_delete_job') || 'Delete this job permanently?', function () {
-                vm.deleteJob(uuid);
-            });
-        },
-
-        holdJob: function (uuid) {
-            var vm = this;
-            vm.action_loading = true;
-            vm.error_message = '';
-            vm.postJson(vm.apiBase + '/' + encodeURIComponent(uuid) + '/hold', {})
-                .then(function (result) {
-                    if (result.data && result.data.status === 'success') {
+            vm.askConfirm({
+                title: vm.tr('delete_job', 'Delete job'),
+                message: vm.tr('confirm_delete_job', 'Delete this job permanently?'),
+                confirmLabel: vm.tr('delete', 'Delete'),
+                danger: true
+            }).then(function (ok) {
+                if (!ok) { return; }
+                vm.runJobAction(
+                    vm.apiBase + '/' + encodeURIComponent(uuid) + '/delete',
+                    {},
+                    function () {
+                        vm.closeDetail();
+                        vm.clearSelection();
                         vm.loadJobs();
                         vm.loadSummary();
-                        if (vm.detail_dialog && vm.selected_job) {
-                            vm.openJobDetail(vm.selected_job.uuid);
-                        }
-                        if (typeof EventBus !== 'undefined') {
-                            EventBus.$emit('alert', { message: vm.$t('job_held') || 'Job held' });
-                        }
-                    } else {
-                        vm.handleActionError(result, vm.$t('job_hold_failed') || 'Hold failed');
-                    }
-                })
-                .catch(function () {
-                    vm.handleActionError(null, vm.$t('job_hold_failed') || 'Hold failed');
-                })
-                .finally(function () {
-                    vm.action_loading = false;
-                });
-        },
-
-        releaseJob: function (uuid) {
-            var vm = this;
-            vm.action_loading = true;
-            vm.error_message = '';
-            vm.postJson(vm.apiBase + '/' + encodeURIComponent(uuid) + '/release', {})
-                .then(function (result) {
-                    if (result.data && result.data.status === 'success') {
-                        vm.loadJobs();
-                        vm.loadSummary();
-                        if (vm.detail_dialog && vm.selected_job) {
-                            vm.openJobDetail(vm.selected_job.uuid);
-                        }
-                        if (typeof EventBus !== 'undefined') {
-                            EventBus.$emit('alert', { message: vm.$t('job_released') || 'Job released' });
-                        }
-                    } else {
-                        vm.handleActionError(result, vm.$t('job_release_failed') || 'Release failed');
-                    }
-                })
-                .catch(function () {
-                    vm.handleActionError(null, vm.$t('job_release_failed') || 'Release failed');
-                })
-                .finally(function () {
-                    vm.action_loading = false;
-                });
-        },
-
-        holdAllPending: function () {
-            var vm = this;
-            vm.confirmAction(vm.$t('confirm_hold_all_pending') || 'Hold all pending jobs? They will not run until released.', function () {
-                vm.action_loading = true;
-                vm.error_message = '';
-                vm.postJson(vm.apiBase + '/hold_all', {})
-                    .then(function (result) {
-                        if (result.data && result.data.status === 'success') {
-                            var n = result.data.held_count != null ? result.data.held_count : 0;
-                            if (typeof EventBus !== 'undefined') {
-                                EventBus.$emit('alert', {
-                                    message: (vm.$t('jobs_held_count') || '{n} job(s) held').replace('{n}', n)
-                                });
-                            }
-                            vm.loadJobs();
-                            vm.loadSummary();
-                        } else {
-                            vm.handleActionError(result, vm.$t('job_hold_failed') || 'Hold failed');
-                        }
-                    })
-                    .catch(function () {
-                        vm.handleActionError(null, vm.$t('job_hold_failed') || 'Hold failed');
-                    })
-                    .finally(function () {
-                        vm.action_loading = false;
-                    });
-            });
-        },
-
-        releaseAllHeld: function () {
-            var vm = this;
-            vm.confirmAction(vm.$t('confirm_release_all_held') || 'Release all held jobs back to the pending queue?', function () {
-                vm.action_loading = true;
-                vm.error_message = '';
-                vm.postJson(vm.apiBase + '/release_all', {})
-                    .then(function (result) {
-                        if (result.data && result.data.status === 'success') {
-                            var n = result.data.released_count != null ? result.data.released_count : 0;
-                            if (typeof EventBus !== 'undefined') {
-                                EventBus.$emit('alert', {
-                                    message: (vm.$t('jobs_released_count') || '{n} job(s) released').replace('{n}', n)
-                                });
-                            }
-                            vm.loadJobs();
-                            vm.loadSummary();
-                        } else {
-                            vm.handleActionError(result, vm.$t('job_release_failed') || 'Release failed');
-                        }
-                    })
-                    .catch(function () {
-                        vm.handleActionError(null, vm.$t('job_release_failed') || 'Release failed');
-                    })
-                    .finally(function () {
-                        vm.action_loading = false;
-                    });
+                        vm.setNotice(vm.tr('job_deleted', 'Job deleted.'));
+                    },
+                    vm.tr('job_delete_failed', 'Delete failed.')
+                );
             });
         },
 
         confirmHoldJob: function (uuid) {
             var vm = this;
-            vm.confirmAction(vm.$t('confirm_hold_job') || 'Hold this pending job?', function () {
-                vm.holdJob(uuid);
+            vm.askConfirm({
+                title: vm.tr('hold_job', 'Hold job'),
+                message: vm.tr('confirm_hold_job', 'Hold this pending job?'),
+                confirmLabel: vm.tr('hold_job', 'Hold')
+            }).then(function (ok) {
+                if (!ok) { return; }
+                vm.runJobAction(
+                    vm.apiBase + '/' + encodeURIComponent(uuid) + '/hold',
+                    {},
+                    function () {
+                        vm.loadJobs();
+                        vm.loadSummary();
+                        if (vm.detail_dialog && vm.selected_job) {
+                            vm.openJobDetail(vm.selected_job.uuid);
+                        }
+                        vm.setNotice(vm.tr('job_held', 'Job held.'));
+                    },
+                    vm.tr('job_hold_failed', 'Hold failed.')
+                );
             });
         },
 
         confirmReleaseJob: function (uuid) {
             var vm = this;
-            vm.confirmAction(vm.$t('confirm_release_job') || 'Release this job back to the pending queue?', function () {
-                vm.releaseJob(uuid);
+            vm.askConfirm({
+                title: vm.tr('release_job', 'Release job'),
+                message: vm.tr('confirm_release_job', 'Release this job back to the pending queue?'),
+                confirmLabel: vm.tr('release_job', 'Release')
+            }).then(function (ok) {
+                if (!ok) { return; }
+                vm.runJobAction(
+                    vm.apiBase + '/' + encodeURIComponent(uuid) + '/release',
+                    {},
+                    function () {
+                        vm.loadJobs();
+                        vm.loadSummary();
+                        if (vm.detail_dialog && vm.selected_job) {
+                            vm.openJobDetail(vm.selected_job.uuid);
+                        }
+                        vm.setNotice(vm.tr('job_released', 'Job released.'));
+                    },
+                    vm.tr('job_release_failed', 'Release failed.')
+                );
+            });
+        },
+
+        holdAllPending: function () {
+            var vm = this;
+            vm.askConfirm({
+                title: vm.tr('hold_all_pending', 'Hold all pending'),
+                message: vm.tr('confirm_hold_all_pending', 'Hold all pending jobs? They will not run until released.'),
+                confirmLabel: vm.tr('hold_all_pending', 'Hold all pending')
+            }).then(function (ok) {
+                if (!ok) { return; }
+                vm.runJobAction(
+                    vm.apiBase + '/hold_all',
+                    {},
+                    function (data) {
+                        var n = data.held_count != null ? data.held_count : 0;
+                        vm.setNotice(vm.tr('jobs_held_count', '{n} job(s) held.').replace('{n}', n));
+                        vm.loadJobs();
+                        vm.loadSummary();
+                    },
+                    vm.tr('job_hold_failed', 'Hold failed.')
+                );
+            });
+        },
+
+        releaseAllHeld: function () {
+            var vm = this;
+            vm.askConfirm({
+                title: vm.tr('release_all_held', 'Release all held'),
+                message: vm.tr('confirm_release_all_held', 'Release all held jobs back to the pending queue?'),
+                confirmLabel: vm.tr('release_all_held', 'Release all held')
+            }).then(function (ok) {
+                if (!ok) { return; }
+                vm.runJobAction(
+                    vm.apiBase + '/release_all',
+                    {},
+                    function (data) {
+                        var n = data.released_count != null ? data.released_count : 0;
+                        vm.setNotice(vm.tr('jobs_released_count', '{n} job(s) released.').replace('{n}', n));
+                        vm.loadJobs();
+                        vm.loadSummary();
+                    },
+                    vm.tr('job_release_failed', 'Release failed.')
+                );
             });
         },
 
         batchAction: function (action) {
             var vm = this;
-            var uuids = vm.selected.map(function (j) { return j.uuid; }).filter(Boolean);
+            var uuids = vm.selectedJobs.map(function (j) { return j.uuid; }).filter(Boolean);
             if (!uuids.length) {
                 return;
             }
-
-            var confirmMsg = vm.$t('confirm_batch_' + action) || ('Proceed with ' + action + '?');
-            vm.confirmAction(confirmMsg, function () {
-                vm.action_loading = true;
-                vm.error_message = '';
-                vm.postJson(vm.apiBase + '/batch/' + action, { uuids: uuids })
-                    .then(function (result) {
-                        if (result.data && result.data.status === 'success') {
-                            var n = result.data.succeeded_count != null ? result.data.succeeded_count : 0;
-                            var skipped = result.data.skipped_count != null ? result.data.skipped_count : 0;
-                            var msg = (vm.$t('batch_action_done') || '{n} succeeded, {s} skipped')
-                                .replace('{n}', n)
-                                .replace('{s}', skipped);
-                            if (typeof EventBus !== 'undefined') {
-                                EventBus.$emit('alert', { message: msg });
-                            }
-                            vm.clearSelection();
-                            vm.loadJobs();
-                            vm.loadSummary();
-                            if (vm.detail_dialog && vm.selected_job) {
-                                vm.openJobDetail(vm.selected_job.uuid);
-                            }
-                        } else {
-                            vm.handleActionError(result, vm.$t('batch_action_failed') || 'Batch action failed');
+            var confirmMsg = vm.tr('confirm_batch_' + action, 'Proceed with ' + action + ' for the selected jobs?');
+            vm.askConfirm({
+                title: vm.tr('confirm', 'Confirm'),
+                message: confirmMsg,
+                confirmLabel: vm.tr(action, action.charAt(0).toUpperCase() + action.slice(1)),
+                danger: action === 'delete' || action === 'cancel'
+            }).then(function (ok) {
+                if (!ok) { return; }
+                vm.runJobAction(
+                    vm.apiBase + '/batch/' + action,
+                    { uuids: uuids },
+                    function (data) {
+                        var n = data.succeeded_count != null ? data.succeeded_count : 0;
+                        var skipped = data.skipped_count != null ? data.skipped_count : 0;
+                        var msg = vm.tr('batch_action_done', '{n} succeeded, {s} skipped.')
+                            .replace('{n}', n)
+                            .replace('{s}', skipped);
+                        vm.setNotice(msg);
+                        vm.clearSelection();
+                        vm.loadJobs();
+                        vm.loadSummary();
+                        if (vm.detail_dialog && vm.selected_job) {
+                            vm.openJobDetail(vm.selected_job.uuid);
                         }
-                    })
-                    .catch(function () {
-                        vm.handleActionError(null, vm.$t('batch_action_failed') || 'Batch action failed');
-                    })
-                    .finally(function () {
-                        vm.action_loading = false;
-                    });
+                    },
+                    vm.tr('batch_action_failed', 'Batch action failed.')
+                );
             });
         }
     },
 
     template: `
         <div class="jobs-page">
-            <div class="row">
-                <div class="sidebar col-md-3 col-sm-4">
-                    <div class="mr-4 mt-5">
-                        <v-expansion-panels v-model="filter_panel" multiple>
-                            <v-expansion-panel>
-                                <v-expansion-panel-header class="capitalize">
-                                    {{ $t('status') || 'Status' }}
-                                </v-expansion-panel-header>
-                                <v-expansion-panel-content>
-                                    <v-select
-                                        v-model="filters.status"
-                                        :items="status_options"
-                                        item-text="text"
-                                        item-value="value"
-                                        label=""
-                                        background-color="white"
-                                        dense
-                                        outlined
-                                        hide-details
-                                        clearable
-                                        class="jobs-filter-select mt-1"
-                                        @change="function() { if (filters.status) { filters.stale_only = null; } applyFilters(); }"
-                                    ></v-select>
-                                </v-expansion-panel-content>
-                            </v-expansion-panel>
-
-                            <v-expansion-panel>
-                                <v-expansion-panel-header class="capitalize">
-                                    {{ $t('job_type') || 'Job type' }}
-                                </v-expansion-panel-header>
-                                <v-expansion-panel-content>
-                                    <v-select
-                                        v-model="filters.job_type"
-                                        :items="job_types"
-                                        item-text="job_type"
-                                        item-value="job_type"
-                                        label=""
-                                        background-color="white"
-                                        dense
-                                        outlined
-                                        hide-details
-                                        clearable
-                                        class="jobs-filter-select mt-1"
-                                        @change="applyFilters"
-                                    >
-                                        <template v-slot:selection="{ item }">
-                                            {{ jobTypeLabel(item.job_type || item) }}
-                                        </template>
-                                        <template v-slot:item="{ item }">
-                                            {{ jobTypeLabel(item.job_type) }}
-                                        </template>
-                                    </v-select>
-                                </v-expansion-panel-content>
-                            </v-expansion-panel>
-
-                            <v-expansion-panel v-if="isAdmin">
-                                <v-expansion-panel-header class="capitalize">
-                                    {{ $t('user') || 'User' }}
-                                </v-expansion-panel-header>
-                                <v-expansion-panel-content>
-                                    <v-select
-                                        v-model="filters.user_id"
-                                        :items="users"
-                                        item-text="text"
-                                        item-value="value"
-                                        label=""
-                                        background-color="white"
-                                        dense
-                                        outlined
-                                        hide-details
-                                        clearable
-                                        class="jobs-filter-select mt-1"
-                                        @change="applyFilters"
-                                    ></v-select>
-                                </v-expansion-panel-content>
-                            </v-expansion-panel>
-
-                            <v-expansion-panel v-if="isActiveTab">
-                                <v-expansion-panel-header class="capitalize">
-                                    {{ $t('stale') || 'Stale' }}
-                                </v-expansion-panel-header>
-                                <v-expansion-panel-content>
-                                    <v-select
-                                        v-model="filters.stale_only"
-                                        :items="stale_filter_options"
-                                        item-text="text"
-                                        item-value="value"
-                                        label=""
-                                        background-color="white"
-                                        dense
-                                        outlined
-                                        hide-details
-                                        class="jobs-filter-select mt-1"
-                                        @change="onStaleFilterChange"
-                                    ></v-select>
-                                </v-expansion-panel-content>
-                            </v-expansion-panel>
-
-                            <v-expansion-panel>
-                                <v-expansion-panel-header class="capitalize">
-                                    {{ $t('date_range') || 'Date range' }}
-                                </v-expansion-panel-header>
-                                <v-expansion-panel-content>
-                                    <v-text-field
-                                        v-model="filters.created_from"
-                                        :label="$t('date_from') || 'From'"
-                                        type="date"
-                                        background-color="white"
-                                        dense
-                                        outlined
-                                        hide-details
-                                        clearable
-                                        class="jobs-filter-select mt-1"
-                                        @change="applyFilters"
-                                    ></v-text-field>
-                                    <v-text-field
-                                        v-model="filters.created_to"
-                                        :label="$t('date_to') || 'To'"
-                                        type="date"
-                                        background-color="white"
-                                        dense
-                                        outlined
-                                        hide-details
-                                        clearable
-                                        class="jobs-filter-select mt-1"
-                                        @change="applyFilters"
-                                    ></v-text-field>
-                                </v-expansion-panel-content>
-                            </v-expansion-panel>
-                        </v-expansion-panels>
-
-                        <v-btn
-                            small
-                            outlined
-                            color="primary"
-                            block
-                            class="mt-3 jobs-clear-filters-btn"
-                            :disabled="!hasActiveFilters"
-                            @click="clearFilters"
-                        >
-                            <v-icon left small>mdi-filter-off-outline</v-icon>
-                            {{ $t('clear_filters') || 'Clear filters' }}
-                        </v-btn>
-                    </div>
+            <div class="projects-head justify-space-between">
+                <div class="d-flex align-center flex-wrap" style="gap: 10px;">
+                    <h1 class="projects-title">{{ pageTitle }}</h1>
+                    <span v-if="workerIsRunning" class="templates-badge is-default">
+                        <span class="jobs-worker-dot"></span>
+                        {{ tr('worker_running_short', 'Worker running') }}
+                    </span>
                 </div>
-
-                <div class="col-md-9 col-sm-8">
-                    <div class="mt-5 mb-5">
-                        <div class="d-flex">
-                            <div class="flex-grow-1 flex-shrink-0 mr-auto">
-                                <h3 class="mt-3">{{ pageTitle }}</h3>
-                            </div>
-                            <div>
-                                <v-btn small outlined color="primary" :loading="loading" @click="refresh">
-                                    <v-icon left small>mdi-refresh</v-icon>
-                                    {{ $t('refresh') || 'Refresh' }}
-                                </v-btn>
-                            </div>
-                        </div>
-                    </div>
-
-                    <v-alert
-                        v-if="isAdmin && worker_banner"
-                        dense
+                <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                    <v-btn
+                        v-if="can_hold_all_pending"
+                        class="page-btn"
+                        small
                         outlined
-                        :type="worker_banner.color"
-                        class="mb-4"
+                        :disabled="action_loading"
+                        @click="holdAllPending"
                     >
-                        {{ worker_banner.text }}
-                    </v-alert>
-
-                    <v-alert
-                        v-if="assessmentUsageBanner"
-                        dense
+                        <v-icon left small>mdi-pause-circle-outline</v-icon>
+                        {{ tr('hold_all_pending', 'Hold all pending') }}
+                    </v-btn>
+                    <v-btn
+                        v-if="can_release_all_held"
+                        class="page-btn"
+                        small
                         outlined
-                        type="info"
-                        class="mb-4"
+                        :disabled="action_loading"
+                        @click="releaseAllHeld"
                     >
-                        {{ assessmentUsageBanner }}
-                    </v-alert>
-
-                    <v-row v-if="isAdmin && queue_stats" class="mb-2">
-                        <v-col cols="12" class="d-flex flex-wrap" style="gap: 8px;">
-                            <v-btn
-                                v-if="can_hold_all_pending"
-                                small
-                                outlined
-                                color="deep-orange"
-                                :loading="action_loading"
-                                @click="holdAllPending"
-                            >
-                                {{ $t('hold_all_pending') || 'Hold all pending' }}
-                            </v-btn>
-                            <v-btn
-                                v-if="can_release_all_held"
-                                small
-                                outlined
-                                color="primary"
-                                :loading="action_loading"
-                                @click="releaseAllHeld"
-                            >
-                                {{ $t('release_all_held') || 'Release all held' }}
-                            </v-btn>
-                        </v-col>
-                    </v-row>
-
-                    <v-row v-if="isAdmin && queue_stats" class="mb-4">
-                        <v-col cols="6" sm="3" v-for="item in dashboardStatCards" :key="item.key">
-                            <v-card
-                                outlined
-                                class="jobs-stat-card"
-                                :class="{ 'jobs-stat-card--active': isDashboardStatActive(item.key) }"
-                                @click="applyDashboardFilter(item.key)"
-                            >
-                                <v-card-text class="py-3 text-center">
-                                    <div class="text-caption grey--text">{{ item.label }}</div>
-                                    <div class="text-h5 font-weight-bold" :class="item.color + '--text'">
-                                        {{ dashboardStatCount(item) }}
-                                    </div>
-                                </v-card-text>
-                            </v-card>
-                        </v-col>
-                    </v-row>
-
-                    <div
-                        v-if="selected.length > 0"
-                        class="mb-3 p-2 d-flex align-center flex-wrap grey lighten-4 rounded"
-                        style="gap: 8px;"
+                        <v-icon left small>mdi-play-circle-outline</v-icon>
+                        {{ tr('release_all_held', 'Release all held') }}
+                    </v-btn>
+                    <v-btn
+                        class="page-btn"
+                        small
+                        outlined
+                        :loading="loading"
+                        @click="refresh"
                     >
-                        <span class="text-body-2 font-weight-medium">{{ selected.length }} {{ $t('selected') || 'selected' }}</span>
-                        <v-spacer></v-spacer>
-                        <v-btn
-                            v-if="can_batch_hold"
-                            small
-                            outlined
-                            color="deep-orange"
-                            :loading="action_loading"
-                            @click="batchAction('hold')"
-                        >
-                            {{ $t('hold_selected') || 'Hold pending' }}
-                        </v-btn>
-                        <v-btn
-                            v-if="can_batch_release"
-                            small
-                            outlined
-                            color="primary"
-                            :loading="action_loading"
-                            @click="batchAction('release')"
-                        >
-                            {{ $t('release_selected') || 'Release held' }}
-                        </v-btn>
-                        <v-btn
-                            v-if="can_batch_cancel"
-                            small
-                            outlined
-                            color="warning"
-                            :loading="action_loading"
-                            @click="batchAction('cancel')"
-                        >
-                            {{ $t('cancel_selected') || 'Cancel selected' }}
-                        </v-btn>
-                        <v-btn
-                            v-if="can_batch_retry"
-                            small
-                            outlined
-                            color="primary"
-                            :loading="action_loading"
-                            @click="batchAction('retry')"
-                        >
-                            {{ $t('retry_selected') || 'Retry failed' }}
-                        </v-btn>
-                        <v-btn
-                            v-if="can_batch_delete"
-                            small
-                            outlined
-                            color="error"
-                            :loading="action_loading"
-                            @click="batchAction('delete')"
-                        >
-                            {{ $t('delete_selected') || 'Delete' }}
-                        </v-btn>
-                        <v-btn small text @click="clearSelection">{{ $t('clear') || 'Clear' }}</v-btn>
-                    </div>
-
-                    <div v-if="hasActiveFilters" class="mt-3 mb-3">
-                        <v-chip
-                            v-for="chip in activeFilterChips"
-                            :key="chip.key"
-                            small
-                            close
-                            :color="chip.color"
-                            class="mr-1 mb-1"
-                            @click:close="removeFilterChip(chip.key)"
-                        >
-                            {{ chip.label }}
-                        </v-chip>
-                    </div>
-
-                    <div class="mt-5 p-3 border text-danger" v-if="error_message">
-                        <div><strong>{{ $t('error') || 'Error' }}:</strong> {{ error_message }}</div>
-                    </div>
-
-                    <div class="bg-white shadow rounded p-3 pt-1 mt-2">
-                        <v-tabs v-model="view_tab" class="mb-2" @change="onViewTabChange">
-                            <v-tab>{{ $t('jobs_tab_active') || 'Active' }}</v-tab>
-                            <v-tab>{{ $t('jobs_tab_history') || 'History' }}</v-tab>
-                        </v-tabs>
-
-                        <div v-if="loading && jobs.length === 0" class="mt-3 mb-3 p-3 text-center">
-                            <v-progress-circular indeterminate color="primary" class="mr-2"></v-progress-circular>
-                            <span>{{ $t('loading') || 'Loading...' }}</span>
-                        </div>
-
-                        <div
-                            v-else-if="!loading && jobs.length === 0"
-                            class="mt-5 mb-3 p-3 border text-center text-muted"
-                        >
-                            {{ emptyJobsMessage }}
-                        </div>
-
-                        <v-data-table
-                            v-else
-                            v-model="selected"
-                            :headers="table_headers"
-                            :items="jobs"
-                            :server-items-length="pagination.total"
-                            :page.sync="pagination.page"
-                            :items-per-page.sync="pagination.itemsPerPage"
-                            :loading="loading || action_loading"
-                            :footer-props="{ 'items-per-page-options': [10, 25, 50, 100] }"
-                            item-key="uuid"
-                            show-select
-                            dense
-                            class="jobs-table table-jobs elevation-0"
-                            @click:row="onRowClick"
-                        >
-                        <template v-slot:item.status="{ item }">
-                            <div class="d-flex align-center flex-wrap" style="gap: 4px;">
-                                <v-chip x-small :color="statusColor(item.status)" dark>{{ item.status }}</v-chip>
-                                <v-chip
-                                    v-if="item.is_stale"
-                                    x-small
-                                    outlined
-                                    :color="staleChipColor(item)"
-                                >
-                                    {{ $t('stale') || 'Stale' }}
-                                </v-chip>
-                            </div>
-                        </template>
-                        <template v-slot:item.job_type="{ item }">
-                            {{ jobTypeLabel(item.job_type) }}
-                        </template>
-                        <template v-slot:item.uuid="{ item }">
-                            <span class="jobs-cell-uuid" :title="item.uuid">
-                                {{ item.uuid }}
-                            </span>
-                        </template>
-                        <template v-slot:item.user_id="{ item }">
-                            {{ userLabel(item.user_id) }}
-                        </template>
-                        <template v-slot:item.created_at="{ item }">
-                            {{ formatDate(item.created_at) }}
-                        </template>
-                        <template v-slot:item.attempts="{ item }">
-                            {{ item.attempts }} / {{ item.max_attempts }}
-                        </template>
-                        <template v-slot:item.actions="{ item }">
-                            <v-btn
-                                v-if="item.status === 'pending' || item.status === 'processing'"
-                                icon
-                                x-small
-                                color="warning"
-                                :title="$t('cancel_job') || 'Cancel'"
-                                :disabled="action_loading"
-                                @click.stop="confirmCancelJob(item.uuid)"
-                            >
-                                <v-icon small>mdi-cancel</v-icon>
-                            </v-btn>
-                            <v-btn icon x-small @click.stop="openJobDetail(item.uuid)">
-                                <v-icon small>mdi-eye</v-icon>
-                            </v-btn>
-                        </template>
-                        </v-data-table>
-                    </div>
+                        <v-icon left small>mdi-refresh</v-icon>
+                        {{ tr('refresh', 'Refresh') }}
+                    </v-btn>
                 </div>
             </div>
 
-            <v-dialog v-model="detail_dialog" max-width="900" scrollable @input="function(v) { if (!v) closeDetail(); }">
-                <v-card>
-                    <v-card-title class="d-flex align-center justify-space-between">
-                        <span>{{ $t('job_details') || 'Job details' }}</span>
-                        <v-btn icon small @click="closeDetail"><v-icon>mdi-close</v-icon></v-btn>
-                    </v-card-title>
-                    <v-divider></v-divider>
-                    <v-card-text style="max-height: 70vh;">
-                        <div v-if="loading_detail" class="text-center py-8">
-                            <v-progress-circular indeterminate color="primary"></v-progress-circular>
+            <div v-if="workerAlert" class="schemas-note mb-3" :class="workerAlert.cls" role="alert">
+                <v-icon small>{{ workerAlert.icon }}</v-icon>
+                <span>{{ workerAlert.text }}</span>
+            </div>
+
+            <div v-if="assessmentUsageBanner" class="schemas-note is-info mb-3" role="status">
+                <v-icon small>mdi-information-outline</v-icon>
+                <span>{{ assessmentUsageBanner }}</span>
+            </div>
+
+            <div v-if="notice_message" class="schemas-note is-info mb-3 d-flex align-center justify-space-between" role="status">
+                <span>{{ notice_message }}</span>
+                <v-btn icon x-small @click="notice_message = ''" :aria-label="tr('close', 'Close')">
+                    <v-icon small>mdi-close</v-icon>
+                </v-btn>
+            </div>
+
+            <div v-if="error_message" class="schemas-note is-error mb-3 d-flex align-center justify-space-between" role="alert">
+                <span>{{ error_message }}</span>
+                <v-btn icon x-small @click="error_message = ''" :aria-label="tr('close', 'Close')">
+                    <v-icon small>mdi-close</v-icon>
+                </v-btn>
+            </div>
+
+            <div v-if="isAdmin && queue_stats" class="jobs-stats-grid">
+                <button
+                    v-for="item in dashboardStatCards"
+                    :key="item.key"
+                    type="button"
+                    class="jobs-stat-card"
+                    :class="{ 'is-active': isDashboardStatActive(item.key) }"
+                    :aria-pressed="isDashboardStatActive(item.key) ? 'true' : 'false'"
+                    @click="applyDashboardFilter(item.key)"
+                >
+                    <span class="jobs-stat-label">{{ item.label }}</span>
+                    <span class="jobs-stat-value" :class="item.cls">{{ dashboardStatCount(item).toLocaleString() }}</span>
+                </button>
+            </div>
+
+            <div class="projects-tabs" role="tablist">
+                <button
+                    type="button"
+                    role="tab"
+                    class="projects-tab d-inline-flex align-center"
+                    :class="{ 'is-on': isActiveTab }"
+                    :aria-selected="isActiveTab ? 'true' : 'false'"
+                    @click="setTab('active')"
+                >
+                    <v-icon small class="mr-1" :color="isActiveTab ? 'primary' : ''">mdi-clock-outline</v-icon>
+                    <span>{{ tr('jobs_tab_active', 'Active') }}</span>
+                    <span v-if="activeCount !== null" class="page-group-count ml-2">{{ activeCount.toLocaleString() }}</span>
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    class="projects-tab d-inline-flex align-center"
+                    :class="{ 'is-on': !isActiveTab }"
+                    :aria-selected="!isActiveTab ? 'true' : 'false'"
+                    @click="setTab('history')"
+                >
+                    <v-icon small class="mr-1" :color="!isActiveTab ? 'primary' : ''">mdi-history</v-icon>
+                    <span>{{ tr('jobs_tab_history', 'History') }}</span>
+                    <span v-if="historyCount !== null" class="page-group-count ml-2">{{ historyCount.toLocaleString() }}</span>
+                </button>
+            </div>
+
+            <div class="projects-toolbar">
+                <v-menu offset-y nudge-bottom="4">
+                    <template v-slot:activator="{ on, attrs }">
+                        <button type="button" class="projects-filter" :class="{ 'is-on': Boolean(filters.status) }" v-bind="attrs" v-on="on">
+                            <span>{{ statusFilterLabel }}</span>
+                            <v-icon small>mdi-chevron-down</v-icon>
+                        </button>
+                    </template>
+                    <v-list dense class="datafiles-menu">
+                        <v-list-item v-for="opt in filterStatusOptions" :key="String(opt.value)" @click="setStatusFilter(opt.value)">
+                            <v-list-item-title>{{ opt.text }}</v-list-item-title>
+                            <v-icon v-if="filters.status === opt.value" small color="primary" class="ml-3">mdi-check</v-icon>
+                        </v-list-item>
+                    </v-list>
+                </v-menu>
+
+                <v-menu offset-y nudge-bottom="4" max-height="320">
+                    <template v-slot:activator="{ on, attrs }">
+                        <button type="button" class="projects-filter" :class="{ 'is-on': Boolean(filters.job_type) }" v-bind="attrs" v-on="on">
+                            <span>{{ jobTypeFilterLabel }}</span>
+                            <v-icon small>mdi-chevron-down</v-icon>
+                        </button>
+                    </template>
+                    <v-list dense class="datafiles-menu">
+                        <v-list-item @click="setJobTypeFilter(null)">
+                            <v-list-item-title>{{ tr('all', 'All') }}</v-list-item-title>
+                            <v-icon v-if="!filters.job_type" small color="primary" class="ml-3">mdi-check</v-icon>
+                        </v-list-item>
+                        <v-list-item v-for="jt in job_types" :key="jt.job_type" @click="setJobTypeFilter(jt.job_type)">
+                            <v-list-item-title>{{ jobTypeLabel(jt.job_type) }}</v-list-item-title>
+                            <v-icon v-if="filters.job_type === jt.job_type" small color="primary" class="ml-3">mdi-check</v-icon>
+                        </v-list-item>
+                    </v-list>
+                </v-menu>
+
+                <v-menu v-if="isAdmin" offset-y nudge-bottom="4" max-height="320">
+                    <template v-slot:activator="{ on, attrs }">
+                        <button type="button" class="projects-filter" :class="{ 'is-on': Boolean(filters.user_id) }" v-bind="attrs" v-on="on">
+                            <span>{{ userFilterLabel }}</span>
+                            <v-icon small>mdi-chevron-down</v-icon>
+                        </button>
+                    </template>
+                    <v-list dense class="datafiles-menu">
+                        <v-list-item @click="setUserFilter(null)">
+                            <v-list-item-title>{{ tr('all', 'All') }}</v-list-item-title>
+                            <v-icon v-if="!filters.user_id" small color="primary" class="ml-3">mdi-check</v-icon>
+                        </v-list-item>
+                        <v-list-item v-for="u in users" :key="u.value" @click="setUserFilter(u.value)">
+                            <v-list-item-title>{{ u.text }}</v-list-item-title>
+                            <v-icon v-if="String(filters.user_id) === String(u.value)" small color="primary" class="ml-3">mdi-check</v-icon>
+                        </v-list-item>
+                    </v-list>
+                </v-menu>
+
+                <v-menu v-model="date_menu" offset-y nudge-bottom="4" :close-on-content-click="false">
+                    <template v-slot:activator="{ on, attrs }">
+                        <button type="button" class="projects-filter" :class="{ 'is-on': hasDateFilter }" v-bind="attrs" v-on="on">
+                            <span>{{ dateFilterLabel }}</span>
+                            <v-icon small>mdi-chevron-down</v-icon>
+                        </button>
+                    </template>
+                    <div class="jobs-date-panel">
+                        <div class="jobs-date-field">
+                            <label for="jobs-date-from">{{ tr('date_from', 'From') }}</label>
+                            <input id="jobs-date-from" type="date" v-model="filters.created_from" @change="applyFilters">
                         </div>
-                        <div v-else-if="selected_job">
-                            <v-row dense class="mb-3">
-                                <v-col cols="12" sm="6">
-                                    <div class="text-caption grey--text">UUID</div>
-                                    <div class="d-flex align-center">
-                                        <code class="mr-2">{{ selected_job.uuid }}</code>
-                                        <v-btn x-small icon @click="copyUuid(selected_job.uuid)">
-                                            <v-icon x-small>mdi-content-copy</v-icon>
+                        <div class="jobs-date-field">
+                            <label for="jobs-date-to">{{ tr('date_to', 'To') }}</label>
+                            <input id="jobs-date-to" type="date" v-model="filters.created_to" @change="applyFilters">
+                        </div>
+                        <div class="d-flex justify-space-between align-center">
+                            <button v-if="hasDateFilter" type="button" class="projects-link" @click="clearDateFilter">{{ tr('clear', 'Clear') }}</button>
+                            <span v-else></span>
+                            <button type="button" class="projects-link" @click="date_menu = false">{{ tr('close', 'Close') }}</button>
+                        </div>
+                    </div>
+                </v-menu>
+
+                <button
+                    v-if="isActiveTab"
+                    type="button"
+                    class="projects-filter"
+                    :class="{ 'is-on': filters.stale_only }"
+                    :aria-pressed="filters.stale_only ? 'true' : 'false'"
+                    @click="toggleStaleFilter"
+                >
+                    <span>{{ tr('stale_jobs', 'Stale only') }}</span>
+                </button>
+
+                <button v-if="hasActiveFilters" type="button" class="projects-link" @click="clearFilters">
+                    {{ tr('clear_filters', 'Clear filters') }}
+                </button>
+
+                <v-spacer></v-spacer>
+                <span v-if="loaded_once" class="projects-count">{{ total.toLocaleString() }}</span>
+            </div>
+
+            <div v-if="loading && !loaded_once" class="page-card templates-state">
+                <v-progress-circular indeterminate color="primary" size="28" width="3"></v-progress-circular>
+            </div>
+
+            <div v-else-if="!jobs.length" class="page-card templates-state page-empty-state">
+                <v-icon size="40">{{ isActiveTab ? 'mdi-clock-outline' : 'mdi-history' }}</v-icon>
+                <div>{{ emptyJobsMessage }}</div>
+                <button v-if="hasActiveFilters" type="button" class="projects-link" @click="clearFilters">
+                    {{ tr('clear_filters', 'Clear filters') }}
+                </button>
+            </div>
+
+            <v-card v-else class="page-card projects-card">
+                <v-progress-linear v-if="loading || action_loading" indeterminate height="2" color="primary"></v-progress-linear>
+                <div class="projects-table-wrap" :class="{ 'is-updating': loading }">
+                    <table class="table page-table projects-table codelists-table">
+                        <thead>
+                            <tr>
+                                <th class="projects-col-check">
+                                    <input
+                                        type="checkbox"
+                                        :checked="allSelected"
+                                        :indeterminate.prop="someSelected"
+                                        :disabled="!jobs.length || action_loading"
+                                        :aria-label="tr('select_all', 'Select all')"
+                                        @change="toggleSelectAll"
+                                    >
+                                </th>
+                                <th>
+                                    <div v-if="selectedJobs.length" class="projects-batch">
+                                        <span class="projects-batch-count" aria-live="polite">{{ selectedLabel }}</span>
+                                        <button v-if="can_batch_hold" type="button" class="projects-batch-button" :disabled="action_loading" @click="batchAction('hold')">
+                                            {{ tr('hold_selected', 'Hold pending') }}
+                                        </button>
+                                        <button v-if="can_batch_release" type="button" class="projects-batch-button" :disabled="action_loading" @click="batchAction('release')">
+                                            {{ tr('release_selected', 'Release held') }}
+                                        </button>
+                                        <button v-if="can_batch_cancel" type="button" class="projects-batch-button codelists-batch-danger" :disabled="action_loading" @click="batchAction('cancel')">
+                                            {{ tr('cancel_selected', 'Cancel selected') }}
+                                        </button>
+                                        <button v-if="can_batch_retry" type="button" class="projects-batch-button" :disabled="action_loading" @click="batchAction('retry')">
+                                            {{ tr('retry_selected', 'Retry failed') }}
+                                        </button>
+                                        <button v-if="can_batch_delete" type="button" class="projects-batch-button codelists-batch-danger" :disabled="action_loading" @click="batchAction('delete')">
+                                            {{ tr('delete_selected', 'Delete') }}
+                                        </button>
+                                        <button type="button" class="projects-link" :disabled="action_loading" @click="clearSelection">
+                                            {{ tr('clear', 'Clear') }}
+                                        </button>
+                                    </div>
+                                    <span v-else>{{ tr('type', 'Job') }}</span>
+                                </th>
+                                <th class="codelists-col-status jobs-col-status">{{ tr('status', 'Status') }}</th>
+                                <th v-if="isAdmin" class="codelists-col-agency">{{ tr('user', 'User') }}</th>
+                                <th class="jobs-col-attempts">{{ tr('attempts', 'Attempts') }}</th>
+                                <th class="codelists-col-date">{{ tr('created', 'Created') }}</th>
+                                <th class="projects-col-actions"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr
+                                v-for="item in jobs"
+                                :key="item.uuid"
+                                class="jobs-row-clickable"
+                                :class="{ 'is-selected': isSelected(item) }"
+                                @click="onRowClick(item, $event)"
+                            >
+                                <td class="projects-col-check">
+                                    <input
+                                        type="checkbox"
+                                        :checked="isSelected(item)"
+                                        :disabled="action_loading"
+                                        :aria-label="jobTypeLabel(item.job_type) + ' ' + item.uuid"
+                                        @change="toggleSelect(item)"
+                                    >
+                                </td>
+                                <td>
+                                    <div class="projects-item">
+                                        <div class="projects-thumb codelists-thumb" aria-hidden="true">
+                                            <v-icon size="18" :color="item.status === 'processing' ? 'primary' : (item.status === 'failed' ? 'error' : 'grey')">
+                                                {{ jobIcon(item.status) }}
+                                            </v-icon>
+                                        </div>
+                                        <div class="projects-item-body">
+                                            <div class="projects-item-title">{{ jobTypeLabel(item.job_type) }}</div>
+                                            <div class="projects-item-sub">
+                                                <span class="codelists-mono" :title="item.uuid">{{ item.uuid }}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="codelists-col-status jobs-col-status">
+                                    <div class="d-flex align-center flex-wrap" style="gap: 4px;">
+                                        <span class="templates-badge" :class="statusBadgeClass(item.status)">{{ formatStatus(item.status) }}</span>
+                                        <span
+                                            v-if="item.is_stale"
+                                            class="templates-badge"
+                                            :class="item.stale_level === 'critical' ? 'is-error' : 'is-draft'"
+                                            :title="item.stale_reason || ''"
+                                        >
+                                            {{ tr('stale', 'Stale') }}
+                                        </span>
+                                    </div>
+                                </td>
+                                <td v-if="isAdmin" class="codelists-col-agency">
+                                    <span class="codelists-muted issues-user-name" :title="userLabel(item.user_id)">{{ userLabel(item.user_id) }}</span>
+                                </td>
+                                <td class="jobs-col-attempts">{{ item.attempts }} / {{ item.max_attempts }}</td>
+                                <td class="codelists-col-date" :title="formatDateTitle(item.created_at)">
+                                    {{ formatDate(item.created_at) }}
+                                </td>
+                                <td class="projects-col-actions">
+                                    <div class="d-inline-flex align-center" style="gap: 2px;">
+                                        <v-btn
+                                            v-if="item.status === 'pending' || item.status === 'processing'"
+                                            icon
+                                            small
+                                            :title="tr('cancel_job', 'Cancel')"
+                                            :aria-label="tr('cancel_job', 'Cancel')"
+                                            :disabled="action_loading"
+                                            @click.stop="confirmCancelJob(item.uuid)"
+                                        >
+                                            <v-icon small>mdi-cancel</v-icon>
+                                        </v-btn>
+                                        <v-btn
+                                            icon
+                                            small
+                                            :title="tr('job_details', 'Job details')"
+                                            :aria-label="tr('job_details', 'Job details')"
+                                            @click.stop="openJobDetail(item.uuid)"
+                                        >
+                                            <v-icon small>mdi-chevron-right</v-icon>
                                         </v-btn>
                                     </div>
-                                </v-col>
-                                <v-col cols="6" sm="3">
-                                    <div class="text-caption grey--text">{{ $t('status') || 'Status' }}</div>
-                                    <v-chip x-small :color="statusColor(selected_job.status)" dark>{{ selected_job.status }}</v-chip>
-                                </v-col>
-                                <v-col cols="6" sm="3">
-                                    <div class="text-caption grey--text">{{ $t('type') || 'Type' }}</div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div v-if="total > per_page || page > 1" class="codelists-pager">
+                    <span class="projects-count">
+                        {{ (pageOffset + 1).toLocaleString() }}–{{ Math.min(pageOffset + per_page, total).toLocaleString() }} of {{ total.toLocaleString() }}
+                    </span>
+                    <div class="d-flex align-center" style="gap: 4px;">
+                        <v-btn icon small class="page-btn" :disabled="page <= 1 || loading" @click="prevPage" aria-label="Previous page">
+                            <v-icon small>mdi-chevron-left</v-icon>
+                        </v-btn>
+                        <v-btn icon small class="page-btn" :disabled="pageOffset + per_page >= total || loading" @click="nextPage" aria-label="Next page">
+                            <v-icon small>mdi-chevron-right</v-icon>
+                        </v-btn>
+                    </div>
+                </div>
+            </v-card>
+
+            <v-dialog v-model="detail_dialog" max-width="860" scrollable content-class="page-dialog" @input="function (v) { if (!v) { closeDetail(); } }">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{ tr('job_details', 'Job details') }}</h2>
+                        <v-btn icon small @click="closeDetail" :aria-label="tr('close', 'Close')">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+
+                    <div class="page-dialog-body" style="max-height: 70vh;">
+                        <div v-if="loading_detail" class="text-center py-8">
+                            <v-progress-circular indeterminate color="primary" size="28" width="3"></v-progress-circular>
+                        </div>
+                        <div v-else-if="selected_job">
+                            <div class="jobs-detail-meta">
+                                <div class="jobs-detail-meta-wide">
+                                    <div class="jobs-detail-label">UUID</div>
+                                    <div class="d-flex align-center" style="gap: 6px;">
+                                        <span class="codelists-mono" style="word-break: break-all;">{{ selected_job.uuid }}</span>
+                                        <v-btn x-small icon @click="copyUuid(selected_job.uuid)" :title="copied_uuid ? 'Copied' : 'Copy UUID'">
+                                            <v-icon x-small :color="copied_uuid ? 'success' : ''">{{ copied_uuid ? 'mdi-check' : 'mdi-content-copy' }}</v-icon>
+                                        </v-btn>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="jobs-detail-label">{{ tr('status', 'Status') }}</div>
+                                    <span class="templates-badge" :class="statusBadgeClass(selected_job.status)">{{ formatStatus(selected_job.status) }}</span>
+                                </div>
+                                <div>
+                                    <div class="jobs-detail-label">{{ tr('type', 'Type') }}</div>
                                     <div>{{ jobTypeLabel(selected_job.job_type) }}</div>
-                                </v-col>
-                                <v-col cols="6" sm="3">
-                                    <div class="text-caption grey--text">{{ $t('created') || 'Created' }}</div>
-                                    <div>{{ formatDate(selected_job.created_at) }}</div>
-                                </v-col>
-                                <v-col cols="6" sm="3">
-                                    <div class="text-caption grey--text">{{ $t('started') || 'Started' }}</div>
-                                    <div>{{ formatDate(selected_job.started_at) }}</div>
-                                </v-col>
-                                <v-col cols="6" sm="3">
-                                    <div class="text-caption grey--text">{{ $t('completed') || 'Completed' }}</div>
-                                    <div>{{ formatDate(selected_job.completed_at) }}</div>
-                                </v-col>
-                                <v-col cols="6" sm="3">
-                                    <div class="text-caption grey--text">{{ $t('attempts') || 'Attempts' }}</div>
+                                </div>
+                                <div>
+                                    <div class="jobs-detail-label">{{ tr('created', 'Created') }}</div>
+                                    <div>{{ formatDateTitle(selected_job.created_at) || '–' }}</div>
+                                </div>
+                                <div>
+                                    <div class="jobs-detail-label">{{ tr('started', 'Started') }}</div>
+                                    <div>{{ formatDateTitle(selected_job.started_at) || '–' }}</div>
+                                </div>
+                                <div>
+                                    <div class="jobs-detail-label">{{ tr('completed', 'Completed') }}</div>
+                                    <div>{{ formatDateTitle(selected_job.completed_at) || '–' }}</div>
+                                </div>
+                                <div>
+                                    <div class="jobs-detail-label">{{ tr('attempts', 'Attempts') }}</div>
                                     <div>{{ selected_job.attempts }} / {{ selected_job.max_attempts }}</div>
-                                </v-col>
-                            </v-row>
+                                </div>
+                            </div>
 
-                            <v-alert v-if="selected_job.error_message" type="error" dense outlined class="mb-3">
+                            <div v-if="selected_job.error_message" class="schemas-note is-error mb-3">
                                 {{ selected_job.error_message }}
-                            </v-alert>
+                            </div>
 
-                            <v-alert
+                            <div
                                 v-if="selected_job.is_stale"
-                                :type="selected_job.stale_level === 'critical' ? 'error' : 'warning'"
-                                dense
-                                outlined
-                                class="mb-3"
+                                class="schemas-note mb-3"
+                                :class="selected_job.stale_level === 'critical' ? 'is-error' : 'is-warning'"
                             >
-                                {{ selected_job.stale_reason || ($t('stale') || 'Stale') }}
-                            </v-alert>
+                                {{ selected_job.stale_reason || tr('stale', 'Stale') }}
+                            </div>
 
-                            <div class="mb-3">
-                                <div class="text-subtitle-2 mb-1">Payload</div>
+                            <div class="mb-4">
+                                <div class="page-dialog-label">{{ tr('payload', 'Payload') }}</div>
                                 <pre class="jobs-json-block">{{ formatJson(selected_job.payload) }}</pre>
                             </div>
 
                             <div v-if="selected_job.result">
-                                <div class="text-subtitle-2 mb-1">Result</div>
+                                <div class="page-dialog-label">{{ tr('result', 'Result') }}</div>
                                 <pre class="jobs-json-block">{{ formatJson(selected_job.result) }}</pre>
                             </div>
                         </div>
-                    </v-card-text>
-                    <v-divider v-if="selected_job && !loading_detail"></v-divider>
-                    <v-card-actions v-if="selected_job && !loading_detail" class="pa-3">
-                        <v-btn
-                            v-if="can_hold_selected_job"
-                            small
-                            color="deep-orange"
-                            outlined
-                            :loading="action_loading"
-                            @click="confirmHoldJob(selected_job.uuid)"
-                        >
-                            {{ $t('hold_job') || 'Hold' }}
+                    </div>
+
+                    <v-card-actions v-if="selected_job && !loading_detail" class="px-5 py-3" style="gap: 8px; border-top: 1px solid #eef0f5;">
+                        <v-btn v-if="can_hold_selected_job" class="page-btn" small outlined :disabled="action_loading" @click="confirmHoldJob(selected_job.uuid)">
+                            {{ tr('hold_job', 'Hold') }}
                         </v-btn>
-                        <v-btn
-                            v-if="can_release_selected_job"
-                            small
-                            color="primary"
-                            outlined
-                            :loading="action_loading"
-                            @click="confirmReleaseJob(selected_job.uuid)"
-                        >
-                            {{ $t('release_job') || 'Release' }}
+                        <v-btn v-if="can_release_selected_job" class="page-btn" small outlined :disabled="action_loading" @click="confirmReleaseJob(selected_job.uuid)">
+                            {{ tr('release_job', 'Release') }}
                         </v-btn>
-                        <v-btn
-                            v-if="can_retry_selected_job"
-                            small
-                            color="primary"
-                            outlined
-                            :loading="action_loading"
-                            @click="confirmRetryJob(selected_job.uuid)"
-                        >
-                            {{ $t('retry_job') || 'Retry' }}
+                        <v-btn v-if="can_retry_selected_job" class="page-btn" small outlined color="primary" :disabled="action_loading" @click="confirmRetryJob(selected_job.uuid)">
+                            {{ tr('retry_job', 'Retry') }}
                         </v-btn>
-                        <v-btn
-                            v-if="can_cancel_selected_job"
-                            small
-                            color="warning"
-                            outlined
-                            :loading="action_loading"
-                            @click="confirmCancelJob(selected_job.uuid)"
-                        >
-                            {{ $t('cancel_job') || 'Cancel' }}
+                        <v-btn v-if="can_cancel_selected_job" class="page-btn" small outlined color="error" :disabled="action_loading" @click="confirmCancelJob(selected_job.uuid)">
+                            {{ tr('cancel_job', 'Cancel') }}
                         </v-btn>
-                        <v-btn
-                            v-if="can_delete_selected_job"
-                            small
-                            color="error"
-                            outlined
-                            :loading="action_loading"
-                            @click="confirmDeleteJob(selected_job.uuid)"
-                        >
-                            {{ $t('delete_job') || 'Delete' }}
+                        <v-btn v-if="can_delete_selected_job" class="page-btn" small outlined color="error" :disabled="action_loading" @click="confirmDeleteJob(selected_job.uuid)">
+                            {{ tr('delete_job', 'Delete') }}
                         </v-btn>
                         <v-spacer></v-spacer>
-                        <v-btn small text @click="closeDetail">{{ $t('close') || 'Close' }}</v-btn>
+                        <v-btn class="page-btn" small text @click="closeDetail">{{ tr('close', 'Close') }}</v-btn>
                     </v-card-actions>
                 </v-card>
             </v-dialog>

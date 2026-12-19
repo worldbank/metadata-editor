@@ -170,42 +170,69 @@ class Tags_model extends CI_Model {
     }
 
     /**
+     * Count tags not assigned to any project.
+     *
+     * @return int
+     */
+    public function get_unused_count()
+    {
+        $sub_project = 'SELECT tag_id, COUNT(DISTINCT sid) AS project_count FROM ' . $this->db->dbprefix($this->table_project_tags) . ' GROUP BY tag_id';
+        $this->db->from($this->table_tags . ' t');
+        $this->db->join('(' . $sub_project . ') pc', 'pc.tag_id = t.id', 'left');
+        $this->db->where('pc.project_count IS NULL', null, false);
+        return (int) $this->db->count_all_results();
+    }
+
+    /**
      * Get all tags with project count (paginated).
      * project_count = number of projects using the tag.
      *
-     * @param array $filters Optional: is_core (0|1), search (substring on tag)
+     * @param array $filters Optional: is_core (0|1), search (substring on tag), usage (used|unused), sort_by (tag|projects|id), sort_order (asc|desc)
      * @param int|null $limit Limit (default 50)
      * @param int $offset Offset
-     * @return array Keys: total (int), tags (array with id, tag, is_core, project_count), offset (int), limit (int)
+     * @return array Keys: total (int), unused_count (int), tags (array with id, tag, is_core, project_count), offset (int), limit (int)
      */
     public function get_all_with_counts($filters = array(), $limit = 50, $offset = 0)
     {
         $limit = $limit === null || $limit < 1 ? 50 : (int) $limit;
-        $offset = (int) $offset;
+        $offset = max(0, (int) $offset);
+
+        $usage = isset($filters['usage']) ? strtolower(trim((string) $filters['usage'])) : '';
+        $sort_by = isset($filters['sort_by']) ? strtolower(trim((string) $filters['sort_by'])) : 'tag';
+        $sort_order = isset($filters['sort_order']) && strtolower(trim((string) $filters['sort_order'])) === 'desc' ? 'DESC' : 'ASC';
 
         $sub_project = 'SELECT tag_id, COUNT(DISTINCT sid) AS project_count FROM ' . $this->db->dbprefix($this->table_project_tags) . ' GROUP BY tag_id';
 
-        $this->db->from($this->table_tags . ' t');
-        $this->db->join('(' . $sub_project . ') pc', 'pc.tag_id = t.id', 'left');
-        if (isset($filters['is_core']) && $filters['is_core'] !== null && $filters['is_core'] !== '') {
-            $this->db->where('t.is_core', (int) $filters['is_core']);
-        }
-        if (!empty($filters['search'])) {
-            $this->db->like('t.tag', $this->normalize_tag($filters['search']));
-        }
-        $total = $this->db->count_all_results('', false);
+        $apply_filters = function () use ($filters, $usage, $sub_project) {
+            $this->db->from($this->table_tags . ' t');
+            $this->db->join('(' . $sub_project . ') pc', 'pc.tag_id = t.id', 'left');
+            if (isset($filters['is_core']) && $filters['is_core'] !== null && $filters['is_core'] !== '') {
+                $this->db->where('t.is_core', (int) $filters['is_core']);
+            }
+            if (!empty($filters['search'])) {
+                $this->db->like('t.tag', $this->normalize_tag($filters['search']));
+            }
+            if ($usage === 'used') {
+                $this->db->where('COALESCE(pc.project_count, 0) >', 0, false);
+            } elseif ($usage === 'unused') {
+                $this->db->where('pc.project_count IS NULL', null, false);
+            }
+        };
+
+        $apply_filters();
+        $total = (int) $this->db->count_all_results('', false);
 
         $this->db->reset_query();
         $this->db->select('t.id, t.tag, t.is_core, COALESCE(pc.project_count, 0) AS project_count');
-        $this->db->from($this->table_tags . ' t');
-        $this->db->join('(' . $sub_project . ') pc', 'pc.tag_id = t.id', 'left');
-        if (isset($filters['is_core']) && $filters['is_core'] !== null && $filters['is_core'] !== '') {
-            $this->db->where('t.is_core', (int) $filters['is_core']);
+        $apply_filters();
+        if ($sort_by === 'projects' || $sort_by === 'project_count') {
+            $this->db->order_by('COALESCE(pc.project_count, 0)', $sort_order, false);
+            $this->db->order_by('t.tag', 'ASC');
+        } elseif ($sort_by === 'id') {
+            $this->db->order_by('t.id', $sort_order);
+        } else {
+            $this->db->order_by('t.tag', $sort_order);
         }
-        if (!empty($filters['search'])) {
-            $this->db->like('t.tag', $this->normalize_tag($filters['search']));
-        }
-        $this->db->order_by('t.tag', 'ASC');
         $this->db->limit($limit, $offset);
         $q = $this->db->get();
         $tags = $q->result_array();
@@ -215,10 +242,11 @@ class Tags_model extends CI_Model {
         }
 
         return array(
-            'total'  => $total,
-            'tags'   => $tags,
-            'offset' => $offset,
-            'limit'  => $limit,
+            'total'        => $total,
+            'unused_count' => $this->get_unused_count(),
+            'tags'         => $tags,
+            'offset'       => $offset,
+            'limit'        => $limit,
         );
     }
 
@@ -592,7 +620,11 @@ class Tags_model extends CI_Model {
             return '';
         }
 
-        if (strlen($tag) > 50) {
+        if (function_exists('mb_strlen') && function_exists('mb_substr')) {
+            if (mb_strlen($tag, 'UTF-8') > 50) {
+                return mb_substr($tag, 0, 50, 'UTF-8');
+            }
+        } elseif (strlen($tag) > 50) {
             return substr($tag, 0, 50);
         }
         

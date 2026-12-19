@@ -216,6 +216,7 @@ class Indicator_notes extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 			$this->require_table();
 			$input = $this->raw_json_input();
 			$ids = is_array($input) && isset($input['ids']) && is_array($input['ids']) ? $input['ids'] : array();
@@ -234,6 +235,7 @@ class Indicator_notes extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 			$this->require_table();
 			if (!$this->Indicator_notes_model->delete($sid, (int) $id)) {
 				throw new Exception('Note not found');
@@ -271,6 +273,7 @@ class Indicator_notes extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 			$this->require_table();
 
 			$delimiter = $this->input->post('delimiter');
@@ -321,6 +324,7 @@ class Indicator_notes extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 			$this->require_table();
 			$input = $this->raw_json_input();
 			if (!is_array($input)) {

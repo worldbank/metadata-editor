@@ -137,38 +137,26 @@ Vue.component('geospatial-feature-description', {
         }        
     },
     template: `
-        <div class="geospatial-feature-description pa-4">
-            <v-card>
-                <v-card-title class="d-flex justify-space-between align-center">
-                    <div>
-                        <v-icon left>mdi-information-outline</v-icon>
-                        {{$t('feature_catalogue')}}
-                    </div>
-                </v-card-title>
-                
-                <v-divider></v-divider>
-                
-                <v-card-text class="pt-4">                    
-                    <!-- Dynamically render fields from template or fallback -->
-                    <div v-for="field in featureCatalogueFields" :key="field.key" class="mb-3">
-                        <form-input
-                            :value="getFieldValue(field.key)"
-                            :field="field"
-                            @input="updateFieldValue(field.key, $event)"
-                        ></form-input>
-                    </div>
-                    
-                    <v-alert
-                        v-if="featureCatalogueFields.length === 0"
-                        type="info"
-                        outlined
-                        class="mt-4"
-                    >
-                        No description fields available.
-                    </v-alert>
-                </v-card-text>
-                                
-            </v-card>
+        <div class="geospatial-feature-description metadata-form section-form">
+            <div class="section-form-head">
+                <div class="section-form-heading">
+                    <h5 class="section-form-title">{{$t('feature_catalogue')}}</h5>
+                </div>
+                <field-help-toggle></field-help-toggle>
+            </div>
+
+            <!-- Dynamically render fields from template or fallback -->
+            <div v-for="field in featureCatalogueFields" :key="field.key">
+                <form-input
+                    :value="getFieldValue(field.key)"
+                    :field="field"
+                    @input="updateFieldValue(field.key, $event)"
+                ></form-input>
+            </div>
+
+            <div v-if="featureCatalogueFields.length === 0" class="text-muted py-4">
+                No description fields available.
+            </div>
         </div>
     `
 });

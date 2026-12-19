@@ -325,10 +325,18 @@ class Resources extends MY_REST_Controller
 	}
 
 
+	/**
+	 * Download a resource file. Requires edit permission, except pictures,
+	 * which the image gallery also shows to users with view access.
+	 */
 	function download_get($sid, $resource_id)
 	{
 		try{
+			// Check view access first, so others cannot find out which resources exist
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			if (!$this->Editor_resource_model->is_picture($sid,$resource_id)){
+				$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			}
 			$this->Editor_resource_model->download_resource($sid,$resource_id,$resource_type='documentation');
 		}
 		catch(Exception $e){

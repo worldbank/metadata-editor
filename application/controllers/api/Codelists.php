@@ -66,6 +66,8 @@ class Codelists extends MY_REST_Controller
 			$with_counts = $this->input->get('with_counts');
 			$with_counts = ($with_counts === null || $with_counts === '' || $with_counts === '1' || $with_counts === 'true');
 			$flat = $this->_codelists_catalog_flat_mode();
+			$sort_by = trim((string) ($this->input->get('sort_by') ?: ''));
+			$sort_order = strtoupper(trim((string) ($this->input->get('sort_order') ?: 'ASC'))) === 'DESC' ? 'DESC' : 'ASC';
 
 			$page_raw = $this->input->get('page');
 			if ($page_raw !== null && $page_raw !== '') {
@@ -81,6 +83,8 @@ class Codelists extends MY_REST_Controller
 					'agency' => isset($filters['agency']) ? $filters['agency'] : null,
 					'status' => isset($filters['status']) ? $filters['status'] : null,
 					'exclude_archived' => !empty($filters['exclude_archived']),
+					'sort_by' => $sort_by,
+					'sort_order' => $sort_order,
 				));
 				$this->set_response(array(
 					'status' => 'success',
@@ -94,10 +98,12 @@ class Codelists extends MY_REST_Controller
 			}
 
 			if ($flat) {
-				$offset = (int) $this->input->get('offset');
+				$offset = max(0, (int) $this->input->get('offset'));
 				$limit = $this->input->get('limit');
-				if ($limit !== null) {
-					$limit = (int) $limit;
+				if ($limit !== null && $limit !== '') {
+					$limit = min(500, max(1, (int) $limit));
+				} else {
+					$limit = null;
 				}
 				$codelists = $this->Codelists_model->get_all($filters, $offset, $limit, 'created_at', 'ASC');
 				if ($with_counts && !empty($codelists)) {
@@ -105,7 +111,7 @@ class Codelists extends MY_REST_Controller
 				}
 				$total = $this->Codelists_model->count($filters);
 			} else {
-				$codelists = $this->Codelists_model->get_all_collapsed($filters, $with_counts);
+				$codelists = $this->Codelists_model->get_all_collapsed($filters, $with_counts, $sort_by, $sort_order);
 				$total = $this->Codelists_model->count_collapsed($filters);
 			}
 
@@ -116,10 +122,9 @@ class Codelists extends MY_REST_Controller
 				'collapsed' => !$flat,
 			);
 
-			$limit = $this->input->get('limit');
-			if ($flat && $limit !== null && (int) $limit > 0) {
-				$response['offset'] = (int) $this->input->get('offset');
-				$response['limit'] = (int) $limit;
+			if ($flat && $limit !== null && $limit > 0) {
+				$response['offset'] = $offset;
+				$response['limit'] = $limit;
 			}
 
 			$this->set_response($response, REST_Controller::HTTP_OK);
@@ -212,6 +217,66 @@ class Codelists extends MY_REST_Controller
 				'message' => $e->getMessage()
 			);
 			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+	/**
+	 * List distinct agencies for the codelists catalogue filter.
+	 *
+	 * GET /api/codelists/agencies
+	 */
+	function agencies_get()
+	{
+		try{
+			$this->registry_require_or_die($this->registry_resource, 'browse');
+			$this->set_response(array(
+				'status' => 'success',
+				'agencies' => $this->Codelists_model->get_agencies(),
+			), REST_Controller::HTTP_OK);
+		}
+		catch(Exception $e){
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage()
+			), REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
+	/**
+	 * List data structures using a codelist (or any version in its family when family=1).
+	 *
+	 * GET /api/codelists/data_structures/{id}[?family=1]
+	 */
+	function data_structures_get($id = null)
+	{
+		try{
+			$this->registry_require_or_die($this->registry_resource, 'browse');
+			if (!$id) {
+				throw new Exception("Codelist ID is required");
+			}
+
+			$codelist = $this->Codelists_model->get_by_id($id);
+			if (!$codelist) {
+				throw new Exception("Codelist not found");
+			}
+
+			$by_family = filter_var($this->input->get('family'), FILTER_VALIDATE_BOOLEAN);
+			$result = $this->Codelists_model->get_data_structures_using_codelist((int) $id, $by_family);
+			$this->load->model('Data_structure_model');
+			$ds_rows = Data_structure_model::encode_rows_status_for_api($result['data_structures']);
+
+			$this->set_response(array(
+				'status' => 'success',
+				'data_structures' => $ds_rows,
+				'total' => count($ds_rows),
+				'component_count' => $result['component_count'],
+			), REST_Controller::HTTP_OK);
+		}
+		catch(Exception $e){
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage()
+			), REST_Controller::HTTP_BAD_REQUEST);
 		}
 	}
 
@@ -318,6 +383,17 @@ class Codelists extends MY_REST_Controller
 				throw new Exception("Codelist data is required");
 			}
 
+			// Strip server-managed audit and internal versioning fields
+			unset(
+				$data['id'],
+				$data['pid'],
+				$data['version_seq'],
+				$data['created_at'],
+				$data['changed_at'],
+				$data['created_by'],
+				$data['changed_by']
+			);
+
 			// Validate required fields
 			if (empty($data['agency'])) {
 				throw new Exception("Agency is required");
@@ -349,6 +425,15 @@ class Codelists extends MY_REST_Controller
 
 			if ($existing) {
 				throw new Exception("Codelist with this agency, name, and version already exists");
+			}
+
+			$now = date('Y-m-d H:i:s');
+			$data['created_at'] = $now;
+			$data['changed_at'] = $now;
+			$userId = $this->get_api_user_id();
+			if ($userId) {
+				$data['created_by'] = (int) $userId;
+				$data['changed_by'] = (int) $userId;
 			}
 
 			// Create codelist
@@ -395,9 +480,9 @@ class Codelists extends MY_REST_Controller
 			if ($xml === null || trim($xml) === '') {
 				throw new Exception('Send SDMX-ML (raw body or multipart "file"), or JSON {"url":"https://..."}');
 			}
-			$maxBytes = 15 * 1024 * 1024;
+			$maxBytes = $this->_max_sdmx_import_bytes();
 			if (strlen($xml) > $maxBytes) {
-				throw new Exception('XML exceeds maximum size (15 MB)');
+				$this->_throw_import_size_exceeded('XML', $maxBytes);
 			}
 
 			$importer = $this->sdmxcodelistimporter;
@@ -466,15 +551,46 @@ class Codelists extends MY_REST_Controller
 	/**
 	 * @return string|null
 	 */
+	private function _max_sdmx_import_bytes()
+	{
+		$cfg = $this->config->item('registry_max_sdmx_bytes');
+		return (is_numeric($cfg) && (int) $cfg > 0) ? (int) $cfg : (50 * 1024 * 1024);
+	}
+
+	private function _throw_import_size_exceeded($label, $maxBytes)
+	{
+		$mb = round($maxBytes / (1024 * 1024), 1);
+		$mbStr = (floor($mb) == $mb) ? (string) (int) $mb : (string) $mb;
+		throw new Exception($label . ' exceeds maximum size (' . $mbStr . ' MB)');
+	}
+
+	private function _read_uploaded_file_limited($tmpPath, $maxBytes, $label)
+	{
+		$reported = isset($_FILES['file']['size']) ? (int) $_FILES['file']['size'] : 0;
+		$actual = @filesize($tmpPath);
+		if ($reported > $maxBytes || ($actual !== false && $actual > $maxBytes)) {
+			$this->_throw_import_size_exceeded($label, $maxBytes);
+		}
+		$data = file_get_contents($tmpPath, false, null, 0, $maxBytes + 1);
+		if ($data !== false && strlen($data) > $maxBytes) {
+			$this->_throw_import_size_exceeded($label, $maxBytes);
+		}
+		return $data;
+	}
+
 	private function _import_sdmx_read_xml_body()
 	{
+		$maxBytes = $this->_max_sdmx_import_bytes();
 		if (!empty($_FILES['file']['tmp_name']) && is_uploaded_file($_FILES['file']['tmp_name'])) {
-			$data = file_get_contents($_FILES['file']['tmp_name']);
+			$data = $this->_read_uploaded_file_limited($_FILES['file']['tmp_name'], $maxBytes, 'XML');
 			return $data !== false ? $data : null;
 		}
 		$raw = $this->input->raw_input_stream;
 		if ($raw === null || $raw === '') {
 			return null;
+		}
+		if (strlen($raw) > $maxBytes) {
+			$this->_throw_import_size_exceeded('XML', $maxBytes);
 		}
 		$trim = ltrim($raw);
 		if ($trim !== '' && ($trim[0] === '{' || $trim[0] === '[')) {
@@ -495,83 +611,134 @@ class Codelists extends MY_REST_Controller
 	 */
 	private function _import_sdmx_fetch_url($url)
 	{
-		if (strlen($url) > 2048) {
-			throw new Exception('URL is too long');
+		if (!function_exists('curl_init')) {
+			throw new Exception('cURL extension is required to fetch remote URLs');
 		}
-		$this->_import_sdmx_validate_remote_url($url);
 
-		$maxBytes = 15 * 1024 * 1024;
-		$body = null;
-		$http = 0;
+		$maxBytes = $this->_max_sdmx_import_bytes();
+		$maxRedirects = 5;
+		$currentUrl = trim((string) $url);
 
-		if (function_exists('curl_init')) {
-			$ch = curl_init($url);
-			curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-			curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-			curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
+		for ($redirect = 0; $redirect <= $maxRedirects; $redirect++) {
+			$resolved = $this->_import_sdmx_validate_remote_url($currentUrl);
+			$targetIp = $resolved['ips'][0];
+			$body = '';
+			$exceededMax = false;
+			$location = null;
+
+			$ch = curl_init($currentUrl);
+			curl_setopt($ch, CURLOPT_RETURNTRANSFER, false);
+			curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+			curl_setopt($ch, CURLOPT_MAXREDIRS, 0);
 			curl_setopt($ch, CURLOPT_TIMEOUT, 30);
 			curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
 			curl_setopt($ch, CURLOPT_USERAGENT, 'MetadataEditor-CodelistImport/1.0');
+			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+			curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 			if (defined('CURLOPT_PROTOCOLS')) {
 				curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
 				curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
 			}
-			if (defined('CURLOPT_MAXFILESIZE')) {
-				curl_setopt($ch, CURLOPT_MAXFILESIZE, $maxBytes);
+			if (defined('CURLOPT_RESOLVE') && !filter_var($resolved['host'], FILTER_VALIDATE_IP)) {
+				$ipForResolve = (strpos($targetIp, ':') !== false) ? ('[' . $targetIp . ']') : $targetIp;
+				curl_setopt($ch, CURLOPT_RESOLVE, array($resolved['host'] . ':' . $resolved['port'] . ':' . $ipForResolve));
 			}
-			$body = curl_exec($ch);
+			curl_setopt($ch, CURLOPT_HEADERFUNCTION, function ($curl, $headerLine) use (&$location) {
+				$len = strlen($headerLine);
+				$parts = explode(':', $headerLine, 2);
+				if (count($parts) === 2 && strtolower(trim($parts[0])) === 'location') {
+					$location = trim($parts[1]);
+				}
+				return $len;
+			});
+			curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($curl, $chunk) use (&$body, &$exceededMax, $maxBytes) {
+				$chunkLen = strlen($chunk);
+				if (strlen($body) + $chunkLen > $maxBytes) {
+					$exceededMax = true;
+					return 0;
+				}
+				$body .= $chunk;
+				return $chunkLen;
+			});
+
+			$ok = curl_exec($ch);
 			$http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 			$cerr = (string) curl_error($ch);
 			$errno = (int) curl_errno($ch);
 			curl_close($ch);
-			if ($body === false || $errno !== 0) {
-				throw new Exception('Failed to fetch URL' . ($cerr !== '' ? ': ' . $cerr : ''));
+
+			if ($exceededMax) {
+				$this->_throw_import_size_exceeded('Downloaded XML', $maxBytes);
 			}
-			if ($http >= 400) {
-				throw new Exception('URL returned HTTP ' . $http);
-			}
-		} else {
-			$ctx = stream_context_create(array(
-				'http' => array(
-					'timeout' => 30,
-					'follow_location' => 1,
-					'max_redirects' => 5,
-					'user_agent' => 'MetadataEditor-CodelistImport/1.0',
-				),
-				'ssl' => array(
-					'verify_peer' => true,
-					'verify_peer_name' => true,
-				),
-			));
-			$body = @file_get_contents($url, false, $ctx);
-			if ($body === false) {
+			if ($ok === false || $errno !== 0) {
+				log_message('error', 'Codelist SDMX URL fetch failed (errno ' . $errno . '): ' . $cerr);
 				throw new Exception('Failed to fetch URL');
 			}
-			if (!empty($http_response_header[0]) && preg_match('#HTTP/\S+\s+(\d{3})#', $http_response_header[0], $m)) {
-				$http = (int) $m[1];
-			} else {
-				$http = 200;
+
+			if (in_array($http, array(301, 302, 303, 307, 308), true)) {
+				if ($location === null || $location === '') {
+					throw new Exception('Redirect response missing Location header');
+				}
+				if ($redirect === $maxRedirects) {
+					throw new Exception('Too many redirects while fetching URL');
+				}
+				$currentUrl = $this->_import_sdmx_resolve_redirect_url($currentUrl, $location);
+				continue;
 			}
+
 			if ($http >= 400) {
 				throw new Exception('URL returned HTTP ' . $http);
 			}
+			if (trim($body) === '') {
+				throw new Exception('Empty response from URL');
+			}
+			return $body;
 		}
 
-		if (strlen($body) > $maxBytes) {
-			throw new Exception('Downloaded XML exceeds maximum size (15 MB)');
-		}
-		if (trim($body) === '') {
-			throw new Exception('Empty response from URL');
-		}
-		return $body;
+		throw new Exception('Too many redirects while fetching URL');
 	}
 
 	/**
+	 * Resolve a redirect Location header against the current URL.
+	 *
+	 * @param string $baseUrl
+	 * @param string $location
+	 * @return string
+	 * @throws Exception
+	 */
+	private function _import_sdmx_resolve_redirect_url($baseUrl, $location)
+	{
+		if (preg_match('#^https?://#i', $location)) {
+			return $location;
+		}
+		$base = parse_url($baseUrl);
+		if ($base === false || empty($base['scheme']) || empty($base['host'])) {
+			throw new Exception('Invalid redirect URL');
+		}
+		if (strpos($location, '//') === 0) {
+			return $base['scheme'] . ':' . $location;
+		}
+		$origin = $base['scheme'] . '://' . $base['host'] . (isset($base['port']) ? ':' . $base['port'] : '');
+		if (strpos($location, '/') === 0) {
+			return $origin . $location;
+		}
+		$basePath = isset($base['path']) ? $base['path'] : '/';
+		$dir = rtrim(dirname($basePath), '/\\');
+		return $origin . ($dir === '' ? '' : $dir) . '/' . $location;
+	}
+
+	/**
+	 * Validate a remote SDMX URL and return its host, port, and validated public IPs.
+	 *
 	 * @param string $url
+	 * @return array{ host: string, port: int, ips: string[] }
 	 * @throws Exception
 	 */
 	private function _import_sdmx_validate_remote_url($url)
 	{
+		if (!is_string($url) || $url === '' || strlen($url) > 2048 || preg_match('/[\x00-\x1F\x7F\s]/', $url)) {
+			throw new Exception('Invalid URL');
+		}
 		if (!filter_var($url, FILTER_VALIDATE_URL)) {
 			throw new Exception('Invalid URL');
 		}
@@ -579,31 +746,125 @@ class Codelists extends MY_REST_Controller
 		if ($parts === false || empty($parts['scheme']) || empty($parts['host'])) {
 			throw new Exception('Invalid URL');
 		}
+		if (isset($parts['user']) || isset($parts['pass'])) {
+			throw new Exception('URL credentials are not allowed');
+		}
 		$scheme = strtolower($parts['scheme']);
 		if (!in_array($scheme, array('http', 'https'), true)) {
 			throw new Exception('Only http and https URLs are allowed');
 		}
-		$host = $parts['host'];
-		$h = strtolower($host);
+		$port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
+		if (!in_array($port, array(80, 443), true)) {
+			throw new Exception('Only ports 80 and 443 are allowed');
+		}
 
-		if ($h === 'localhost' || $h === '0.0.0.0' || strpos($h, '127.') === 0 || $h === '::1'
-			|| strpos($h, '169.254.') === 0) {
+		$rawHost = $parts['host'];
+		$host = (strlen($rawHost) >= 2 && $rawHost[0] === '[' && substr($rawHost, -1) === ']')
+			? substr($rawHost, 1, -1)
+			: $rawHost;
+		$h = rtrim(strtolower($host), '.');
+
+		if ($h === '' || $h === 'localhost' || substr($h, -10) === '.localhost' || substr($h, -6) === '.local') {
 			throw new Exception('URL host is not allowed');
 		}
 
 		if (filter_var($host, FILTER_VALIDATE_IP)) {
-			if (!filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+			if (!$this->_import_sdmx_is_public_ip($host)) {
 				throw new Exception('URL host is not allowed');
 			}
-			return;
+			return array('host' => $host, 'port' => $port, 'ips' => array($host));
 		}
 
-		$resolved = @gethostbyname($host);
-		if ($resolved !== false && $resolved !== '' && $resolved !== $host && filter_var($resolved, FILTER_VALIDATE_IP)) {
-			if (!filter_var($resolved, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+		// Reject malformed IPv6 or non-standard numeric/octal/hex IPv4 forms (e.g. 2130706433, 0x7f000001, 127.1).
+		if (strpos($host, ':') !== false || preg_match('/^(?:0x[0-9a-f]+|0[0-7]*|[1-9][0-9]*)(?:\.(?:0x[0-9a-f]+|0[0-7]*|[1-9][0-9]*))*$/i', $h)) {
+			throw new Exception('URL host is not allowed');
+		}
+
+		$ips = array();
+		if (function_exists('dns_get_record')) {
+			$records = @dns_get_record($host, DNS_A | DNS_AAAA);
+			if (is_array($records)) {
+				foreach ($records as $rec) {
+					if (!empty($rec['ip']) && filter_var($rec['ip'], FILTER_VALIDATE_IP)) {
+						$ips[] = $rec['ip'];
+					} elseif (!empty($rec['ipv6']) && filter_var($rec['ipv6'], FILTER_VALIDATE_IP)) {
+						$ips[] = $rec['ipv6'];
+					}
+				}
+			}
+		}
+		if (empty($ips)) {
+			$v4 = @gethostbynamel($host);
+			if (is_array($v4)) {
+				foreach ($v4 as $ip) {
+					if (filter_var($ip, FILTER_VALIDATE_IP)) {
+						$ips[] = $ip;
+					}
+				}
+			}
+		}
+		$ips = array_values(array_unique($ips));
+		if (empty($ips)) {
+			throw new Exception('Could not resolve URL host');
+		}
+
+		foreach ($ips as $ip) {
+			if (!$this->_import_sdmx_is_public_ip($ip)) {
 				throw new Exception('URL resolves to a disallowed address');
 			}
 		}
+
+		return array('host' => $host, 'port' => $port, 'ips' => $ips);
+	}
+
+	/**
+	 * Return true only if $ip is a globally routable unicast IPv4 or IPv6 address.
+	 *
+	 * @param string $ip
+	 * @return bool
+	 */
+	private function _import_sdmx_is_public_ip($ip)
+	{
+		if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+			return false;
+		}
+		$packed = @inet_pton($ip);
+		if ($packed === false) {
+			return false;
+		}
+		if (strlen($packed) === 4) {
+			$bytes = array_values(unpack('C4', $packed));
+			// 0.0.0.0/8, 100.64.0.0/10 (CGNAT), 192.0.0.0/24, 198.18.0.0/15, 224.0.0.0/4+
+			if ($bytes[0] === 0
+				|| ($bytes[0] === 100 && $bytes[1] >= 64 && $bytes[1] <= 127)
+				|| ($bytes[0] === 192 && $bytes[1] === 0 && $bytes[2] === 0)
+				|| ($bytes[0] === 198 && ($bytes[1] === 18 || $bytes[1] === 19))
+				|| $bytes[0] >= 224) {
+				return false;
+			}
+			return true;
+		}
+		if (strlen($packed) === 16) {
+			$prefix12 = substr($packed, 0, 12);
+			// IPv4-mapped (::ffff:0:0/96), IPv4-compatible (::/96), NAT64 (64:ff9b::/96)
+			if ($prefix12 === str_repeat("\x00", 10) . "\xff\xff"
+				|| $prefix12 === str_repeat("\x00", 12)
+				|| $prefix12 === "\x00\x64\xff\x9b" . str_repeat("\x00", 8)) {
+				$v4 = @inet_ntop(substr($packed, 12, 4));
+				return $v4 !== false && $this->_import_sdmx_is_public_ip($v4);
+			}
+			$b0 = ord($packed[0]);
+			$b1 = ord($packed[1]);
+			// fc00::/7 (ULA), fe80::/10 (link-local), fec0::/10 (site-local), ff00::/8 (multicast)
+			if (($b0 & 0xfe) === 0xfc
+				|| ($b0 === 0xfe && ($b1 & 0xc0) === 0x80)
+				|| ($b0 === 0xfe && ($b1 & 0xc0) === 0xc0)
+				|| $b0 === 0xff) {
+				return false;
+			}
+			return true;
+		}
+		return false;
 	}
 
 	/**
@@ -633,13 +894,28 @@ class Codelists extends MY_REST_Controller
 				throw new Exception("Codelist data is required");
 			}
 
-			// Don't allow changing identity fields
-			unset($data['agency']);
-			unset($data['name']);
-			unset($data['version']);
-			unset($data['idno']);
+			// Don't allow changing identity, versioning, or server-managed audit fields
+			unset(
+				$data['id'],
+				$data['pid'],
+				$data['agency'],
+				$data['name'],
+				$data['version'],
+				$data['version_seq'],
+				$data['idno'],
+				$data['created_at'],
+				$data['changed_at'],
+				$data['created_by'],
+				$data['changed_by']
+			);
 
 			$this->_apply_codelist_update_rules($existing, $data);
+
+			$data['changed_at'] = date('Y-m-d H:i:s');
+			$userId = $this->get_api_user_id();
+			if ($userId) {
+				$data['changed_by'] = (int) $userId;
+			}
 
 			// Update codelist
 			$result = $this->Codelists_model->update($id, $data);
@@ -1365,12 +1641,14 @@ class Codelists extends MY_REST_Controller
 
 			if ($download) {
 				$safe_id = preg_replace('/[^A-Za-z0-9_\-]/', '_', $codelist['name']);
-				$filename = $safe_id . '_' . str_replace('.', '', (string) $codelist['version']) . '.json';
+				$safe_ver = preg_replace('/[^A-Za-z0-9_\-]/', '_', str_replace('.', '', (string) $codelist['version']));
+				$filename = $safe_id . '_' . $safe_ver . '.json';
 				$json = json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 				if ($json === false) {
 					throw new Exception('Failed to encode JSON');
 				}
 				header('Content-Type: application/json; charset=UTF-8');
+				header('X-Content-Type-Options: nosniff');
 				header('Content-Disposition: attachment; filename="' . $filename . '"');
 				header('Cache-Control: no-store, no-cache');
 				echo $json;
@@ -1420,8 +1698,10 @@ class Codelists extends MY_REST_Controller
 
 			if ($download) {
 				$safe_id = preg_replace('/[^A-Za-z0-9_\-]/', '_', $codelist['name']);
-				$filename = $safe_id . '_' . str_replace('.', '', (string) $codelist['version']) . '_items.csv';
+				$safe_ver = preg_replace('/[^A-Za-z0-9_\-]/', '_', str_replace('.', '', (string) $codelist['version']));
+				$filename = $safe_id . '_' . $safe_ver . '_items.csv';
 				header('Content-Type: text/csv; charset=UTF-8');
+				header('X-Content-Type-Options: nosniff');
 				header('Content-Disposition: attachment; filename="' . $filename . '"');
 				header('Cache-Control: no-store, no-cache');
 				echo $csv;
@@ -1511,13 +1791,17 @@ class Codelists extends MY_REST_Controller
 	 */
 	private function _import_csv_read_body()
 	{
+		$maxBytes = 20 * 1024 * 1024;
 		if (!empty($_FILES['file']['tmp_name']) && is_uploaded_file($_FILES['file']['tmp_name'])) {
-			$data = file_get_contents($_FILES['file']['tmp_name']);
+			$data = $this->_read_uploaded_file_limited($_FILES['file']['tmp_name'], $maxBytes, 'CSV');
 			return ($data === false) ? null : $data;
 		}
 		$raw = $this->input->raw_input_stream;
 		if ($raw === null || trim($raw) === '') {
 			return null;
+		}
+		if (strlen($raw) > $maxBytes) {
+			$this->_throw_import_size_exceeded('CSV', $maxBytes);
 		}
 
 		return $raw;
@@ -1639,9 +1923,11 @@ class Codelists extends MY_REST_Controller
 			);
 
 			$safe_id = preg_replace('/[^A-Za-z0-9_\-]/', '_', $codelist['name']);
-			$filename = $safe_id . '_' . str_replace('.', '', $version) . '.xml';
+			$safe_ver = preg_replace('/[^A-Za-z0-9_\-]/', '_', str_replace('.', '', (string) $version));
+			$filename = $safe_id . '_' . $safe_ver . '.xml';
 
 			header('Content-Type: application/xml; charset=UTF-8');
+			header('X-Content-Type-Options: nosniff');
 			header('Content-Disposition: attachment; filename="' . $filename . '"');
 			header('Cache-Control: no-store, no-cache');
 			echo $xml;
@@ -1665,8 +1951,9 @@ class Codelists extends MY_REST_Controller
 	 */
 	private function _import_json_read_body()
 	{
+		$maxBytes = 20 * 1024 * 1024;
 		if (!empty($_FILES['file']['tmp_name']) && is_uploaded_file($_FILES['file']['tmp_name'])) {
-			$data = file_get_contents($_FILES['file']['tmp_name']);
+			$data = $this->_read_uploaded_file_limited($_FILES['file']['tmp_name'], $maxBytes, 'JSON');
 			if ($data === false || trim($data) === '') {
 				return null;
 			}
@@ -1676,6 +1963,9 @@ class Codelists extends MY_REST_Controller
 		$raw = $this->input->raw_input_stream;
 		if ($raw === null || trim($raw) === '') {
 			return null;
+		}
+		if (strlen($raw) > $maxBytes) {
+			$this->_throw_import_size_exceeded('JSON', $maxBytes);
 		}
 		$j = json_decode($raw, true);
 		return is_array($j) ? $j : null;

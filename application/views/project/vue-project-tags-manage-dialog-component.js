@@ -79,40 +79,47 @@ Vue.component('vue-project-tags-manage-dialog', {
         }
     },
     template: `
-    <div class="vue-project-tags-manage-dialog">
-        <v-dialog v-model="dialog" max-width="500" persistent>
-            <v-card>
-                <v-card-title class="grey lighten-2 d-flex justify-space-between align-center">
-                    <span>{{ $t('Tags') }}</span>
-                    <v-progress-circular v-if="dialog_loading" indeterminate size="24" width="2"></v-progress-circular>
-                </v-card-title>
-                <v-card-text class="pt-3">
-                    <div v-if="localTags.length === 0 && !dialog_loading" class="text-muted mb-3">{{ $t('None') }}</div>
-                    <div class="mb-3">
-                        <v-chip v-for="t in localTags" :key="'tag-' + t.id" small class="mr-1 mb-1" close @click:close="removeTag(t)">
-                            {{ t.tag }}
-                        </v-chip>
+        <div class="vue-project-tags-manage-dialog">
+            <v-dialog v-model="dialog" max-width="560" scrollable content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <div class="page-dialog-title">{{ $t('tags') }}</div>
+                        <v-btn icon small @click="dialog = false" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
                     </div>
-                    <v-divider class="my-3"></v-divider>
-                    <div class="text-caption text-muted mb-2">{{ $t('add_tags_placeholder') }}</div>
-                    <v-textarea
-                        v-model="add_tag_input"
-                        rows="3"
-                        outlined
-                        dense
-                        hide-details
-                        :placeholder="$t('Add tag')"
-                    ></v-textarea>
-                </v-card-text>
-                <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn text @click="dialog = false">{{ $t('close') }}</v-btn>
-                    <v-btn color="primary" :disabled="!add_tag_input || !add_tag_input.trim() || dialog_loading" :loading="dialog_loading" @click="addTags">
-                        {{ $t('Add') }}
-                    </v-btn>
-                </v-card-actions>
-            </v-card>
-        </v-dialog>
-    </div>
+                    <div class="page-dialog-body">
+                        <label class="page-dialog-label">{{ $t('add_tags_placeholder') }}</label>
+                        <div class="share-add-row">
+                            <v-textarea
+                                v-model="add_tag_input"
+                                class="page-field"
+                                rows="2"
+                                outlined
+                                dense
+                                hide-details
+                                no-resize
+                                :placeholder="$t('add_tag')"
+                            ></v-textarea>
+                            <v-btn class="page-btn page-btn-primary" color="primary" depressed small :loading="dialog_loading" :disabled="!add_tag_input || !add_tag_input.trim() || dialog_loading" @click="addTags">
+                                {{ $t('add') }}
+                            </v-btn>
+                        </div>
+
+                        <div class="page-dialog-section">
+                            <div class="page-dialog-label">{{ $t('tags') }} <span v-if="localTags.length">({{ localTags.length }})</span></div>
+                            <div v-if="localTags.length" class="page-dialog-tags">
+                                <span v-for="t in localTags" :key="'tag-' + t.id" class="projects-active-chip">
+                                    <span class="projects-ellipsis" :title="t.tag">{{ t.tag }}</span>
+                                    <button type="button" :disabled="dialog_loading" :title="$t('remove')" :aria-label="$t('remove') + ' ' + t.tag" @click="removeTag(t)"><v-icon x-small>mdi-close</v-icon></button>
+                                </span>
+                            </div>
+                            <div v-else class="ov-empty">{{ $t('none') }}</div>
+                        </div>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small @click="dialog = false">{{ $t('done') }}</v-btn>
+                    </div>
+                </v-card>
+            </v-dialog>
+        </div>
     `
 });

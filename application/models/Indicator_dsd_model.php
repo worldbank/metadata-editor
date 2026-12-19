@@ -1167,6 +1167,7 @@ class Indicator_dsd_model extends CI_Model {
         if (!@copy($uploaded_file_path, $target_file_path)) {
             throw new Exception("Failed to save CSV file to: " . $target_file_path);
         }
+        $this->Editor_model->storage_changed($sid);
         
         // Update or create database record
         if ($existing_file) {
@@ -1234,6 +1235,7 @@ class Indicator_dsd_model extends CI_Model {
         if (!$target_file_path || !is_file($target_file_path)) {
             throw new Exception('Indicator data CSV not found: ' . ($target_file_path ?: 'unknown path'));
         }
+        $this->Editor_model->storage_changed($sid);
 
         $this->load->model('Editor_datafile_model');
         $existing_file = $this->get_indicator_datafile($sid);
@@ -1427,6 +1429,7 @@ class Indicator_dsd_model extends CI_Model {
         $file_path = $this->resolve_indicator_data_csv_absolute_path($sid);
         if ($file_path && file_exists($file_path)) {
             @unlink($file_path);
+            $this->Editor_model->storage_changed($sid);
         }
 
         $datafile = $this->get_indicator_datafile($sid);

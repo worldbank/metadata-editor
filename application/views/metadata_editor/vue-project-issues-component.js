@@ -447,168 +447,165 @@ Vue.component('project-issues', {
         }
     },
     template: `
-        <div class="project-issues">
-            <div class="m-4">
-                <v-row>
-                    <v-col cols="12">
-                        <div class="d-flex align-center mb-4">
-                            <div>
-                                <h2 class="text-h5">
-                                    <v-icon left color="primary">mdi-alert-circle-outline</v-icon>
-                                    {{ $t('issues') }}
-                                </h2>                                
-                            </div>
-                            <v-spacer></v-spacer>
-                            <v-tooltip v-if="showAssessButton" bottom>
-                                <template v-slot:activator="{ on, attrs }">
-                                    <v-btn
-                                        color="primary"
-                                        small
-                                        :loading="(assessmentSubmitting && assessmentPhase === 'submitting') || readinessLoading"
-                                        :disabled="!hasActiveAssessmentJob && (readinessLoading || !canStartNewAssessment)"
-                                        @click="onAssessButtonClick"
+        <div class="container-fluid pt-5 mt-5 mb-5 pb-5 project-issues">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div>
+                        <h5 class="page-card-title">
+                            <v-icon class="page-card-title-icon">mdi-alert-circle-outline</v-icon>
+                            {{ $t('issues') }}
+                        </h5>
+                    </div>
+                    <div class="page-card-actions">
+                        <v-tooltip v-if="showAssessButton" bottom>
+                            <template v-slot:activator="{ on, attrs }">
+                                <v-btn
+                                    class="page-btn"
+                                    outlined
+                                    small
+                                    :loading="(assessmentSubmitting && assessmentPhase === 'submitting') || readinessLoading"
+                                    :disabled="!hasActiveAssessmentJob && (readinessLoading || !canStartNewAssessment)"
+                                    @click="onAssessButtonClick"
+                                    v-bind="attrs"
+                                    v-on="on"
+                                >
+                                    <v-progress-circular
+                                        v-if="assessmentSubmitting && assessmentPhase === 'running'"
+                                        indeterminate
+                                        size="14"
+                                        width="2"
                                         class="mr-2"
-                                        v-bind="attrs"
-                                        v-on="on"
-                                    >
-                                        <v-progress-circular
-                                            v-if="assessmentSubmitting && assessmentPhase === 'running'"
-                                            indeterminate
-                                            size="20"
-                                            width="2"
-                                            class="mr-2"
-                                        ></v-progress-circular>
-                                        <v-icon v-else left>mdi-auto-fix</v-icon>
-                                        {{ assessmentButtonLabel }}
-                                        <v-icon v-if="assessmentSubmitting && assessmentPhase === 'running'" right small>mdi-chevron-right</v-icon>
-                                    </v-btn>
-                                </template>
-                                <span>{{ assessButtonTooltip }}</span>
-                            </v-tooltip>
-                            <v-btn
-                                v-if="canEdit"
-                                color="primary"
-                                small
-                                @click="createIssue"
-                            >
-                                <v-icon left>mdi-plus</v-icon>
-                                {{ $t('create_issue') }}
-                            </v-btn>
-                        </div>
+                                    ></v-progress-circular>
+                                    <v-icon v-else left small>mdi-auto-fix</v-icon>
+                                    {{ assessmentButtonLabel }}
+                                    <v-icon v-if="assessmentSubmitting && assessmentPhase === 'running'" right small>mdi-chevron-right</v-icon>
+                                </v-btn>
+                            </template>
+                            <span>{{ assessButtonTooltip }}</span>
+                        </v-tooltip>
+                        <v-btn
+                            v-if="canEdit"
+                            class="page-btn page-btn-primary"
+                            color="primary"
+                            depressed
+                            small
+                            @click="createIssue"
+                        >
+                            <v-icon left small>mdi-plus</v-icon>{{ $t('create_issue') }}
+                        </v-btn>
+                    </div>
+                </div>
 
-                        <!-- Issue Tabs -->
-                        <v-tabs v-model="activeTab" class="mb-2">
-                            <v-tab>
-                                {{ $t('open') }}
-                                <span v-if="openCount !== null" class="ml-1 text--secondary">({{ openCount }})</span>
-                            </v-tab>
-                            <v-tab>
-                                {{ $t('closed') }}
-                                <span v-if="closedCount !== null" class="ml-1 text--secondary">({{ closedCount }})</span>
-                            </v-tab>
-                        </v-tabs>
+                <!-- Issue Tabs -->
+                <v-tabs v-model="activeTab" class="pissues-tabs" height="44">
+                    <v-tab>
+                        {{ $t('open') }}
+                        <span v-if="openCount !== null" class="page-group-count ml-2">{{ openCount }}</span>
+                    </v-tab>
+                    <v-tab>
+                        {{ $t('closed') }}
+                        <span v-if="closedCount !== null" class="page-group-count ml-2">{{ closedCount }}</span>
+                    </v-tab>
+                </v-tabs>
 
-                        <v-tabs-items v-model="activeTab">
-                            <v-tab-item>
-                                <issue-list
-                                    :project-id="projectId"
-                                    :can-edit="canEdit"
-                                    :refresh-trigger="listRefreshTrigger"
-                                    status-scope="open"
-                                    @changed="onIssueListChanged"
-                                ></issue-list>
-                            </v-tab-item>
-                            <v-tab-item>
-                                <issue-list
-                                    :project-id="projectId"
-                                    :can-edit="canEdit"
-                                    :refresh-trigger="listRefreshTrigger"
-                                    status-scope="closed"
-                                    @changed="onIssueListChanged"
-                                ></issue-list>
-                            </v-tab-item>
-                        </v-tabs-items>
-                    </v-col>
-                </v-row>
-            </div>
+                <v-tabs-items v-model="activeTab" class="pissues-tab-items">
+                    <v-tab-item>
+                        <issue-list
+                            :project-id="projectId"
+                            :can-edit="canEdit"
+                            :refresh-trigger="listRefreshTrigger"
+                            status-scope="open"
+                            @changed="onIssueListChanged"
+                        ></issue-list>
+                    </v-tab-item>
+                    <v-tab-item>
+                        <issue-list
+                            :project-id="projectId"
+                            :can-edit="canEdit"
+                            :refresh-trigger="listRefreshTrigger"
+                            status-scope="closed"
+                            @changed="onIssueListChanged"
+                        ></issue-list>
+                    </v-tab-item>
+                </v-tabs-items>
+            </v-card>
 
             <!-- Assess metadata confirm dialog -->
-            <v-dialog v-model="showAssessConfirm" max-width="480" persistent>
-                <v-card>
-                    <v-card-title class="text-h6">
-                        <v-icon left color="primary">mdi-auto-fix</v-icon>
-                        {{ $t('assess_metadata') }}
-                    </v-card-title>
-                    <v-card-text class="pt-2">
-                        {{ $t('assessment_description') }}
-                        <p class="mt-3 mb-0">{{ $t('assessment_async_note') }}</p>
-                        <v-alert
+            <v-dialog v-model="showAssessConfirm" max-width="480" persistent content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h3 class="page-dialog-title">{{ $t('assess_metadata') }}</h3>
+                        <v-btn icon small class="page-dialog-close" :disabled="readinessLoading" @click="showAssessConfirm = false">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <p class="mb-0">{{ $t('assessment_description') }}</p>
+                        <p class="page-dialog-help mt-3 mb-0">{{ $t('assessment_async_note') }}</p>
+                        <div
                             v-for="(warning, idx) in assessConfirmWarnings"
                             :key="'assess-warn-' + idx"
-                            type="warning"
-                            dense
-                            outlined
-                            class="mt-3 mb-0"
+                            class="page-dialog-note is-warning"
                         >
                             {{ warning }}
-                        </v-alert>
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text @click="showAssessConfirm = false">{{ $t('action_cancel') }}</v-btn>
+                        </div>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn class="page-btn" outlined small @click="showAssessConfirm = false">{{ $t('action_cancel') }}</v-btn>
                         <v-btn
+                            class="page-btn page-btn-primary"
                             color="primary"
+                            depressed
+                            small
                             :disabled="!canStartNewAssessment || readinessLoading"
                             :loading="readinessLoading"
                             @click="submitForReview"
                         >
                             {{ $t('assess_metadata') }}
                         </v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
 
-            <v-dialog v-model="showAssessmentStatusDialog" max-width="600">
-                <v-card>
-                    <v-card-title class="text-h6">
-                        <v-icon left color="primary">mdi-progress-clock</v-icon>
-                        {{ $t('assessment_status_title') }}
-                    </v-card-title>
-                    <v-card-text>
-                        <div><strong>{{ $t('assessment_job_uuid') }}:</strong> {{ assessmentJobUuid || $t('assessment_na') }}</div>
-                        <div class="mt-2"><strong>{{ $t('issue_status') }}:</strong> {{ assessmentJobStatus || $t('assessment_unknown') }}</div>
-                        <div class="mt-2"><strong>{{ $t('assessment_worker') }}:</strong> {{ assessmentWorkerStatus || $t('assessment_unknown') }}</div>
-                        <v-alert
+            <v-dialog v-model="showAssessmentStatusDialog" max-width="600" content-class="page-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h3 class="page-dialog-title">{{ $t('assessment_status_title') }}</h3>
+                        <v-btn icon small class="page-dialog-close" @click="showAssessmentStatusDialog = false">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <div class="pissues-meta-row"><strong>{{ $t('assessment_job_uuid') }}:</strong> <span class="schemas-mono">{{ assessmentJobUuid || $t('assessment_na') }}</span></div>
+                        <div class="pissues-meta-row"><strong>{{ $t('issue_status') }}:</strong> {{ assessmentJobStatus || $t('assessment_unknown') }}</div>
+                        <div class="pissues-meta-row"><strong>{{ $t('assessment_worker') }}:</strong> {{ assessmentWorkerStatus || $t('assessment_unknown') }}</div>
+                        <div
                             v-if="isRunningStatus(assessmentJobStatus) && assessmentWorkerStatus && assessmentWorkerStatus !== 'running'"
-                            type="warning"
-                            dense
-                            outlined
-                            class="mt-3 mb-0"
+                            class="page-dialog-note is-warning"
                         >
                             {{ $t('assessment_worker_warning') }}
-                        </v-alert>
-                        <div v-if="assessmentLastCheckedAt" class="mt-2"><strong>{{ $t('assessment_last_checked') }}:</strong> {{ assessmentLastCheckedAt }}</div>
-                        <div v-if="assessmentJobError" class="mt-3 red--text text--darken-2">
+                        </div>
+                        <div v-if="assessmentLastCheckedAt" class="pissues-meta-row mt-2"><strong>{{ $t('assessment_last_checked') }}:</strong> {{ assessmentLastCheckedAt }}</div>
+                        <div v-if="assessmentJobError" class="page-dialog-note is-error">
                             <strong>{{ $t('assessment_error_label') }}:</strong> {{ assessmentJobError }}
                         </div>
-                    </v-card-text>
-                    <v-card-actions>
-                        <span class="text-caption grey--text">
+                    </div>
+                    <div class="page-dialog-actions">
+                        <span class="page-dialog-actions-start caption codelists-muted">
                             {{ $t('assessment_auto_refresh', { seconds: Math.round(assessmentPollIntervalMs / 1000) }) }}
                         </span>
-                        <v-spacer></v-spacer>
                         <v-btn
                             v-if="isRunningStatus(assessmentJobStatus)"
-                            color="error"
-                            dark
+                            class="page-btn fm-btn-danger"
                             depressed
+                            small
                             :loading="assessmentCancelLoading"
                             @click="cancelAssessmentJob"
                         >
                             {{ $t('assessment_cancel') }}
                         </v-btn>
-                        <v-btn text @click="showAssessmentStatusDialog = false">{{ $t('action_close') }}</v-btn>
-                    </v-card-actions>
+                        <v-btn class="page-btn" outlined small @click="showAssessmentStatusDialog = false">{{ $t('action_close') }}</v-btn>
+                    </div>
                 </v-card>
             </v-dialog>
         </div>

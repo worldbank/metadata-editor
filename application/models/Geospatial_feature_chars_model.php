@@ -148,6 +148,15 @@ class Geospatial_feature_chars_model extends CI_Model {
     }
 
     /**
+     * Throw if the characteristic belongs to a locked project
+     */
+    private function check_characteristic_editable($id)
+    {
+        $characteristic = $this->select_single($id);
+        $this->Editor_model->check_project_editable($characteristic['sid']);
+    }
+
+    /**
      * Check if characteristic name exists within a project
      */
     function characteristic_name_exists($name, $sid, $feature_id, $exclude_id = null)
@@ -181,6 +190,8 @@ class Geospatial_feature_chars_model extends CI_Model {
             throw new Exception('Project not found');
         }
 
+        $this->Editor_model->check_project_editable($data['sid']);
+
         // Check if feature exists
         if (!$this->Geospatial_features_model->feature_id_exists($data['feature_id'])) {
             throw new Exception('Feature not found');
@@ -212,6 +223,8 @@ class Geospatial_feature_chars_model extends CI_Model {
         if (!$this->characteristic_id_exists($id)) {
             throw new Exception('Characteristic not found');
         }
+
+        $this->check_characteristic_editable($id);
 
         $data = array_intersect_key($data, array_flip($this->fields));
         
@@ -281,6 +294,8 @@ class Geospatial_feature_chars_model extends CI_Model {
         if (!$this->characteristic_id_exists($id)) {
             throw new Exception('Characteristic not found');
         }
+
+        $this->check_characteristic_editable($id);
 
         $this->db->where('id', $id);
         $this->db->delete($this->table);

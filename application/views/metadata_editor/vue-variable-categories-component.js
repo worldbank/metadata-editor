@@ -34,13 +34,25 @@ Vue.component('variable-categories', {
         }*/
     },
     methods:{
-        clearCategories: function(){
-            if (confirm(this.$t("confirm_clear_categories"))){
+        clearCategories: async function(){
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('clear_all'),
+                message: this.$t("confirm_clear_categories"),
+                confirmLabel: this.$t('clear_all'),
+                danger: true
+            });
+            if (confirmed){
                 this.variable.var_catgry_labels=[];
             }
         },
-        deleteAllCategories: function() {
-            if (!confirm(this.deleteConfirmMessage)) {
+        deleteAllCategories: async function() {
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('delete'),
+                message: this.deleteConfirmMessage,
+                confirmLabel: this.$t('delete'),
+                danger: true
+            });
+            if (!confirmed) {
                 return;
             }
             
@@ -59,8 +71,13 @@ Vue.component('variable-categories', {
             // Show success message
             EventBus.$emit('onSuccess', this.deleteSuccessMessage);
         },
-        refreshCategories: function(){
-            if (!confirm(this.$t("confirm_reload_categories"))){
+        refreshCategories: async function(){
+            const confirmed = await PageConfirm.ask({
+                title: this.$t('create_categories'),
+                message: this.$t("confirm_reload_categories"),
+                confirmLabel: this.$t('create_categories')
+            });
+            if (!confirmed){
                 return;
             }
 
@@ -173,7 +190,7 @@ Vue.component('variable-categories', {
 
                         <div class="float-right">                           
                             <span :title="$t('create_categories')" @click="refreshCategories"><v-icon aria-hidden="false" class="var-icon">mdi-update</v-icon></span>
-                            <span :title="$t('clear_all')" @click="clearCategories"><v-icon aria-hidden="false" class="var-icon">mdi-table-remove</v-icon></span>                                                                                
+                            <span :title="$t('clear_all')" @click="clearCategories"><v-icon aria-hidden="false" class="var-icon var-icon-danger">mdi-table-remove</v-icon></span>                                                                                
                         </div>
                         </div>
                     </div>
@@ -182,33 +199,30 @@ Vue.component('variable-categories', {
                     <div v-if="variable.var_intrvl=='discrete'" class="section-rows">
                         
                         <!-- too many categories -->
-                        <div v-if="hasTooManyCategories" class="alert alert-warning m-3">
-                            <h6><strong>
-                            <v-icon aria-hidden="false" x-large class="var-icon">mdi-alert-box</v-icon> {{$t('large_number_of_categories')}}</strong></h6>
-                            <p>
-                                {{$t('too_many_categories_message')}}
-                            </p>
+                        <v-alert v-if="hasTooManyCategories" type="warning" dense text class="ma-3">
+                            <div class="font-weight-medium mb-1">{{$t('large_number_of_categories')}}</div>
+                            <div class="mb-2">{{$t('too_many_categories_message')}}</div>
                             <v-btn
-                                color="red"
-                                small
                                 outlined
+                                small
+                                class="page-btn page-btn-danger"
                                 @click="deleteAllCategories"
                                 type="button">
-                                <v-icon small class="mr-1">mdi-delete</v-icon>
+                                <v-icon small left>mdi-delete-outline</v-icon>
                                 {{$t('delete')}} ({{categoriesCount}})
                             </v-btn>
-                        </div>
+                        </v-alert>
                         
                         <!-- if categories count is <= 1000 -->
                         <table-grid-component 
                             v-else
                             v-model="variable.var_catgry_labels" 
                             :columns="catgry_columns" 
-                            class="border elevation-1 m-2 pb-2"
+                            class="variable-categories-grid"
                             >
                         </table-grid-component>
                     </div>
-                    <v-alert outlined v-else class="m-3 border text-center p-3 text-secondary">{{$t("only_for_discrete_variables")}}</v-alert>
+                    <div v-else class="variable-panel-empty">{{$t("only_for_discrete_variables")}}</div>
                 </div>
             </div>
             

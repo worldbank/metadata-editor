@@ -1575,7 +1575,8 @@ Vue.component('publish-options', {
         },
         isIndicatorProject(){
             var t = this.ProjectType;
-            return t === 'indicator' || t === 'timeseries';
+            // Versions have no data, notes or data structure to publish
+            return (t === 'indicator' || t === 'timeseries') && !this.$store.getters.getIsIndicatorVersion;
         },
         canPublishDsd(){
             return this.isIndicatorProject
@@ -1694,100 +1695,118 @@ Vue.component('publish-options', {
         }
     },  
     template: `
-            <div :class="embedded ? 'publish-options-embedded' : 'import-options-component mt-5 p-3'">
+            <div :class="embedded ? 'publish-options-embedded section-form' : 'publish-options-page container-fluid pt-5 mt-5 mb-5 pb-5'">
 
-                <v-card :flat="embedded" :elevation="embedded ? 0 : undefined">
-                    <v-card-title v-if="!embedded">{{$t("publish_to_nada")}}</v-card-title>
-                    <v-card-subtitle :class="embedded ? 'px-0' : ''">{{$t("publish_to_nada_note")}}</v-card-subtitle>
-                
-                    <v-card-text :class="embedded ? 'px-0 pt-2' : ''">
+                <component :is="embedded ? 'div' : 'v-card'" :class="embedded ? '' : 'page-card section-form'">
+                    <div v-if="!embedded" class="page-card-head">
+                        <div>
+                            <h1 class="page-card-title">
+                                <v-icon class="page-card-title-icon">mdi-cloud-upload-outline</v-icon>
+                                {{$t("publish_to_nada")}}
+                            </h1>
+                            <div class="page-card-sub">{{$t("publish_to_nada_note")}}</div>
+                        </div>
+                    </div>
+
+                    <div :class="embedded ? '' : 'pa-5'">
+                    <div v-if="embedded" class="page-card-sub mb-4" style="margin-top: 0;">{{$t("publish_to_nada_note")}}</div>
 
                     <v-alert
                         v-if="queuePrefillMissingApiKey"
                         type="warning"
                         dense
-                        outlined
+                        text
                         class="mb-3"
                     >
                         <div>
                             {{ $t('publish_queue_missing_api_key', { catalog: queuePrefillCatalogTitle }) }}
                         </div>
                         <div class="mt-2">
-                            <a :href="CatalogSettingsUrl">{{ $t('configure_catalog') }}</a>
+                            <a :href="CatalogSettingsUrl" class="page-table-link">{{ $t('configure_catalog') }}</a>
                         </div>
                     </v-alert>
-                    
-                    <v-card elevation="2" class="p-3 mb-3">
-                            <div class="form-group-x" elevation="10">
-                                <label for="catalog_id">{{$t("catalog")}} <a class="btn btn-sm btn-link" :href="CatalogSettingsUrl">{{$t("configure_catalog")}}</a></label>
 
-                                <v-select
-                                    v-model="catalog"
-                                    :items="CatalogConnections"
-                                    item-text="connection_title"
-                                    :return-object="false"
-                                    item-value="id"
-                                    label=""
-                                    @change="onCatalogSelection"
-                                    outlined
-                                    dense
-                                ></v-select>                                
+                    <div class="geo-import-meta mb-4">
+                        <div class="d-flex align-center justify-space-between mb-1">
+                            <label for="catalog_id" class="pissues-field-label mb-0">{{$t("catalog")}}</label>
+                            <a class="page-table-link text-caption" :href="CatalogSettingsUrl">{{$t("configure_catalog")}}</a>
+                        </div>
+                        <v-select
+                            v-model="catalog"
+                            :items="CatalogConnections"
+                            item-text="connection_title"
+                            :return-object="false"
+                            item-value="id"
+                            @change="onCatalogSelection"
+                            outlined
+                            dense
+                            hide-details
+                            background-color="#fff"
+                            class="page-field"
+                        ></v-select>
+                    </div>
 
-                            </div>
-                    </v-card>
-
-                    <v-alert v-if="!catalogSelected" type="info" dense outlined class="mb-0 mt-3">
+                    <v-alert v-if="!catalogSelected" type="info" dense text class="mb-0 mt-3">
                         {{ $t('select_catalog_for_publishing') }}
                     </v-alert>
 
                     <template v-if="catalogSelected">
-                    <v-alert v-if="hasStudyIdno" type="info" dense outlined class="mb-3 mt-3">
-                        <strong>{{ $t('study_idno') }}:</strong> {{ StudyIDNO }}
+                    <v-alert v-if="hasStudyIdno" type="info" dense text class="mb-3 mt-3">
+                        <strong>{{ $t('study_idno') }}:</strong> <span class="schemas-code ml-1">{{ StudyIDNO }}</span>
                     </v-alert>
-                    <v-alert v-else-if="isIndicatorProject" type="warning" dense outlined class="mb-3 mt-3">
+                    <v-alert v-else-if="isIndicatorProject" type="warning" dense text class="mb-3 mt-3">
                         {{ $t('publish_study_idno_missing') }}
                     </v-alert>
 
-                    <v-expansion-panels multiple v-model="panels" class="mt-3">
+                    <v-expansion-panels multiple v-model="panels" flat class="mt-3">
                         <v-expansion-panel>
                             <v-expansion-panel-header>
-                            <div>
-                                <v-icon v-if="studyExistsOnNada" color="success" class="mr-2">mdi-check-circle</v-icon>
-                                {{$t("study_in_catalog")}} (NADA)
+                                <div class="d-flex align-center">
+                                    <v-icon v-if="studyExistsOnNada" color="success" small class="mr-2">mdi-check-circle</v-icon>
+                                    {{$t("study_in_catalog")}} (NADA)
                                 </div>
                             </v-expansion-panel-header>
                             <v-expansion-panel-content>
-                                <div v-if="studyExistsOnNada" class="mb-3">
-                                    <pre class="pa-3 bg-light border rounded text-left" style="max-height:400px;overflow:auto;font-size:0.85em;"><code>{{ studyInfoJson }}</code></pre>
+                                <div v-if="studyExistsOnNada">
+                                    <pre class="pissues-pre" style="max-height:400px;"><code>{{ studyInfoJson }}</code></pre>
                                 </div>
-                                <div v-else class="text-muted pa-3">
-                                    <span v-if="study_info && (study_info.status === 'failed' || study_info.status === 'error')">
-                                    <span class="mdi mdi-alert text-danger"></span> {{ studyCatalogErrorMessage }}
-                                     </span>
+                                <div v-else class="text-muted py-2">
+                                    <span v-if="study_info && (study_info.status === 'failed' || study_info.status === 'error')" class="text-danger">
+                                        <v-icon small color="error" class="mr-1">mdi-alert-circle-outline</v-icon>{{ studyCatalogErrorMessage }}
+                                    </span>
                                     <span v-else-if="study_info === null">{{ $t("loading") }}...</span>
                                 </div>
                             </v-expansion-panel-content>
                         </v-expansion-panel>
+
                         <v-expansion-panel>
                             <v-expansion-panel-header>
                                 {{$t("project_options")}}
                             </v-expansion-panel-header>
                             <v-expansion-panel-content>
-
-                            <div class="mb-4">
-                                
-                                <table class="table table-sm table-bordered table-hover table-striped mb-0 pb-0" style="font-size:small;">
-                                    <tr>
-                                        <th>{{$t("option")}}</th>
-                                        <th>{{$t("value")}}</th>
-                                    </tr>
-                                    <template v-for="(kv,kv_key) in publish_options">                                            
-                                    <tr v-if="!kv.custom">
-                                        <td>
-                                            {{kv.title}}                                        
+                                <v-simple-table class="idsd-data-table sdmx-params-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 34%;">{{$t("option")}}</th>
+                                            <th>{{$t("value")}}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                    <template v-for="(kv,kv_key) in publish_options">
+                                    <tr v-if="!kv.custom" :key="'pub-opt-' + kv_key">
+                                        <td class="font-weight-medium">
+                                            {{kv.title}}
                                         </td>
                                         <td>
-                                            <input v-if="!kv.enum" type="text" class="form-control" v-model="kv.value" :disabled="!catalogSelected"/>
+                                            <v-text-field
+                                                v-if="!kv.enum"
+                                                v-model="kv.value"
+                                                :disabled="!catalogSelected"
+                                                outlined
+                                                dense
+                                                hide-details
+                                                class="page-field"
+                                            ></v-text-field>
                                             <v-select
                                                 v-else
                                                 v-model="kv.value"
@@ -1798,13 +1817,14 @@ Vue.component('publish-options', {
                                                 outlined
                                                 dense
                                                 hide-details
+                                                class="page-field"
                                                 :placeholder="kv.title"
                                             ></v-select>
                                         </td>
-                                    </tr>                                            
+                                    </tr>
                                     </template>
                                     <tr>
-                                        <td>{{$t("data_access")}}</td>
+                                        <td class="font-weight-medium">{{$t("data_access")}}</td>
                                         <td>
                                             <v-select
                                                 v-model="publish_options.access_policy.value"
@@ -1816,25 +1836,25 @@ Vue.component('publish-options', {
                                                 outlined
                                                 dense
                                                 hide-details
+                                                class="page-field"
                                                 :placeholder="$t('data_access')"
                                             ></v-select>
 
                                             <div v-if="publish_options.access_policy.value=='remote'" class="mt-2">
-                                                <label>{{$t("Link to remote repository")}}</label>
+                                                <label class="pissues-field-label">{{$t("Link to remote repository")}}</label>
                                                 <v-text-field
                                                     v-model="publish_options.data_remote_url.value"
                                                     :disabled="!catalogSelected"
                                                     outlined
                                                     dense
                                                     hide-details
+                                                    class="page-field"
                                                 ></v-text-field>
                                             </div>
-
                                         </td>
-
                                     </tr>
                                     <tr>
-                                        <td>{{$t("collection")}}</td>
+                                        <td class="font-weight-medium">{{$t("collection")}}</td>
                                         <td>
                                             <v-select
                                                 v-model="publish_options.repositoryid.value"
@@ -1846,13 +1866,13 @@ Vue.component('publish-options', {
                                                 outlined
                                                 dense
                                                 hide-details
+                                                class="page-field"
                                                 :placeholder="$t('collection')"
                                             ></v-select>
                                         </td>
-
                                     </tr>
                                     <tr v-show="false">
-                                        <td>{{$t("collections_linked")}}</td>
+                                        <td class="font-weight-medium">{{$t("collections_linked")}}</td>
                                         <td>
                                             <v-select
                                                 v-model="collections_linked"
@@ -1866,31 +1886,32 @@ Vue.component('publish-options', {
                                                 outlined
                                                 dense
                                                 hide-details
+                                                class="page-field"
                                                 :placeholder="$t('select_collections_linked')"
                                             ></v-select>
                                         </td>
                                     </tr>
-                                    
-                                </table>                            
-                            </div>
+                                    </tbody>
+                                </v-simple-table>
                             </v-expansion-panel-content>
                         </v-expansion-panel>
 
                         <v-expansion-panel v-if="isIndicatorProject">
                             <v-expansion-panel-header>
-                                <div>
-                                    {{$t("indicator_publish_status")}}
-                                </div>
+                                {{$t("indicator_publish_status")}}
                             </v-expansion-panel-header>
                             <v-expansion-panel-content>
-                                <div v-if="indicator_publish === null" class="text-muted pa-3">{{ $t("loading") }}...</div>
+                                <div v-if="indicator_publish === null" class="idsd-loading">
+                                    <v-progress-circular indeterminate size="18" width="2" color="primary"></v-progress-circular>
+                                    <span>{{ $t("loading") }}...</span>
+                                </div>
                                 <div v-else>
-                                    <div v-if="!indicator_publish.local || !indicator_publish.local.bound" class="alert alert-warning">
+                                    <v-alert v-if="!indicator_publish.local || !indicator_publish.local.bound" type="warning" dense text class="mb-3">
                                         {{ $t("no_dsd_bound_to_project") }}
-                                    </div>
-                                    <div v-else class="mb-3">
-                                        <div><strong>{{ $t('study_idno') }}:</strong> {{ indicator_publish.local.study_idno || StudyIDNO || '—' }}</div>
-                                        <div><strong>{{ $t("data_structure") }}:</strong> {{ indicator_publish.local.data_structure_reference && indicator_publish.local.data_structure_reference.idno ? indicator_publish.local.data_structure_reference.idno : '—' }}</div>
+                                    </v-alert>
+                                    <div v-else class="ir-kv-list mb-3">
+                                        <div><strong>{{ $t('study_idno') }}:</strong> <span class="schemas-code ml-1">{{ indicator_publish.local.study_idno || StudyIDNO || '—' }}</span></div>
+                                        <div><strong>{{ $t("data_structure") }}:</strong> <span class="schemas-code ml-1">{{ indicator_publish.local.data_structure_reference && indicator_publish.local.data_structure_reference.idno ? indicator_publish.local.data_structure_reference.idno : '—' }}</span></div>
                                     </div>
                                     <div class="switch-control mt-3 pt-3 border-top">
                                         <v-switch
@@ -1898,6 +1919,7 @@ Vue.component('publish-options', {
                                             :value="true"
                                             :disabled="!canPublishDsd"
                                             :label="$t('publish_dsd_to_nada')"
+                                            color="primary"
                                             dense
                                             hide-details
                                             class="ma-0 pa-0"
@@ -1908,6 +1930,7 @@ Vue.component('publish-options', {
                                             :true-value="true"
                                             :false-value="false"
                                             :label="$t('dsd_overwrite_on_nada')"
+                                            color="primary"
                                             dense
                                             hide-details
                                             class="ma-0 pa-0"
@@ -1917,6 +1940,7 @@ Vue.component('publish-options', {
                                             :value="true"
                                             :disabled="!indicatorDataPublishAllowed"
                                             :label="$t('publish_indicator_data_to_nada')"
+                                            color="primary"
                                             dense
                                             hide-details
                                             class="ma-0 pa-0"
@@ -1930,6 +1954,7 @@ Vue.component('publish-options', {
                                             :false-value="false"
                                             :disabled="!indicatorNotesPublishAllowed"
                                             :label="$t('publish_indicator_notes_to_nada')"
+                                            color="primary"
                                             dense
                                             hide-details
                                             class="ma-0 pa-0"
@@ -1945,102 +1970,103 @@ Vue.component('publish-options', {
 
                         <v-expansion-panel>
                             <v-expansion-panel-header>
-                                <div>{{$t("external_resources")}}
-                                    <div class="text-secondary text-muted text-xs text-small text-normal">{{$t("select_external_resources_to_be_published")}}</div>
+                                <div>
+                                    <div>{{$t("external_resources")}}</div>
+                                    <div class="page-card-sub" style="margin-top: 2px; font-weight: 400;">{{$t("select_external_resources_to_be_published")}}</div>
                                 </div>
-                                
                             </v-expansion-panel-header>
                             <v-expansion-panel-content>
-                                <div class="mt-3 switch-control">
-                                        <v-switch
+                                <div class="switch-control mb-3">
+                                    <v-switch
                                         v-model="resources_overwrite"
                                         value="yes"
                                         :label="$t('overwrite_resources')"
+                                        color="primary"
+                                        dense
+                                        hide-details
+                                        class="ma-0 pa-0"
                                     ></v-switch>
                                 </div>
-                                
+
                                 <div v-if="isMicrodataProject" class="mb-4">
                                     <div class="d-flex align-center mb-2">
-                                        <strong>{{ $t('microdata_resources') }}</strong>
-                                        <span class="ml-2 text-small text-muted">({{ microdataResourceIndices.length }})</span>
+                                        <span class="pissues-field-label mb-0">{{ $t('microdata_resources') }}</span>
+                                        <span class="templates-badge ml-2">{{ microdataResourceIndices.length }}</span>
                                     </div>
                                     <div
                                         v-if="microdataResourceIndices.length === 0 && canGenerateMicrodata"
-                                        class="grey lighten-4 border rounded pa-4 mb-6 d-flex align-start"
+                                        class="geo-import-meta d-flex align-start mb-4"
+                                        style="gap: 12px;"
                                     >
-                                        <v-icon color="primary" class="mr-3 mt-1">mdi-database-export</v-icon>
+                                        <v-icon color="primary" class="mt-1">mdi-database-export-outline</v-icon>
                                         <div>
-                                            <div class="text-body-1">{{ $t('microdata_publish_empty_hint') }}</div>
-                                            <v-btn color="primary" outlined small class="mt-3" @click="goGenerateMicrodata">
+                                            <div class="pissues-body-text">{{ $t('microdata_publish_empty_hint') }}</div>
+                                            <v-btn color="primary" outlined small class="page-btn mt-2" @click="goGenerateMicrodata">
                                                 {{ $t('generate_microdata_resource') }}
                                             </v-btn>
                                         </div>
                                     </div>
-                                    <div v-if="microdataResourceIndices.length > 0" class="border mb-3" style="max-height:220px;overflow:auto;">
-                                        <table class="table table-sm table-striped mb-0">
-                                            <thead>
-                                                <tr class="bg-light">
-                                                    <th><input type="checkbox" :checked="allMicrodataSelected" @change="toggleSelectedMicrodataResources"></th>
-                                                    <th>{{$t("title")}}</th>
-                                                    <th>{{$t("type")}}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr v-for="resource_index in microdataResourceIndices" :key="'pub-micro-' + ExternalResources[resource_index].id">
-                                                    <td><input type="checkbox" :value="resource_index" v-model="resources_selected"></td>
-                                                    <td>
-                                                        <div>
-                                                            {{ ExternalResources[resource_index].title }}
-                                                            <v-chip
-                                                                v-if="stalenessLabel(ExternalResources[resource_index].id)"
-                                                                x-small
-                                                                :color="stalenessLabel(ExternalResources[resource_index].id).color"
-                                                                text-color="white"
-                                                                class="ml-1"
-                                                            >{{ stalenessLabel(ExternalResources[resource_index].id).text }}</v-chip>
-                                                        </div>
-                                                        <div class="text-secondary text-small">{{ ExternalResources[resource_index].filename }}</div>
-                                                    </td>
-                                                    <td>{{ ExternalResources[resource_index].dctype }}</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
+                                    <v-simple-table v-if="microdataResourceIndices.length > 0" fixed-header class="idsd-data-table pub-res-table mb-3">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 36px;"><input type="checkbox" :checked="allMicrodataSelected" @change="toggleSelectedMicrodataResources"></th>
+                                                <th>{{$t("title")}}</th>
+                                                <th>{{$t("type")}}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="resource_index in microdataResourceIndices" :key="'pub-micro-' + ExternalResources[resource_index].id">
+                                                <td><input type="checkbox" :value="resource_index" v-model="resources_selected"></td>
+                                                <td>
+                                                    <div class="font-weight-medium">
+                                                        {{ ExternalResources[resource_index].title }}
+                                                        <v-chip
+                                                            v-if="stalenessLabel(ExternalResources[resource_index].id)"
+                                                            x-small
+                                                            :color="stalenessLabel(ExternalResources[resource_index].id).color"
+                                                            text-color="white"
+                                                            class="ml-1"
+                                                        >{{ stalenessLabel(ExternalResources[resource_index].id).text }}</v-chip>
+                                                    </div>
+                                                    <div class="text-caption text--secondary">{{ ExternalResources[resource_index].filename }}</div>
+                                                </td>
+                                                <td>{{ ExternalResources[resource_index].dctype }}</td>
+                                            </tr>
+                                        </tbody>
+                                    </v-simple-table>
                                 </div>
 
                                 <div>
-                                    <div class="d-flex align-center mb-2">
-                                        <strong>{{ $t('external_resources') }}</strong>
-                                        <span class="ml-2 text-small text-muted">({{ otherResourceIndices.length }})</span>
-                                        <span v-if="ExternalResources.length > 0" class="ml-3 text-small">
+                                    <div class="d-flex align-center mb-2" style="gap: 8px;">
+                                        <span class="pissues-field-label mb-0">{{ $t('external_resources') }}</span>
+                                        <span class="templates-badge">{{ otherResourceIndices.length }}</span>
+                                        <span v-if="ExternalResources.length > 0" class="text-caption text--secondary ml-1">
                                             <strong>{{resources_selected.length}}</strong> {{$t("n_selected")}}
                                         </span>
                                     </div>
-                                    <div v-if="ExternalResources.length > 0" class="border" style="max-height:300px;overflow:auto;">
-                                        <table class="table table-sm table-striped mb-0">
-                                            <thead>
-                                                <tr class="bg-light">
-                                                    <th><input type="checkbox" :checked="allOthersSelected" @change="toggleSelectedResources"></th>
-                                                    <th>{{$t("title")}}</th>
-                                                    <th>{{$t("type")}}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr v-if="otherResourceIndices.length === 0">
-                                                    <td colspan="3" class="text-muted">{{ $t('no_external_resources_found') }}</td>
-                                                </tr>
-                                                <tr v-for="resource_index in otherResourceIndices" :key="'pub-other-' + ExternalResources[resource_index].id">
-                                                    <td><input type="checkbox" :value="resource_index" v-model="resources_selected"></td>
-                                                    <td>
-                                                        <div>{{ ExternalResources[resource_index].title }}</div>
-                                                        <div class="text-secondary text-small">{{ ExternalResources[resource_index].filename }}</div>
-                                                    </td>
-                                                    <td>{{ ExternalResources[resource_index].dctype }}</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                    <div v-else class="alert alert-warning">
+                                    <v-simple-table v-if="ExternalResources.length > 0" fixed-header class="idsd-data-table pub-res-table">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 36px;"><input type="checkbox" :checked="allOthersSelected" @change="toggleSelectedResources"></th>
+                                                <th>{{$t("title")}}</th>
+                                                <th>{{$t("type")}}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-if="otherResourceIndices.length === 0">
+                                                <td colspan="3" class="text-muted">{{ $t('no_external_resources_found') }}</td>
+                                            </tr>
+                                            <tr v-for="resource_index in otherResourceIndices" :key="'pub-other-' + ExternalResources[resource_index].id">
+                                                <td><input type="checkbox" :value="resource_index" v-model="resources_selected"></td>
+                                                <td>
+                                                    <div class="font-weight-medium">{{ ExternalResources[resource_index].title }}</div>
+                                                    <div class="text-caption text--secondary">{{ ExternalResources[resource_index].filename }}</div>
+                                                </td>
+                                                <td>{{ ExternalResources[resource_index].dctype }}</td>
+                                            </tr>
+                                        </tbody>
+                                    </v-simple-table>
+                                    <div v-else class="page-empty-state">
                                         {{$t("no_external_resources_found")}}
                                     </div>
                                 </div>
@@ -2050,287 +2076,290 @@ Vue.component('publish-options', {
                     </v-expansion-panels>
 
                                             
-                    <div class=" mb-3 mt-5 switch-control elevation-2 p-4">
-                        <div><strong>{{$t("options")}}</strong></div>
-                        
-                            <v-switch
-                                v-model="publish_metadata"
-                                :value="true"
-                                :label="$t('publish_project')"
-                                dense
-                                hide-details
-                                class="ma-0 pa-0"
-                            ></v-switch>
-                            
-                            <v-switch
-                                v-model="publish_thumbnail"
-                                :value="true"
-                                :disabled="!hasProjectThumbnail"
-                                :label="$t('publish_thumbnail')"
-                                dense
-                                hide-details
-                                class="ma-0 pa-0"
-                            ></v-switch>
-                            
-                            <v-switch
-                                v-model="publish_resources"
-                                :value="true"
-                                :disabled="ExternalResources.length === 0"
-                                :label="$t('external_resources') + (resources_selected.length>0?' ('+resources_selected.length+')':'')"
-                                dense
-                                hide-details
-                                class="ma-0 pa-0"
-                            ></v-switch>
+                    <div class="geo-import-meta switch-control mt-4 mb-4">
+                        <div class="pissues-panel-title mb-2">{{$t("options")}}</div>
 
-                            <template v-if="studyExistsOnNada">
-                                <v-switch
-                                    v-model="delete_nada_resources_before_publish"
-                                    :true-value="true"
-                                    :false-value="false"
-                                    :label="$t('delete_all_nada_resources_before_publish')"
-                                    dense
-                                    hide-details
-                                    class="ma-0 pa-0"
-                                ></v-switch>
-                                <v-alert
-                                    v-if="delete_nada_resources_before_publish"
-                                    type="warning"
-                                    dense
-                                    outlined
-                                    class="mt-2 mb-0"
-                                >
-                                    {{ $t('delete_all_nada_resources_warning') }}
-                                </v-alert>
-                            </template>
+                        <v-switch
+                            v-model="publish_metadata"
+                            :value="true"
+                            :label="$t('publish_project')"
+                            color="primary"
+                            dense
+                            hide-details
+                            class="ma-0 pa-0"
+                        ></v-switch>
 
+                        <v-switch
+                            v-model="publish_thumbnail"
+                            :value="true"
+                            :disabled="!hasProjectThumbnail"
+                            :label="$t('publish_thumbnail')"
+                            color="primary"
+                            dense
+                            hide-details
+                            class="ma-0 pa-0"
+                        ></v-switch>
+
+                        <v-switch
+                            v-model="publish_resources"
+                            :value="true"
+                            :disabled="ExternalResources.length === 0"
+                            :label="$t('external_resources') + (resources_selected.length>0?' ('+resources_selected.length+')':'')"
+                            color="primary"
+                            dense
+                            hide-details
+                            class="ma-0 pa-0"
+                        ></v-switch>
+
+                        <template v-if="studyExistsOnNada">
+                            <v-switch
+                                v-model="delete_nada_resources_before_publish"
+                                :true-value="true"
+                                :false-value="false"
+                                :label="$t('delete_all_nada_resources_before_publish')"
+                                color="primary"
+                                dense
+                                hide-details
+                                class="ma-0 pa-0"
+                            ></v-switch>
+                            <v-alert
+                                v-if="delete_nada_resources_before_publish"
+                                type="warning"
+                                dense
+                                text
+                                class="mt-2 mb-0"
+                            >
+                                {{ $t('delete_all_nada_resources_warning') }}
+                            </v-alert>
+                        </template>
                     </div>
 
-                    
-                    <div v-if="hasStudyIdno" class="mt-5 p-4 elevation-2 mb-5 bg-light" >
-                        <div><strong>{{ studyExistsOnNada ? $t('published_project_link') : $t('catalog_preview_link_note') }}:</strong></div>
-                        <div><a :href="TargetCatalogPublishedUrl" target="_blank">{{TargetCatalogPublishedUrl}} <v-icon color="primary">mdi-open-in-new</v-icon></a></div>
+                    <div v-if="hasStudyIdno" class="geo-import-meta mb-4">
+                        <div class="pissues-field-label mb-1">{{ studyExistsOnNada ? $t('published_project_link') : $t('catalog_preview_link_note') }}</div>
+                        <a :href="TargetCatalogPublishedUrl" target="_blank" class="page-table-link text-break">
+                            {{TargetCatalogPublishedUrl}} <v-icon x-small color="primary">mdi-open-in-new</v-icon>
+                        </a>
                     </div>
 
-
-                    <v-btn :disabled="is_publishing==true" color="primary" @click="publishToCatalog()">{{$t("publish")}}</v-btn>
+                    <div class="pissues-form-actions">
+                        <v-btn :disabled="is_publishing==true" color="primary" small depressed class="page-btn page-btn-primary" @click="publishToCatalog()">
+                            <v-icon left small>mdi-cloud-upload-outline</v-icon>
+                            {{$t("publish")}}
+                        </v-btn>
+                    </div>
 
                     </template>
-                    
-                
 
-                </v-card-text>
-                </v-card>
-
-                
-
+                    </div>
+                </component>
 
                 <!-- dialog -->
-                <v-dialog v-model="dialog_process" width="700" persistent scrollable>
-                    <v-card>
-                        <v-card-title class="text-h5 grey lighten-2">
-                            <div class="text-h5">{{$t('publish_project')}}</div>
-                        </v-card-title>
+                <v-dialog v-model="dialog_process" max-width="720" persistent scrollable content-class="page-dialog">
+                    <v-card class="page-card">
+                        <div class="page-dialog-head">
+                            <h2 class="page-dialog-title">{{$t('publish_project')}}</h2>
+                            <v-btn v-if="is_publishing==false" icon small class="page-dialog-close" @click="dialog_process=false">
+                                <v-icon small>mdi-close</v-icon>
+                            </v-btn>
+                        </div>
 
-                        <v-card-text>
-                        <div>
-                            <!-- card text -->
+                        <div class="page-dialog-body">
                             <!-- show-status -->
-                            <div v-if="is_publishing">
-                                <div class="border p-3 mt-5 mb-5">
-                                    <div><strong>{{ $t('publish_update_status') }}</strong></div>
-                                    <div class="mt-2">{{publish_processing_message}}<span v-if="!showPublishUploadProgress">...</span></div>
-                                    <template v-if="showPublishUploadProgress">
-                                        <v-progress-linear
-                                            class="mt-3 rounded"
-                                            color="primary"
-                                            height="12"
-                                            :indeterminate="publish_progress_percent == null"
-                                            :value="publish_progress_percent != null ? publish_progress_percent : 0"
-                                        >
-                                            <template v-if="publish_progress_percent != null" v-slot:default="{ value }">
-                                                <strong class="text-caption">{{ Math.ceil(value) }}%</strong>
-                                            </template>
-                                        </v-progress-linear>
-                                        <div
-                                            v-if="publish_upload_detail && publish_upload_detail.total_chunks"
-                                            class="text-caption text-center grey--text text--darken-1 mt-1"
-                                        >
-                                            {{ publish_upload_detail.uploaded_chunks }} / {{ publish_upload_detail.total_chunks }}
-                                        </div>
-                                    </template>
-                                </div>                        
-                            </div>
-                            <!-- end show-status --> 
-                            
-                            <div v-if="is_publishing_completed" class="p-2">
-                                <div v-if="publish_was_cancelled" class="alert alert-warning mb-3">
-                                    {{ $t('publish_cancelled') }}
+                            <div v-if="is_publishing" class="geo-import-meta">
+                                <div class="d-flex align-center" style="gap: 8px;">
+                                    <v-progress-circular indeterminate size="18" width="2" color="primary"></v-progress-circular>
+                                    <strong>{{ $t('publish_update_status') }}</strong>
                                 </div>
-                                <div v-if="publish_responses.export.length>0" class="mb-3">
-                                    <strong>{{ $t('publish_export_step') }}</strong>
-                                    <div class="border rounded p-2 mb-2 mt-2 text-left text-danger" v-for="(msg, export_index) in publish_responses.export" :key="'pub-export-err-' + export_index">
-                                        {{ msg }}
+                                <div class="page-card-sub mt-2">{{publish_processing_message}}<span v-if="!showPublishUploadProgress">...</span></div>
+                                <template v-if="showPublishUploadProgress">
+                                    <v-progress-linear
+                                        class="mt-3 rounded"
+                                        color="primary"
+                                        height="10"
+                                        :indeterminate="publish_progress_percent == null"
+                                        :value="publish_progress_percent != null ? publish_progress_percent : 0"
+                                    ></v-progress-linear>
+                                    <div class="d-flex justify-space-between text-caption text--secondary mt-1">
+                                        <span v-if="publish_upload_detail && publish_upload_detail.total_chunks">
+                                            {{ publish_upload_detail.uploaded_chunks }} / {{ publish_upload_detail.total_chunks }}
+                                        </span>
+                                        <span v-else></span>
+                                        <strong v-if="publish_progress_percent != null">{{ Math.ceil(publish_progress_percent) }}%</strong>
                                     </div>
+                                </template>
+                            </div>
+                            <!-- end show-status -->
+
+                            <div v-if="is_publishing_completed">
+                                <v-alert v-if="publish_was_cancelled" type="warning" dense text class="mb-3">
+                                    {{ $t('publish_cancelled') }}
+                                </v-alert>
+
+                                <div v-if="publish_responses.export.length>0" class="pub-result-section">
+                                    <div class="pissues-panel-title mb-2">{{ $t('publish_export_step') }}</div>
+                                    <v-alert v-for="(msg, export_index) in publish_responses.export" :key="'pub-export-err-' + export_index" type="error" dense text class="mb-2">
+                                        {{ msg }}
+                                    </v-alert>
                                 </div>
 
-                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.publish_metadata">
-                                    <strong>{{$t('metadata')}}</strong>
+                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.publish_metadata" class="pub-result-section">
+                                    <div class="pissues-panel-title mb-2">{{$t('metadata')}}</div>
                                     <div v-if="publish_responses.metadata.errors.length>0">
-                                        <span class="mdi mdi-alert text-danger"></span>
-                                        <span>{{ $t('metadata_publishing_failed') }}</span>
-                                        <div class="border rounded p-2 mb-2 mt-2 text-left text-body" v-for="(err, response_index) in publish_responses.metadata.errors" :key="'pub-meta-err-' + response_index">
+                                        <div class="text-danger font-weight-medium mb-2">
+                                            <v-icon small color="error" class="mr-1">mdi-alert-circle-outline</v-icon>{{ $t('metadata_publishing_failed') }}
+                                        </div>
+                                        <div class="dfi-report-item pa-3 mb-2" v-for="(err, response_index) in publish_responses.metadata.errors" :key="'pub-meta-err-' + response_index">
                                             <div class="text-danger font-weight-bold">{{ err.summary }}</div>
-                                            <div v-if="err.httpStatus != null" class="text-muted small">Editor API: HTTP {{ err.httpStatus }}</div>
-                                            <div v-if="err.nada && err.nada.api_url" class="text-muted small text-break">URL: {{ err.nada.api_url }}</div>
-                                            <div v-if="err.bodyFormat" class="text-muted small">Catalog response: {{ err.bodyFormat }}</div>
-                                            <div v-if="err.ddiFallback" class="text-warning small mt-1">DDI fallback: {{ err.ddiFallback }}</div>
-                                            <pre v-if="err.jsonDetail != null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
-                                            <pre v-if="err.nada && err.nada.ddi_fallback_details" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:200px;overflow:auto;white-space:pre-wrap;">DDI import details: {{ formatJsonForDisplay(err.nada.ddi_fallback_details) }}</pre>
-                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ err.rawBody }}</pre>
-                                        </div>    
+                                            <div v-if="err.httpStatus != null" class="text-caption text--secondary">Editor API: HTTP {{ err.httpStatus }}</div>
+                                            <div v-if="err.nada && err.nada.api_url" class="text-caption text--secondary text-break">URL: {{ err.nada.api_url }}</div>
+                                            <div v-if="err.bodyFormat" class="text-caption text--secondary">Catalog response: {{ err.bodyFormat }}</div>
+                                            <div v-if="err.ddiFallback" class="text-warning text-caption mt-1">DDI fallback: {{ err.ddiFallback }}</div>
+                                            <pre v-if="err.jsonDetail != null" class="pissues-pre mt-2" style="max-height:240px;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
+                                            <pre v-if="err.nada && err.nada.ddi_fallback_details" class="pissues-pre mt-2" style="max-height:200px;">DDI import details: {{ formatJsonForDisplay(err.nada.ddi_fallback_details) }}</pre>
+                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="pissues-pre mt-2" style="max-height:240px;">{{ err.rawBody }}</pre>
+                                        </div>
                                     </div>
                                     <template v-else>
                                         <div v-if="publish_responses.metadata.messages.length>0">
-                                            <div class="border m-1 text-success" v-for="(message, msg_index) in publish_responses.metadata.messages" :key="'pub-meta-msg-' + msg_index">
-                                                <span class="mdi mdi-check-circle text-success"></span> {{ message }}
+                                            <div class="pub-result-msg" v-for="(message, msg_index) in publish_responses.metadata.messages" :key="'pub-meta-msg-' + msg_index">
+                                                <v-icon small color="success">mdi-check-circle-outline</v-icon>
+                                                <span>{{ message }}</span>
                                             </div>
                                         </div>
                                         <div v-if="publish_responses.metadata.warnings && publish_responses.metadata.warnings.length>0" class="mt-2">
-                                            <div class="border rounded border-warning p-2 mb-2 text-left text-body" v-for="(warn, warn_index) in publish_responses.metadata.warnings" :key="'pub-meta-warn-' + warn_index">
+                                            <div class="dfi-report-item pa-3 mb-2" style="border-color: #f5d08a;" v-for="(warn, warn_index) in publish_responses.metadata.warnings" :key="'pub-meta-warn-' + warn_index">
                                                 <div class="text-warning font-weight-bold">
-                                                    <span class="mdi mdi-alert"></span> {{ warn.summary }}
+                                                    <v-icon small color="warning" class="mr-1">mdi-alert-outline</v-icon>{{ warn.summary }}
                                                 </div>
-                                                <div v-if="warn.message" class="small mt-1">
+                                                <div v-if="warn.message" class="text-caption mt-1">
                                                     <strong>{{ $te('metadata_json_publish_error') ? $t('metadata_json_publish_error') : 'JSON publish error' }}:</strong> {{ warn.message }}
                                                 </div>
-                                                <div v-if="warn.httpStatus != null" class="text-muted small">Catalog HTTP {{ warn.httpStatus }}</div>
-                                                <div v-if="warn.nada && warn.nada.api_url" class="text-muted small text-break">URL: {{ warn.nada.api_url }}</div>
-                                                <div v-if="warn.bodyFormat" class="text-muted small">Catalog response: {{ warn.bodyFormat }}</div>
-                                                <pre v-if="warn.jsonDetail != null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ formatJsonForDisplay(warn.jsonDetail) }}</pre>
-                                                <pre v-if="warn.rawBody && warn.jsonDetail == null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ warn.rawBody }}</pre>
+                                                <div v-if="warn.httpStatus != null" class="text-caption text--secondary">Catalog HTTP {{ warn.httpStatus }}</div>
+                                                <div v-if="warn.nada && warn.nada.api_url" class="text-caption text--secondary text-break">URL: {{ warn.nada.api_url }}</div>
+                                                <div v-if="warn.bodyFormat" class="text-caption text--secondary">Catalog response: {{ warn.bodyFormat }}</div>
+                                                <pre v-if="warn.jsonDetail != null" class="pissues-pre mt-2" style="max-height:240px;">{{ formatJsonForDisplay(warn.jsonDetail) }}</pre>
+                                                <pre v-if="warn.rawBody && warn.jsonDetail == null" class="pissues-pre mt-2" style="max-height:240px;">{{ warn.rawBody }}</pre>
                                             </div>
                                         </div>
                                     </template>
                                 </div>
 
-                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.is_indicator_project && publish_selection_snapshot.publish_dsd" class="mt-3">
-                                    <strong>{{$t('data_structure')}} (DSD)</strong>
+                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.is_indicator_project && publish_selection_snapshot.publish_dsd" class="pub-result-section">
+                                    <div class="pissues-panel-title mb-2">{{$t('data_structure')}} (DSD)</div>
                                     <div v-if="publish_responses.dsd.errors.length>0">
-                                        <div class="border rounded p-2 mb-2 mt-2 text-left text-body" v-for="(err, response_index) in publish_responses.dsd.errors" :key="'pub-dsd-err-' + response_index">
+                                        <div class="dfi-report-item pa-3 mb-2" v-for="(err, response_index) in publish_responses.dsd.errors" :key="'pub-dsd-err-' + response_index">
                                             <div class="text-danger font-weight-bold">{{ err.summary }}</div>
-                                            <div v-if="err.httpStatus != null" class="text-muted small">Editor API: HTTP {{ err.httpStatus }}</div>
-                                            <div v-if="err.nada && err.nada.api_url" class="text-muted small text-break">URL: {{ err.nada.api_url }}</div>
-                                            <pre v-if="err.jsonDetail != null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:200px;overflow:auto;white-space:pre-wrap;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
-                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:200px;overflow:auto;white-space:pre-wrap;">{{ err.rawBody }}</pre>
+                                            <div v-if="err.httpStatus != null" class="text-caption text--secondary">Editor API: HTTP {{ err.httpStatus }}</div>
+                                            <div v-if="err.nada && err.nada.api_url" class="text-caption text--secondary text-break">URL: {{ err.nada.api_url }}</div>
+                                            <pre v-if="err.jsonDetail != null" class="pissues-pre mt-2" style="max-height:200px;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
+                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="pissues-pre mt-2" style="max-height:200px;">{{ err.rawBody }}</pre>
                                         </div>
                                     </div>
                                     <div v-if="publish_responses.dsd.messages.length>0">
-                                        <div class="border-bottom m-1 text-success" v-for="(message, msg_index) in publish_responses.dsd.messages" :key="'pub-dsd-msg-' + msg_index">
-                                            <span class="mdi mdi-check-circle text-success"></span> {{ message }}
+                                        <div class="pub-result-msg" v-for="(message, msg_index) in publish_responses.dsd.messages" :key="'pub-dsd-msg-' + msg_index">
+                                            <v-icon small color="success">mdi-check-circle-outline</v-icon>
+                                            <span>{{ message }}</span>
                                         </div>
                                     </div>
                                 </div>
 
-                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.is_indicator_project && publish_selection_snapshot.publish_indicator_data" class="mt-3">
-                                    <strong>{{$t('indicator_data')}}</strong>
+                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.is_indicator_project && publish_selection_snapshot.publish_indicator_data" class="pub-result-section">
+                                    <div class="pissues-panel-title mb-2">{{$t('indicator_data')}}</div>
                                     <div v-if="publish_responses.indicator_data.errors.length>0">
-                                        <div class="border rounded p-2 mb-2 mt-2 text-left text-body" v-for="(err, response_index) in publish_responses.indicator_data.errors" :key="'pub-data-err-' + response_index">
+                                        <div class="dfi-report-item pa-3 mb-2" v-for="(err, response_index) in publish_responses.indicator_data.errors" :key="'pub-data-err-' + response_index">
                                             <div class="text-danger font-weight-bold">{{ err.summary }}</div>
-                                            <div v-if="err.httpStatus != null" class="text-muted small">Editor API: HTTP {{ err.httpStatus }}</div>
-                                            <div v-if="err.nada && err.nada.api_url" class="text-muted small text-break">URL: {{ err.nada.api_url }}</div>
-                                            <div v-if="err.nada && err.nada.payload_idno" class="text-muted small">Study IDNO: {{ err.nada.payload_idno }}</div>
-                                            <div v-if="err.bodyFormat" class="text-muted small">Catalog response: {{ err.bodyFormat }}</div>
-                                            <pre v-if="err.jsonDetail != null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
-                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ err.rawBody }}</pre>
+                                            <div v-if="err.httpStatus != null" class="text-caption text--secondary">Editor API: HTTP {{ err.httpStatus }}</div>
+                                            <div v-if="err.nada && err.nada.api_url" class="text-caption text--secondary text-break">URL: {{ err.nada.api_url }}</div>
+                                            <div v-if="err.nada && err.nada.payload_idno" class="text-caption text--secondary">Study IDNO: {{ err.nada.payload_idno }}</div>
+                                            <div v-if="err.bodyFormat" class="text-caption text--secondary">Catalog response: {{ err.bodyFormat }}</div>
+                                            <pre v-if="err.jsonDetail != null" class="pissues-pre mt-2" style="max-height:240px;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
+                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="pissues-pre mt-2" style="max-height:240px;">{{ err.rawBody }}</pre>
                                         </div>
                                     </div>
                                     <div v-if="publish_responses.indicator_data.messages.length>0">
-                                        <div class="border-bottom m-1 text-success" v-for="(message, msg_index) in publish_responses.indicator_data.messages" :key="'pub-data-msg-' + msg_index">
-                                            <span class="mdi mdi-check-circle text-success"></span> {{ message }}
+                                        <div class="pub-result-msg" v-for="(message, msg_index) in publish_responses.indicator_data.messages" :key="'pub-data-msg-' + msg_index">
+                                            <v-icon small color="success">mdi-check-circle-outline</v-icon>
+                                            <span>{{ message }}</span>
                                         </div>
                                     </div>
                                 </div>
 
-                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.is_indicator_project && publish_selection_snapshot.publish_indicator_notes" class="mt-3">
-                                    <strong>{{$t('indicator_notes')}}</strong>
+                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.is_indicator_project && publish_selection_snapshot.publish_indicator_notes" class="pub-result-section">
+                                    <div class="pissues-panel-title mb-2">{{$t('indicator_notes')}}</div>
                                     <div v-if="publish_responses.indicator_notes.errors.length>0">
-                                        <div class="border rounded p-2 mb-2 mt-2 text-left text-body" v-for="(err, response_index) in publish_responses.indicator_notes.errors" :key="'pub-notes-err-' + response_index">
+                                        <div class="dfi-report-item pa-3 mb-2" v-for="(err, response_index) in publish_responses.indicator_notes.errors" :key="'pub-notes-err-' + response_index">
                                             <div class="text-danger font-weight-bold">{{ err.summary }}</div>
-                                            <div v-if="err.httpStatus != null" class="text-muted small">Editor API: HTTP {{ err.httpStatus }}</div>
-                                            <div v-if="err.nada && err.nada.api_url" class="text-muted small text-break">URL: {{ err.nada.api_url }}</div>
-                                            <div v-if="err.nada && err.nada.payload_idno" class="text-muted small">Study IDNO: {{ err.nada.payload_idno }}</div>
-                                            <div v-if="err.bodyFormat" class="text-muted small">Catalog response: {{ err.bodyFormat }}</div>
-                                            <pre v-if="err.jsonDetail != null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
-                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ err.rawBody }}</pre>
+                                            <div v-if="err.httpStatus != null" class="text-caption text--secondary">Editor API: HTTP {{ err.httpStatus }}</div>
+                                            <div v-if="err.nada && err.nada.api_url" class="text-caption text--secondary text-break">URL: {{ err.nada.api_url }}</div>
+                                            <div v-if="err.nada && err.nada.payload_idno" class="text-caption text--secondary">Study IDNO: {{ err.nada.payload_idno }}</div>
+                                            <div v-if="err.bodyFormat" class="text-caption text--secondary">Catalog response: {{ err.bodyFormat }}</div>
+                                            <pre v-if="err.jsonDetail != null" class="pissues-pre mt-2" style="max-height:240px;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
+                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="pissues-pre mt-2" style="max-height:240px;">{{ err.rawBody }}</pre>
                                         </div>
                                     </div>
                                     <div v-if="publish_responses.indicator_notes.messages.length>0">
-                                        <div class="border-bottom m-1 text-success" v-for="(message, msg_index) in publish_responses.indicator_notes.messages" :key="'pub-notes-msg-' + msg_index">
-                                            <span class="mdi mdi-check-circle text-success"></span> {{ message }}
+                                        <div class="pub-result-msg" v-for="(message, msg_index) in publish_responses.indicator_notes.messages" :key="'pub-notes-msg-' + msg_index">
+                                            <v-icon small color="success">mdi-check-circle-outline</v-icon>
+                                            <span>{{ message }}</span>
                                         </div>
                                     </div>
                                 </div>
 
-                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.publish_thumbnail" class="mt-5">
-                                    <strong>{{$t('thumbnail')}}</strong>
+                                <div v-if="publish_selection_snapshot && publish_selection_snapshot.publish_thumbnail" class="pub-result-section">
+                                    <div class="pissues-panel-title mb-2">{{$t('thumbnail')}}</div>
                                     <div v-if="publish_responses.thumbnail.errors.length>0">
-                                        <span class="mdi mdi-alert text-danger"></span>
-                                        <span>{{ $t('thumbnail_publishing_failed') }}</span>
-                                        <div class="border rounded p-2 mb-2 mt-2 text-left text-body" v-for="(err, response_index) in publish_responses.thumbnail.errors" :key="'pub-thumb-err-' + response_index">
+                                        <div class="text-danger font-weight-medium mb-2">
+                                            <v-icon small color="error" class="mr-1">mdi-alert-circle-outline</v-icon>{{ $t('thumbnail_publishing_failed') }}
+                                        </div>
+                                        <div class="dfi-report-item pa-3 mb-2" v-for="(err, response_index) in publish_responses.thumbnail.errors" :key="'pub-thumb-err-' + response_index">
                                             <div class="text-danger font-weight-bold">{{ err.summary }}</div>
-                                            <div v-if="err.httpStatus != null" class="text-muted small">Editor API: HTTP {{ err.httpStatus }}</div>
-                                            <div v-if="err.nada && err.nada.api_url" class="text-muted small text-break">URL: {{ err.nada.api_url }}</div>
-                                            <div v-if="err.bodyFormat" class="text-muted small">Catalog response: {{ err.bodyFormat }}</div>
-                                            <pre v-if="err.jsonDetail != null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
-                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:240px;overflow:auto;white-space:pre-wrap;">{{ err.rawBody }}</pre>
-                                        </div>    
+                                            <div v-if="err.httpStatus != null" class="text-caption text--secondary">Editor API: HTTP {{ err.httpStatus }}</div>
+                                            <div v-if="err.nada && err.nada.api_url" class="text-caption text--secondary text-break">URL: {{ err.nada.api_url }}</div>
+                                            <div v-if="err.bodyFormat" class="text-caption text--secondary">Catalog response: {{ err.bodyFormat }}</div>
+                                            <pre v-if="err.jsonDetail != null" class="pissues-pre mt-2" style="max-height:240px;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
+                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="pissues-pre mt-2" style="max-height:240px;">{{ err.rawBody }}</pre>
+                                        </div>
                                     </div>
-                                    <div v-if="publish_responses.thumbnail.messages.length>0" >                            
-                                        <div class="border-bottom m-1" v-for="message in publish_responses.thumbnail.messages">
-                                            <div class="text-success">
-                                            <span class="mdi mdi-check-circle text-success"></span> {{message}}
-                                            </div>                                
-                                        </div>    
-                                    </div>                       
+                                    <div v-if="publish_responses.thumbnail.messages.length>0">
+                                        <div class="pub-result-msg" v-for="(message, msg_index) in publish_responses.thumbnail.messages" :key="'pub-thumb-msg-' + msg_index">
+                                            <v-icon small color="success">mdi-check-circle-outline</v-icon>
+                                            <span>{{message}}</span>
+                                        </div>
+                                    </div>
                                 </div>
 
-                                <div v-if="publish_selection_snapshot && (publish_selection_snapshot.delete_nada_resources || (publish_selection_snapshot.publish_resources && publish_selection_snapshot.resources_selected_count > 0))" class="mt-5">
-                                    <strong>{{ $t('publish_external_resources_heading') }}</strong>
-                                    <div v-if="publish_responses.external_resources.messages.length>0" >                            
-                                        <div class="border-bottom m-1" v-for="message in publish_responses.external_resources.messages">
-                                            <div>
-                                            <span class="mdi mdi-check-circle text-success"></span> {{message}}
-                                            </div>                                
-                                        </div>    
+                                <div v-if="publish_selection_snapshot && (publish_selection_snapshot.delete_nada_resources || (publish_selection_snapshot.publish_resources && publish_selection_snapshot.resources_selected_count > 0))" class="pub-result-section">
+                                    <div class="pissues-panel-title mb-2">{{ $t('publish_external_resources_heading') }}</div>
+                                    <div v-if="publish_responses.external_resources.messages.length>0" class="mb-2">
+                                        <div class="pub-result-msg" v-for="(message, msg_index) in publish_responses.external_resources.messages" :key="'pub-res-msg-' + msg_index">
+                                            <v-icon small color="success">mdi-check-circle-outline</v-icon>
+                                            <span>{{message}}</span>
+                                        </div>
                                     </div>
-                                    <div v-if="publish_responses.external_resources.errors.length>0" >
-                                        <div class="border rounded p-2 mb-2 text-left text-body" v-for="(err, response_index) in publish_responses.external_resources.errors" :key="'pub-res-err-' + response_index">
-                                            <div><span class="mdi mdi-alert text-danger"></span> {{ err.resource_title }}</div>
-                                            <div class="text-danger font-weight-bold small mt-1">{{ err.summary }}</div>
-                                            <div v-if="err.httpStatus != null" class="text-muted small">Editor API: HTTP {{ err.httpStatus }}</div>
-                                            <div v-if="err.nada && err.nada.api_url" class="text-muted small text-break">URL: {{ err.nada.api_url }}</div>
-                                            <div v-if="err.bodyFormat" class="text-muted small">Catalog response: {{ err.bodyFormat }}</div>
-                                            <pre v-if="err.jsonDetail != null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:200px;overflow:auto;white-space:pre-wrap;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
-                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="bg-light border rounded p-2 mt-1 small text-dark" style="max-height:200px;overflow:auto;white-space:pre-wrap;">{{ err.rawBody }}</pre>
-                                        </div>    
+                                    <div v-if="publish_responses.external_resources.errors.length>0">
+                                        <div class="dfi-report-item pa-3 mb-2" v-for="(err, response_index) in publish_responses.external_resources.errors" :key="'pub-res-err-' + response_index">
+                                            <div class="font-weight-medium"><v-icon small color="error" class="mr-1">mdi-alert-circle-outline</v-icon>{{ err.resource_title }}</div>
+                                            <div class="text-danger font-weight-bold text-caption mt-1">{{ err.summary }}</div>
+                                            <div v-if="err.httpStatus != null" class="text-caption text--secondary">Editor API: HTTP {{ err.httpStatus }}</div>
+                                            <div v-if="err.nada && err.nada.api_url" class="text-caption text--secondary text-break">URL: {{ err.nada.api_url }}</div>
+                                            <div v-if="err.bodyFormat" class="text-caption text--secondary">Catalog response: {{ err.bodyFormat }}</div>
+                                            <pre v-if="err.jsonDetail != null" class="pissues-pre mt-2" style="max-height:200px;">{{ formatJsonForDisplay(err.jsonDetail) }}</pre>
+                                            <pre v-if="err.rawBody && err.jsonDetail == null" class="pissues-pre mt-2" style="max-height:200px;">{{ err.rawBody }}</pre>
+                                        </div>
                                     </div>
-                                </div>                    
+                                </div>
 
                             </div>
-                            
-                            <!-- end card text -->
                         </div>
-                        </v-card-text>
 
-                        <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn color="error" text @click="requestPublishCancel()" v-if="is_publishing">
-                        {{$t('cancel')}}
-                        </v-btn>
-                        <v-btn color="primary" text @click="dialog_process=false" v-if="is_publishing==false">
-                        {{$t('close')}}
-                        </v-btn>
-                        </v-card-actions>
+                        <div class="page-dialog-actions">
+                            <v-btn outlined small class="page-btn page-btn-danger" @click="requestPublishCancel()" v-if="is_publishing">
+                                {{$t('cancel')}}
+                            </v-btn>
+                            <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="dialog_process=false" v-if="is_publishing==false">
+                                {{$t('close')}}
+                            </v-btn>
+                        </div>
                     </v-card>
                 </v-dialog>
                 <!-- end dialog -->

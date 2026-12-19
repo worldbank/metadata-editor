@@ -19,8 +19,12 @@
   <script src="<?php echo base_url(); ?>vue-app/assets/sortable.min.js"></script>
   <script src="<?php echo base_url(); ?>vue-app/assets/vuedraggable.umd.min.js"></script>
   <script src="<?php echo base_url(); ?>vue-app/assets/lodash.min.js"></script>
+  <script src="<?php echo base_url();?>vue-app/assets/moment-with-locales.min.js"></script>
+  <script src="<?php echo base_url(); ?>vue-app/assets/vue-json-pretty.min.js"></script>
+  <link href="<?php echo base_url();?>vue-app/assets/vue-json-pretty.min.css" rel="stylesheet">
 
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/css/adminlte.min.css">
+  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
 
   <style>
     .tree-item-label {
@@ -271,12 +275,622 @@
     .v-text-field__details{
       display:none !important;
     }
+
+    /* the page fills the screen below the site header; only the tree and the form scroll */
+    .tm-page {
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 52px);
+      overflow: hidden;
+    }
+    .tm-page > .tm-header,
+    .tm-page > .tm-readonly { flex: none; }
+    .tm-columns {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+    }
+    .tm-column { height: 100%; }
+    .tm-tree-col { flex: none; }
+    .tm-props-col {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .tm-resizer {
+      flex: none;
+      width: 6px;
+      margin: 0 -3px;
+      position: relative;
+      z-index: 6;
+      cursor: col-resize;
+    }
+    .tm-resizer:hover,
+    .tm-resizer:focus-visible,
+    body.tm-resizing .tm-resizer {
+      background: #c5cef0;
+      outline: none;
+    }
+    body.tm-resizing {
+      cursor: col-resize;
+      user-select: none;
+    }
+    /* right sidebar: available items */
+    .tm-side {
+      flex: none;
+      width: 330px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      border-left: 1px solid #e2e6f0;
+      background: #fff;
+    }
+    .tm-side-head {
+      flex: none;
+      display: flex;
+      align-items: center;
+      height: 42px;
+      padding: 0 14px;
+      border-bottom: 1px solid #e2e6f0;
+      font-size: 13px;
+      font-weight: 600;
+      color: #2f45a0;
+    }
+    .tm-side-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+    }
+    .tm-side-empty {
+      padding: 16px 14px;
+      font-size: 13px;
+      color: #8a91a8;
+    }
+    #app .tm-side .v-treeview-node__label { font-size: 13px; }
+    #app .tm-side .v-treeview--dense .v-treeview-node__root { min-height: 30px; }
+    #app .tm-side .v-treeview-node__level { width: 16px; border: 0; }
+    #app .tm-side .v-treeview-node__children .v-treeview-node__children .v-treeview-node__content { margin-left: 0; }
+    #app .tm-side .v-input--switch .v-label { font-size: 13px; font-weight: 500; }
+    #app .tm-side .v-treeview-node__root { border-radius: 7px; margin: 0 6px; padding: 0 4px; }
+    #app .tm-side .v-treeview-node__root::before { display: none; }
+    #app .tm-side .v-treeview-node__root:hover { background: #f2f4fa; }
+    #app .tm-side .v-treeview-node__root.v-treeview-node--active { background: #eef1fb; color: #2f45a0 !important; }
+    #app .tm-side .v-treeview-node__prepend .v-icon.v-icon { font-size: 16px; }
+    #app .tm-side .v-treeview-node__prepend .v-icon.v-icon:not(.primary--text) { color: #8a91a8; }
+    #app .tm-side .tm-field-detail strong { font-weight: 600; }
+    #app .tm-side .tm-field-detail .v-data-table { background: transparent; }
+    #app .tm-side .tm-field-detail .v-data-table td,
+    #app .tm-side .tm-field-detail .v-data-table th {
+      height: auto;
+      padding: 5px 6px;
+      font-size: 12px;
+      vertical-align: top;
+      word-break: break-word;
+    }
+    #app .tm-side .tm-field-detail {
+      margin: 8px 12px 16px;
+      padding: 10px 12px;
+      border: 1px solid #e2e6f0;
+      border-radius: 9px;
+      font-size: 12.5px;
+    }
+    .tm-column-scroll {
+      height: 100%;
+      overflow: auto;
+    }
+
+    /* header, read-only notice and tree toolbar (same look as the project editor header) */
+    .tm-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 72px;
+      padding: 8px 20px;
+      background: #fff;
+      border-bottom: 1px solid #e3e6ef;
+      z-index: 20;
+    }
+    .tm-type-icon {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      background: #eef1fb;
+    }
+    .tm-type-icon img {
+      width: 22px;
+      height: 22px;
+      object-fit: contain;
+    }
+    #app .tm-type-icon .v-icon {
+      font-size: 22px;
+      color: #526bc7;
+    }
+    .tm-header-text {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .tm-title {
+      margin: 0;
+      overflow: hidden;
+      font-size: 19px;
+      font-weight: 600;
+      line-height: 1.3;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #1b2440;
+    }
+    .tm-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+      overflow: hidden;
+      font-size: 12.5px;
+      white-space: nowrap;
+      color: #8a91a6;
+    }
+    .tm-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 5px;
+      background: #eef0f5;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #4a5068;
+    }
+    .tm-badge.is-custom {
+      background: #eef1fb;
+      color: #2f45a0;
+    }
+    .tm-badge.is-generated {
+      background: #f3edfb;
+      color: #6a3fa0;
+    }
+    #app .tm-badge .v-icon {
+      color: inherit;
+    }
+    .tm-lang {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 6px;
+      border: 1px solid #d5d9e5;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: #5c6378;
+    }
+    .tm-uid {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-family: SFMono-Regular, Menlo, Consolas, monospace;
+      color: #5c6378;
+    }
+    .tm-copy {
+      padding: 2px;
+      border: 0;
+      border-radius: 4px;
+      background: none;
+      line-height: 0;
+      cursor: pointer;
+    }
+    .tm-copy:hover {
+      background: #eef1f6;
+    }
+    #app .tm-copy .v-icon {
+      font-size: 14px;
+      color: #8a91a6;
+    }
+    .tm-actions {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #app .tm-actions .v-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 7px;
+      font-size: 13px;
+      letter-spacing: normal;
+      text-transform: none;
+    }
+    #app .tm-actions .v-btn.tm-more {
+      min-width: 0;
+      padding: 0 7px;
+    }
+    #app .tm-actions .v-btn.v-btn--outlined {
+      border-color: #cfd5e3;
+      background: #fff;
+      color: #1b2440;
+    }
+    .tm-save-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-right: 4px;
+      font-size: 12.5px;
+      white-space: nowrap;
+      color: #5c6378;
+    }
+    .tm-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #2e9d63;
+    }
+    .tm-save-state.is-dirty .tm-dot {
+      background: #e0912b;
+    }
+    .tm-readonly {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 20px;
+      border-bottom: 1px solid #f1e3c4;
+      background: #fdf6e7;
+      font-size: 13px;
+      color: #7a5310;
+    }
+    #app .tm-readonly .v-icon {
+      color: inherit;
+    }
+    #app .tm-readonly .v-btn {
+      margin-left: auto;
+      border-radius: 7px;
+      letter-spacing: normal;
+      text-transform: none;
+    }
+    /* tree column: search and tree scroll on the left, tools stay in a vertical bar on the right */
+    .tm-sidebar {
+      display: flex;
+      height: 100%;
+    }
+    .tm-tree-pane {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+      overflow: auto;
+    }
+    .tm-sidebar-top {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      padding: 8px 12px;
+      background: #fff;
+    }
+    /* compact search field: 32px high */
+    #app .tm-sidebar-top .v-text-field--outlined.v-input--dense > .v-input__control > .v-input__slot {
+      min-height: 32px !important;
+    }
+    #app .tm-sidebar-top .v-input__prepend-inner,
+    #app .tm-sidebar-top .v-input__append-inner {
+      margin-top: 4px !important;
+    }
+    #app .tm-sidebar-top input {
+      font-size: 14px;
+    }
+    .tm-tree-tools {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      width: 40px;
+      padding: 8px 0;
+      border-left: 1px solid #eef0f5;
+      background: #fff;
+    }
+    #app .tm-tree-tools .v-btn:not(.v-btn--disabled) .v-icon {
+      color: #3c52a8;
+    }
+    .tm-tools-sep {
+      width: 18px;
+      height: 1px;
+      margin: 4px 0;
+      background: #e3e6ef;
+    }
+    /* tree (mockup: white panel, 13.5px rows, rounded highlight).
+       The shared stylesheet narrows and borders tree levels for other pages; not here. */
+    .tm-tree-pane {
+      background: #fff;
+      color: #1b2033;
+    }
+    .tm-tree-pane .nada-treeview-component {
+      padding: 2px 6px 40px;
+    }
+    #app .tm-tree-pane .v-treeview-node__level {
+      width: 18px;
+      border: 0;
+    }
+    #app .tm-tree-pane .v-treeview-node__children .v-treeview-node__children .v-treeview-node__content {
+      margin-left: 0;
+    }
+    #app .tm-tree-pane .v-treeview--dense .v-treeview-node__root {
+      min-height: 32px;
+      padding: 0 4px;
+      border-radius: 7px;
+    }
+    #app .tm-tree-pane .v-treeview-node__root:hover {
+      background: #f2f4fa;
+    }
+    #app .tm-tree-pane .v-treeview-node__root::before {
+      display: none;
+    }
+    #app .tm-tree-pane .v-treeview-node__root.v-treeview-node--active {
+      background: #eef1fb;
+      color: #2f45a0 !important;
+    }
+    #app .tm-tree-pane .v-treeview-node__root.v-treeview-node--active .v-icon {
+      color: #2f45a0;
+    }
+    #app .tm-tree-pane .v-treeview-node__label {
+      font-size: 13.5px;
+    }
+    #app .tm-tree-pane .v-treeview-node__prepend {
+      min-width: 0;
+      margin-right: 4px;
+    }
+    #app .tm-tree-pane .v-treeview-node__prepend .v-icon.v-icon {
+      font-size: 17px;
+      color: #8a91a8;
+    }
+    #app .tm-tree-pane .v-treeview-node__toggle.v-icon {
+      font-size: 18px;
+      width: 18px;
+      color: #5b6278;
+    }
+    #app .tm-tree-pane .v-treeview-node__prepend .v-icon.additional-item,
+    #app .tm-tree-pane .additional-item { color: #6f42c1 !important; }
+
+    /* properties panel: the form sits in a white card, like the project editor's section form.
+       Inputs, labels and colours come from .section-form in styles.css. */
+    .tm-props-col {
+      background: #f6f7fb !important;
+    }
+    .tm-props-col .main-content-container {
+      padding: 24px 24px 80px !important;
+    }
+    .tm-props {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 20px 28px 28px;
+      background: #fff;
+      border: 1px solid #e3e6ef;
+      border-radius: 12px;
+      color: #1b2440;
+      font-size: 14px;
+    }
+    /* overview (root of the tree): cards on the grey page, like the project overview */
+    .tm-props.is-overview {
+      max-width: 1180px;
+      padding: 0;
+      background: transparent;
+      border: 0;
+    }
+    .tm-overview {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .tm-ov-facts {
+      padding: 16px 20px;
+    }
+    .tm-ov-columns {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    .tm-ov-col {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+    @media (max-width: 1280px) {
+      .tm-ov-columns { grid-template-columns: minmax(0, 1fr); }
+    }
+    .tm-ov-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      padding: 14px 20px 16px;
+      gap: 12px;
+    }
+    .tm-ov-stat b {
+      display: block;
+      font-size: 20px;
+      font-weight: 600;
+      color: #1b2440;
+      line-height: 1.2;
+    }
+    .tm-ov-stat span {
+      font-size: 12px;
+      color: #5c6378;
+    }
+    .tm-ov-ok {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 0;
+      font-size: 13px;
+      color: #1d6b47;
+    }
+    .tm-ov-check {
+      padding: 10px 0;
+    }
+    .tm-ov-check + .tm-ov-check {
+      border-top: 1px solid #eef0f5;
+    }
+    #app .tm-ov-check label {
+      font-size: 13.5px;
+    }
+    #app .tm-ov-check .border.bg-light {
+      background: #f6f7fb !important;
+      border-color: #e3e6ef !important;
+      border-radius: 8px;
+    }
+    .tm-ov-text {
+      max-height: 220px;
+      overflow: auto;
+      padding: 6px 0 10px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: #1b2440;
+      white-space: pre-wrap;
+    }
+    #app .tm-overview .page-btn {
+      text-transform: none;
+      letter-spacing: normal;
+    }
+
+    /* heading row: like the section header in the project editor, with a rule under it */
+    .tm-p-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: -20px -28px 20px;
+      padding: 14px 28px 12px;
+      border-bottom: 1px solid #eef0f5;
+    }
+    .tm-p-icon {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: #eef1fb;
+    }
+    #app .tm-p-icon .v-icon {
+      color: #2f45a0;
+      font-size: 19px;
+    }
+    .tm-p-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: #1b2440;
+      line-height: 1.3;
+      word-break: break-word;
+    }
+    .tm-p-type {
+      font-size: 12px;
+      color: #8a91a6;
+      margin-top: 2px;
+    }
+    #app .tm-props label:not(.v-label) {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #1b2440;
+      margin-bottom: 6px;
+    }
+    #app .tm-props h5 {
+      font-size: 16px;
+      font-weight: 650;
+    }
+    .tm-hint,
+    #app .tm-props .text-secondary {
+      font-size: 12.5px !important;
+      line-height: 1.5;
+      color: #5c6378 !important;
+    }
+    .tm-hint span + span { margin-left: 12px; }
+    /* inputs: 8px corners on the outline too (section-form rounds the box only) */
+    #app .tm-props .v-text-field--outlined fieldset {
+      border-radius: 8px;
+    }
+    #app .tm-props .v-input textarea {
+      margin-top: 6px;
+    }
+    /* single-line inputs and dropdowns: 32px (the project editor's 36px is too tall for this form) */
+    #app .tm-props .v-text-field--outlined.v-input--dense:not(.v-textarea) > .v-input__control > .v-input__slot {
+      min-height: 32px !important;
+    }
+    #app .tm-props .v-text-field--outlined.v-input--dense:not(.v-textarea) input {
+      padding: 5px 0;
+      max-height: 32px;
+    }
+    #app .tm-props .v-select.v-input--dense .v-select__selections {
+      min-height: 32px !important;
+      padding: 0 !important;
+    }
+    #app .tm-props .v-text-field--outlined.v-input--dense:not(.v-textarea) .v-input__append-inner,
+    #app .tm-props .v-text-field--outlined.v-input--dense:not(.v-textarea) .v-input__prepend-inner {
+      margin-top: 4px !important;
+    }
+    /* fields that cannot be changed (type of a section, read-only templates): flat grey, no outline */
+    #app .tm-props .v-input--is-disabled.v-text-field--outlined fieldset {
+      border-color: #e3e6ef !important;
+      background: #f6f7fb;
+    }
+    #app .tm-props .v-input--checkbox .v-label {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: #1b2440;
+    }
+    /* key: monospace box */
+    #app .tm-props .vue-key-field .border.rounded {
+      background: #f1f4fa !important;
+      border-color: #e3e6ef !important;
+      border-radius: 8px !important;
+      font-size: 12.5px !important;
+      color: #5b6278;
+    }
+    /* root page: the blocks are sections of the white card, with a rule between them */
+    #app .tm-props .elevation-2 {
+      box-shadow: none !important;
+      border: 0 !important;
+      border-radius: 0;
+      background: transparent !important;
+      padding: 0 !important;
+      margin: 0 0 20px !important;
+    }
+    #app .tm-props .tm-root > .elevation-2 + .elevation-2 {
+      border-top: 1px solid #eef0f5 !important;
+      padding-top: 20px !important;
+    }
+    #app .tm-props .tm-root h5 {
+      font-size: 16px;
+      font-weight: 600;
+      color: #1b2440;
+    }
+    #app .tm-props .elevation-2 .border.bg-light {
+      background: #f6f7fb !important;
+      border-color: #e2e6f0 !important;
+      border-radius: 8px;
+    }
+    /* tabs: plain words, underline on the open one */
+    #app .tm-props .v-tabs {
+      border-bottom: 1px solid #e2e6f0;
+    }
+    #app .tm-props .v-tab {
+      text-transform: none;
+      letter-spacing: normal;
+      font-size: 13.5px;
+      min-width: 0;
+      padding: 0 12px;
+    }
+    /* tab contents line up with the fields above the tabs */
+    #app .tm-props .v-tabs-items .v-window-item.p-3 {
+      padding: 20px 0 0 !important;
+    }
+    #app .tm-props .v-tabs-items {
+      background: transparent;
+    }
   </style>
 
 
 </head>
 
-<body>
+<body data-global-sidebar="editor">
 
   <?php
 
@@ -309,9 +923,31 @@
   }
   ?>
 
+  <?php
+  $user = $this->session->userdata('username');
+  $this->load->library('Editor_acl');
+  $can_template_admin = false;
+  try {
+    $can_template_admin = (bool)$this->editor_acl->has_access('template_manager', 'admin');
+  } catch (Exception $e) {
+    $can_template_admin = false;
+  }
+  $user_info = array_merge(array(
+    'username' => $user,
+    'user_id' => (int)$this->session->userdata('user_id'),
+    'can_template_admin' => $can_template_admin,
+    'is_logged_in' => !empty($user),
+    'is_admin' => $this->ion_auth->is_admin(),
+    'can_access_site_admin' => $this->ion_auth->can_access_site_admin(),
+    'can_access_admin_dashboard' => $this->ion_auth->can_access_admin_dashboard(),
+  ), registry_acl_user_info_flags());
+  ?>
+
   <script>
     var CI = {
-      'base_url': '<?php echo site_url(); ?>'
+      'site_url': '<?php echo site_url(); ?>',
+      'base_url': '<?php echo site_url(); ?>',
+      'user_info': <?php echo json_encode($user_info); ?>
     };
     let user_template_info = <?php echo json_encode($user_template_info); ?>;
     let core_template = <?php echo $core_template; ?>;
@@ -320,76 +956,142 @@
     let user_template = <?php echo $user_template; ?>;
     let template_icon_url = <?php echo json_encode(isset($template_icon_url) ? $template_icon_url : null); ?>;
     let user_has_edit_access = <?php echo json_encode(isset($user_has_edit_access) ? $user_has_edit_access : false); ?>;
+    let can_duplicate_template = <?php echo json_encode(!empty($can_duplicate_template)); ?>;
     let editor_project_modules = <?php echo json_encode(isset($editor_project_modules) ? $editor_project_modules : array(), JSON_HEX_APOS | JSON_HEX_TAG); ?>;
   </script>
 
   <div id="app" data-app>
-    <v-app>
+    <v-app class="global-sidebar-app">
 
-      <div class="pa-0">
+      <vue-global-site-header></vue-global-site-header>
+      <global-sidebar active="templates"></global-sidebar>
+      <alert-dialog></alert-dialog>
+      <page-confirm-dialog></page-confirm-dialog>
+      <v-toast></v-toast>
 
-        <v-row no-gutters class="sticky-top border-bottom bg-white">
+      <!-- dialogs of the ⋮ menu (same as the templates list) -->
+      <template v-if="isEditable">
+        <vue-template-share v-if="user_template_info.data_type !== 'admin_meta'" v-model="dialog_share" :template="user_template_info"></vue-template-share>
+        <vue-template-acl v-else v-model="dialog_share" :template="user_template_info"></vue-template-acl>
+        <vue-template-revision-history v-model="dialog_revisions" :template="user_template_info"></vue-template-revision-history>
+        <vue-template-uuid v-model="dialog_uuid" :template="user_template_info" @update-uuid="onUidChanged"></vue-template-uuid>
+      </template>
 
-          <v-col cols="12" md="3">
-            <div class="color-white branding-icon" style="padding:5px;padding-left:30px;font-weight:bold;">
-              <v-icon large color="#007bff">mdi-alpha-t-box</v-icon>
-              {{$t('template_manager')}}
+      <div class="pa-0 tm-page">
+
+        <header class="tm-header">
+          <span class="tm-type-icon">
+            <img v-if="template_icon_url" :src="template_icon_url" alt="">
+            <v-icon v-else>mdi-alpha-t-box-outline</v-icon>
+          </span>
+          <div class="tm-header-text">
+            <h1 class="tm-title" dir="auto" :title="user_template_info.name">{{ user_template_info.name }}</h1>
+            <div class="tm-meta">
+              <span class="tm-badge" :class="'is-' + templateKind">
+                <v-icon v-if="templateKind !== 'custom'" x-small>mdi-lock-outline</v-icon>{{ $t('template_kind_' + templateKind) }}
+              </span>
+              <span v-if="user_template_info.lang" class="tm-lang">{{ user_template_info.lang }}</span>
+              <span v-if="user_template_info.version">{{ $t('version') }} {{ user_template_info.version }}</span>
+              <span class="tm-uid">{{ user_template_info.uid }}</span>
+              <button type="button" class="tm-copy" :title="$t('copy')" :aria-label="$t('copy') + ' UID'" @click="copyTemplateUid">
+                <v-icon small>mdi-content-copy</v-icon>
+              </button>
             </div>
-          </v-col>
+          </div>
 
-          <v-col cols="12" md="9">
-            <!-- header -->
-            <div class="header">
-              <v-row>
-                <v-col cols="12" md="9">
+          <div class="tm-actions">
+            <template v-if="isEditable">
+              <span class="tm-save-state" :class="{'is-dirty': is_dirty}" role="status">
+                <span class="tm-dot"></span>{{ is_dirty ? $t('unsaved_changes') : $t('saved') }}
+              </span>
+              <v-btn :color="is_dirty ? '#526bc7' : undefined" :dark="is_dirty" :outlined="!is_dirty" depressed small @click="saveTemplate()">
+                <v-icon left small>mdi-content-save</v-icon>{{ $t('save') }}
+              </v-btn>
+            </template>
+            <v-btn outlined depressed small @click="cancelTemplate()">
+              <v-icon left small>mdi-arrow-left</v-icon>{{ $t('back_to_templates') }}
+            </v-btn>
 
-                  <div class="ml-5 pt-2">
-                    <div class="text-crop">
-                      <template v-if="template_icon_url">
-                        <img :src="template_icon_url" 
-                             style="width:20px;height:20px;vertical-align:middle;margin-right:8px;" 
-                             :alt="user_template_info.data_type" />
-                      </template>
-                      <template v-else>
-                        <i class="fa fa-file" style="margin-right:8px;"></i>
-                      </template>
-                      <strong style="font-size:large;">{{user_template_info.name}}</strong>
-                    </div>
-                  </div>
-                </v-col>
-                <v-col cols="12" md="3">
-                  <div class="text-right pt-1 mr-5">
-                    <v-btn v-if="isEditable" small color="success" @click="saveTemplate()" class="mr-2">
-                      <v-icon left style="color:white;">mdi-content-save-check</v-icon> {{$t('save')}} <span v-if="is_dirty==true">*</span>
-                    </v-btn>
-                    <v-btn v-else small outlined disabled class="mr-2">
-                      <v-icon left>mdi-lock</v-icon> {{$t('read_only')}}
-                    </v-btn>
-                    <v-btn small outlined @click="cancelTemplate()">
-                      <v-icon left>mdi-exit-to-app</v-icon> {{$t('close')}}
-                    </v-btn>
-                  </div>
-                </v-col>
-              </v-row>
+            <v-menu offset-y left>
+              <template v-slot:activator="{ on, attrs }">
+                <v-btn outlined depressed small class="tm-more" v-bind="attrs" v-on="on" :title="$t('more_actions')" :aria-label="$t('more_actions')">
+                  <v-icon small>mdi-dots-vertical</v-icon>
+                </v-btn>
+              </template>
+              <v-list dense class="datafiles-menu">
+                <v-list-item v-if="can_duplicate_template" :disabled="duplicating" @click="duplicateTemplate()">
+                  <v-list-item-icon><v-icon small>mdi-content-copy</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('duplicate') }}</v-list-item-title>
+                </v-list-item>
+                <v-list-item v-if="canSetDefaultTemplate && !user_template_info.default" @click="makeDefaultTemplate()">
+                  <v-list-item-icon><v-icon small>mdi-check-circle-outline</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('make_default_for', {type: templateTypeName}) }}</v-list-item-title>
+                </v-list-item>
+                <v-divider v-if="can_duplicate_template || (canSetDefaultTemplate && !user_template_info.default)" class="my-1"></v-divider>
 
-            </div>
-            <!-- end header -->
-          </v-col>
+                <v-list-item @click="openTemplatePage('/templates/preview/')">
+                  <v-list-item-icon><v-icon small>mdi-eye-outline</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('preview') }}</v-list-item-title>
+                </v-list-item>
+                <v-list-item @click="openTemplatePage('/templates/table/')">
+                  <v-list-item-icon><v-icon small>mdi-table</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('template_as_table') }}</v-list-item-title>
+                </v-list-item>
+                <v-list-item @click="openTemplatePage('/templates/pdf/')">
+                  <v-list-item-icon><v-icon small>mdi-file-pdf-box</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('pdf') }}</v-list-item-title>
+                </v-list-item>
+                <v-list-item @click="openTemplatePage('/api/templates/')">
+                  <v-list-item-icon><v-icon small>mdi-code-json</v-icon></v-list-item-icon>
+                  <v-list-item-title>{{ $t('export_json') }}</v-list-item-title>
+                </v-list-item>
 
+                <template v-if="isEditable">
+                  <v-divider class="my-1"></v-divider>
+                  <v-list-item @click="dialog_share = true">
+                    <v-list-item-icon><v-icon small>mdi-account-multiple-outline</v-icon></v-list-item-icon>
+                    <v-list-item-title>{{ $t('share') }}</v-list-item-title>
+                  </v-list-item>
+                  <v-list-item @click="dialog_revisions = true">
+                    <v-list-item-icon><v-icon small>mdi-history</v-icon></v-list-item-icon>
+                    <v-list-item-title>{{ $t('revisions') }}</v-list-item-title>
+                  </v-list-item>
+                  <v-list-item @click="changeTemplateUid()">
+                    <v-list-item-icon><v-icon small>mdi-key-outline</v-icon></v-list-item-icon>
+                    <v-list-item-title>{{ $t('change_template_uid') }}</v-list-item-title>
+                  </v-list-item>
+                  <template v-if="canDeleteTemplate">
+                    <v-divider class="my-1"></v-divider>
+                    <v-list-item class="datafiles-menu-danger" @click="deleteTemplate()">
+                      <v-list-item-icon><v-icon small>mdi-delete-outline</v-icon></v-list-item-icon>
+                      <v-list-item-title>{{ $t('delete') }}</v-list-item-title>
+                    </v-list-item>
+                  </template>
+                </template>
+              </v-list>
+            </v-menu>
+          </div>
+        </header>
 
-        </v-row>
+        <div v-if="!isEditable" class="tm-readonly" role="note">
+          <v-icon small>mdi-lock-outline</v-icon>
+          <span>{{ readOnlyMessage }}</span>
+          <v-btn v-if="isReadOnlyTemplate && can_duplicate_template" small depressed dark color="#526bc7" :loading="duplicating" @click="duplicateTemplate">
+            <v-icon left small>mdi-content-copy</v-icon>{{ $t('duplicate_to_edit') }}
+          </v-btn>
+        </div>
 
-        <v-row no-gutters style="height:100vh;">
+        <div class="tm-columns">
 
-          <v-col cols="12" md="3" style="height:100vh;">
+          <div class="tm-column tm-tree-col" :style="{ width: treeWidth + 'px' }">
 
-            <v-row no-gutters class="border-right pt-2" style="height:100vh;overflow:auto;">
-              <v-col cols="11" style="height:100vh;">
-                <div class="px-3 pb-2 pt-2">
+            <div class="border-right tm-sidebar">
+              <div class="tm-tree-pane">
+                <div class="tm-sidebar-top">
                   <v-text-field
                     v-model="treeSearchQuery"
                     prepend-inner-icon="mdi-magnify"
-                    placeholder="Search fields..."
+                    :placeholder="$t('search_fields')"
                     hide-details
                     dense
                     outlined
@@ -397,7 +1099,7 @@
                     class="search-field"
                   ></v-text-field>
                 </div>
-                
+
                 <nada-treeview 
                     v-model="filteredUserTreeItems" 
                     :cut_fields="cut_fields" 
@@ -405,86 +1107,93 @@
                     :tree_active_items="tree_active_items"
                     @initially-open="updateInitiallyOpen"
                     ></nada-treeview>
-              </v-col>
-              <v-col cols="1" style="position:relative;padding-left:5px;" >
-                <div class="pr-1" style="position:fixed;">
+              </div>
 
-                  <div>
-                    <v-icon v-if="ActiveCoreNode.type && isEditable" color="#3498db" @click="addField()">mdi-chevron-left-box</v-icon>
-                    <v-icon v-else class="disabled-button-color">mdi-chevron-left-box</v-icon>
-                  </div>
-                  <div>
-                    <v-icon v-if="ActiveNodeIsField && isEditable" color="#3498db" @click="removeField()">mdi-chevron-right-box</v-icon>
-                    <v-icon v-else class="disabled-button-color">mdi-chevron-right-box</v-icon>
-                  </div>
+              <div v-if="isEditable" class="tm-tree-tools" role="toolbar" :aria-label="$t('template_tree_actions')">
+                <v-btn icon small :disabled="!ActiveCoreNode.type" :title="$t('tree_add_field')" :aria-label="$t('tree_add_field')" @click="addField()"><v-icon small>mdi-playlist-plus</v-icon></v-btn>
+                <v-btn icon small :disabled="!ActiveNodeIsField" :title="$t('tree_remove_field')" :aria-label="$t('tree_remove_field')" @click="removeField()"><v-icon small>mdi-playlist-remove</v-icon></v-btn>
+                <span class="tm-tools-sep"></span>
+                <v-btn icon small :disabled="!(ActiveNode && (ActiveNode.type=='section_container' || ActiveNode.type=='section'))" :title="$t('tree_add_section')" :aria-label="$t('tree_add_section')" @click="addSection()"><v-icon small>mdi-folder-plus-outline</v-icon></v-btn>
+                <v-btn icon small :disabled="!(ActiveNode && ActiveNode.type=='section')" :title="$t('tree_remove_section')" :aria-label="$t('tree_remove_section')" @click="removeField()"><v-icon small>mdi-folder-remove-outline</v-icon></v-btn>
+                <span class="tm-tools-sep"></span>
+                <v-btn icon small :disabled="!canMoveActiveNode" :title="$t('move_up')" :aria-label="$t('move_up')" @click="moveUp()"><v-icon small>mdi-arrow-up</v-icon></v-btn>
+                <v-btn icon small :disabled="!canMoveActiveNode" :title="$t('move_down')" :aria-label="$t('move_down')" @click="moveDown()"><v-icon small>mdi-arrow-down</v-icon></v-btn>
+                <span class="tm-tools-sep"></span>
+                <v-btn icon small :disabled="!ActiveNodeIsField" :title="$t('tree_cut_field')" :aria-label="$t('tree_cut_field')" @click="cutField()"><v-icon small>mdi-content-cut</v-icon></v-btn>
+                <v-btn icon small :disabled="!(ActiveNode && ActiveNode.type=='section' && cut_fields.length>0)" :title="$t('tree_paste_field')" :aria-label="$t('tree_paste_field')" @click="pasteField()"><v-icon small>mdi-content-paste</v-icon></v-btn>
 
-                  <div>
-                    <v-icon v-if="ActiveNode && (ActiveNode.type=='section_container' || ActiveNode.type=='section') && isEditable" color="#3498db" @click="addSection()">mdi-plus-box</v-icon>
-                    <v-icon v-else class="disabled-button-color">mdi-plus-box</v-icon>
-                  </div>
-                  <div>
-                    <v-icon v-if="ActiveNode && ActiveNode.type=='section' && isEditable" color="#3498db" @click="removeField()">mdi-minus-box</v-icon>
-                    <v-icon v-else class="disabled-button-color">mdi-minus-box</v-icon>
-                  </div>
-                  <div>
-                    <v-icon v-if="ActiveNode && ActiveNode.type && ActiveNode.key && !ActiveNodeIsRoot && !ActiveNodeIsDescription && isEditable" color="#3498db" @click="moveUp()">mdi-arrow-up-bold-box</v-icon>
-                    <v-icon v-else class="disabled-button-color">mdi-arrow-up-bold-box</v-icon>
-                  </div>
-                  <div>
-                    <v-icon v-if="ActiveNode && ActiveNode.type && ActiveNode.key && !ActiveNodeIsRoot && !ActiveNodeIsDescription && isEditable" color="#3498db" @click="moveDown()">mdi-arrow-down-bold-box</v-icon>
-                    <v-icon v-else class="disabled-button-color">mdi-arrow-down-bold-box</v-icon>
-                  </div>
+                <template v-if="showCustomFieldMenu">
+                  <span class="tm-tools-sep"></span>
+                  <v-menu offset-x>
+                    <template v-slot:activator="{ on, attrs }">
+                      <v-btn icon small v-bind="attrs" v-on="on" :title="$t('add_custom_field')" :aria-label="$t('add_custom_field')"><v-icon small>mdi-text-box-plus-outline</v-icon></v-btn>
+                    </template>
+                    <v-list dense>
+                      <v-list-item v-if="showCustomField" :disabled="!canAddCustomField" @click="addAdditionalField()">
+                        <v-list-item-icon><v-icon small>mdi-text-box-plus-outline</v-icon></v-list-item-icon>
+                        <v-list-item-title>{{ $t('add_custom_field') }}</v-list-item-title>
+                      </v-list-item>
+                      <v-list-item v-if="showCustomArrayField" :disabled="!canAddCustomArrayField" @click="addAdditionalFieldArray()">
+                        <v-list-item-icon><v-icon small>mdi-table-large-plus</v-icon></v-list-item-icon>
+                        <v-list-item-title>{{ $t('add_custom_table_field') }}</v-list-item-title>
+                      </v-list-item>
+                      <v-list-item v-if="showCustomArrayField" :disabled="!canAddCustomArrayField" @click="addAdditionalFieldNestedArray()">
+                        <v-list-item-icon><v-icon small>mdi-file-tree</v-icon></v-list-item-icon>
+                        <v-list-item-title>{{ $t('add_custom_nested_field') }}</v-list-item-title>
+                      </v-list-item>
+                    </v-list>
+                  </v-menu>
+                </template>
+              </div>
+            </div>
+          </div>
 
-
-                  <div class="mt-5" title="Move">
-                    <v-icon v-if="ActiveNodeIsField && isEditable" color="#3498db" @click="cutField()">mdi-content-copy</v-icon>
-                    <v-icon v-else color="rgb(0 0 0 / 12%)">mdi-content-copy</v-icon>
-                  </div>
-
-                  <div class="mt-2" title="Paste">
-                    <v-icon v-if="ActiveNode && ActiveNode.type=='section' && cut_fields.length>0 && isEditable" color="#3498db" @click="pasteField()">mdi-content-paste</v-icon>
-                    <v-icon v-else color="rgb(0 0 0 / 12%)">mdi-content-paste</v-icon>
-                  </div>
-
-                  <!--additional (not allowed directly under section_container) -->
-                  <div class="mt-5" v-if="TemplateSupportsAdditionalFields && (!ActiveNode || !ActiveNode.is_custom) && ((ActiveNode && (ActiveNode.type=='section' || ActiveNode.type=='array' || ActiveNode.type=='nested_array')) || TemplateIsAdminMeta || TemplateIsCustom)">
-                    <v-icon title="Add custom field" v-if="ActiveNode && (ActiveNode.type=='section' || ActiveNode.type=='array' || ActiveNode.type=='nested_array') && isEditable" class="additional-item" @click="addAdditionalField()">mdi-text-box-plus-outline</v-icon>
-                    <v-icon title="Add custom field" v-else class="disabled-button-color">mdi-text-box-plus-outline</v-icon>
-                  </div>
-
-                  <div class="mt-1" v-if="TemplateSupportsAdditionalFields && (!ActiveNode || !ActiveNode.is_custom) && ((ActiveNode && (ActiveNode.type=='section' || ActiveNode.type=='nested_array')) || (TemplateIsCustom && ActiveNode && ActiveNode.type!='array'))">
-                    <v-icon title="Add custom Array field" v-if="ActiveNode && ActiveNode.type!='array' && (ActiveNode.type=='section' || ActiveNode.type=='nested_array') && isEditable" class="additional-item"  @click="addAdditionalFieldArray()">mdi-table-large-plus</v-icon>
-                    <v-icon title="Add custom Array field" v-else class="disabled-button-color">mdi-table-large-plus</v-icon>
-                  </div>
-
-                  <div class="mt-1" v-if="TemplateSupportsAdditionalFields && (!ActiveNode || !ActiveNode.is_custom) && ((ActiveNode && (ActiveNode.type=='section' || ActiveNode.type=='nested_array')) || (TemplateIsCustom && ActiveNode && ActiveNode.type!='array'))">
-                    <v-icon title="Add custom NestedArray field" v-if="ActiveNode && ActiveNode.type!='array' && (ActiveNode.type=='section' || ActiveNode.type=='nested_array') && isEditable" class="additional-item"  @click="addAdditionalFieldNestedArray()">mdi-file-tree</v-icon>
-                    <v-icon title="Add custom NestedArray field" v-else class="disabled-button-color">mdi-file-tree</v-icon>
-                  </div>
-
-                </div>
-              </v-col>
-            </v-row>
-          </v-col>
-
+          <!-- drag to resize the tree; arrow keys when focused, double-click to reset -->
+          <div
+            class="tm-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            tabindex="0"
+            :aria-label="$t('resize_tree')"
+            :title="$t('resize_tree')"
+            :aria-valuenow="treeWidth"
+            :aria-valuemin="treeWidthMin"
+            :aria-valuemax="treeWidthMax"
+            @mousedown.prevent="startTreeResize"
+            @dblclick="setTreeWidth(treeWidthDefault)"
+            @keydown.left.prevent="setTreeWidth(treeWidth - 16)"
+            @keydown.right.prevent="setTreeWidth(treeWidth + 16)"
+          ></div>
 
           <!--content section-->
-          <v-col cols="12" md="9" class="bg-light" style="height:100vh;">
+          <div class="tm-column tm-props-col">
 
 
 
             <!-- content -->
-            <div class="main-content-container p-3" style="height:100vh;overflow:auto;">
+            <div class="main-content-container p-3 tm-column-scroll">
 
-              <?php echo $this->load->view('template_manager/edit_content', null, true); ?>
+              <div class="tm-props section-form" :class="{'is-overview': isOverview}">
+                <?php echo $this->load->view('template_manager/edit_content', null, true); ?>
+              </div>
             </div>
 
-          </v-col>
+          </div>
           <!-- end content -->
 
-          <!--end content section-->
+          <!-- available items: fields from the schema to add to the selected section -->
+          <aside v-if="isEditable && !isOverview" class="tm-side" :aria-label="$t('available_items')">
+            <div class="tm-side-head">{{ $t('available_items') }}</div>
+            <div class="tm-side-body">
+              <nada-treeview-field
+                v-if="ActiveNode && (ActiveNode.type=='section' || ActiveNode.type=='array' || ActiveNode.type=='nested_array')"
+                v-model="CoreTreeItems"
+              ></nada-treeview-field>
+              <div v-else class="tm-side-empty">{{ $t('available_items_select_section') }}</div>
+            </div>
+          </aside>
 
-        </v-row>
+        </div>
 
       </div>
     </v-app>
@@ -553,6 +1262,87 @@
         }
       }
       return true;
+    }
+
+    // Collect persisted, non-structural template field keys (excluding array/nested_array item props).
+    function collectPersistedTemplateFields(items, out) {
+      if (!items || !Array.isArray(items)) {
+        return out;
+      }
+      const structural = {
+        section: true,
+        section_container: true,
+        template_root: true,
+        template_description: true,
+        nested_section: true,
+        object: true
+      };
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (!item) {
+          continue;
+        }
+        const isStructural = !!(item.type && structural[item.type]);
+        const isUiOnly = typeof isUiOnlyTemplateSectionNode === 'function' && isUiOnlyTemplateSectionNode(item);
+        if (item.key && !isStructural && !isUiOnly) {
+          out.push({
+            key: String(item.key),
+            type: item.type || 'field',
+            title: item.title || item.key
+          });
+        }
+        if (item.items && Array.isArray(item.items)) {
+          collectPersistedTemplateFields(item.items, out);
+        }
+      }
+      return out;
+    }
+
+    // Find a dot-path prefix collision (e.g. "options" vs "options.category") for a single key.
+    function findTemplateKeyPathConflictForKey(items, key, excludeKey) {
+      if (!key) {
+        return null;
+      }
+      const target = String(key);
+      const excluded = excludeKey ? String(excludeKey) : null;
+      const fields = collectPersistedTemplateFields(items, []);
+      for (let i = 0; i < fields.length; i++) {
+        const other = fields[i];
+        if (other.key === target || (excluded && other.key === excluded)) {
+          continue;
+        }
+        if (target.indexOf(other.key + '.') === 0) {
+          return { key: other.key, type: other.type, relation: 'parent' };
+        }
+        if (other.key.indexOf(target + '.') === 0) {
+          return { key: other.key, type: other.type, relation: 'child' };
+        }
+      }
+      return null;
+    }
+
+    // Find all persisted fields with dot-path prefix collisions in a template tree.
+    function findTemplateKeyPathConflicts(items) {
+      const fields = collectPersistedTemplateFields(items, []);
+      const conflicts = [];
+      for (let i = 0; i < fields.length; i++) {
+        const a = fields[i];
+        for (let j = 0; j < fields.length; j++) {
+          if (i === j) {
+            continue;
+          }
+          const b = fields[j];
+          if (a.key.indexOf(b.key + '.') === 0) {
+            conflicts.push({ field: a, conflict: { key: b.key, type: b.type, relation: 'parent' } });
+            break;
+          }
+          if (b.key.indexOf(a.key + '.') === 0) {
+            conflicts.push({ field: a, conflict: { key: b.key, type: b.type, relation: 'child' } });
+            break;
+          }
+        }
+      }
+      return conflicts;
     }
 
     // Layout-only section nodes (not persisted schema paths).
@@ -961,6 +1751,20 @@
     <?php include_once __DIR__ . '/../metadata_editor/vue-global-codelist-codes-grid-component.js'; ?>
     <?php include_once __DIR__ . '/vue-template-controlled-vocabulary-component.js'; ?>
     <?php include_once __DIR__ . '/vue-prop-edit-component.js'; ?>
+    <?php echo $this->load->view("vue/vue-global-eventbus.js", null, true); ?>
+    <?php echo $this->load->view("vue/vue-alert-dialog-component.js", null, true); ?>
+    <?php echo $this->load->view("metadata_editor/vue-toast-component.js", null, true); ?>
+    <?php echo $this->load->view("metadata_editor/vue-page-confirm-component.js", null, true); ?>
+    <?php echo $this->load->view("project/short-date.js", null, true); ?>
+    <?php echo $this->load->view("project/user-initials.js", null, true); ?>
+    Vue.component('VueJsonPretty', VueJsonPretty.default);
+    <?php include_once __DIR__ . '/../templates/vue-template-people-component.js'; ?>
+    <?php include_once __DIR__ . '/../templates/vue-template-share-component.js'; ?>
+    <?php include_once __DIR__ . '/../templates/vue-template-acl-component.js'; ?>
+    <?php include_once __DIR__ . '/../templates/vue-template-revision-history.js'; ?>
+    <?php include_once __DIR__ . '/../templates/vue-template-uuid-component.js'; ?>
+    <?php echo $this->load->view("editor_common/global-site-header-component.js", null, true); ?>
+    <?php echo $this->load->view("editor_common/global-sidebar-component.js", null, true); ?>
 
 
     const translation_messages = {
@@ -1343,7 +2147,16 @@
       el: "#app",
       i18n,
       store,
-      vuetify: new Vuetify(),
+      vuetify: new Vuetify({
+        theme: {
+          themes: {
+            light: {
+              primary: '#526bc7',
+              "primary-dark": '#0c1a4d'
+            }
+          }
+        }
+      }),
       data() {
         return {
           user_template_info: user_template_info,
@@ -1353,6 +2166,27 @@
           deep_link_ready: false,
           treeSearchQuery: '',
           user_has_edit_access: user_has_edit_access,
+          can_duplicate_template: can_duplicate_template,
+          duplicating: false,
+          dialog_share: false,
+          dialog_revisions: false,
+          overview_people: [],
+          overview_revisions: [],
+          overview_revisions_total: 0,
+          dialog_uuid: false,
+          // tree column width (tree + tool bar), kept between visits
+          treeWidthDefault: 340,
+          treeWidthMin: 240,
+          treeWidthMax: 640,
+          treeWidth: (function() {
+            try {
+              const saved = parseInt(localStorage.getItem('tm_tree_width'), 10);
+              if (saved >= 240 && saved <= 640) {
+                return saved;
+              }
+            } catch (e) {}
+            return 340;
+          })(),
           editor_project_modules: typeof editor_project_modules !== 'undefined' ? editor_project_modules : [],
           files: {
             html: 'mdi-language-html5',
@@ -1429,6 +2263,7 @@
         }
       },
       created: function() {
+        this.loadOverview();
         this.init_template();
         this.init_tree();
         this.loadSchemaFields();
@@ -2064,9 +2899,12 @@
         generateNewFieldKey: function() {
           const timestamp = Date.now();
 
-          // Keep admin_meta behavior unchanged
           if (this.TemplateDataType=='admin_meta'){
-            return "options." + timestamp;
+            const active = this.ActiveNode;
+            if (active && (active.type === 'array' || active.type === 'nested_array') && active.key){
+              return active.key + ".field_" + timestamp;
+            }
+            return "field_" + timestamp;
           }
 
           const pathPrefix = this.buildPathPrefix(this.ActiveNode);
@@ -2826,6 +3664,186 @@
               alert(vm.$t("failed_to_save"), response);
             });
         },
+        // same icons as the tree
+        setTreeWidth: function(width) {
+          this.treeWidth = Math.round(Math.min(this.treeWidthMax, Math.max(this.treeWidthMin, width)));
+          try {
+            localStorage.setItem('tm_tree_width', String(this.treeWidth));
+          } catch (e) {}
+        },
+        startTreeResize: function(event) {
+          const vm = this;
+          const startX = event.clientX;
+          const startWidth = this.treeWidth;
+          document.body.classList.add('tm-resizing');
+          const move = function(e) {
+            vm.setTreeWidth(startWidth + e.clientX - startX);
+          };
+          const up = function() {
+            document.body.classList.remove('tm-resizing');
+            window.removeEventListener('mousemove', move);
+            window.removeEventListener('mouseup', up);
+          };
+          window.addEventListener('mousemove', move);
+          window.addEventListener('mouseup', up);
+        },
+        nodeTypeIcon: function(node) {
+          const icons = {
+            section_container: 'mdi-dresser',
+            section: 'mdi-folder',
+            nested_array: 'mdi-file-tree',
+            array: 'mdi-folder-table'
+          };
+          if (node && icons[node.type]) {
+            return icons[node.type];
+          }
+          return node && node.isProp ? 'mdi-file-document-outline' : 'mdi-note-text-outline';
+        },
+        copyTemplateUid: function() {
+          const uid = this.user_template_info.uid;
+          if (navigator.clipboard) {
+            navigator.clipboard.writeText(uid);
+          }
+        },
+        duplicateTemplate: async function() {
+          this.duplicating = true;
+          try {
+            const response = await axios.post(CI.base_url + '/api/templates/duplicate/' + this.user_template_info.uid, {});
+            const copy = response.data && response.data.template;
+            if (copy && copy.uid) {
+              window.location.href = CI.base_url + '/templates/edit/' + copy.uid;
+              return;
+            }
+          } catch (error) {
+            this.$alert(this.templateErrorText(error), {color: 'error'});
+          }
+          this.duplicating = false;
+        },
+        loadOverview: function() {
+          this.loadOverviewPeople();
+          this.loadOverviewRevisions();
+        },
+        loadOverviewPeople: async function() {
+          if (!this.isEditable) {
+            return;
+          }
+          const uid = this.user_template_info.uid;
+          const url = this.user_template_info.data_type === 'admin_meta'
+            ? '/api/admin-metadata/acl/' + uid
+            : '/api/templates/share/' + uid;
+          try {
+            const response = await axios.get(CI.site_url + url);
+            this.overview_people = (response.data && response.data.users) || [];
+          } catch (error) {
+            this.overview_people = [];
+          }
+        },
+        loadOverviewRevisions: async function() {
+          if (!this.isEditable) {
+            return;
+          }
+          try {
+            const response = await axios.get(CI.site_url + '/api/templates/revisions/' + this.user_template_info.uid, {params: {limit: 5, offset: 0}});
+            const data = (response.data && response.data.data) || {};
+            this.overview_revisions = data.history || [];
+            this.overview_revisions_total = parseInt(data.total, 10) || 0;
+          } catch (error) {
+            this.overview_revisions = [];
+          }
+        },
+        personInitials: function(name) {
+          return userInitials({display_name: name || '?'});
+        },
+        roleLabel: function(permission) {
+          const labels = {view: 'role_viewer', edit: 'role_editor', admin: 'role_admin'};
+          return labels[permission] ? this.$t(labels[permission]) : permission;
+        },
+        revisionDateLabel: function(date) {
+          return shortDate(moment(date), this.$t.bind(this));
+        },
+        revisionDateTitle: function(date) {
+          return moment(date).format('LLL');
+        },
+        selectTemplateDescription: function() {
+          const root = (this.UserTreeItemsWithRoot || [])[0];
+          const node = root && (root.items || []).find(item => item.type === 'template_description');
+          if (node) {
+            store.commit('activeNode', node);
+            this.tree_active_items = ['template_description'];
+          }
+        },
+        templateErrorText: function(error) {
+          const data = error && error.response && error.response.data;
+          if (data && (data.message || data.error)) {
+            return data.message || data.error;
+          }
+          if (typeof data === 'string' && data) {
+            return data;
+          }
+          return (error && error.message) || this.$t('failed');
+        },
+        openTemplatePage: function(path) {
+          window.open(CI.site_url + path + this.user_template_info.uid);
+        },
+        makeDefaultTemplate: async function() {
+          const info = this.user_template_info;
+          try {
+            await axios.post(CI.site_url + '/api/templates/default/' + info.data_type + '/' + info.uid, {});
+            info.default = true;
+            EventBus.$emit('onSuccess', this.$t('template_default_set', {type: this.templateTypeName, name: info.name}));
+          } catch (error) {
+            this.$alert(this.templateErrorText(error), {color: 'error'});
+          }
+        },
+        // UID change and delete leave this page: unsaved changes would be lost
+        hasUnsavedChanges: function() {
+          if (this.is_dirty) {
+            this.$alert(this.$t('save_changes_first'), {color: 'info'});
+            return true;
+          }
+          return false;
+        },
+        changeTemplateUid: function() {
+          if (!this.hasUnsavedChanges()) {
+            this.dialog_uuid = true;
+          }
+        },
+        onUidChanged: function(uid) {
+          if (uid && uid !== true) {
+            window.location.href = CI.site_url + '/templates/edit/' + encodeURIComponent(uid);
+          }
+        },
+        deleteTemplate: async function() {
+          if (this.hasUnsavedChanges()) {
+            return;
+          }
+          const info = this.user_template_info;
+          const projects = info.project_count || 0;
+          const versions = info.version_count || 0;
+          if (projects + versions > 0) {
+            const used = projects === 1 ? this.$t('template_projects_one') : this.$t('template_projects', {count: projects.toLocaleString()});
+            const text = versions
+              ? this.$t('template_in_use_versions', {name: info.name, projects: used, count: versions.toLocaleString()})
+              : this.$t('template_in_use', {name: info.name, projects: used});
+            this.$alert(text, {title: this.$t('template_cannot_delete'), color: 'info'});
+            return;
+          }
+          const ok = await PageConfirm.ask({
+            title: this.$t('delete_template_title'),
+            message: this.$t('delete_template_message', {name: info.name}),
+            confirmLabel: this.$t('delete'),
+            danger: true
+          });
+          if (!ok) {
+            return;
+          }
+          try {
+            await axios.post(CI.site_url + '/api/templates/delete/' + info.uid, {});
+            window.location.href = CI.site_url + '/templates';
+          } catch (error) {
+            this.$alert(this.templateErrorText(error), {color: 'error'});
+          }
+        },
         cancelTemplate: function() {
           window.location.href = CI.base_url + '/editor/templates';
         },
@@ -2951,6 +3969,17 @@
         }
       },
       watch: {
+        // the overview shows people and recent changes: refresh after the dialogs close
+        dialog_share: function(open) {
+          if (!open) {
+            this.loadOverviewPeople();
+          }
+        },
+        dialog_revisions: function(open) {
+          if (!open) {
+            this.loadOverviewRevisions();
+          }
+        },
         activeNodeDeepLinkKey: function(newKey, oldKey) {
           if (!this.deep_link_ready || newKey === oldKey) {
             return;
@@ -3022,6 +4051,103 @@
         },
         isEditable: function() {
           return !this.isReadOnlyTemplate && this.user_has_edit_access;
+        },
+        templateKind: function() {
+          if (this.user_template_info.template_type === 'core') {
+            return 'core';
+          }
+          return this.isReadOnlyTemplate ? 'generated' : 'custom';
+        },
+        isOverview: function() {
+          return !!(this.ActiveNode && this.ActiveNode.type === 'template_root');
+        },
+        // counts for the overview: groups, sections, fields (arrays count once), custom fields
+        templateStats: function() {
+          const stats = {containers: 0, sections: 0, fields: 0, custom: 0};
+          const walk = function(items) {
+            (items || []).forEach(function(item) {
+              if (!item || typeof item !== 'object') {
+                return;
+              }
+              if (item.type === 'section_container') {
+                stats.containers++;
+              } else if (item.type === 'section') {
+                stats.sections++;
+              } else {
+                stats.fields++;
+                if (isExtensionTemplateNode(item) || isAdditionalTemplateKey(item.key)) {
+                  stats.custom++;
+                }
+              }
+              if (item.type === 'section_container' || item.type === 'section') {
+                walk(item.items);
+              }
+            });
+          };
+          walk(this.UserTemplate && this.UserTemplate.items);
+          return stats;
+        },
+        templateIssueCount: function() {
+          return (this.MissingSectionContainers || []).length
+            + (this.FieldsDirectlyUnderSectionContainer || []).length
+            + (this.TemplateValidationIssues || []).length;
+        },
+        templateUsageLabel: function() {
+          const count = this.user_template_info.project_count || 0;
+          if (!count) {
+            return this.$t('template_not_used');
+          }
+          return count === 1 ? this.$t('template_projects_one') : this.$t('template_projects', {count: count.toLocaleString()});
+        },
+        templateTypeName: function() {
+          const type = this.user_template_info.data_type;
+          return type && this.$te(type) ? this.$t(type) : type;
+        },
+        canSetDefaultTemplate: function() {
+          const user = CI.user_info || {};
+          return !!(user.is_admin || user.can_template_admin);
+        },
+        // delete: admins, template admins and the owner (same as the templates list)
+        canDeleteTemplate: function() {
+          const user = CI.user_info || {};
+          if (user.is_admin || user.can_template_admin) {
+            return true;
+          }
+          return !!user.user_id && parseInt(user.user_id, 10) === parseInt(this.user_template_info.owner_id, 10);
+        },
+        readOnlyMessage: function() {
+          if (this.templateKind === 'core') {
+            return this.$t('template_core_read_only');
+          }
+          if (this.templateKind === 'generated') {
+            return this.$t('template_generated_read_only');
+          }
+          return this.$t('template_no_edit_access');
+        },
+        canMoveActiveNode: function() {
+          return !!(this.ActiveNode && this.ActiveNode.type && this.ActiveNode.key && !this.ActiveNodeIsRoot && !this.ActiveNodeIsDescription);
+        },
+        // custom (additional) fields: not allowed directly under a section container
+        showCustomField: function() {
+          const node = this.ActiveNode;
+          return this.TemplateSupportsAdditionalFields && (!node || !node.is_custom)
+            && ((node && (node.type == 'section' || node.type == 'array' || node.type == 'nested_array')) || this.TemplateIsAdminMeta || this.TemplateIsCustom);
+        },
+        canAddCustomField: function() {
+          const node = this.ActiveNode;
+          return !!(node && (node.type == 'section' || node.type == 'array' || node.type == 'nested_array'));
+        },
+        showCustomArrayField: function() {
+          const node = this.ActiveNode;
+          return this.TemplateSupportsAdditionalFields && (!node || !node.is_custom)
+            && ((node && (node.type == 'section' || node.type == 'nested_array')) || (this.TemplateIsCustom && node && node.type != 'array'));
+        },
+        canAddCustomArrayField: function() {
+          const node = this.ActiveNode;
+          return !!(node && node.type != 'array' && (node.type == 'section' || node.type == 'nested_array'));
+        },
+        showCustomFieldMenu: function() {
+          return this.showCustomField || this.showCustomArrayField;
         },
         activeNodeDeepLinkKey() {
           return this.getActiveNodeDeepLinkKey(this.ActiveNode);
@@ -3383,6 +4509,23 @@
           const seenKeys = {};
           const items = this.UserTreeItems || (this.UserTemplate && this.UserTemplate.items) || [];
           this.collectInvalidTemplateKeys(items, issues, seenKeys);
+
+          const vm = this;
+          findTemplateKeyPathConflicts(items).forEach(function(entry) {
+            const c = entry.conflict;
+            const message = c.relation === 'parent'
+              ? vm.$t('key_path_conflict_parent', { key: c.key, type: c.type })
+              : vm.$t('key_path_conflict_child', { key: c.key });
+            issues.push({
+              key: entry.field.key,
+              select_key: entry.field.key,
+              title: entry.field.title || entry.field.key,
+              message: message,
+              prop_key: null,
+              issue_type: 'invalid_key'
+            });
+          });
+
           return issues;
         },
         TemplateValidationIssues() {

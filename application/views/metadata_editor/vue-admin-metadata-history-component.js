@@ -97,68 +97,82 @@ Vue.component('admin-metadata-history', {
         },
     },
     template: `
-        <div class="vue-admin-metadata-history-component m-3 mt-5 ">
-            <div class="bg-light p-3 mb-3 d-flex align-center justify-space-between">
-                <div>
-                    <h3 class="mb-0">{{$t('Change log')}} - Admin Metadata</h3>
-                    <div v-if="MetadataTemplateUID">
-                        <small>Template UID: {{MetadataTemplateUID}}</small>
+        <div class="vue-admin-metadata-history-component container-fluid pt-5 mt-5 mb-5 pb-5">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div class="d-flex align-center" style="gap: 10px; min-width: 0;">
+                        <v-btn
+                            v-if="MetadataTemplateUID"
+                            outlined
+                            small
+                            class="page-btn page-btn-icon"
+                            :to="'/metadata-types/' + MetadataTemplateUID"
+                            :title="$t('Back')"
+                        >
+                            <v-icon small>mdi-arrow-left</v-icon>
+                        </v-btn>
+                        <div style="min-width: 0;">
+                            <h1 class="page-card-title">{{$t('Change log')}} — Admin Metadata</h1>
+                            <div v-if="MetadataTemplateUID" class="page-card-sub">
+                                Template UID: <code class="schemas-code">{{MetadataTemplateUID}}</code>
+                            </div>
+                        </div>
+                    </div>
+                    <span v-if="!is_loading && pagination.total > 0" class="data-explorer-range">
+                        {{ pagination.total }} {{$t('entries') || 'entries'}}
+                    </span>
+                </div>
+
+                <div v-if="is_loading" class="pa-5">
+                    <div class="idsd-loading">
+                        <v-progress-circular indeterminate size="20" width="2" color="primary"></v-progress-circular>
+                        <span>Loading history...</span>
                     </div>
                 </div>
-                <span v-if="pagination.total > 0" class="text-caption text--secondary">
-                    {{ pagination.total }} {{$t('entries') || 'entries'}}
-                </span>
-            </div>
 
-            <div v-if="is_loading" class="text-center">
-                <v-progress-circular
-                    indeterminate
-                    color="primary"
-                ></v-progress-circular>
-                <div class="mt-2">Loading history...</div>
-            </div>
+                <div v-else-if="history && history.length > 0" class="pa-5">
+                    <v-simple-table class="idsd-data-table phistory-table">
+                        <template v-slot:default>
+                            <thead>
+                                <tr>
+                                    <th class="text-left" style="width:200px">Date</th>
+                                    <th class="text-left" style="width:140px">User</th>
+                                    <th class="text-left"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="revision in history" :key="revision.id">
+                                    <td class="text-no-wrap">{{momentDate(revision.created)}}</td>
+                                    <td class="text-no-wrap">{{revision.username}}</td>
+                                    <td>
+                                        <div class="phistory-json">
+                                            <vue-json-pretty :data="revision.metadata" :deep="deep" />
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </template>
+                    </v-simple-table>
 
-
-            <div v-if="!is_loading">
-                <v-simple-table v-if="history && history.length>0">
-                    <template v-slot:default>
-                        <thead>
-                            <tr>
-                                <th class="text-left" style="width:200px">Date</th>
-                                <th class="text-left" style="width:100px">User</th>
-                                <th class="text-left"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="revision in history" :key="revision.id">
-                                <td>{{momentDate(revision.created)}}</td>
-                                <td>{{revision.username}}</td>
-                                <td>
-                                    <div style="max-height:500px;overflow:auto">
-                                        <vue-json-pretty :data="revision.metadata" :deep="deep" />
-                                    </div>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </template>
-                </v-simple-table>
-
-                <div v-if="totalPages > 1" class="d-flex justify-center mt-4">
-                    <v-pagination
-                        v-model="pagination.page"
-                        :length="totalPages"
-                        :total-visible="7"
-                        @input="onPageChange"
-                    ></v-pagination>
+                    <div v-if="totalPages > 1" class="data-explorer-footer">
+                        <span class="data-explorer-range">
+                            {{ pagination.page }} / {{ totalPages }}
+                        </span>
+                        <v-pagination
+                            v-model="pagination.page"
+                            :length="totalPages"
+                            :total-visible="7"
+                            @input="onPageChange"
+                        ></v-pagination>
+                    </div>
                 </div>
 
-                <v-alert v-else-if="history.length === 0" outlined type="info" class="mt-3">
-                    <v-icon left>mdi-information</v-icon>
-                    {{$t("no_revisions_found")}}. History will appear here after you make changes to this admin metadata.
-                </v-alert>
-            </div>
-
-
+                <div v-else class="pa-5">
+                    <div class="page-empty-state">
+                        {{$t("no_revisions_found")}}. History will appear here after you make changes to this admin metadata.
+                    </div>
+                </div>
+            </v-card>
         </div>
     `
 });

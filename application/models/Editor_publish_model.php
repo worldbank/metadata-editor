@@ -626,7 +626,14 @@ class Editor_publish_model extends ci_model {
 		}
 
 		$conn_info = $this->Catalog_connections_model->get_connection($user_id, $catalog_connection_id);
-		if (!$conn_info || empty($conn_info['api_key'])) {
+		if (!$conn_info || empty($conn_info['has_credential'])) {
+			return $out;
+		}
+
+		try {
+			$conn_info = $this->Catalog_connections_model->require_connection($user_id, $catalog_connection_id);
+		} catch (Exception $e) {
+			$out['prefetch_error'] = $e->getMessage();
 			return $out;
 		}
 
@@ -672,6 +679,9 @@ class Editor_publish_model extends ci_model {
 		}
 		if (!$this->editor_nada_indicator_publish->is_indicator_project_type($project['type'])) {
 			throw new Exception('Indicator publish options apply only to indicator/timeseries projects');
+		}
+		if (!empty($project['pid'])) {
+			throw new Exception('Data, notes and the data structure cannot be published from a project version. Publish them from the main project.');
 		}
 
 		return $this->editor_nada_indicator_publish->publish_indicator_extras(

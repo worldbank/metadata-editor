@@ -572,229 +572,193 @@ Vue.component('datafile-import', {
         }
     },
     template: `
-            <div class="datafile-import-component mt-3" style="width:100%;max-width:100%;box-sizing:border-box;">
-                <v-container fluid class="container-fluid pa-0 pt-4 pb-6 px-4" style="width:100%;max-width:100%;">
+        <div class="datafile-import-component container-fluid pt-5 mt-5 mb-5 pb-5">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div class="d-flex align-center" style="gap: 10px; min-width: 0;">
+                        <v-btn outlined small class="page-btn page-btn-icon" to="/datafiles" :title="$t('Back')">
+                            <v-icon small>mdi-arrow-left</v-icon>
+                        </v-btn>
+                        <div style="min-width: 0;">
+                            <h1 class="page-card-title">{{$t("import_data_files")}}</h1>
+                            <div class="page-card-sub">{{$t("upload_one_or_more_data_files")}}</div>
+                        </div>
+                    </div>
+                </div>
 
-                <v-card class="elevation-1" style="width:100%;max-width:100%;">
-                    <v-card-title>{{$t("import_data_files")}}</v-card-title>
-                    <v-card-text>
+                <div class="pa-5">
+                    <div @drop.prevent="addFile" @dragover.prevent class="geo-import-dropzone mb-4">
+                        <v-icon size="32" class="geo-import-dropzone-icon">mdi-cloud-upload-outline</v-icon>
+                        <div class="geo-import-dropzone-title mb-3">{{$t("drag_drop_data_files")}}</div>
+                        <div style="width: 100%; max-width: 460px;">
+                            <v-file-input
+                                v-model="filePickerModel"
+                                multiple
+                                show-size
+                                prepend-icon=""
+                                prepend-inner-icon="mdi-paperclip"
+                                :placeholder="$t('choose_files')"
+                                @change="handleMultiFileUpload"
+                                hide-details
+                                outlined
+                                dense
+                                clearable
+                                class="page-field"
+                                background-color="#fff"
+                            ></v-file-input>
+                        </div>
+                    </div>
 
-                    <div class="form-container-x" style="width:100%;max-width:100%;">
-
-                        <p class="text-body-1">{{$t("upload_one_or_more_data_files")}}</p>
-
-                        <v-card @drop.prevent="addFile" @dragover.prevent outlined class="pa-4 mb-4 grey lighten-5" style="width:100%;max-width:100%;">
-                            <v-row align="center" justify="center" no-gutters>
-                                <v-col cols="12" class="text-center mb-3">
-                                    <v-icon size="48" color="primary">mdi-upload</v-icon>
-                                    <div class="text-subtitle-1 font-weight-medium mt-2">{{$t("drag_drop_data_files")}}</div>
-                                </v-col>
-                                <v-col cols="8">
-                                    <v-file-input
-                                        v-model="filePickerModel"
-                                        multiple
-                                        show-size
-                                        prepend-icon="mdi-paperclip"
-                                        :label="$t('choose_files')"
-                                        @change="handleMultiFileUpload"
-                                        hide-details="auto"
-                                        outlined
-                                        dense
-                                        clearable
-                                    ></v-file-input>
-                                </v-col>
-                            </v-row>
-                        </v-card>
-
-                        <v-card v-if="files.length>0" outlined class="mb-4" style="width:100%;max-width:100%;">
-                            <v-card-subtitle class="pb-0">{{files.length}} {{$t("selected")}}</v-card-subtitle>
-                            <v-simple-table dense>
+                    <div v-if="files.length > 0" class="mb-4">
+                        <label class="pissues-field-label">{{files.length}} {{$t("selected")}}</label>
+                        <v-simple-table dense class="idsd-data-table">
                             <template v-slot:default>
                                 <thead>
                                     <tr>
-                                    <th class="text-left">{{$t("File")}}</th>
-                                    <th class="text-left">{{$t("Size")}}</th>
-                                    <th class="text-right" style="width:1%">{{$t("Remove")}}</th>
+                                        <th class="text-left">{{$t("File")}}</th>
+                                        <th class="text-left" style="width: 120px;">{{$t("Size")}}</th>
+                                        <th class="text-right" style="width: 70px;">{{$t("Remove")}}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr v-for="(file,file_index) in files" :key="file.name + '-' + file_index">
-                                    <td>{{ file.name }}</td>
-                                    <td>{{ file.size | kbmb }}</td>
-                                    <td class="text-right">
-                                        <v-btn icon small :aria-label="$t('Remove')" @click="removeFile(file_index)">
-                                            <v-icon small color="error">mdi-delete-outline</v-icon>
-                                        </v-btn>
-                                    </td>
+                                    <tr v-for="(file, file_index) in files" :key="file.name + '-' + file_index">
+                                        <td>{{ file.name }}</td>
+                                        <td class="text-no-wrap">{{ file.size | kbmb }}</td>
+                                        <td class="text-right">
+                                            <v-btn icon small :aria-label="$t('Remove')" @click="removeFile(file_index)">
+                                                <v-icon small color="error">mdi-delete-outline</v-icon>
+                                            </v-btn>
+                                        </td>
                                     </tr>
                                 </tbody>
                             </template>
-                            </v-simple-table>
-                        </v-card>
-
-                        <div class="mb-4" v-if="files && files.length>0">
-                            <v-alert
-                                border="left"
-                                colored-border
-                                type="warning"
-                                elevation="1"
-                                prominent
-                                >
-                                    <div v-html='$t("data_upload_notice")'></div>
-                                    <v-radio-group v-model="keep_data" class="mt-2">
-                                            <v-radio value="store">
-                                                <template v-slot:label>
-                                                <span class="text-body-2">{{$t("Store data")}}</span>
-                                                </template>
-                                            </v-radio>
-                                            <v-radio value="remove">
-                                            <template v-slot:label>
-                                                <span class="text-body-2">{{$t("Do not store data")}}</span>
-                                                </template>
-                                            </v-radio>
-                                    </v-radio-group>
-                            </v-alert>
-                        </div>
-
-                        <v-checkbox v-model="overwrite_if_exists" hide-details class="mt-0">
-                            <template v-slot:label>
-                                <span class="text-body-2">{{$t('Overwrite (if file already exists)')}}</span>
-                            </template>
-                        </v-checkbox>
-
-                        <div class="mt-4">
-                            <v-btn color="primary" :disabled="isImportDisabled" @click="processImport">{{$t("import")}}</v-btn>
-                        </div>
-
+                        </v-simple-table>
                     </div>
 
-                    </v-card-text>
-                </v-card>
+                    <div class="mb-4" v-if="files && files.length > 0">
+                        <div class="schemas-note is-info mb-0" role="note">
+                            <v-icon small>mdi-information-outline</v-icon>
+                            <div>
+                                <div class="datafile-import-notice" v-html='$t("data_upload_notice")'></div>
+                                <v-radio-group v-model="keep_data" dense hide-details class="mt-3 pt-0 er-gen-check">
+                                    <v-radio value="store" color="primary" :label="$t('Store data')" class="mb-1"></v-radio>
+                                    <v-radio value="remove" color="primary" :label="$t('Do not store data')"></v-radio>
+                                </v-radio-group>
+                            </div>
+                        </div>
+                    </div>
+
+                    <v-checkbox
+                        v-model="overwrite_if_exists"
+                        :label="$t('Overwrite (if file already exists)')"
+                        color="primary"
+                        dense
+                        hide-details
+                        class="mt-0 mb-0 er-gen-check"
+                    ></v-checkbox>
+                </div>
+
+                <div class="pissues-form-actions">
+                    <v-btn outlined small class="page-btn" to="/datafiles">{{$t("cancel") || "Cancel"}}</v-btn>
+                    <v-btn color="primary" small depressed class="page-btn page-btn-primary" :disabled="isImportDisabled" @click="processImport">
+                        <v-icon left small>mdi-upload</v-icon>
+                        {{$t("import")}}
+                    </v-btn>
+                </div>
+            </v-card>
 
             <v-dialog
                 v-model="dialog_process"
-                max-width="880"
+                max-width="820"
                 persistent
                 scrollable
-                content-class="datafile-import-dialog"
+                content-class="page-dialog datafile-import-dialog"
             >
-                <v-card>
-                    <v-card-title class="text-h6 font-weight-medium">
-                        {{$t("import_data_files")}}
-                    </v-card-title>
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{$t("import_data_files")}}</h2>
+                        <v-btn v-if="!is_processing" icon small class="page-dialog-close" @click="dialogClose()">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
 
-                    <v-card-text class="pt-4">
+                    <div class="page-dialog-body">
                         <div role="status" aria-live="polite">
-
-                        <v-alert
-                            v-if="import_dialog_phase === 'error' && topLevelErrorText"
-                            type="error"
-                            dense
-                            outlined
-                            prominent
-                            class="mb-4"
-                        >
-                            {{ topLevelErrorText }}
-                        </v-alert>
-
-                        <template v-if="import_dialog_phase === 'working' && is_processing">
-                            <div class="text-subtitle-1 text-center px-2">{{ update_status }}</div>
-                            <div
-                                v-if="total_import_files > 1"
-                                class="text-caption text-center grey--text text--darken-1 mt-1"
+                            <v-alert
+                                v-if="import_dialog_phase === 'error' && topLevelErrorText"
+                                type="error"
+                                dense
+                                text
+                                class="mb-3"
                             >
-                                {{ $t('data_import_file_progress', { current: current_import_file_index, total: total_import_files }) }}
-                            </div>
-                            <v-progress-linear
-                                class="mt-4 rounded"
-                                color="primary"
-                                :indeterminate="is_processing && !show_upload_chunk_progress"
-                                :value="show_upload_chunk_progress ? upload_chunk_percent : 0"
-                                height="10"
-                            >
-                                <template v-if="show_upload_chunk_progress" v-slot:default="{ value }">
-                                    <strong class="text-caption">{{ Math.ceil(value) }}%</strong>
-                                </template>
-                            </v-progress-linear>
-                            <div
-                                v-if="show_upload_chunk_progress && current_upload_filename"
-                                class="text-caption text-center grey--text text--darken-1 mt-2 text-truncate"
-                            >
-                                {{ current_upload_filename }}
-                            </div>
-                        </template>
+                                {{ topLevelErrorText }}
+                            </v-alert>
 
-                        <div v-if="import_dialog_phase === 'success'" class="text-center py-2">
-                            <v-icon
-                                size="56"
-                                aria-hidden="true"
-                                style="color: #2E7D32 !important;"
-                            >mdi-check-circle</v-icon>
-                            <div class="text-h6 mt-3">{{ $t('import_completed') }}</div>
-                        </div>
-
-                        <div v-if="import_dialog_phase === 'partial'" class="text-center py-2">
-                            <v-icon
-                                size="56"
-                                aria-hidden="true"
-                                style="color: #EF6C00 !important;"
-                            >mdi-alert-circle</v-icon>
-                            <div class="text-h6 mt-3">{{ $t('import_completed') }}</div>
-                        </div>
-
-                        <div v-if="upload_report.length > 0" class="mt-2">
-                            <v-card
-                                v-for="(report, ridx) in upload_report"
-                                :key="'r-' + ridx"
-                                outlined
-                                class="mb-2"
-                            >
-                                <div
-                                    class="d-flex flex-wrap align-center py-1 px-2"
-                                    style="column-gap:6px;row-gap:2px;"
-                                >
-                                    <span
-                                        class="ma-0"
-                                        :style="importReportStatusBadgeStyle(report)"
-                                    >{{ report.status }}</span>
-                                    <span class="text-body-2">{{ report.file_name }}</span>
+                            <div v-if="import_dialog_phase === 'working' && is_processing" class="er-gen-running">
+                                <div class="pissues-body-title">{{ update_status }}</div>
+                                <div v-if="total_import_files > 1" class="page-card-sub mt-1">
+                                    {{ $t('data_import_file_progress', { current: current_import_file_index, total: total_import_files }) }}
                                 </div>
-                                <template v-if="report.notes && report.notes.length">
-                                    <v-divider class="my-0"></v-divider>
-                                    <div
-                                        v-for="(note, nidx) in report.notes"
-                                        :key="'n-' + ridx + '-' + nidx"
-                                        class="px-2 py-1 text-body-2 d-flex align-start"
-                                        style="column-gap:6px;"
-                                    >
-                                        <v-icon small :color="note.type === 'warning' ? 'warning' : 'info'" class="mt-1">{{ note.type === 'warning' ? 'mdi-alert-outline' : 'mdi-information-outline' }}</v-icon>
-                                        <span>{{ note.text }}</span>
+                                <div class="mt-3" style="width: 100%; max-width: 420px;">
+                                    <v-progress-linear
+                                        rounded
+                                        color="primary"
+                                        :indeterminate="is_processing && !show_upload_chunk_progress"
+                                        :value="show_upload_chunk_progress ? upload_chunk_percent : 0"
+                                        height="8"
+                                    ></v-progress-linear>
+                                    <div v-if="show_upload_chunk_progress" class="page-card-sub mt-1">
+                                        {{ Math.ceil(upload_chunk_percent) }}%<span v-if="current_upload_filename"> · {{ current_upload_filename }}</span>
                                     </div>
-                                </template>
-                                <template v-if="report.status === 'error'">
-                                    <v-divider v-if="getReportErrorDetail(report)" class="my-0"></v-divider>
-                                    <div class="px-2 py-1 error--text text-body-2" style="color: red;">
+                                </div>
+                            </div>
+
+                            <v-alert v-if="import_dialog_phase === 'success'" type="success" dense text class="mb-3">
+                                {{ $t('import_completed') }}
+                            </v-alert>
+
+                            <v-alert v-if="import_dialog_phase === 'partial'" type="warning" dense text class="mb-3">
+                                {{ $t('import_completed') }}
+                            </v-alert>
+
+                            <div v-if="upload_report.length > 0" class="mt-2">
+                                <div
+                                    v-for="(report, ridx) in upload_report"
+                                    :key="'r-' + ridx"
+                                    class="dfi-report-item mb-2"
+                                >
+                                    <div class="dfi-report-head">
+                                        <span
+                                            class="templates-badge text-capitalize"
+                                            :class="report.status === 'success' ? 'is-default' : (report.status === 'error' ? 'is-error' : 'is-draft')"
+                                        >{{ report.status }}</span>
+                                        <span class="font-weight-medium">{{ report.file_name }}</span>
+                                    </div>
+                                    <template v-if="report.notes && report.notes.length">
+                                        <div
+                                            v-for="(note, nidx) in report.notes"
+                                            :key="'n-' + ridx + '-' + nidx"
+                                            class="dfi-report-note"
+                                        >
+                                            <v-icon small :color="note.type === 'warning' ? 'warning' : 'info'" class="mr-2">{{ note.type === 'warning' ? 'mdi-alert-outline' : 'mdi-information-outline' }}</v-icon>
+                                            <span>{{ note.text }}</span>
+                                        </div>
+                                    </template>
+                                    <div v-if="report.status === 'error' && getReportErrorDetail(report)" class="dfi-report-note admin-meta-json-error mt-0">
                                         {{ getReportErrorDetail(report) }}
                                     </div>
-                                </template>
-                            </v-card>
+                                </div>
+                            </div>
                         </div>
+                    </div>
 
-                        </div>
-                    </v-card-text>
-
-                    <v-divider></v-divider>
-
-                    <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn color="primary" text :disabled="is_processing" @click="dialogClose()">
-                    {{$t("close")}}
-                    </v-btn>
-                    </v-card-actions>
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn" :disabled="is_processing" @click="dialogClose()">
+                            {{$t("close")}}
+                        </v-btn>
+                    </div>
                 </v-card>
-                </v-dialog>
-
-                </v-container>
-            </div>
-            `    
+            </v-dialog>
+        </div>
+    `    
 })

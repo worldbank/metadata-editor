@@ -13,6 +13,9 @@ class Dashboard extends MY_REST_Controller {
         $this->load->library('Editor_acl');
         $this->is_authenticated_or_die();
         $this->editor_acl->has_access_or_die($resource_='dashboard',$privilege='view');
+
+        // Nothing below writes to the session. Until it is closed, all other requests of this user wait.
+        session_write_close();
     }
 
     protected function _auth_override_check()
@@ -48,6 +51,65 @@ class Dashboard extends MY_REST_Controller {
             $this->set_response([
                 'success' => false,
                 'error' => 'Failed to fetch dashboard statistics: ' . $e->getMessage()
+            ], REST_Controller::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
+     * Today's traffic, for the refresh every minute
+     */
+    public function traffic_today_get()
+    {
+        $traffic = $this->Dashboard_model->get_traffic_today();
+        $this->set_response([
+            'success' => $traffic !== null,
+            'data' => $traffic
+        ], REST_Controller::HTTP_OK);
+    }
+
+    /**
+     * Catalog credentials key problems, for the warning on the admin dashboard
+     * (site administrators only). Read-only.
+     */
+    public function catalog_key_get()
+    {
+        if (!$this->is_admin()) {
+            $this->set_response(['success' => false, 'error' => 'ACCESS-DENIED'], REST_Controller::HTTP_FORBIDDEN);
+            return;
+        }
+
+        try {
+            $this->set_response([
+                'success' => true,
+                'data' => $this->Dashboard_model->get_catalog_key_status()
+            ], REST_Controller::HTTP_OK);
+        } catch (Exception $e) {
+            log_message('error', 'Catalog credentials key status: ' . $e->getMessage());
+            $this->set_response([
+                'success' => false,
+                'error' => 'Failed to check the catalog credentials key.'
+            ], REST_Controller::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
+     * Create the catalog credentials key now (site administrators only). Never replaces a key.
+     */
+    public function catalog_key_post()
+    {
+        if (!$this->is_admin()) {
+            $this->set_response(['success' => false, 'error' => 'ACCESS-DENIED'], REST_Controller::HTTP_FORBIDDEN);
+            return;
+        }
+
+        try {
+            $result = $this->Dashboard_model->create_catalog_key();
+            $this->set_response($result, $result['success'] ? REST_Controller::HTTP_OK : REST_Controller::HTTP_BAD_REQUEST);
+        } catch (Exception $e) {
+            log_message('error', 'Catalog credentials key creation: ' . $e->getMessage());
+            $this->set_response([
+                'success' => false,
+                'message' => 'The catalog credentials key could not be created.'
             ], REST_Controller::HTTP_INTERNAL_SERVER_ERROR);
         }
     }

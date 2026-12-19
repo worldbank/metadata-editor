@@ -1903,14 +1903,6 @@ class ImportJsonMetadata
                     continue;
                 }
                 
-                // Prepare feature metadata
-                $feature_metadata = array();
-                if (!empty($definition)) {
-                    $feature_metadata['definition'] = $definition;
-                }
-                if ($is_abstract !== false) {
-                    $feature_metadata['isAbstract'] = $is_abstract;
-                }
                 
                 // Check if feature exists by code or name within the project
                 $existing_feature = null;
@@ -1931,13 +1923,21 @@ class ImportJsonMetadata
                     }
                 }
                 
-                // Prepare feature data
+                // The metadata column (CRS, extent, size of the layer) is not part of a feature catalogue, so it is left as it is
                 $feature_data = array(
                     'sid' => $sid,
                     'name' => $type_name,
-                    'code' => !empty($code) ? $code : null,
-                    'metadata' => !empty($feature_metadata) ? $feature_metadata : null
+                    'code' => !empty($code) ? $code : null
                 );
+                if (!empty($definition)) {
+                    $feature_data['definition'] = $definition;
+                }
+                if (isset($feature_type['isAbstract'])) {
+                    $feature_data['is_abstract'] = filter_var($is_abstract, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+                }
+                if (isset($feature_type['aliases']) && is_array($feature_type['aliases'])) {
+                    $feature_data['aliases'] = $feature_type['aliases'];
+                }
                 
                 if ($user_id) {
                     $feature_data['created_by'] = $user_id;
@@ -1996,6 +1996,14 @@ class ImportJsonMetadata
                             
                             // Check if characteristic exists
                             $existing_char = $this->ci->Geospatial_feature_chars_model->select_by_name_and_feature($char_member_name, $feature_id);
+                            
+                            // Keep what is not part of a feature catalogue, such as the statistics of the field
+                            if ($existing_char && is_array($existing_char['metadata'])) {
+                                $char_metadata += array_diff_key(
+                                    $existing_char['metadata'],
+                                    array_flip(array('definition', 'code', 'cardinality', 'valueMeasurementUnit', 'listedValue'))
+                                );
+                            }
                             
                             // Prepare characteristic data
                             $char_data = array(

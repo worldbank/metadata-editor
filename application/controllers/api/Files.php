@@ -203,6 +203,14 @@ class Files extends MY_REST_Controller
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
 			$result=$this->Editor_resource_model->files_with_sizes($sid,$details);
 
+			//already counted, so save it
+			try{
+				$this->load->model('Project_storage_model');
+				$this->Project_storage_model->save($sid,$result['size'],$result['file_count']);
+			}catch(Throwable $e){
+				log_message('error','Project size not saved, project '.$sid.': '.$e->getMessage());
+			}
+
 			$output=array(
 				'result'=>$result
 			);

@@ -3,6 +3,7 @@
 defined('BASEPATH') OR exit('No direct script access allowed');
 
 require_once 'application/libraries/Auth/AuthInterface.php';
+require_once 'application/libraries/Auth/Api_key_profile_actions.php';
 
 /**
  *
@@ -11,6 +12,8 @@ require_once 'application/libraries/Auth/AuthInterface.php';
  */
 class ZeroAuth implements AuthInterface
 {
+    use Api_key_profile_actions;
+
     protected $ci;
 
     public function __construct()
@@ -286,10 +289,7 @@ class ZeroAuth implements AuthInterface
             $this->data['show_oidc_button'] = false;
         }
 
-        $content = $this->ci->load->view('auth/login_zero', $this->data, true);
-        $this->ci->template->write('content', $content, true);
-        $this->ci->template->write('title', $this->data['title'], true);
-        $this->ci->template->render();
+        echo $this->ci->load->view('auth/login_zero', $this->data, true);
     }
 
     function login_ajax()
@@ -320,10 +320,7 @@ class ZeroAuth implements AuthInterface
         $this->ci->template->set_template('blank');
         $this->data['title'] = 'Login Successful';
         $this->data['popup_mode'] = $this->ci->input->get('mode') === 'popup';
-        $content = $this->ci->load->view('auth/login_success', $this->data, true);
-        $this->ci->template->write('content', $content, true);
-        $this->ci->template->write('title', $this->data['title'], true);
-        $this->ci->template->render();
+        echo $this->ci->load->view('auth/login_success', $this->data, true);
     }
 
     function logout()
@@ -338,12 +335,8 @@ class ZeroAuth implements AuthInterface
         $this->_is_logged_in();
 
         $data['user'] = $this->ci->ion_auth->get_user($this->ci->session->userdata('user_id'));
-        $data['api_keys'] = $this->ci->ion_auth->get_api_keys($this->ci->session->userdata('user_id'));
-        $content = $this->ci->load->view('auth/profile_view', $data, true);
-
-        $this->ci->template->write('title', t('profile'), true);
-        $this->ci->template->write('content', $content, true);
-        $this->ci->template->render();
+        $data = array_merge($data, $this->api_key_profile_data());
+        echo $this->ci->load->view('auth/profile_view', $data, true);
     }
 
     private function disable_page_cache()
@@ -393,24 +386,7 @@ class ZeroAuth implements AuthInterface
         }
 
         $data['csrf'] = $csrf;
-        $content = $this->ci->load->view('auth/profile_edit', $data, true);
-        $this->ci->template->write('title', t('edit_profile'), true);
-        $this->ci->template->write('content', $content, true);
-        $this->ci->template->render();
-    }
-
-    function generate_api_key()
-    {
-        $this->_is_logged_in();
-        $this->ci->ion_auth->set_api_key($this->ci->session->userdata('user_id'));
-        redirect('auth/profile', 'refresh');
-    }
-
-    function delete_api_key()
-    {
-        $this->_is_logged_in();
-        $this->ci->ion_auth->delete_api_key($this->ci->session->userdata('user_id'), $this->ci->input->get('api_key'));
-        redirect('auth/profile', 'refresh');
+        echo $this->ci->load->view('auth/profile_edit', $data, true);
     }
 
     function change_password()
@@ -434,10 +410,7 @@ class ZeroAuth implements AuthInterface
             $this->data['new_password_confirm'] = array('name' => 'new_confirm', 'id' => 'new_confirm', 'type' => 'password');
             $this->data['user_id'] = array('name' => 'user_id', 'id' => 'user_id', 'type' => 'hidden', 'value' => $user->id);
             $this->data['csrf'] = $csrf;
-            $output = $this->ci->load->view('auth/change_password', $this->data, true);
-            $this->ci->template->write('content', $output, true);
-            $this->ci->template->write('title', t('change_password'), true);
-            $this->ci->template->render();
+            echo $this->ci->load->view('auth/change_password', $this->data, true);
             return;
         }
 

@@ -75,31 +75,26 @@ Vue.component('variable-weights-component', {
 
                         
                 <div>
-                    <table class="table table-sm table-bordered" v-if="hasAssignedWeight" :key="var_wgt_id || 'none'">
-                        <tr>
-                            <th>{{$t('name')}}</th>
-                            <th>{{$t('label')}}</th>
-                            <td></td>
-                        </tr>
-                        <tr v-for="var_ in VariablesForWeight" :key="var_.uid">
-                            <td>{{var_.name}}</td>
-                            <td>{{var_.labl}}</td>
-                            <td>
-                                <button class="btn btn-sm btn-xs btn-link" @click="RemoveWeightVariable">{{$t('remove')}}</button>
-                                <button class="btn btn-sm btn-xs btn-link" @click="show_weights_dialog=true">{{$t('change')}}</button>
-                            </td>
-                        </tr>
-                        <tr v-if="VariablesForWeight.length<1">
-                            <td>{{value}}</td>
-                            <td>{{$t('na')}}</td>
-                            <td>
-                                <button class="btn btn-sm btn-xs btn-link" @click="RemoveWeightVariable">{{$t('remove')}}</button>
-                                <button class="btn btn-sm btn-xs btn-link" @click="show_weights_dialog=true">{{$t('change')}}</button>
-                            </td>
-                        </tr>
-                    </table>
-                    <div v-else>
-                        <div class="border p-2 m-3 text-center " ><button class="btn btn-sm btn-xs btn-link" @click="show_weights_dialog=true">{{$t('select_weight_variable')}}</button></div>
+                    <div class="variable-weight-card" v-if="hasAssignedWeight" :key="var_wgt_id || 'none'">
+                        <template v-if="VariablesForWeight.length>0">
+                            <div class="variable-weight-info" v-for="var_ in VariablesForWeight" :key="var_.uid">
+                                <span class="variable-weight-name">{{var_.name}}</span>
+                                <span class="variable-weight-label">{{var_.labl}}</span>
+                            </div>
+                        </template>
+                        <div class="variable-weight-info" v-else>
+                            <span class="variable-weight-name">{{value}}</span>
+                            <span class="variable-weight-label">{{$t('na')}}</span>
+                        </div>
+                        <div class="variable-weight-actions">
+                            <v-btn text small color="primary" @click="show_weights_dialog=true">{{$t('change')}}</v-btn>
+                            <v-btn text small color="error" @click="RemoveWeightVariable">{{$t('remove')}}</v-btn>
+                        </div>
+                    </div>
+                    <div v-else class="variable-panel-empty">
+                        <v-btn class="page-btn" outlined small @click="show_weights_dialog=true">
+                            <v-icon small>mdi-scale-balance</v-icon>{{$t('select_weight_variable')}}
+                        </v-btn>
                     </div>
                 </div>
 

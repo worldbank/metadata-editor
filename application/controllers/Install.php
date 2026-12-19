@@ -282,6 +282,8 @@ class Install extends CI_Controller {
 				//unset session	
 				$this->session->unset_userdata("installing");		
 			}
+
+			$this->_create_catalog_credentials_key();
 			
 			$content=$this->load->view('install/completed',NULL,TRUE);	
 			
@@ -431,6 +433,23 @@ class Install extends CI_Controller {
 	* Check folder permissions
 	*
 	**/
+	/**
+	 * Create the catalog credentials key (and the userdata folder), as the web server user.
+	 * Best effort: on failure it is created on the first save, and the admin dashboard
+	 * shows a warning.
+	 */
+	private function _create_catalog_credentials_key()
+	{
+		try {
+			$this->load->library('Catalog_credentials_key');
+			if (function_exists('sodium_crypto_secretbox') && !$this->catalog_credentials_key->key_exists()) {
+				$this->catalog_credentials_key->get_key(true);
+			}
+		} catch (Exception $e) {
+			log_message('error', 'Install: catalog credentials key not created: ' . $e->getMessage());
+		}
+	}
+
 	function _check_folder_permissions()
 	{
 		//folder that need WRITE Permissions

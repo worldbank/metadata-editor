@@ -98,18 +98,17 @@ class Share extends MY_REST_Controller
 	function project_owner_get($sid=null)
 	{
 		try{
-			//$this->has_dataset_access('view',$sid);
-
 			if(!$sid){
 				throw new Exception("Missing parameter `sid`");
 			}
 
-			$result=$this->editor_owners_model->get_project_owner($sid);			
-				
+			$this->editor_acl->user_has_project_access($sid, $permission='view');
+			$result=$this->editor_owners_model->get_project_owner($sid);
+
 			$response=array(
 				'status'=>'success',
 				'result'=>$result
-			);			
+			);
 			$this->set_response($response, REST_Controller::HTTP_OK);
 		}
 		catch(Exception $e){

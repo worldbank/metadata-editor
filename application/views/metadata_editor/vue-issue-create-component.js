@@ -246,167 +246,159 @@ const VueIssueCreate = Vue.component('issue-create', {
         }
     },
     template: `
-        <div class="issue-create-page">
-            <v-container fluid style="max-width:100%!important;" class="mt-4">
-                <v-row>
-                    <v-col cols="12">
-                        <!-- Page Header -->
-                        <div class="d-flex align-center mb-4">
-                            <v-btn icon @click="cancel" class="mr-3">
-                                <v-icon>mdi-arrow-left</v-icon>
-                            </v-btn>
-                            <h2 class="text-h5">
-                                <v-icon left color="primary">mdi-plus-circle</v-icon>
-                                {{ $t('create_issue') }}
-                            </h2>
-                            <v-spacer></v-spacer>
-                            <v-btn
-                                color="primary"
-                                @click="createIssue"
-                                :loading="saving"
-                                :disabled="!isValid"
-                            >
-                                <v-icon left>mdi-content-save</v-icon>
-                                {{ $t('action_create_issue') }}
-                            </v-btn>
-                        </div>
+        <div class="container-fluid pt-5 mt-5 mb-5 pb-5 issue-create-page">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div>
+                        <button type="button" class="idsd-back-link" @click="cancel">
+                            <v-icon x-small>mdi-arrow-left</v-icon>{{ $t('issues') }}
+                        </button>
+                        <h5 class="page-card-title">{{ $t('create_issue') }}</h5>
+                    </div>
+                    <div class="page-card-actions">
+                        <v-btn class="page-btn" outlined small @click="cancel">{{ $t('action_cancel') }}</v-btn>
+                        <v-btn
+                            class="page-btn page-btn-primary"
+                            color="primary"
+                            depressed
+                            small
+                            @click="createIssue"
+                            :loading="saving"
+                            :disabled="!isValid"
+                        >
+                            <v-icon left small>mdi-content-save-outline</v-icon>{{ $t('action_create_issue') }}
+                        </v-btn>
+                    </div>
+                </div>
 
-                        <!-- Form Card -->
-                        <v-card>
-                            <v-card-text class="pa-6">
+                <v-card-text class="page-card-body">
+                    <!-- Title -->
+                    <div class="pissues-field-group">
+                        <label class="pissues-field-label">{{ $t('issue_title') }} <span class="error--text">*</span></label>
+                        <v-text-field
+                            v-model="newIssue.title"
+                            outlined
+                            dense
+                            class="page-field"
+                            :placeholder="$t('placeholder_issue_title')"
+                            hide-details="auto"
+                            counter="255"
+                        ></v-text-field>
+                    </div>
 
-                                <!-- Title -->
-                                <v-row dense>
-                                    <v-col cols="12">
-                                        <div class="body-2 mb-1">{{ $t('issue_title') }} <span class="error--text">*</span></div>
-                                        <v-text-field
-                                            v-model="newIssue.title"
-                                            outlined
-                                            dense
-                                            :placeholder="$t('placeholder_issue_title')"
-                                            hide-details="auto"
-                                            counter="255"
-                                        ></v-text-field>
-                                    </v-col>
-                                </v-row>
+                    <!-- Description -->
+                    <div class="pissues-field-group">
+                        <label class="pissues-field-label">{{ $t('issue_description') }} <span class="error--text">*</span></label>
+                        <v-textarea
+                            v-model="newIssue.description"
+                            outlined
+                            rows="3"
+                            class="page-field"
+                            :placeholder="$t('placeholder_issue_description')"
+                            hide-details="auto"
+                        ></v-textarea>
+                    </div>
 
-                                <!-- Description -->
-                                <v-row dense class="mt-4">
-                                    <v-col cols="12">
-                                        <div class="body-2 mb-1">{{ $t('issue_description') }} <span class="error--text">*</span></div>
-                                        <v-textarea
-                                            v-model="newIssue.description"
-                                            outlined
-                                            rows="3"
-                                            :placeholder="$t('placeholder_issue_description')"
-                                            hide-details="auto"
-                                        ></v-textarea>
-                                    </v-col>
-                                </v-row>
+                    <!-- Category and Severity -->
+                    <v-row dense class="pissues-field-group">
+                        <v-col cols="12" md="6">
+                            <label class="pissues-field-label">{{ $t('issue_category') }}</label>
+                            <v-select
+                                v-model="newIssue.category"
+                                :items="categoryOptions"
+                                item-text="text"
+                                item-value="value"
+                                outlined
+                                dense
+                                class="page-field"
+                                :placeholder="$t('placeholder_issue_category')"
+                                hide-details="auto"
+                                clearable
+                            ></v-select>
+                        </v-col>
+                        <v-col cols="12" md="6">
+                            <label class="pissues-field-label">{{ $t('issue_severity') }}</label>
+                            <v-select
+                                v-model="newIssue.severity"
+                                :items="severityOptions"
+                                outlined
+                                dense
+                                class="page-field"
+                                hide-details="auto"
+                            ></v-select>
+                        </v-col>
+                    </v-row>
 
-                                <!-- Category and Severity -->
-                                <v-row dense class="mt-4">
-                                    <v-col cols="12" md="6">
-                                        <div class="body-2 mb-1">{{ $t('issue_category') }}</div>
-                                        <v-select
-                                            v-model="newIssue.category"
-                                            :items="categoryOptions"
-                                            item-text="text"
-                                            item-value="value"
-                                            outlined
-                                            dense
-                                            :placeholder="$t('placeholder_issue_category')"
-                                            hide-details="auto"
-                                            clearable
-                                        ></v-select>
-                                    </v-col>
-                                    <v-col cols="12" md="6">
-                                        <div class="body-2 mb-1">{{ $t('issue_severity') }}</div>
-                                        <v-select
-                                            v-model="newIssue.severity"
-                                            :items="severityOptions"
-                                            outlined
-                                            dense
-                                            hide-details="auto"
-                                        ></v-select>
-                                    </v-col>
-                                </v-row>
+                    <!-- Field Path -->
+                    <div class="pissues-field-group">
+                        <label class="pissues-field-label">{{ $t('issue_field_path') }}</label>
+                        <v-autocomplete
+                            v-model="newIssue.field_path"
+                            :items="fieldPathOptions"
+                            item-text="text"
+                            item-value="value"
+                            outlined
+                            dense
+                            clearable
+                            class="page-field"
+                            :placeholder="$t('placeholder_select_field')"
+                            :hint="$t('hint_field_path')"
+                            persistent-hint
+                        >
+                            <template v-slot:item="{ item }">
+                                <v-list-item-content>
+                                    <v-list-item-title>
+                                        <code class="schemas-code">{{ item.value }}</code>
+                                    </v-list-item-title>
+                                </v-list-item-content>
+                            </template>
+                        </v-autocomplete>
+                    </div>
 
-                                <!-- Field Path -->
-                                <v-row dense class="mt-4">
-                                    <v-col cols="12">
-                                        <div class="body-2 mb-1">{{ $t('issue_field_path') }}</div>
-                                        <v-autocomplete
-                                            v-model="newIssue.field_path"
-                                            :items="fieldPathOptions"
-                                            item-text="text"
-                                            item-value="value"
-                                            outlined
-                                            dense
-                                            clearable
-                                            :placeholder="$t('placeholder_select_field')"
-                                            :hint="$t('hint_field_path')"
-                                            persistent-hint
-                                        >
-                                            <template v-slot:item="{ item }">
-                                                <v-list-item-content>
-                                                    <v-list-item-title>
-                                                        <code style="font-size: 12px;">{{ item.value }}</code>
-                                                    </v-list-item-title>
-                                                </v-list-item-content>
-                                            </template>
-                                        </v-autocomplete>
-                                    </v-col>
-                                </v-row>
+                    <!-- Current & Suggested Values (shown when field path is set) -->
+                    <v-row v-if="newIssue.field_path" dense class="pissues-field-group mb-0">
+                        <v-col cols="12" md="6">
+                            <label class="pissues-field-label">{{ $t('issue_current_value') }}</label>
+                            <v-textarea
+                                v-model="currentMetadataText"
+                                outlined
+                                rows="4"
+                                class="page-field"
+                                :placeholder="$t('placeholder_issue_current')"
+                                hide-details="auto"
+                                :error-messages="errors.current_metadata"
+                            ></v-textarea>
+                        </v-col>
+                        <v-col cols="12" md="6">
+                            <label class="pissues-field-label">{{ $t('issue_suggested_value') }}</label>
+                            <v-textarea
+                                v-model="suggestedMetadataText"
+                                outlined
+                                rows="4"
+                                class="page-field"
+                                :placeholder="$t('placeholder_issue_suggested')"
+                                hide-details="auto"
+                                :error-messages="errors.suggested_metadata"
+                            ></v-textarea>
+                        </v-col>
+                    </v-row>
+                </v-card-text>
 
-                                <!-- Current & Suggested Values (shown when field path is set) -->
-                                <template v-if="newIssue.field_path">
-                                    <v-row dense class="mt-4">
-                                        <v-col cols="12" md="6">
-                                            <div class="body-2 mb-1">{{ $t('issue_current_value') }}</div>
-                                            <v-textarea
-                                                v-model="currentMetadataText"
-                                                outlined
-                                                rows="4"
-                                                :placeholder="$t('placeholder_issue_current')"
-                                                hide-details="auto"
-                                                :error-messages="errors.current_metadata"
-                                            ></v-textarea>
-                                        </v-col>
-                                        <v-col cols="12" md="6">
-                                            <div class="body-2 mb-1">{{ $t('issue_suggested_value') }}</div>
-                                            <v-textarea
-                                                v-model="suggestedMetadataText"
-                                                outlined
-                                                rows="4"
-                                                :placeholder="$t('placeholder_issue_suggested')"
-                                                hide-details="auto"
-                                                :error-messages="errors.suggested_metadata"
-                                            ></v-textarea>
-                                        </v-col>
-                                    </v-row>
-                                </template>
-
-
-                            </v-card-text>
-
-                            <v-card-actions class="pa-6 pt-2">
-                                <v-spacer></v-spacer>
-                                <v-btn text @click="cancel" class="mr-2">{{ $t('action_cancel') }}</v-btn>
-                                <v-btn
-                                    color="primary"
-                                    @click="createIssue"
-                                    :loading="saving"
-                                    :disabled="!isValid"
-                                >
-                                    <v-icon left>mdi-content-save</v-icon>
-                                    {{ $t('action_create_issue') }}
-                                </v-btn>
-                            </v-card-actions>
-                        </v-card>
-                    </v-col>
-                </v-row>
-            </v-container>
+                <div class="pissues-form-actions">
+                    <v-btn class="page-btn" outlined small @click="cancel">{{ $t('action_cancel') }}</v-btn>
+                    <v-btn
+                        class="page-btn page-btn-primary"
+                        color="primary"
+                        depressed
+                        small
+                        @click="createIssue"
+                        :loading="saving"
+                        :disabled="!isValid"
+                    >
+                        <v-icon left small>mdi-content-save-outline</v-icon>{{ $t('action_create_issue') }}
+                    </v-btn>
+                </div>
+            </v-card>
         </div>
     `
 });

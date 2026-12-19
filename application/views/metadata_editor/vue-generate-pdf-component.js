@@ -145,117 +145,108 @@ Vue.component('generate-pdf', {
         }
     },  
     template: `
-        <div class="pdf-component">
-            <div class="container-fluid pt-5 mt-5 mb-5 pb-5">
-                <v-card>
-                    <v-card-title>{{$t("pdf_documentation")}}</v-card-title>
-                    <v-card-text>
-                        <div class="mb-4">{{$t("pdf_documentation_note")}}</div>
+        <div class="pdf-component container-fluid pt-5 mt-5 mb-5 pb-5">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div>
+                        <h1 class="page-card-title">
+                            <v-icon class="page-card-title-icon">mdi-file-pdf-box</v-icon>
+                            {{$t("pdf_documentation")}}
+                        </h1>
+                        <div class="page-card-sub">{{$t("pdf_documentation_note")}}</div>
+                    </div>
+                </div>
 
-                        <!-- PDF Generation Options -->
-                        <v-card outlined class="mb-4">
-                            <v-card-text>
-                                <!-- Template Selection -->
-                                <div class="mb-2">{{$t("select_template")}}</div>
-                                <v-select
-                                    v-model="selected_template"
-                                    :items="templateOptions"
-                                    label=""
-                                    outlined
-                                    dense
-                                    class="mb-1"
-                                ></v-select>
+                <div class="pa-5">
+                    <div class="pissues-field-group" style="max-width: 480px;">
+                        <label class="pissues-field-label">{{$t("select_template")}}</label>
+                        <v-select
+                            v-model="selected_template"
+                            :items="templateOptions"
+                            label=""
+                            outlined
+                            dense
+                            hide-details
+                            class="page-field"
+                        ></v-select>
+                    </div>
 
-                                <!-- Field Options -->
-                                <v-checkbox
-                                    v-model="include_private_fields"
-                                    :label="$t('include_private_fields')"
-                                    :hint="$t('include_private_fields_desc')"
-                                    persistent-hint
-                                    :class="'normal-label'"
-                                    class="mb-1"
-                                ></v-checkbox>
+                    <div class="pdf-options-list">
+                        <v-checkbox
+                            v-model="include_private_fields"
+                            :label="$t('include_private_fields')"
+                            :hint="$t('include_private_fields_desc')"
+                            persistent-hint
+                            color="primary"
+                            dense
+                            class="er-gen-check mt-0 mb-3"
+                        ></v-checkbox>
 
-                                <!-- External Resources -->
-                                <v-checkbox
-                                    v-model="include_external_resources"
-                                    :label="$t('include_external_resources')"
-                                    :hint="$t('include_external_resources_desc')"
-                                    persistent-hint
-                                    :class="'normal-label'"
-                                    class="mb-1"
-                                ></v-checkbox>
+                        <v-checkbox
+                            v-model="include_external_resources"
+                            :label="$t('include_external_resources')"
+                            :hint="$t('include_external_resources_desc')"
+                            persistent-hint
+                            color="primary"
+                            dense
+                            class="er-gen-check mt-0 mb-3"
+                        ></v-checkbox>
 
-                                <template v-if="isMicrodataProject">
-                                    <v-checkbox
-                                        v-model="include_variable_list"
-                                        :label="$t('include_variable_list')"
-                                        :hint="$t('include_variable_list_desc')"
-                                        persistent-hint
-                                        :class="'normal-label'"
-                                        class="mb-1"
-                                    ></v-checkbox>
+                        <template v-if="isMicrodataProject">
+                            <v-checkbox
+                                v-model="include_variable_list"
+                                :label="$t('include_variable_list')"
+                                :hint="$t('include_variable_list_desc')"
+                                persistent-hint
+                                color="primary"
+                                dense
+                                class="er-gen-check mt-0 mb-3"
+                            ></v-checkbox>
 
-                                    <v-checkbox
-                                        v-model="include_variable_details"
-                                        :label="$t('include_variable_details')"
-                                        :hint="$t('include_variable_details_desc')"
-                                        persistent-hint
-                                        :class="'normal-label'"
-                                        class="mb-1"
-                                    ></v-checkbox>
-                                </template>
-                            </v-card-text>
-                        </v-card>
+                            <v-checkbox
+                                v-model="include_variable_details"
+                                :label="$t('include_variable_details')"
+                                :hint="$t('include_variable_details_desc')"
+                                persistent-hint
+                                color="primary"
+                                dense
+                                class="er-gen-check mt-0 mb-0"
+                            ></v-checkbox>
+                        </template>
+                    </div>
 
-                        <!-- Action Buttons -->
-                        <div class="mb-4">
-                            <div class="d-flex align-center">
-                                <v-btn 
-                                    :disabled="is_processing" 
-                                    color="primary" 
-                                    large 
-                                    @click="generatePDF()"
-                                    class="mr-3"
-                                >
-                                    <v-icon left>mdi-file-pdf-box</v-icon>
-                                    {{$t("generate_pdf")}}
-                                </v-btn>
-                                
-                                <v-btn 
-                                    v-if="pdf_info"
-                                    color="success" 
-                                    large 
-                                    @click="downloadPDF()"
-                                >
-                                    <v-icon left>mdi-download</v-icon>
-                                    {{$t("download_pdf")}} [{{$t("created")}} {{momentAgo(pdf_info.created)}}]
-                                </v-btn>
-                            </div>
-                            
-                            <div v-if="is_processing" class="mt-3">
-                                <v-progress-circular indeterminate color="primary" class="d-inline-block"></v-progress-circular>
-                                <span class="ml-2">{{$t("processing_please_wait")}}</span>
-                            </div>
-                        </div>
+                    <div v-if="is_processing" class="idsd-loading pb-0 pt-4">
+                        <v-progress-circular indeterminate size="20" width="2" color="primary"></v-progress-circular>
+                        <span>{{$t("processing_please_wait")}}</span>
+                    </div>
+                </div>
 
-                    </v-card-text>
-                </v-card>
-            </div>
-        </div>          
-        `,
-    mounted: function() {
-        // Add custom CSS for normal font weight labels
-        const style = document.createElement('style');
-        style.textContent = `
-            .normal-label .v-label {
-                font-weight: normal !important;
-            }
-            .normal-label {
-                font-weight: normal !important;
-            }
-        `;
-        document.head.appendChild(style);
-    }
+                <div class="pissues-form-actions">
+                    <v-btn
+                        v-if="pdf_info && pdf_info.created"
+                        outlined
+                        small
+                        class="page-btn pissues-btn-success"
+                        @click="downloadPDF()"
+                    >
+                        <v-icon left small>mdi-download</v-icon>
+                        {{$t("download_pdf")}} ({{$t("created")}} {{momentAgo(pdf_info.created)}})
+                    </v-btn>
+                    <v-btn
+                        color="primary"
+                        small
+                        depressed
+                        class="page-btn page-btn-primary"
+                        :disabled="is_processing"
+                        :loading="is_processing"
+                        @click="generatePDF()"
+                    >
+                        <v-icon left small>mdi-file-pdf-box</v-icon>
+                        {{$t("generate_pdf")}}
+                    </v-btn>
+                </div>
+            </v-card>
+        </div>
+    `
 });
 

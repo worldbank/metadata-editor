@@ -189,6 +189,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$this->load->library('indicator_duckdb_service');
 			$drop = $this->indicator_duckdb_service->timeseries_drop($sid);
@@ -519,12 +520,13 @@ class Indicator_dsd extends MY_REST_Controller
 	/**
 	 * Download full published timeseries as CSV.
 	 * GET /api/indicator_dsd/data_export/{sid}
+	 * Requires edit permission, like other data downloads.
 	 */
 	function data_export_get($sid = null)
 	{
 		try {
 			$sid = $this->get_sid($sid);
-			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
 
 			$this->load->library('indicator_duckdb_service');
 			$body = $this->indicator_duckdb_service->timeseries_export_csv_body(
@@ -557,6 +559,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$this->load->library('indicator_duckdb_service');
 			$result = $this->indicator_duckdb_service->timeseries_drop($sid);
@@ -592,6 +595,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$time_spec = $this->Indicator_dsd_model->build_duckdb_promote_time_spec($sid);
 			if (empty($time_spec['time_column'])) {
@@ -804,6 +808,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$delimiter = $this->input->post('delimiter');
 			if ($delimiter === null || $delimiter === '' || strlen($delimiter) !== 1) {
@@ -928,6 +933,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$body = (array) $this->raw_json_input();
 			if (array_key_exists('implied_freq_code', $body)) {
@@ -1083,6 +1089,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$input = (array) $this->raw_json_input();
 			$this->load->library('Data_structure_util');
@@ -1134,6 +1141,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$input = (array) $this->raw_json_input();
 			if (!isset($input['indicator_id_value']) && !array_key_exists('implied_freq_code', $input)) {
@@ -1182,6 +1190,7 @@ class Indicator_dsd extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->Editor_model->check_project_editable($sid);
 
 			$this->load->library('Data_structure_util');
 			$user_id = $this->get_api_user_id();

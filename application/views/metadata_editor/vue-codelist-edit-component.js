@@ -147,6 +147,20 @@ Vue.component('codelist-edit', {
         isAdmin: function () {
             return CI && CI.user_info && CI.user_info.is_admin === true;
         },
+        canDeleteCodelist: function () {
+            return CI && CI.user_info && CI.user_info.can_delete_codelist === true;
+        },
+        statusBadgeClass: function () {
+            var s = (this.codelistStatus || 'active').toLowerCase();
+            if (s === 'active') return 'is-default';
+            if (s === 'locked') return 'is-draft';
+            return '';
+        },
+        statusLabel: function () {
+            var s = (this.codelistStatus || 'active').toLowerCase();
+            var match = this.statusSelectItems.find(function (it) { return it.value === s; });
+            return match ? match.text : s;
+        },
         isReadOnly: function () {
             if (this.isCreate) {
                 return false;
@@ -342,6 +356,15 @@ Vue.component('codelist-edit', {
             }
             if (this.isRowModified(row)) {
                 return 'orange darken-2';
+            }
+            return '';
+        },
+        itemChangeBadgeClass: function (row) {
+            if (this.isRowNew(row)) {
+                return 'is-default';
+            }
+            if (this.isRowModified(row)) {
+                return 'is-draft';
             }
             return '';
         },
@@ -1088,103 +1111,159 @@ Vue.component('codelist-edit', {
         deleteCodelist: function () {
             var vm = this;
             if (!vm.numericId) return;
-            if (!confirm('Delete this codelist and all items?')) return;
-            axios.post(vm.apiBase() + '/delete/' + vm.numericId)
-                .then(function () {
-                    vm.notifySuccess('Codelist deleted');
-                    vm.$router.push('/');
-                })
-                .catch(function (err) {
-                    vm.notifyFail(err);
+            var run = function () {
+                axios.post(vm.apiBase() + '/delete/' + vm.numericId)
+                    .then(function () {
+                        vm.notifySuccess('Codelist deleted');
+                        vm.$router.push('/');
+                    })
+                    .catch(function (err) {
+                        vm.notifyFail(err);
+                    });
+            };
+            if (typeof PageConfirm !== 'undefined') {
+                PageConfirm.ask({
+                    title: vm.$t('delete_codelist_title'),
+                    message: 'Delete this codelist and all items? This cannot be undone.',
+                    confirmLabel: vm.$t('delete'),
+                    danger: true
+                }).then(function (ok) {
+                    if (ok) run();
                 });
+            } else if (confirm('Delete this codelist and all items?')) {
+                run();
+            }
         }
     },
     template: `
-        <div>
-            <v-btn text class="mb-2" @click="cancel"><v-icon left>mdi-arrow-left</v-icon> Back to list</v-btn>
+        <div class="schemas-form-page codelists-edit-page">
+            <a href="#/" class="members-back" @click.prevent="cancel">
+                <v-icon small>mdi-arrow-left</v-icon>{{ $t('back_to_codelists') }}
+            </a>
 
-            <v-alert v-if="isReadOnly" type="info" dense outlined class="mb-4">
-                {{ $t('codelist_read_only_banner') || 'This codelist is read-only. Unlock it (admin) to edit codes and metadata.' }}
-            </v-alert>
+            <div class="projects-head">
+                <div class="d-flex align-center flex-wrap" style="gap: 10px;">
+                    <h1 class="projects-title">
+                        {{ isCreate ? $t('new_codelist') : (isReadOnly ? $t('view_codelist') : $t('edit_codelist')) }}
+                        <span v-if="!isCreate && (form.title || form.name)" class="members-collection" dir="auto">{{ form.title || form.name }}</span>
+                    </h1>
+                    <span v-if="!isCreate && codelistStatus" class="templates-badge" :class="statusBadgeClass">{{ statusLabel }}</span>
+                </div>
+                <div class="projects-head-actions" v-if="!isCreate">
+                    <v-btn outlined small class="page-btn" :to="'/view/' + encodeURIComponent(id)">
+                        <v-icon left small>mdi-eye-outline</v-icon>{{ $t('codelist_view') }}
+                    </v-btn>
+                </div>
+            </div>
 
-            <v-card class="mb-4">
-                <v-card-title>{{ isCreate ? 'New codelist' : (isReadOnly ? 'View codelist' : 'Edit codelist') }}</v-card-title>
-                <v-card-text>
-                    <v-row>
-                        <v-col cols="12" md="4">
-                            <v-text-field v-model="form.agency" label="Agency" outlined dense
-                                :disabled="!isCreate || isReadOnly" required></v-text-field>
-                        </v-col>
-                        <v-col cols="12" md="4">
-                            <v-text-field v-model="form.name" label="Name" outlined dense
-                                :disabled="!isCreate || isReadOnly" required></v-text-field>
-                        </v-col>
-                        <v-col cols="12" md="4">
-                            <v-text-field v-model="form.version" label="Version" outlined dense
-                                :disabled="!isCreate || isReadOnly" required></v-text-field>
-                        </v-col>
-                        <v-col v-if="!isCreate && isAdmin" cols="12" md="4">
-                            <v-select v-model="form.status" :items="statusSelectItems" item-text="text" item-value="value"
-                                :label="$t('codelist_status') || 'Status'" outlined dense></v-select>
-                        </v-col>
-                        <v-col cols="12" md="6">
-                            <v-text-field v-model="form.title" label="Title" outlined dense required :disabled="isReadOnly"></v-text-field>
-                        </v-col>
-                        <v-col cols="12" md="6">
-                            <v-text-field v-model="form.idno" label="Idno (catalogue handle)" outlined dense
-                                :disabled="!isCreate || isReadOnly"
-                                hint="Leave blank to auto-generate from agency, name, and version"></v-text-field>
-                        </v-col>
-                        <v-col cols="12">
-                            <v-textarea v-model="form.description" label="Description" outlined dense rows="3" :disabled="isReadOnly"></v-textarea>
-                        </v-col>
-                        <v-col cols="12">
-                            <v-text-field v-model="form.uri" label="URI" outlined dense :disabled="isReadOnly"></v-text-field>
-                        </v-col>
-                    </v-row>
-                </v-card-text>
-                <v-card-actions>
-                    <v-btn v-if="!isReadOnly || isAdmin" color="primary" :loading="saving" @click="saveMeta">{{ isReadOnly ? 'Save status' : 'Save' }}</v-btn>
-                    <v-btn text @click="cancel">Cancel</v-btn>
-                    <v-spacer></v-spacer>
-                    <v-btn v-if="!isCreate && !isReadOnly" color="error" text @click="deleteCodelist">Delete codelist</v-btn>
-                </v-card-actions>
+            <div v-if="isReadOnly" class="schemas-note is-warning mb-4">
+                <v-icon small>mdi-lock-outline</v-icon>
+                <div>{{ $t('codelist_read_only_banner') || 'This codelist is read-only. Unlock it (admin) to edit codes and metadata.' }}</div>
+            </div>
+
+            <v-card class="page-card schemas-section" :loading="loading">
+                <div class="page-card-head">
+                    <h2 class="page-card-title">{{ $t('codelist_details') }}</h2>
+                </div>
+                <div class="schemas-section-body">
+                    <div class="codelists-form-grid">
+                        <div>
+                            <label class="schemas-label" for="cl-agency">Agency <span class="schemas-required">*</span></label>
+                            <v-text-field id="cl-agency" v-model="form.agency" outlined dense hide-details
+                                :disabled="!isCreate || isReadOnly" required class="schemas-mono" dir="auto"></v-text-field>
+                        </div>
+                        <div>
+                            <label class="schemas-label" for="cl-name">Name <span class="schemas-required">*</span></label>
+                            <v-text-field id="cl-name" v-model="form.name" outlined dense hide-details
+                                :disabled="!isCreate || isReadOnly" required class="schemas-mono" dir="auto"></v-text-field>
+                        </div>
+                        <div>
+                            <label class="schemas-label" for="cl-version">Version <span class="schemas-required">*</span></label>
+                            <v-text-field id="cl-version" v-model="form.version" outlined dense hide-details
+                                :disabled="!isCreate || isReadOnly" required class="schemas-mono"></v-text-field>
+                        </div>
+
+                        <div :class="{ 'codelists-span-2': !(!isCreate && isAdmin) }">
+                            <label class="schemas-label" for="cl-title">Title <span class="schemas-required">*</span></label>
+                            <v-text-field id="cl-title" v-model="form.title" outlined dense hide-details
+                                required :disabled="isReadOnly" dir="auto"></v-text-field>
+                        </div>
+                        <div>
+                            <label class="schemas-label" for="cl-idno">Idno (catalogue handle)</label>
+                            <v-text-field id="cl-idno" v-model="form.idno" outlined dense hide-details
+                                :disabled="!isCreate || isReadOnly" class="schemas-mono"></v-text-field>
+                            <div v-if="isCreate" class="schemas-message">Leave blank to auto-generate from agency, name, and version.</div>
+                        </div>
+                        <div v-if="!isCreate && isAdmin">
+                            <label class="schemas-label" for="cl-status">{{ $t('codelist_status') || 'Status' }}</label>
+                            <v-select id="cl-status" v-model="form.status" :items="statusSelectItems" item-text="text" item-value="value"
+                                outlined dense hide-details></v-select>
+                        </div>
+
+                        <div class="codelists-span-3">
+                            <label class="schemas-label" for="cl-description">Description</label>
+                            <v-textarea id="cl-description" v-model="form.description" outlined dense hide-details
+                                rows="3" auto-grow :disabled="isReadOnly" dir="auto"></v-textarea>
+                        </div>
+                        <div class="codelists-span-3">
+                            <label class="schemas-label" for="cl-uri">URI</label>
+                            <v-text-field id="cl-uri" v-model="form.uri" outlined dense hide-details
+                                :disabled="isReadOnly" class="schemas-mono"></v-text-field>
+                        </div>
+                    </div>
+                </div>
+                <div class="codelists-card-actions">
+                    <div>
+                        <v-btn v-if="!isCreate && !isReadOnly && canDeleteCodelist" text small color="error" class="page-btn" @click="deleteCodelist">
+                            <v-icon left small>mdi-delete-outline</v-icon>Delete codelist
+                        </v-btn>
+                    </div>
+                    <div class="page-card-actions">
+                        <v-btn outlined small class="page-btn" @click="cancel">{{ $t('cancel') }}</v-btn>
+                        <v-btn v-if="!isReadOnly || isAdmin" color="primary" depressed small class="page-btn page-btn-primary" :loading="saving" @click="saveMeta">{{ isReadOnly ? 'Save status' : $t('save') }}</v-btn>
+                    </div>
+                </div>
             </v-card>
 
-            <v-card v-if="!isCreate" class="mb-4">
-                <v-card-title class="d-flex flex-wrap align-center">
-                    <span>Codelist translations</span>
-                    <v-spacer></v-spacer>
-                    <v-btn small class="mr-2" :loading="translationsLoading" @click="revertTranslations" :disabled="savingTranslations || isReadOnly">Revert</v-btn>
-                    <v-btn small color="primary" class="mr-2" :loading="savingTranslations" :disabled="translationsLoading || isReadOnly" @click="saveTranslations">Save translations</v-btn>
-                    <v-btn small color="primary" outlined :disabled="translationsLoading || savingTranslations || isReadOnly" @click="addTranslationRow">Add language</v-btn>
-                </v-card-title>
-                <v-progress-linear v-if="translationsLoading" indeterminate></v-progress-linear>
-                <div v-else class="px-4 pb-4 codelist-edit-tables" style="overflow-x: auto;">
-                    <table class="translations-grid" style="width: 100%; border-collapse: collapse; min-width: 560px; font-size: 0.8125rem;">
+            <v-card v-if="!isCreate" class="page-card schemas-section">
+                <div class="page-card-head">
+                    <div class="d-flex align-center" style="gap: 8px;">
+                        <h2 class="page-card-title">{{ $t('codelist_translations') }}</h2>
+                        <span v-if="translationRows.length" class="page-group-count">{{ translationRows.length }}</span>
+                    </div>
+                    <div class="page-card-actions" v-if="!isReadOnly">
+                        <v-btn outlined small class="page-btn" :loading="translationsLoading" @click="revertTranslations" :disabled="savingTranslations || isReadOnly">Revert</v-btn>
+                        <v-btn outlined small class="page-btn" :disabled="translationsLoading || savingTranslations || isReadOnly" @click="addTranslationRow">
+                            <v-icon left small>mdi-plus</v-icon>Add language
+                        </v-btn>
+                        <v-btn color="primary" depressed small class="page-btn page-btn-primary" :loading="savingTranslations" :disabled="translationsLoading || isReadOnly" @click="saveTranslations">Save translations</v-btn>
+                    </div>
+                </div>
+                <v-progress-linear v-if="translationsLoading" indeterminate height="2" color="primary"></v-progress-linear>
+                <div v-else-if="translationRows.length" class="projects-table-wrap codelist-edit-tables">
+                    <table class="page-table codelists-grid-table translations-grid" style="min-width: 560px;">
                         <thead>
-                            <tr style="border-bottom: 1px solid rgba(0,0,0,.12);">
-                                <th class="text-left pa-1" style="width: 200px;">Language</th>
-                                <th class="text-left pa-1">Label</th>
-                                <th class="text-left pa-1" style="min-width: 140px;">Description</th>
-                                <th class="text-right pa-1" style="width: 40px;"></th>
+                            <tr>
+                                <th class="text-left" style="width: 220px;">Language</th>
+                                <th class="text-left">Label</th>
+                                <th class="text-left" style="min-width: 140px;">Description</th>
+                                <th v-if="!isReadOnly" class="text-right" style="width: 44px;"></th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="(trow, ti) in translationRows" :key="'t-' + (trow.id || 'n') + '-' + ti"
-                                :class="ti % 2 === 1 ? 'cl-grid-row-alt' : ''"
-                                style="border-bottom: 1px solid rgba(0,0,0,.08); vertical-align: middle;">
-                                <td class="pa-1">
+                                :class="ti % 2 === 1 ? 'cl-grid-row-alt' : ''">
+                                <td>
                                     <v-select v-model="trow.language" :items="isoSelectItems" item-value="value" item-text="text"
-                                        dense hide-details outlined clearable class="cl-compact-control"></v-select>
+                                        dense hide-details outlined clearable :disabled="isReadOnly" class="cl-compact-control"></v-select>
                                 </td>
-                                <td class="pa-1">
-                                    <v-text-field v-model="trow.label" dense hide-details outlined single-line class="cl-compact-control"></v-text-field>
+                                <td>
+                                    <v-text-field v-model="trow.label" dense hide-details outlined single-line :disabled="isReadOnly" class="cl-compact-control" dir="auto"></v-text-field>
                                 </td>
-                                <td class="pa-1">
-                                    <v-text-field v-model="trow.description" dense hide-details outlined single-line class="cl-compact-control"></v-text-field>
+                                <td>
+                                    <v-text-field v-model="trow.description" dense hide-details outlined single-line :disabled="isReadOnly" class="cl-compact-control" dir="auto"></v-text-field>
                                 </td>
-                                <td class="pa-1 text-right">
+                                <td v-if="!isReadOnly" class="text-right">
                                     <v-btn icon x-small color="error" @click="confirmRemoveTranslationRow(ti)" title="Remove row">
                                         <v-icon dense small>mdi-delete-outline</v-icon>
                                     </v-btn>
@@ -1192,201 +1271,218 @@ Vue.component('codelist-edit', {
                             </tr>
                         </tbody>
                     </table>
-                    <p v-if="!translationRows.length" class="grey--text text-body-2 mb-0">Loading translations… If this stays empty, use <strong>Revert</strong> or reload the page.</p>
+                </div>
+                <div v-else class="schemas-section-body schemas-empty">
+                    Loading translations… If this stays empty, use <strong>Revert</strong> or reload the page.
                 </div>
             </v-card>
 
-            <v-card v-if="!isCreate">
-                <v-card-title class="d-flex flex-wrap align-start pt-4">
-                    <div class="items-search-block mr-4" style="flex: 0 1 280px; min-width: 200px;">
-                        <div class="d-flex align-center flex-wrap">
-                            <span>Items ({{ itemsTotal }})</span>
-                            <span v-if="itemsChangeSummary" class="text-caption orange--text text--darken-2 ml-2">
-                                {{ itemsChangeSummary }}
-                            </span>
-                        </div>
-                        <v-text-field
+            <v-card v-if="!isCreate" class="page-card schemas-section">
+                <div class="page-card-head">
+                    <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                        <h2 class="page-card-title">{{ $t('codelist_items') }}</h2>
+                        <span class="page-group-count">{{ itemsTotal }}</span>
+                        <span v-if="itemsChangeSummary" class="templates-badge is-draft">{{ itemsChangeSummary }}</span>
+                    </div>
+                    <div class="page-card-actions">
+                        <v-btn outlined small class="page-btn" :href="exportItemsCsvUrl()" target="_blank" rel="noopener noreferrer" :disabled="codesLoading || isReadOnly">
+                            <v-icon left small>mdi-download-outline</v-icon>Export CSV
+                        </v-btn>
+                        <v-btn v-if="!isReadOnly" outlined small class="page-btn" :disabled="codesLoading || savingItems || isReadOnly" @click="openCsvImportDialog">
+                            <v-icon left small>mdi-upload</v-icon>Import CSV
+                        </v-btn>
+                        <v-btn v-if="!isReadOnly" outlined small class="page-btn" :loading="codesLoading" @click="revertItems" :disabled="savingItems || deletingItems || isReadOnly || !isItemsDirty">Revert</v-btn>
+                        <v-btn v-if="!isReadOnly" color="primary" depressed small class="page-btn page-btn-primary" :loading="savingItems" :disabled="codesLoading || deletingItems || isReadOnly || !isItemsDirty" @click="saveAllItems">Save items</v-btn>
+                    </div>
+                </div>
+
+                <div class="codelists-items-toolbar">
+                    <div class="projects-search">
+                        <v-icon small>mdi-magnify</v-icon>
+                        <input
+                            type="search"
                             v-model="itemsSearchInput"
-                            append-icon="mdi-magnify"
-                            label="Search items"
-                            single-line
-                            hide-details
-                            dense
-                            outlined
-                            clearable
-                            class="mt-1 mb-0 items-search-field"
+                            placeholder="Search items"
+                            aria-label="Search items"
                             @input="onItemsSearchInput"
                             @keyup.enter="onItemsSearchSubmit"
-                            @click:clear="onItemsSearchClear"
-                        ></v-text-field>
+                        />
+                        <button v-if="itemsSearchInput" type="button" class="codelists-search-clear" @click="itemsSearchInput = ''; onItemsSearchClear()" aria-label="Clear search">
+                            <v-icon x-small>mdi-close</v-icon>
+                        </button>
                     </div>
-                    <v-spacer></v-spacer>
-                    <div class="d-flex flex-wrap align-center justify-end">
-                    <v-btn small class="mr-2 mb-1" outlined :href="exportItemsCsvUrl()" target="_blank" rel="noopener noreferrer" :disabled="codesLoading || isReadOnly">
-                        Export CSV
-                    </v-btn>
-                    <v-btn small class="mr-2 mb-1" outlined :disabled="codesLoading || savingItems || isReadOnly" @click="openCsvImportDialog">
-                        Import CSV
-                    </v-btn>
-                    <v-btn small class="mr-2 mb-1" :loading="codesLoading" @click="revertItems" :disabled="savingItems || deletingItems || isReadOnly || !isItemsDirty">Revert</v-btn>
-                    <v-btn small color="primary" class="mr-2 mb-1" :loading="savingItems" :disabled="codesLoading || deletingItems || isReadOnly || !isItemsDirty" @click="saveAllItems">Save items</v-btn>
-                    </div>
-                </v-card-title>
-                <div v-if="itemsErrorMessage" class="px-4 pt-0 pb-2">
-                    <v-alert type="error" dense outlined dismissible @input="onItemsErrorDismiss">
-                        <span class="items-error-message">{{ itemsErrorMessage }}</span>
-                    </v-alert>
-                </div>
-                <v-card-text v-if="someItemsSelected && !isReadOnly" class="py-2 px-4 grey lighten-4">
-                    <span class="text-body-2 mr-3">{{ selectedItemIds.length }} selected</span>
-                    <v-btn small color="error" depressed :loading="deletingItems" :disabled="deletingItems || savingItems" @click="batchDeleteSelectedItems">
-                        <v-icon small left>mdi-delete</v-icon>
-                        Delete selected
-                    </v-btn>
-                </v-card-text>
-                <v-progress-linear v-if="deletingItems" indeterminate></v-progress-linear>
-                <v-progress-linear v-else-if="codesLoading" indeterminate></v-progress-linear>
-                <div v-if="!codesLoading" class="items-grid-wrap px-4 pb-4 codelist-edit-tables" style="overflow-x: auto;">
-                    <table class="items-grid" style="width: 100%; border-collapse: collapse; min-width: 720px; font-size: 0.8125rem;">
-                        <thead>
-                            <tr style="border-bottom: 1px solid rgba(0,0,0,.12);">
-                                <th v-if="!isReadOnly" class="pa-1" style="width: 36px;">
-                                    <v-simple-checkbox :value="allItemsSelected" :indeterminate="someItemsSelected && !allItemsSelected" @input="toggleSelectAllItems"></v-simple-checkbox>
-                                </th>
-                                <th class="text-left pa-1" style="width: 76px;" v-if="!isReadOnly">Status</th>
-                                <th class="text-left pa-1" style="width: 64px;">Sort</th>
-                                <th class="text-left pa-1" style="width: 100px;">Parent code</th>
-                                <th v-if="multiLanguage" class="text-left pa-1" style="width: 120px;">Language</th>
-                                <th class="text-left pa-1" style="width: 100px;">Code</th>
-                                <th class="text-left pa-1">Label</th>
-                                <th class="text-left pa-1" style="min-width: 120px;">Description</th>
-                                <th v-if="multiLanguage" class="text-center pa-1" style="width: 32px;"></th>
-                                <th class="text-right pa-1" style="width: 40px;"></th>
-                            </tr>
-                        </thead>
-                        <tbody v-for="(row, ri) in itemRows" :key="rowKey(row, ri)" :class="itemRowClass(row, ri)">
-                                <tr style="border-bottom: 1px solid rgba(0,0,0,.08); vertical-align: middle;">
-                                    <td v-if="!isReadOnly" class="pa-1" :rowspan="itemLabelBodyRowCount(row)">
-                                        <v-simple-checkbox v-if="row.id" :value="isItemSelected(row)" @input="toggleItemSelected(row)"></v-simple-checkbox>
-                                    </td>
-                                    <td v-if="!isReadOnly" class="pa-1 cl-grid-status-cell" :rowspan="itemLabelBodyRowCount(row)">
-                                        <v-chip v-if="itemChangeLabel(row)" x-small :color="itemChangeColor(row)" dark class="font-weight-medium">
-                                            {{ itemChangeLabel(row) }}
-                                        </v-chip>
-                                    </td>
-                                    <td class="pa-1" :rowspan="itemLabelBodyRowCount(row)">
-                                        <v-text-field v-model="row.sort_order" dense hide-details outlined type="number" single-line class="cl-compact-control" :disabled="isReadOnly"></v-text-field>
-                                    </td>
-                                    <td class="pa-1" :rowspan="itemLabelBodyRowCount(row)">
-                                        <v-text-field v-model="row.parent_code" dense hide-details outlined single-line class="cl-compact-control" :disabled="isReadOnly"></v-text-field>
-                                    </td>
-                                    <td v-if="multiLanguage" class="pa-1">
-                                        <v-select v-model="row.labelRows[0].language" :items="itemLanguageSelectItems" item-value="value" item-text="text"
-                                            dense hide-details outlined class="cl-compact-control"
-                                            :disabled="!enabledLangCodes.length || isReadOnly"></v-select>
-                                    </td>
-                                    <td class="pa-1" :rowspan="itemLabelBodyRowCount(row)">
-                                        <v-text-field v-model="row.code" dense hide-details outlined single-line class="cl-compact-control" :disabled="isReadOnly"></v-text-field>
-                                    </td>
-                                    <td class="pa-1">
-                                        <v-text-field v-model="row.labelRows[0].label" dense hide-details outlined single-line class="cl-compact-control" :disabled="isReadOnly"></v-text-field>
-                                    </td>
-                                    <td class="pa-1">
-                                        <v-text-field v-model="row.labelRows[0].description" dense hide-details outlined single-line class="cl-compact-control" :disabled="isReadOnly"></v-text-field>
-                                    </td>
-                                    <td v-if="multiLanguage" class="pa-1 text-center">
-                                        <v-btn icon x-small @click="removeLabelSlot(row, 0)" title="Remove label" :disabled="isReadOnly">
-                                            <v-icon dense small>mdi-close</v-icon>
-                                        </v-btn>
-                                    </td>
-                                    <td class="pa-1 text-right" :rowspan="itemLabelBodyRowCount(row)">
-                                        <v-btn icon x-small color="error" @click="confirmRemoveItemRow(row)" title="Remove item" :disabled="isReadOnly || deletingItems || savingItems">
-                                            <v-icon dense small>mdi-delete-outline</v-icon>
-                                        </v-btn>
-                                    </td>
-                                </tr>
-                                <tr v-for="(lr, li) in itemLabelRowsSliceFrom(row, 1)" :key="rowKey(row, ri) + '-lr-' + (li + 1)"
-                                    style="border-bottom: 1px solid rgba(0,0,0,.08); vertical-align: middle;">
-                                    <td v-if="multiLanguage" class="pa-1">
-                                        <v-select v-model="lr.language" :items="itemLanguageSelectItems" item-value="value" item-text="text"
-                                            dense hide-details outlined class="cl-compact-control"
-                                            :disabled="!enabledLangCodes.length || isReadOnly"></v-select>
-                                    </td>
-                                    <td class="pa-1">
-                                        <v-text-field v-model="lr.label" dense hide-details outlined single-line class="cl-compact-control" :disabled="isReadOnly"></v-text-field>
-                                    </td>
-                                    <td class="pa-1">
-                                        <v-text-field v-model="lr.description" dense hide-details outlined single-line class="cl-compact-control" :disabled="isReadOnly"></v-text-field>
-                                    </td>
-                                    <td v-if="multiLanguage" class="pa-1 text-center">
-                                        <v-btn icon x-small @click="removeLabelSlot(row, li + 1)" title="Remove label" :disabled="isReadOnly">
-                                            <v-icon dense small>mdi-close</v-icon>
-                                        </v-btn>
-                                    </td>
-                                </tr>
-                                <tr v-if="multiLanguage" style="border-bottom: 1px solid rgba(0,0,0,.12); vertical-align: middle;">
-                                    <td class="pa-1" colspan="4">
-                                        <v-btn x-small text color="primary" class="px-0" height="24" :disabled="!enabledLangCodes.length || isReadOnly" @click="addLabelSlot(row)">
-                                            <v-icon x-small left>mdi-plus</v-icon> Language
-                                        </v-btn>
-                                    </td>
-                                </tr>
-                        </tbody>
-                    </table>
-                    <div v-if="!isReadOnly" class="d-flex justify-center py-2">
-                        <v-btn small text color="primary" :disabled="codesLoading || savingItems" @click="addItemRow">
-                            <v-icon small left>mdi-plus</v-icon>
-                            Add row
+                    <div v-if="someItemsSelected && !isReadOnly" class="codelists-items-batch">
+                        <span>{{ selectedItemIds.length }} selected</span>
+                        <v-btn text x-small color="error" class="page-btn" :loading="deletingItems" :disabled="deletingItems || savingItems" @click="batchDeleteSelectedItems">
+                            <v-icon x-small left>mdi-delete-outline</v-icon>Delete selected
                         </v-btn>
                     </div>
                 </div>
-                <v-card-text v-if="!codesLoading && itemRows.length === 0" class="grey--text">
-                    {{ itemsSearch ? 'No items match \u201c' + itemsSearch + '\u201d.' : 'No items yet. Click Add row, import CSV, or Save items.' }}
-                </v-card-text>
-                <div v-if="itemsTotal > itemsPerPage || itemsPage > 1"
-                    class="d-flex align-center justify-end pa-2"
-                    style="border-top: 1px solid rgba(0,0,0,.12);">
-                    <span class="text-caption grey--text mr-3">
+
+                <div v-if="itemsErrorMessage" class="px-5 pb-3">
+                    <div class="schemas-note is-error">
+                        <v-icon small>mdi-alert-circle-outline</v-icon>
+                        <div class="items-error-message flex-grow-1">{{ itemsErrorMessage }}</div>
+                        <v-btn icon x-small @click="clearItemsError" aria-label="Dismiss">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                </div>
+
+                <v-progress-linear v-if="deletingItems || codesLoading" indeterminate height="2" color="primary"></v-progress-linear>
+
+                <div v-if="!codesLoading" class="items-grid-wrap projects-table-wrap codelist-edit-tables">
+                    <table class="page-table codelists-grid-table items-grid" style="min-width: 720px;">
+                        <thead>
+                            <tr>
+                                <th v-if="!isReadOnly" class="col-check" style="width: 38px;">
+                                    <v-simple-checkbox :value="allItemsSelected" :indeterminate="someItemsSelected && !allItemsSelected" @input="toggleSelectAllItems"></v-simple-checkbox>
+                                </th>
+                                <th class="text-left" style="width: 82px;" v-if="!isReadOnly">Status</th>
+                                <th class="text-left" style="width: 68px;">Sort</th>
+                                <th class="text-left" style="width: 110px;">Parent code</th>
+                                <th v-if="multiLanguage" class="text-left" style="width: 130px;">Language</th>
+                                <th class="text-left" style="width: 110px;">Code</th>
+                                <th class="text-left">Label</th>
+                                <th class="text-left" style="min-width: 140px;">Description</th>
+                                <th v-if="multiLanguage" class="text-center" style="width: 34px;"></th>
+                                <th v-if="!isReadOnly" class="text-right" style="width: 44px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody v-for="(row, ri) in itemRows" :key="rowKey(row, ri)" :class="itemRowClass(row, ri)">
+                            <tr>
+                                <td v-if="!isReadOnly" class="col-check" :rowspan="itemLabelBodyRowCount(row)">
+                                    <v-simple-checkbox v-if="row.id" :value="isItemSelected(row)" @input="toggleItemSelected(row)"></v-simple-checkbox>
+                                </td>
+                                <td v-if="!isReadOnly" class="cl-grid-status-cell" :rowspan="itemLabelBodyRowCount(row)">
+                                    <span v-if="itemChangeLabel(row)" class="templates-badge" :class="itemChangeBadgeClass(row)">
+                                        {{ itemChangeLabel(row) }}
+                                    </span>
+                                </td>
+                                <td :rowspan="itemLabelBodyRowCount(row)">
+                                    <v-text-field v-model="row.sort_order" dense hide-details outlined type="number" single-line class="cl-compact-control schemas-mono" :disabled="isReadOnly"></v-text-field>
+                                </td>
+                                <td :rowspan="itemLabelBodyRowCount(row)">
+                                    <v-text-field v-model="row.parent_code" dense hide-details outlined single-line class="cl-compact-control schemas-mono" :disabled="isReadOnly"></v-text-field>
+                                </td>
+                                <td v-if="multiLanguage">
+                                    <v-select v-model="row.labelRows[0].language" :items="itemLanguageSelectItems" item-value="value" item-text="text"
+                                        dense hide-details outlined class="cl-compact-control"
+                                        :disabled="!enabledLangCodes.length || isReadOnly"></v-select>
+                                </td>
+                                <td :rowspan="itemLabelBodyRowCount(row)">
+                                    <v-text-field v-model="row.code" dense hide-details outlined single-line class="cl-compact-control schemas-mono" :disabled="isReadOnly"></v-text-field>
+                                </td>
+                                <td>
+                                    <v-text-field v-model="row.labelRows[0].label" dense hide-details outlined single-line class="cl-compact-control" :disabled="isReadOnly" dir="auto"></v-text-field>
+                                </td>
+                                <td>
+                                    <v-text-field v-model="row.labelRows[0].description" dense hide-details outlined single-line class="cl-compact-control" :disabled="isReadOnly" dir="auto"></v-text-field>
+                                </td>
+                                <td v-if="multiLanguage" class="text-center">
+                                    <v-btn icon x-small @click="removeLabelSlot(row, 0)" title="Remove label" :disabled="isReadOnly">
+                                        <v-icon dense small>mdi-close</v-icon>
+                                    </v-btn>
+                                </td>
+                                <td v-if="!isReadOnly" class="text-right" :rowspan="itemLabelBodyRowCount(row)">
+                                    <v-btn icon x-small color="error" @click="confirmRemoveItemRow(row)" title="Remove item" :disabled="isReadOnly || deletingItems || savingItems">
+                                        <v-icon dense small>mdi-delete-outline</v-icon>
+                                    </v-btn>
+                                </td>
+                            </tr>
+                            <tr v-for="(lr, li) in itemLabelRowsSliceFrom(row, 1)" :key="rowKey(row, ri) + '-lr-' + (li + 1)">
+                                <td v-if="multiLanguage">
+                                    <v-select v-model="lr.language" :items="itemLanguageSelectItems" item-value="value" item-text="text"
+                                        dense hide-details outlined class="cl-compact-control"
+                                        :disabled="!enabledLangCodes.length || isReadOnly"></v-select>
+                                </td>
+                                <td>
+                                    <v-text-field v-model="lr.label" dense hide-details outlined single-line class="cl-compact-control" :disabled="isReadOnly" dir="auto"></v-text-field>
+                                </td>
+                                <td>
+                                    <v-text-field v-model="lr.description" dense hide-details outlined single-line class="cl-compact-control" :disabled="isReadOnly" dir="auto"></v-text-field>
+                                </td>
+                                <td v-if="multiLanguage" class="text-center">
+                                    <v-btn icon x-small @click="removeLabelSlot(row, li + 1)" title="Remove label" :disabled="isReadOnly">
+                                        <v-icon dense small>mdi-close</v-icon>
+                                    </v-btn>
+                                </td>
+                            </tr>
+                            <tr v-if="multiLanguage" class="cl-grid-add-lang-row">
+                                <td colspan="4">
+                                    <v-btn x-small text color="primary" class="px-0" height="24" :disabled="!enabledLangCodes.length || isReadOnly" @click="addLabelSlot(row)">
+                                        <v-icon x-small left>mdi-plus</v-icon>Language
+                                    </v-btn>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div v-if="!isReadOnly && itemRows.length" class="codelists-add-row">
+                        <v-btn small text color="primary" class="page-btn" :disabled="codesLoading || savingItems" @click="addItemRow">
+                            <v-icon small left>mdi-plus</v-icon>Add row
+                        </v-btn>
+                    </div>
+                </div>
+                <div v-if="!codesLoading && itemRows.length === 0" class="schemas-section-body schemas-empty d-flex align-center justify-space-between flex-wrap" style="gap: 10px;">
+                    <span>{{ itemsSearch ? 'No items match \u201c' + itemsSearch + '\u201d.' : 'No items yet. Click Add row, or import a CSV.' }}</span>
+                    <v-btn v-if="!isReadOnly && !itemsSearch" outlined small class="page-btn" :disabled="codesLoading || savingItems" @click="addItemRow">
+                        <v-icon small left>mdi-plus</v-icon>Add row
+                    </v-btn>
+                </div>
+                <div v-if="itemsTotal > itemsPerPage || itemsPage > 1" class="codelists-pager">
+                    <span class="projects-count">
                         {{ itemsOffset + 1 }}–{{ Math.min(itemsOffset + itemsPerPage, itemsTotal) }} of {{ itemsTotal }}
                     </span>
-                    <v-btn icon small :disabled="itemsPage <= 1 || codesLoading || savingItems" @click="prevItemsPage">
-                        <v-icon>mdi-chevron-left</v-icon>
-                    </v-btn>
-                    <v-btn icon small :disabled="itemsOffset + itemsPerPage >= itemsTotal || codesLoading || savingItems" @click="nextItemsPage">
-                        <v-icon>mdi-chevron-right</v-icon>
-                    </v-btn>
+                    <div class="d-flex align-center" style="gap: 4px;">
+                        <v-btn icon small class="page-btn" :disabled="itemsPage <= 1 || codesLoading || savingItems" @click="prevItemsPage" aria-label="Previous page">
+                            <v-icon small>mdi-chevron-left</v-icon>
+                        </v-btn>
+                        <v-btn icon small class="page-btn" :disabled="itemsOffset + itemsPerPage >= itemsTotal || codesLoading || savingItems" @click="nextItemsPage" aria-label="Next page">
+                            <v-icon small>mdi-chevron-right</v-icon>
+                        </v-btn>
+                    </div>
                 </div>
             </v-card>
 
-            <v-dialog v-model="csvImportDialog" max-width="520" @click:outside="closeCsvImportDialog">
-                <v-card>
-                    <v-card-title>Import items (CSV)</v-card-title>
-                    <v-card-text>
-                        <p class="text-body-2 grey--text text--darken-1 mb-3">
-                            Columns: sort, parent_code, language, code, label, description. UTF-8 CSV (Excel-compatible).
-                            All existing items are replaced.
+            <v-dialog v-model="csvImportDialog" max-width="520" content-class="page-dialog" @click:outside="closeCsvImportDialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h3 class="page-dialog-title">Import items (CSV)</h3>
+                        <v-btn icon small class="page-dialog-close" :disabled="importingCsv" @click="closeCsvImportDialog">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <div class="page-dialog-body">
+                        <p class="page-dialog-help mt-0 mb-3">
+                            Columns: <code class="schemas-code">sort</code>, <code class="schemas-code">parent_code</code>, <code class="schemas-code">language</code>, <code class="schemas-code">code</code>, <code class="schemas-code">label</code>, <code class="schemas-code">description</code>.
+                            UTF-8 CSV (Excel-compatible). All existing items are replaced.
                         </p>
+                        <label class="page-dialog-label" for="cl-csv-file">CSV file</label>
                         <v-file-input
+                            id="cl-csv-file"
                             v-model="csvImportFile"
                             dense
                             outlined
+                            hide-details
                             accept=".csv,text/csv"
-                            label="CSV file"
-                            prepend-icon="mdi-file-delimited"
+                            placeholder="Choose a CSV file"
+                            prepend-icon=""
+                            prepend-inner-icon="mdi-file-delimited-outline"
+                            class="page-field"
                             :disabled="importingCsv"
                             show-size
                         ></v-file-input>
-                        <v-checkbox v-model="csvImportDryRun" hide-details dense class="mt-0"
-                            label="Preview only (dry run — do not save)" :disabled="importingCsv"></v-checkbox>
-                    </v-card-text>
-                    <v-card-actions>
-                        <v-spacer></v-spacer>
-                        <v-btn text :disabled="importingCsv" @click="closeCsvImportDialog">Cancel</v-btn>
-                        <v-btn color="primary" :loading="importingCsv" :disabled="!csvImportFile" @click="submitCsvImport">Import</v-btn>
-                    </v-card-actions>
+                        <div class="page-dialog-section page-dialog-checks mt-3">
+                            <v-checkbox v-model="csvImportDryRun" hide-details dense
+                                label="Preview only (dry run — do not save)" :disabled="importingCsv"></v-checkbox>
+                        </div>
+                    </div>
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn" :disabled="importingCsv" @click="closeCsvImportDialog">{{ $t('cancel') }}</v-btn>
+                        <v-btn color="primary" depressed small class="page-btn page-btn-primary" :loading="importingCsv" :disabled="!csvImportFile" @click="submitCsvImport">{{ $t('import') }}</v-btn>
+                    </div>
                 </v-card>
             </v-dialog>
-
         </div>
     `
 });

@@ -1165,15 +1165,22 @@ abstract class REST_Controller extends CI_Controller {
         $this->rest->user_id = NULL;
         $this->rest->ignore_limits = FALSE;
 
-        // Find the key from server or arguments
-        if (($key = isset($this->_args[$api_key_variable]) ? $this->_args[$api_key_variable] : $this->input->server($key_name)))
+        // Read the key from the request header only. A key in the query string or body
+        // ends up in server, proxy and API logs (params stores QUERY_STRING) and in browser history.
+        if (($key = $this->input->server($key_name)))
         {
-            if ( ! ($row = $this->rest->db->where($this->config->item('rest_key_column'), $key)->get($this->config->item('rest_keys_table'))->row()))
+            $this->load->model('ion_auth_model');
+
+            // Prefix lookup + hash comparison; rejects revoked, expired and inactive-user keys
+            $row = $this->ion_auth_model->validate_api_key($key);
+
+            if ( ! $row)
             {
                 return FALSE;
             }
 
-            $this->rest->key = $row->{$this->config->item('rest_key_column')};
+            // Keep only the public prefix; the full key is never stored or logged
+            $this->rest->key = $row->key_prefix;
 
             isset($row->user_id) && $this->rest->user_id = $row->user_id;
             isset($row->level) && $this->rest->level = $row->level;
@@ -1218,6 +1225,42 @@ abstract class REST_Controller extends CI_Controller {
 
         // No key has been sent
         return FALSE;
+    }
+
+    /**
+     * Replace values of sensitive query parameters (rest_logs_redact_keys) with [REDACTED].
+     * Names match case-insensitively on the whole name or the part before "[" (e.g. password[]).
+     *
+     * @param string $query_string Raw QUERY_STRING
+     * @return string
+     */
+    protected function _redact_query_string($query_string)
+    {
+        $redact = $this->config->item('rest_logs_redact_keys');
+        if ($redact === NULL) {
+            // Not set (older rest.php): use the defaults. Set an empty array to turn redaction off.
+            $redact = array('token', 'key', 'api_key', 'x-api-key', 'password', 'secret', 'email');
+        }
+        if ($query_string === '' || empty($redact) || !is_array($redact)) {
+            return $query_string;
+        }
+        $redact = array_map('strtolower', $redact);
+
+        $pairs = explode('&', $query_string);
+        foreach ($pairs as $i => $pair) {
+            if ($pair === '') {
+                continue;
+            }
+            $parts = explode('=', $pair, 2);
+            $name = strtolower(trim(urldecode($parts[0])));
+            $base = strstr($name, '[', TRUE);
+
+            if (in_array($name, $redact, TRUE) || ($base !== FALSE && in_array($base, $redact, TRUE))) {
+                $pairs[$i] = $parts[0] . '=[REDACTED]';
+            }
+        }
+
+        return implode('&', $pairs);
     }
 
     /**
@@ -1274,8 +1317,8 @@ abstract class REST_Controller extends CI_Controller {
                 'uri' => $this->uri->uri_string(),
                 'method' => $this->request->method,
                 //'params' => $this->_args ? ($this->config->item('rest_logs_json_params') === TRUE ? json_encode($this->_args) : serialize($this->_args)) : NULL,
-                'params' =>$this->input->server('QUERY_STRING'),
-                'api_key' => isset($this->rest->key) ? substr($this->rest->key,1,10) : '',
+                'params' => $this->_redact_query_string((string) $this->input->server('QUERY_STRING')),
+                'api_key' => isset($this->rest->key) ? substr($this->rest->key, 0, 12) : '', // key prefix only
                 'user_id'=> isset($this->rest->user_id) ? $this->rest->user_id : null,
                 'ip_address' => $this->input->ip_address(),
                 'time' => time(),

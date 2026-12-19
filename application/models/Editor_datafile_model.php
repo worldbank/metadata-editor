@@ -644,20 +644,19 @@ class Editor_datafile_model extends CI_Model {
 		}
 
 		$filename=$this->filename_part($filename).'.'.$type;
-		$project_folder_path=$this->Editor_model->get_project_folder($sid).'/data/tmp/';
+		$this->load->library('Export_storage');
+		$filepath=$this->export_storage->find_file($sid,$filename);
 
-		if (!file_exists(realpath($project_folder_path.$filename))){
-			$dirpath = $this->Editor_model->get_project_dirpath($sid);
-			$path_for_message = ($dirpath !== false && $dirpath !== '') ? $dirpath.'/data/tmp/'.$filename : $filename;
-			throw new Exception("Data file not found: ".$path_for_message);
+		if (!$filepath){
+			throw new Exception("Exported file not found: ".$filename);
 		}
 
 		return [
 			'filename'=>$filename,
-			'filepath'=>$project_folder_path.$filename,				
-			'file_info'=>pathinfo($project_folder_path.$filename),
-			'file_size'=>format_bytes(filesize($project_folder_path.$filename)),
-		];		
+			'filepath'=>$filepath,
+			'file_info'=>pathinfo($filepath),
+			'file_size'=>format_bytes(filesize($filepath)),
+		];
 	}
 
 
@@ -897,6 +896,7 @@ class Editor_datafile_model extends CI_Model {
 		if (!$csv_path || !file_exists($csv_path)) {
 			throw new Exception("CSV file not found for this data file.");
 		}
+		$this->Editor_model->storage_changed($sid);
 		$fp = fopen($csv_path, 'r');
 		if ($fp === false) {
 			throw new Exception("Could not open CSV file.");
@@ -1190,6 +1190,8 @@ class Editor_datafile_model extends CI_Model {
 	 */
 	function cleanup($sid, $file_id=null)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		$files=[];
 		if ($file_id){
 
@@ -1261,6 +1263,7 @@ class Editor_datafile_model extends CI_Model {
 
 					if (file_exists($item['path']) && is_file($item['path'])) {
 						unlink($item['path']);
+						$this->Editor_model->storage_changed($sid);
 						$output['deleted']++;
 						$output['files'][] = array(
 							'file_id' => $file['file_id'],
@@ -1322,6 +1325,9 @@ class Editor_datafile_model extends CI_Model {
 	 */
 	function delete_physical_file($sid,$file_id)
 	{
+		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
+
 		$datafile = $this->data_file_by_id($sid, $file_id);
 		if (!$datafile) {
 			return false;
@@ -1546,6 +1552,7 @@ class Editor_datafile_model extends CI_Model {
 	function duplicate_datafile($sid, $source_file_id, $user_id = null)
 	{
 		$this->Editor_model->check_project_editable($sid);
+		$this->Editor_model->storage_changed($sid);
 
 		$source = $this->data_file_by_id($sid, $source_file_id);
 		if (!$source) {

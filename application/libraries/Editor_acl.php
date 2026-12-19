@@ -766,7 +766,7 @@ class Editor_acl
 		// Include users granted on the collection or any ancestor (inherited project ACL)
 		$sid = (int) $sid;
 		$sql = 'SELECT DISTINCT c.id AS collection_id, c.title, a.user_id, a.permissions,
-				p.sid, users.username, users.email
+				p.sid, users.username
 			FROM editor_collection_projects p
 			INNER JOIN editor_collections c ON c.id = p.collection_id
 			INNER JOIN editor_collections_tree t ON t.child_id = p.collection_id
@@ -774,7 +774,8 @@ class Editor_acl
 			INNER JOIN users ON users.id = a.user_id
 			WHERE p.sid = ' . $this->ci->db->escape($sid);
 
-		return $this->ci->db->query($sql)->result_array();
+		$this->ci->load->model("Editor_owners_model");
+		return $this->ci->Editor_owners_model->add_display_names($this->ci->db->query($sql)->result_array());
     }
 
 

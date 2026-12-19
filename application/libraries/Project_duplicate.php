@@ -27,6 +27,8 @@ class Project_duplicate
 			throw new Exception('SOURCE_PROJECT_NOT_FOUND');
 		}
 
+		$this->ci->project_versions->check_disk_space_for_copy($source_sid);
+
 		$idno = $this->generate_duplicate_idno();
 		$this->ci->Editor_model->validate_idno_format($idno);
 

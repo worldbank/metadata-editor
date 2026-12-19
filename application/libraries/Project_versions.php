@@ -184,6 +184,14 @@ class Project_versions
 		if (!$project_info) {
 			throw new Exception("SOURCE_PROJECT_NOT_FOUND");
 		}
+
+		// Indicator versions hold metadata and documentation only: no data, notes or data structure link
+		$include_data = !$this->is_metadata_only_version($project_info['type']);
+		if (!$include_data) {
+			$project_info['metadata'] = $this->add_data_structure_reference($source_sid, $project_info['metadata']);
+		}
+
+		$this->check_disk_space_for_copy($source_sid, $include_data);
 		
 		$latest_version = $this->get_latest_version($source_sid);
 		$version_number = $this->generate_version_number($latest_version, $version_type);
@@ -241,7 +249,7 @@ class Project_versions
 		);
 		
 		try {
-			$output = array_merge($output, $this->copy_project_content($source_sid, $new_sid));
+			$output = array_merge($output, $this->copy_project_content($source_sid, $new_sid, $include_data));
 
 			//lock project
 			$this->ci->Editor_model->lock_project($new_sid);
@@ -255,24 +263,87 @@ class Project_versions
 	}
 
 	/**
+	 * Project types whose versions keep the metadata and documentation only.
+	 *
+	 * @param string $type
+	 * @return bool
+	 */
+	function is_metadata_only_version($type)
+	{
+		return in_array($type, array('indicator', 'timeseries'), true);
+	}
+
+	/**
+	 * Name the data structure in the metadata when only the project link has it.
+	 *
+	 * @param int $source_sid
+	 * @param array $metadata
+	 * @return array
+	 */
+	private function add_data_structure_reference($source_sid, $metadata)
+	{
+		$this->ci->load->library('Data_structure_util');
+		$reference = $this->ci->data_structure_util->resolve_project_reference($source_sid);
+		if (!empty($reference)) {
+			$metadata['data_structure_reference'] = $reference;
+		}
+		return $metadata;
+	}
+
+	/**
+	 * Throw if there is not enough free disk space to copy the project files.
+	 *
+	 * @param int $source_sid
+	 * @param bool $include_data false when the data files are not copied
+	 */
+	function check_disk_space_for_copy($source_sid, $include_data = true)
+	{
+		$project_folder = $this->ci->Editor_model->get_project_folder($source_sid);
+		$size = 0;
+
+		// Subfolders (e.g. data/tmp) are not copied
+		$folders = $include_data ? array('data', 'documentation', 'geospatial') : array('documentation');
+		foreach ($folders as $folder) {
+			$path = $project_folder . '/' . $folder;
+			if (!$project_folder || !is_dir($path)) {
+				continue;
+			}
+			foreach (new DirectoryIterator($path) as $file) {
+				if ($file->isFile()) {
+					$size += $file->getSize();
+				}
+			}
+		}
+
+		$this->ci->load->library('Storage_guard');
+		$this->ci->storage_guard->check_free_space($this->ci->Editor_model->get_storage_path(), $size);
+	}
+
+	/**
 	 * Copy project content from source to an existing target project row.
 	 *
 	 * @param int $source_sid
 	 * @param int $target_sid
+	 * @param bool $include_data false to leave out data files, variables, data notes and geospatial content
 	 * @return array
 	 */
-	function copy_project_content($source_sid, $target_sid)
+	function copy_project_content($source_sid, $target_sid, $include_data = true)
 	{
 		$output = array();
 
 		$output['project_folder'] = $this->ci->Editor_model->create_project_folder($target_sid);
-		$output['data_files'] = $this->copy_project_data_files($source_sid, $target_sid);
-		$output['variables'] = $this->copy_project_variables($source_sid, $target_sid);
-		$output['variable_groups'] = $this->copy_project_variable_groups($source_sid, $target_sid);
-		$output['external_resources'] = $this->copy_external_resources($source_sid, $target_sid);
-		$output['files'] = $this->copy_project_files($source_sid, $target_sid);
+		if ($include_data) {
+			$output['data_files'] = $this->copy_project_data_files($source_sid, $target_sid);
+			$output['variables'] = $this->copy_project_variables($source_sid, $target_sid);
+			$output['variable_groups'] = $this->copy_project_variable_groups($source_sid, $target_sid);
+		}
+		$output['external_resources'] = $this->copy_external_resources($source_sid, $target_sid, $include_data);
+		$output['files'] = $this->copy_project_files($source_sid, $target_sid, $include_data);
 		$output['translations'] = $this->copy_project_translations($source_sid, $target_sid);
-		$output['indicator_notes'] = $this->copy_indicator_notes($source_sid, $target_sid);
+		if ($include_data) {
+			$output['indicator_notes'] = $this->copy_indicator_notes($source_sid, $target_sid);
+			$output['geospatial'] = $this->copy_geospatial_features($source_sid, $target_sid);
+		}
 
 		return $output;
 	}
@@ -404,6 +475,12 @@ class Project_versions
 				$this->ci->db->where('sid', $sid);
 				$this->ci->db->delete('indicator_notes');
 			}
+
+			$this->ci->db->where('sid', $sid);
+			$this->ci->db->delete('geospatial_feature_chars');
+
+			$this->ci->db->where('sid', $sid);
+			$this->ci->db->delete('geospatial_features');
 
 			$this->ci->db->where('sid', $sid);
 			$this->ci->db->delete('editor_data_files');
@@ -600,7 +677,7 @@ class Project_versions
 	 * @return bool
 	 * 
 	 */
-	function copy_external_resources($source_sid, $target_sid)
+	function copy_external_resources($source_sid, $target_sid, $include_data = true)
 	{
 		$columns = $this->get_table_columns('editor_resources');
 		$columns = array_values(array_diff($columns, array('sid', 'id')));
@@ -629,7 +706,8 @@ class Project_versions
 			$resource_id_map[$old_id] = (int) $this->ci->db->insert_id();
 		}
 
-		$links_copied = $this->copy_resource_datafile_links($source_sid, $target_sid, $resource_id_map);
+		// The links point to data files
+		$links_copied = $include_data ? $this->copy_resource_datafile_links($source_sid, $target_sid, $resource_id_map) : 0;
 
 		return array(
 			'resources_copied' => count($resource_id_map),
@@ -709,7 +787,7 @@ class Project_versions
 	 * @return bool
 	 *
 	 */
-	function copy_project_files($source_sid, $target_sid)
+	function copy_project_files($source_sid, $target_sid, $include_data = true)
 	{
 		$source_folder = $this->ci->Editor_model->get_project_folder($source_sid);
 		$target_folder = $this->ci->Editor_model->get_project_folder($target_sid);
@@ -737,8 +815,9 @@ class Project_versions
 
 		// Copy data files
 		try {
-			$data_files_result = $this->copy_data_file_physical_files($source_sid, $target_sid);
-			$output['data_files'] = $data_files_result;
+			if ($include_data) {
+				$output['data_files'] = $this->copy_data_file_physical_files($source_sid, $target_sid);
+			}
 		} catch (Exception $e) {
 			$errors[] = 'Data files: ' . $e->getMessage();
 		}
@@ -896,6 +975,115 @@ class Project_versions
 		}
 
 		return $output;
+	}
+
+	/**
+	 * Copy geospatial features with their characteristics and files.
+	 *
+	 * @param int $source_sid
+	 * @param int $target_sid
+	 * @return array features_copied, characteristics_copied, files_copied
+	 */
+	function copy_geospatial_features($source_sid, $target_sid)
+	{
+		$features = $this->ci->db
+			->where('sid', (int) $source_sid)
+			->order_by('id', 'ASC')
+			->get('geospatial_features')
+			->result_array();
+
+		$characteristics = $this->ci->db
+			->where('sid', (int) $source_sid)
+			->order_by('id', 'ASC')
+			->get('geospatial_feature_chars')
+			->result_array();
+
+		$feature_id_map = array();
+		$file_names = array();
+		foreach ($features as $feature) {
+			$old_id = (int) $feature['id'];
+			unset($feature['id']);
+			$feature['sid'] = (int) $target_sid;
+
+			if (!$this->ci->db->insert('geospatial_features', $feature)) {
+				$db_error = $this->ci->db->error();
+				throw new Exception("FAILED_TO_COPY_GEOSPATIAL_FEATURES: " . $db_error['message']);
+			}
+
+			$feature_id_map[$old_id] = (int) $this->ci->db->insert_id();
+
+			foreach (array('file_name', 'data_file') as $field) {
+				if (!empty($feature[$field])) {
+					$file_names[] = basename((string) $feature[$field]);
+				}
+			}
+		}
+
+		$characteristics_copied = 0;
+		foreach ($characteristics as $characteristic) {
+			$old_feature_id = (int) $characteristic['feature_id'];
+			if (!isset($feature_id_map[$old_feature_id])) {
+				continue;
+			}
+
+			unset($characteristic['id']);
+			$characteristic['sid'] = (int) $target_sid;
+			$characteristic['feature_id'] = $feature_id_map[$old_feature_id];
+
+			if (!$this->ci->db->insert('geospatial_feature_chars', $characteristic)) {
+				$db_error = $this->ci->db->error();
+				throw new Exception("FAILED_TO_COPY_GEOSPATIAL_CHARACTERISTICS: " . $db_error['message']);
+			}
+
+			$characteristics_copied++;
+		}
+
+		return array(
+			'features_copied' => count($feature_id_map),
+			'characteristics_copied' => $characteristics_copied,
+			'files_copied' => $this->copy_geospatial_files($source_sid, $target_sid, $file_names),
+		);
+	}
+
+	/**
+	 * Copy the files used by geospatial features, with their companion files
+	 * (same base name, e.g. .shx/.dbf/.prj of a shapefile).
+	 *
+	 * @param int   $source_sid
+	 * @param int   $target_sid
+	 * @param array $file_names
+	 * @return int files copied
+	 */
+	private function copy_geospatial_files($source_sid, $target_sid, array $file_names)
+	{
+		$source_folder = $this->ci->Editor_model->get_project_folder($source_sid) . '/geospatial';
+		$target_folder = $this->ci->Editor_model->get_project_folder($target_sid) . '/geospatial';
+
+		if (empty($file_names) || !is_dir($source_folder)) {
+			return 0;
+		}
+
+		$base_names = array();
+		foreach ($file_names as $file_name) {
+			$base_names[pathinfo($file_name, PATHINFO_FILENAME)] = true;
+		}
+
+		$count = 0;
+		foreach (scandir($source_folder) as $file) {
+			if (!is_file($source_folder . '/' . $file)) {
+				continue;
+			}
+
+			foreach (array_keys($base_names) as $base_name) {
+				if (strpos($file, $base_name . '.') === 0) {
+					$this->copy_file_with_dir_creation($source_folder . '/' . $file, $target_folder . '/' . $file);
+					$count++;
+					break;
+				}
+			}
+		}
+
+		return $count;
 	}
 
 	function copy_thumbnail($source_sid, $target_sid)
@@ -1080,7 +1268,7 @@ class Project_versions
 		$main_project_id = $this->get_main_project_id($sid);
 
 		$this->ci->db->select('editor_projects.id, type, idno, version_number, pid,title, created, changed, created_by, changed_by, thumbnail, is_locked, version_notes, version_created, users.username as version_created_by_name, version_created_by');
-		$this->ci->db->join("users", "users.id=editor_projects.version_created_by");
+		$this->ci->db->join("users", "users.id=editor_projects.version_created_by", "left"); //keep versions whose author was deleted
 		$this->ci->db->where('pid',$main_project_id);
 		$this->ci->db->order_by('version_created','desc');
 		$result= $this->ci->db->get("editor_projects");
@@ -1113,7 +1301,7 @@ class Project_versions
 
 		$this->ci->db->select('editor_projects.id, type, idno, version_number, pid, title, created, changed, created_by, changed_by, thumbnail, is_locked, version_notes, version_created, users.username as version_created_by_name, version_created_by');
 		$this->ci->db->from('editor_projects');
-		$this->ci->db->join('users', 'users.id=editor_projects.version_created_by');
+		$this->ci->db->join('users', 'users.id=editor_projects.version_created_by', 'left'); //keep versions whose author was deleted
 		$this->ci->db->where_in('pid', $main_project_ids);
 		$this->ci->db->order_by('pid', 'asc');
 		$this->ci->db->order_by('version_created', 'desc');
@@ -1157,7 +1345,7 @@ class Project_versions
 		$main_project_id = $this->get_main_project_id($project_id);
 
 		$this->ci->db->select('editor_projects.id, type, idno, version_number, pid, title, created, changed, created_by, changed_by, thumbnail, is_locked, version_notes, version_created, users.username as version_created_by_name, version_created_by');
-		$this->ci->db->join("users", "users.id=editor_projects.version_created_by");
+		$this->ci->db->join("users", "users.id=editor_projects.version_created_by", "left"); //keep versions whose author was deleted
 		$this->ci->db->where('pid', $main_project_id);
 		$this->ci->db->where('version_number', $version_number);
 		$result = $this->ci->db->get("editor_projects")->row_array();
@@ -1196,7 +1384,7 @@ class Project_versions
 
 		// Get version numbers for analysis
 		$version_numbers = array_column($versions, 'version_number');
-		$users = array_column($versions, 'version_created_by_name');
+		$users = array_filter(array_column($versions, 'version_created_by_name'));
 		
 		// Count user activity
 		$user_counts = array_count_values($users);

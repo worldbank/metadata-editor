@@ -46,8 +46,18 @@ class Tags extends MY_REST_Controller {
             if ($this->input->get('search') !== null && trim($this->input->get('search')) !== '') {
                 $filters['search'] = $this->input->get('search');
             }
-            $limit = $this->input->get('limit') ? (int) $this->input->get('limit') : null;
-            $offset = (int) $this->input->get('offset');
+            if ($this->input->get('usage') !== null && trim($this->input->get('usage')) !== '') {
+                $filters['usage'] = $this->input->get('usage');
+            }
+            if ($this->input->get('sort_by') !== null && trim($this->input->get('sort_by')) !== '') {
+                $filters['sort_by'] = $this->input->get('sort_by');
+            }
+            if ($this->input->get('sort_order') !== null && trim($this->input->get('sort_order')) !== '') {
+                $filters['sort_order'] = $this->input->get('sort_order');
+            }
+            $limit_raw = $this->input->get('limit');
+            $limit = ($limit_raw !== null && $limit_raw !== '') ? min(500, max(1, (int) $limit_raw)) : null;
+            $offset = max(0, (int) $this->input->get('offset'));
             $with_counts = $this->input->get('with_counts') === '1' || $this->input->get('with_counts') === 'true';
 
             $result = $with_counts
@@ -61,6 +71,9 @@ class Tags extends MY_REST_Controller {
                 'offset'  => $result['offset'],
                 'limit'   => $result['limit'],
             );
+            if (isset($result['unused_count'])) {
+                $response['unused_count'] = $result['unused_count'];
+            }
             $this->set_response($response, REST_Controller::HTTP_OK);
         } catch (Exception $e) {
             $this->set_response(array(

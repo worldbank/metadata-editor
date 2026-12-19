@@ -33,29 +33,41 @@ Vue.component('page-preview', {
         }
     },
     template: `
-        <div class="vue-page-preview-component project-preview-metadata m-3 mt-5 ">
+        <div class="vue-page-preview-component project-preview-metadata container-fluid pt-5 mt-5 mb-5 pb-5">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <h1 class="page-card-title">
+                        <v-icon class="page-card-title-icon">mdi-eye-outline</v-icon>
+                        {{$t('preview') || 'Preview'}}
+                    </h1>
+                    <div class="page-card-actions">
+                        <v-btn outlined small class="page-btn" @click="downloadHtml" :disabled="!ProjectID">
+                            <v-icon left small>mdi-download</v-icon>
+                            HTML
+                        </v-btn>
+                    </div>
+                </div>
 
-            <div class="float-right mt-1">
-                <v-btn text @click="downloadHtml" color="primary" :disabled="!ProjectID">
-                    <v-icon>mdi-download</v-icon> HTML
-                </v-btn>
-            </div>
+                <div v-if="!templateReady && projectIsLoading" class="pa-5">
+                    <div class="idsd-loading">
+                        <v-progress-circular indeterminate size="20" width="2" color="primary"></v-progress-circular>
+                        <span>Loading...</span>
+                    </div>
+                </div>
 
-            <div v-if="!templateReady && projectIsLoading" class="text-center py-5">
-                <v-progress-circular indeterminate color="primary"></v-progress-circular>
-            </div>
+                <div v-else-if="templateReady" class="pa-5">
+                    <v-form-preview
+                        :items="TemplateItems"
+                        title="Preview"
+                    ></v-form-preview>
+                </div>
 
-            <v-form-preview
-                    v-else-if="templateReady"
-                    :items="TemplateItems" 
-                    title="Preview"
-                >
-            </v-form-preview>
-
-            <div v-else-if="!templateReady" class="text-muted py-3">
-                Preview is not available until the project template has loaded.
-            </div>
-
+                <div v-else class="pa-5">
+                    <div class="page-empty-state">
+                        Preview is not available until the project template has loaded.
+                    </div>
+                </div>
+            </v-card>
         </div>
     `
 });

@@ -395,7 +395,10 @@ class Collection_tree_model extends CI_Model {
         $ids_to_include = $accessible_ids;
         foreach ($accessible_ids as $cid) {
             $current_id = $cid;
-            while (isset($collection_lookup[$current_id])) {
+            $visited = array();
+            // stops if collections are inside each other
+            while (isset($collection_lookup[$current_id]) && !isset($visited[$current_id])) {
+                $visited[$current_id] = true;
                 $current = $collection_lookup[$current_id];
                 if (!in_array($current_id, $ids_to_include)) {
                     $ids_to_include[] = $current_id;

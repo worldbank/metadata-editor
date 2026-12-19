@@ -1,135 +1,101 @@
+/**
+ * Change the UID of a custom template.
+ * v-model: open; template: the template row ({uid, name, project_count, version_count}); emits update-uuid after a change.
+ */
+const TEMPLATE_UID_PATTERN = /^[a-zA-Z0-9-]{3,32}$/; // same rule as Editor_template_model::validate_uid_format
+
 Vue.component('vue-template-uuid', {
-    props: ['value','template_id'],
+    props: ['value', 'template'],
     data() {
-        return {            
-            is_loading: false,
-            new_value: '',
-            selected_users: [],
+        return {
+            new_uid: '',
+            saving: false,
+            error: ''
+        };
+    },
+    watch: {
+        value: function(open) {
+            if (open) {
+                this.new_uid = '';
+                this.error = '';
+            }
+        },
+        new_uid: function() {
+            this.error = '';
         }
     },
-    created:function(){
-
-    },
-    watch:{
-    },
-    methods: {   
-        erorrMessageToText: function(error){
-            let error_text = '';
-            if (error.response.data.errors) {
-                for (let key in error.response.data.errors) {
-                    error_text += error.response.data.errors[key] + '\n';
-                }
-            } else {
-                error_text = error.response.data.message;
-            }
-            return error_text;
-        },          
-        updateUid: function(index){
-            let form_data={
-                'old_uid': this.template_id,
-                'new_uid': this.new_value
-            };
-            let vm=this;
-            let url = CI.site_url + '/api/templates/uid/';
-            axios.post(url,
-                form_data
-            )
-            .then(response => {
-                console.log(response);
-                this.$emit('update-uuid', true);
-                vm.dialog=false;                
-            })
-            .catch(function (error) {
-                console.log(error);
-                alert(vm.$t("failed") + ": " + vm.erorrMessageToText(error));
-            });
-            
-        }               
-        
-    },
-    computed:{
+    computed: {
         dialog: {
-            get: function () {
+            get: function() {
                 return this.value;
             },
-            set: function (newValue) {
-                this.$emit('input', newValue);               
+            set: function(value) {
+                if (!this.saving) {
+                    this.$emit('input', value);
+                }
             }
-       },
+        },
+        trimmed() {
+            return this.new_uid.trim();
+        },
+        formatError() {
+            if (!this.trimmed || TEMPLATE_UID_PATTERN.test(this.trimmed)) {
+                return '';
+            }
+            return this.$t('template_uid_format');
+        },
+        canSave() {
+            return !!this.trimmed && !this.formatError && this.trimmed !== this.template.uid;
+        },
+        usage() {
+            return (this.template.project_count || 0) + (this.template.version_count || 0);
+        }
+    },
+    methods: {
+        save: async function() {
+            if (!this.canSave || this.saving) {
+                return;
+            }
+            this.saving = true;
+            this.error = '';
+            try {
+                await axios.post(CI.site_url + '/api/templates/uid/', {old_uid: this.template.uid, new_uid: this.trimmed});
+                EventBus.$emit('onSuccess', this.$t('template_uid_changed', {uid: this.trimmed}));
+                this.$emit('update-uuid', this.trimmed);
+                this.saving = false;
+                this.dialog = false;
+            } catch (error) {
+                const data = error && error.response && error.response.data;
+                this.error = (data && (data.message || data.error)) || (typeof data === 'string' && data) || this.$t('failed');
+                this.saving = false;
+            }
+        }
     },
     template: `
-        <div class="vue-project-uuid">
+        <v-dialog v-model="dialog" max-width="520" :persistent="saving" content-class="page-dialog">
+            <v-card class="page-card">
+                <div class="page-dialog-head">
+                    <div class="page-dialog-title">{{ $t('change_template_uid') }}</div>
+                    <v-btn icon small :disabled="saving" @click="dialog = false" :aria-label="$t('close')"><v-icon small>mdi-close</v-icon></v-btn>
+                </div>
+                <div class="page-dialog-body">
+                    <div class="template-dialog-subject" dir="auto">{{ template.name }}</div>
+                    <div class="page-dialog-label">{{ $t('template_current_uid') }}</div>
+                    <div class="template-dialog-uid">{{ template.uid }}</div>
 
-        <template>        
-            <div class="text-center">
-                <v-dialog
-                v-model="dialog"
-                width="800px"
-                scrollable                
-                >
+                    <div v-if="usage" class="page-dialog-note is-info">{{ usage === 1 ? $t('template_uid_in_use_one') : $t('template_uid_in_use', {count: usage.toLocaleString()}) }}</div>
 
-                <v-card>
-                    <v-card-title class="text-h5 grey lighten-2">
-                    {{$t('change_template_uid')}}
-                    </v-card-title>
-                    <v-card-text>
+                    <label class="page-dialog-label mt-4" for="template-new-uid">{{ $t('new_uid') }}</label>
+                    <v-text-field id="template-new-uid" v-model="new_uid" class="page-field template-uid-field" outlined dense autocomplete="off" spellcheck="false"
+                        :error-messages="formatError" :hint="$t('template_uid_format')" persistent-hint autofocus @keydown.enter="save"></v-text-field>
 
-                        <div>{{$t('template_uid')}}: {{template_id}}</div>
-
-                        <v-divider></v-divider>
-
-                        <strong>{{$t('new_uid')}}:</strong>
-                        <v-row>
-                            <v-col cols="8">                                
-                                <v-text-field
-                                    v-model="new_value"
-                                    :loading="is_loading"
-                                    :rules="[v => !!v || $t('template_uid_required')]"
-                                    label=""
-                                    required
-                                    clearable
-                                    outlined
-                                    dense
-
-                                ></v-text-field>
-                               
-                            </v-col>
-                            <v-col cols="4">
-                             <v-btn
-                                    class="ma-2"
-                                    outlined
-                                    color="indigo"                                    
-                                    @click="updateUid"
-                                >
-                                    {{$t('update')}}
-                                </v-btn>
-                            </v-col>
-
-                        </v-row>
-                        
-                    </v-card-text>
-
-                    <v-divider></v-divider>
-
-                    <v-card-actions>
-                    <v-spacer></v-spacer>
-                    <v-btn
-                        class="ma-2"
-                        outlined
-                        color="indigo"
-                        small
-                        @click="selected=[];dialog = false"
-                    >
-                        {{$t('close')}}
-                    </v-btn>
-                    </v-card-actions>
-                    
-                </v-card>
-                </v-dialog>
-            </div>
-        </template>
-        
-    </div>
+                    <div v-if="error" class="page-dialog-note is-error" role="alert">{{ error }}</div>
+                </div>
+                <div class="page-dialog-actions">
+                    <v-btn class="page-btn" outlined small :disabled="saving" @click="dialog = false">{{ $t('cancel') }}</v-btn>
+                    <v-btn class="page-btn" color="primary" depressed small :loading="saving" :disabled="!canSave" @click="save">{{ $t('change_uid') }}</v-btn>
+                </div>
+            </v-card>
+        </v-dialog>
     `
 });
-

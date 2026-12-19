@@ -329,6 +329,10 @@ class Worker extends CI_Controller
             $job_uuid = isset($job['uuid']) ? $job['uuid'] : 'N/A';
             echo "[Worker] Job #{$job['id']} (UUID: {$job_uuid}) failed: " . $e->getMessage() . "\n";
             throw $e; // Re-throw to be caught by process_queue
+        } finally {
+            // The worker keeps running, so don't wait for the script to end
+            $this->load->model('Project_storage_model');
+            $this->Project_storage_model->update_changed();
         }
     }
     

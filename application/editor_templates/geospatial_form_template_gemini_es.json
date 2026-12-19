@@ -553,7 +553,7 @@
                     "items": [
                         {
                             "key": "description.identificationInfo1746454315586",
-                            "title": "Identificación del conjunto de datos",
+                            "title": "Identificación del recurso",
                             "type": "section",
                             "items": [
                                 {
@@ -2206,7 +2206,8 @@
                                     "prop_key": "description.identificationInfo.spatialRepresentationType",
                                     "help_text": "El tipo de representación espacial del conjunto de datos. Los valores deben seleccionarse del vocabulario controlado.",
                                     "display_type": "dropdown-custom",
-                                    "is_required": true,
+                                    "is_required": false,
+                                    "is_recommended": true,
                                     "enum_store_column": "code"
                                 },
                                 {

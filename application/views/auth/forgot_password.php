@@ -1,37 +1,63 @@
-<div class='container'>
+<?php
+$reason = (string) $this->session->flashdata('reason');
+$message = (string) $this->session->flashdata('message');
+$err_msg = '';
+if (isset($error) && $error !== '') {
+    $err_msg = (string) $error;
+} elseif (validation_errors()) {
+    $err_msg = (string) validation_errors();
+} else {
+    $flash_err = (string) $this->session->flashdata('error');
+    if ($flash_err !== '') {
+        $err_msg = $flash_err;
+    }
+}
+$email_attr = is_array($email)
+    ? array_merge($email, array('type' => 'email', 'class' => 'profile-input', 'autocomplete' => 'email', 'required' => 'required'))
+    : $email;
 
-	<h1 class="page-title"><?php echo t('forgot_password'); ?></h1>
-	<?php $reason = $this->session->flashdata('reason'); ?>
-	<?php if ($reason !== "") : ?>
-		<?php echo ($reason != "") ? '<div class="reason">' . $reason . '</div>' : ''; ?>
-	<?php endif; ?>
+$this->load->view('auth/_shell_start', array(
+    'page_title' => t('forgot_password'),
+));
+?>
 
-	<?php $message = $this->session->flashdata('message'); ?>
-	<?php if (isset($error) && $error != '') : ?>
-		<?php $error = '<div class="alert alert-danger">' . $error . '</div>' ?>
-	<?php else : ?>
-		<?php $error = $this->session->flashdata('error'); ?>
-		<?php $error = ($error != "") ? '<div class="alert-danger">' . $error . '</div>' : ''; ?>
-	<?php endif; ?>
+<h1 class="auth-title"><?php echo html_escape(t('forgot_password')); ?></h1>
+<p class="auth-sub"><?php echo html_escape(t('enter_email_to_reset_password')); ?></p>
 
-	<?php if ($error != '') : ?>
-		<div class="error"><?php echo $error; ?></div>
-	<?php endif; ?>
+<?php if ($reason !== ''): ?>
+  <div class="schemas-note is-warning" role="status"><?php echo $reason; ?></div>
+<?php endif; ?>
 
-	<?php if ($message != '') : ?>
-		<div class="alert alert-primary"><?php echo $message; ?></div>
-	<?php endif; ?>
+<?php if ($err_msg !== ''): ?>
+  <div class="schemas-note is-error" role="alert"><?php echo $err_msg; ?></div>
+<?php endif; ?>
 
-	<p><?php echo t('enter_email_to_reset_password'); ?></p>
+<?php if ($message !== ''): ?>
+  <div class="schemas-note is-info" role="status"><?php echo $message; ?></div>
+<?php endif; ?>
 
-	<form method="post" class="form" autocomplete="off">
+<form method="post" class="profile-form" autocomplete="on">
+  <div class="profile-field">
+    <label for="email"><?php echo html_escape(t('email')); ?></label>
+    <?php echo form_input($email_attr); ?>
+  </div>
 
-		<div class="field">
-			<label for="email"><?php echo t('email'); ?></label>
-			<?php echo form_input($email); ?>
-			<?php echo form_submit('submit', t('submit')); ?>
-		</div>
+  <button type="submit" name="submit" value="<?php echo html_escape(t('submit')); ?>" class="profile-btn is-primary auth-btn-block">
+    <?php echo html_escape(t('submit')); ?>
+  </button>
+<?php echo form_close(); ?>
 
-		<?php echo form_close(); ?>
+<div class="auth-links">
+  <a class="auth-link" href="<?php echo html_escape(site_url('auth/login')); ?>"><?php echo html_escape(t('back_to_login')); ?></a>
+</div>
 
-</div> <!-- /.container -->
+<script type="text/javascript">
+  (function () {
+    var el = document.getElementById('email');
+    if (el && !el.value) {
+      el.focus();
+    }
+  })();
+</script>
+
+<?php $this->load->view('auth/_shell_end'); ?>

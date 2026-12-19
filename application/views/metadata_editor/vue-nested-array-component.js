@@ -5,14 +5,15 @@ Vue.component('nested-array', {
         return {
             //local_data: [],
             key_path: this.path,
-            active_sections:[]
+            active_sections:[],
+            open_panels: [0]
         }
     },
     computed: {
         local_data(){
-            let value= this.value ? this.value : [{}];
+            let value= numberedObjectToList(this.value);
 
-            if (value.length<1){
+            if (!Array.isArray(value) || value.length<1){
                 value= [{}];
             }
             return value;
@@ -43,11 +44,65 @@ Vue.component('nested-array', {
         },
         addRow: function (){    
             this.local_data.push({});
+            this.open_panels.push(this.local_data.length - 1);
             this.$emit('input', JSON.parse(JSON.stringify(this.local_data)));
         },
+        hasContent: function (value){
+            if (value === null || value === undefined) {
+                return false;
+            }
+            if (typeof value === 'object') {
+                return Object.values(value).some(this.hasContent);
+            }
+            return String(value).trim() !== '';
+        },
+        confirmRemove: function (index){
+            const vm = this;
+            const clearing = this.local_data.length <= 1;
+            if (!this.hasContent(this.local_data[index])) {
+                this.remove(index);
+                return;
+            }
+            PageConfirm.ask({
+                title: clearing ? vm.$t('clear_entry') : vm.$t('remove_entry'),
+                message: clearing
+                    ? vm.$t('confirm_clear_entry', { title: vm.title })
+                    : vm.$t('confirm_remove_entry', { number: index + 1, title: vm.title }),
+                confirmLabel: clearing ? vm.$t('clear') : vm.$t('remove'),
+                danger: true
+            }).then(function (ok) {
+                if (ok) {
+                    vm.remove(index);
+                }
+            });
+        },
         remove: function (index){
+            if (this.local_data.length > 1) {
+                this.open_panels = this.open_panels
+                    .filter(function (i) { return i !== index; })
+                    .map(function (i) { return i > index ? i - 1 : i; });
+            }
             this.local_data.splice(index,1);
             this.$emit('input', JSON.parse(JSON.stringify(this.local_data)));
+        },
+        onDragEnd: function (event){
+            const from = event.oldIndex;
+            const to = event.newIndex;
+            if (from === to) {
+                return;
+            }
+            this.open_panels = this.open_panels.map(function (i) {
+                if (i === from) {
+                    return to;
+                }
+                if (from < to && i > from && i <= to) {
+                    return i - 1;
+                }
+                if (from > to && i >= to && i < from) {
+                    return i + 1;
+                }
+                return i;
+            });
         },
         localValue: function(index,key)
         {
@@ -90,8 +145,8 @@ Vue.component('nested-array', {
             <div class="nested-array" >
 
                 <template>                
-                    <v-expansion-panels :value="0" :multiple="true" :disabled="isFieldReadOnly">
-                        <draggable tag="v-expansion-panel" :list="local_data" handle=".handle">
+                    <v-expansion-panels v-model="open_panels" :multiple="true" :disabled="isFieldReadOnly">
+                        <draggable tag="v-expansion-panel" :list="local_data" handle=".handle" @end="onDragEnd">
                         <v-expansion-panel v-for="(item,index) in local_data">
                         <v-expansion-panel-header>
 
@@ -101,9 +156,9 @@ Vue.component('nested-array', {
                                 <div class="float-left text-wrap text-truncate text-muted text-normal" style="max-width: 300px;">{{localValueToString(item)}}</div>
                             </v-col>
                             <v-col sm="6" md="4" class="text-right">
-                                <button type="button" class="btn btn-xs btn-outline-danger" @click="remove(index);return false;">
+                                <button type="button" class="btn btn-xs btn-outline-danger" @click.stop="confirmRemove(index)">
                                     <span v-if="local_data.length>1">{{$t("remove")}}</span>
-                                    <span v-else>Clear</span>
+                                    <span v-else>{{$t("clear")}}</span>
                                     </button>
                             </v-col>
                         </v-row>
@@ -171,7 +226,7 @@ Vue.component('nested-array', {
                         </draggable>
                     </v-expansion-panels>
                     <div class="d-flex justify-content-center m-3">
-                        <button type="button" class="btn btn-light btn-sm btn-outline-primary" @click="addRow" >Add section - {{title}}</button>
+                        <button type="button" class="btn btn-light btn-sm btn-outline-primary" @click="addRow" >{{$t("add_section")}} - {{title}}</button>
                     </div>
                 
                 </template>

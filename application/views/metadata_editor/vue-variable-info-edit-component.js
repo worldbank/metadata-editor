@@ -27,6 +27,12 @@ Vue.component('variable-info', {
           this.variable.update_required = true;
           this.$emit('input', this.variable);
         },
+        OnIntervalTypeChange: function (value) {
+          // Keep metadata (var_intrvl) and core column (interval_type) in sync
+          this.variable.var_intrvl = value;
+          this.variable.interval_type = value;
+          this.$emit('input', this.variable);
+        },
         GetFieldTitle: function (code, default_title='') {
             let template_field=this.FindTemplateByItemKey(this.VariableTemplate.items,code);
             if (template_field){
@@ -87,7 +93,7 @@ Vue.component('variable-info', {
         }
     },
     template: `
-        <div class="variable-categories-edit-component" style="height:100vh" v-if="variable">
+        <div class="variable-info-edit-component" v-if="variable">
             <!--var-format-->
             <div style="font-size:small;" class="mb-2" >
                 <div class="section-title p-1 bg-variable"><strong>{{$t("variable_information")}}</strong></div>
@@ -118,7 +124,8 @@ Vue.component('variable-info', {
                 <div class="form-group form-field">
                     <label>{{GetFieldTitle('variable.var_intrvl',$t("interval_type"))}}</label>                     
                     <select 
-                        v-model="variable.var_intrvl" 
+                        v-model="variable.var_intrvl"
+                        @change="OnIntervalTypeChange(variable.var_intrvl)"
                         class="form-control  form-control-sm form-field-dropdown"
                         id="variable_intervals" 
                     >

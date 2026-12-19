@@ -42,7 +42,7 @@ Vue.component('external-resources-import', {
         },
         handleFileUpload( event ){
             this.file = event;            
-            this.errors='';            
+            this.errors=[];            
         },
     },
     computed: {
@@ -55,46 +55,51 @@ Vue.component('external-resources-import', {
         }
     },
     template: `
-        <div class="external-resources-import-component mt-5 p-3">
+        <div class="external-resources-import-component container-fluid pt-5 mt-5 mb-5 pb-5">
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <div class="d-flex align-center" style="gap: 10px; min-width: 0;">
+                        <v-btn outlined small class="page-btn page-btn-icon" to="/external-resources" :title="$t('Back')">
+                            <v-icon small>mdi-arrow-left</v-icon>
+                        </v-btn>
+                        <div style="min-width: 0;">
+                            <h1 class="page-card-title">Import external resources</h1>
+                            <div class="page-card-sub">Allowed file types: RDF, JSON</div>
+                        </div>
+                    </div>
+                </div>
 
-                        <v-card>
-                            <v-card-title>
-                                Import external resources
-                            </v-card-title>
+                <div class="pa-5">
+                    <div class="pissues-field-group mb-0" style="max-width: 520px;">
+                        <label class="pissues-field-label">Resource file</label>
+                        <v-file-input
+                            label=""
+                            outlined
+                            truncate-length="50"
+                            dense
+                            hide-details
+                            prepend-icon=""
+                            prepend-inner-icon="mdi-paperclip"
+                            class="page-field"
+                            @change="handleFileUpload($event)"
+                            ref="fileUpload"
+                        ></v-file-input>
+                    </div>
 
-                            <v-card-text>
-                                <v-file-input                            
-                                    label=""
-                                    outlined
-                                    truncate-length="50"
-                                    dense
-                                    prepend-icon=""
-                                    prepend-inner-icon="mdi-paperclip"
-                                    @change="handleFileUpload( $event )"                                    
-                                    ref="fileUpload"
-                                ></v-file-input>
-                                <div class="mb-3">
-                                    <small>Allowed file types: RDF, JSON</small>
-                                </div>
+                    <v-alert v-if="errors && errors.length > 0" type="error" dense text class="mt-4 mb-0">
+                        <div class="font-weight-medium mb-1">Errors:</div>
+                        <div v-for="(error, idx) in errors" :key="idx">{{error}}</div>
+                    </v-alert>
+                </div>
 
-                                <div style="color:red" class="mb-3" v-if="errors.length>0">
-                                    <div>Errors:</div>
-                                    <div v-for="error in errors">
-                                        {{error}}
-                                    </div>
-                                </div>
-
-                                <v-btn color="primary" @click="uploadResources">Import file</v-btn>
-
-                            </v-card-text>
-
-                            <v-card-actions>                                
-                                
-                            </v-card-actions>
-
-                        </v-card>
-            
-
+                <div class="pissues-form-actions">
+                    <v-btn outlined small class="page-btn" to="/external-resources">{{$t("cancel") || "Cancel"}}</v-btn>
+                    <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="uploadResources">
+                        <v-icon left small>mdi-upload</v-icon>
+                        Import file
+                    </v-btn>
+                </div>
+            </v-card>
         </div>
     `
 })

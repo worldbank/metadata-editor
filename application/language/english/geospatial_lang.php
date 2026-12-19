@@ -129,7 +129,7 @@ $lang['delete_failed']="Delete failed";
 $lang['refresh_metadata']="Refresh Metadata";
 $lang['error']="Error";
 $lang['refresh_metadata_for']="Refresh metadata for";
-$lang['reload_metadata_confirmation']="This will reload all metadata and characteristics from the geospatial file.";
+$lang['reload_metadata_confirmation']="Field types, statistics and extent are read again from the file. Names, labels, definitions, units and value labels are kept.";
 $lang['failed_to_start_metadata_refresh']="Failed to start metadata refresh";
 $lang['characteristics_updated']="Characteristics updated";
 $lang['metadata_refresh_failed']="Metadata refresh failed";
@@ -180,6 +180,21 @@ $lang['readonly_fields']="Read-only Fields";
 $lang['file_information']="File Information";
 $lang['layer_metadata']="Layer Metadata";
 $lang['unsupported_files_ignored']="Unsupported files in the archive were ignored";
+$lang['import_metadata_file']="Import metadata only";
+$lang['import_metadata_file_hint']="For files that are too large or sensitive to upload. Extract the metadata on your computer with {tool}, then import the JSON file.";
+$lang['choose_metadata_file']="Import metadata file (JSON)";
+$lang['importing_metadata_file']="Importing metadata file...";
+$lang['layers_not_imported']="Layers not imported";
+$lang['export_all_features']="Export all features";
+$lang['export_selected_features']="Export selected features";
+$lang['export_features_hint']="Download the features on this page (layers, fields, labels and statistics) as JSON, to import them in another project. The project metadata is not included; use the project JSON export for that.";
+$lang['export_feature']="Export feature (JSON)";
+$lang['features_without_file_not_exported']="Features without a source file are not exported";
+$lang['feature_source_not_on_server']="The source file is not on the server. Size of the original file";
+$lang['original_file_size']="Original file size";
+$lang['refresh_needs_file']="Source file not on the server";
+$lang['fields_not_in_file']="Fields that are not in the file were kept";
+$lang['sort_by']="Sort by";
 
 
 /* End of file geospatial_lang.php */

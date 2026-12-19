@@ -1,176 +1,130 @@
 Vue.component('validation-report', {
+    mixins: [ValidationLayersUtil.mixin],
     data: function () {
         return {
-            loading_schema: false,
-            loading_template: false,
-            loading_extra_fields: false,
-            loading_variables: false,
-            project_id: project_sid,
-            schema_validation: null,
-            template_validation: null,
-            extra_fields: null,
-            variables_validation: null,
+            layers: {
+                schema: ValidationLayersUtil.newLayer(),
+                template: ValidationLayersUtil.newLayer(),
+                variables: ValidationLayersUtil.newLayer(),
+                extra: ValidationLayersUtil.newLayer()
+            },
+            variables_limit: 50,
+            show_passed_fields: false,
             selected_extra_fields: [],
             processing_fields: false,
             error: null,
+            notice: '',
             show_confirm_remove: false,
-            fields_to_remove: [],
-            expanded_previews: {} // Track which rows are expanded for preview
+            fields_to_remove: []
         }
     },
     computed: {
-        ProjectID() {
-            return this.$store.state.project_id || this.project_id;
-        },
         ProjectMetadata() {
             return this.$store.state.formData;
         },
-        hasSchemaIssues() {
-            return this.schema_validation && !this.schema_validation.valid;
+        isMicrodataProject() {
+            const projectType = this.$store.state.project_type;
+            return projectType === 'microdata' || projectType === 'survey';
         },
-        schemaIssuesCount() {
-            return this.schema_validation && this.schema_validation.issues ? this.schema_validation.issues.length : 0;
+        isChecking() {
+            return this.visibleLayers.some(layer => layer.status === 'checking');
         },
-        arrayAsObjectIssues() {
-            if (!this.schema_validation || !this.schema_validation.issues) {
-                return [];
+        visibleLayers() {
+            const saved = this.savedVersionLabel;
+            const variables = this.layers.variables;
+            // located here, not when the check ran: the template may load after the results
+            const located = layer => Object.assign({}, layer, {
+                issues: layer.issues.map(issue => {
+                    const place = this.locateField(issue.path);
+                    return Object.assign({}, issue, { route: place.route, detail: place.label || issue.path });
+                })
+            });
+            const checked = variables.status === 'ok' && variables.data ? variables.data.validated_count : 0;
+            const list = [
+                Object.assign({ id: 'schema', title: this.$t('Schema'), source: saved }, located(this.layers.schema)),
+                Object.assign({ id: 'template', title: this.$t('Template'), source: [saved, this.templateSourceNote].filter(Boolean).join(' · ') }, located(this.layers.template))
+            ];
+            if (this.isMicrodataProject) {
+                list.push(Object.assign({
+                    id: 'variables',
+                    title: this.$t('Variables'),
+                    source: saved + (checked ? ' · ' + Number(checked).toLocaleString() + (checked === 1 ? ' variable' : ' variables') + ' checked' : ''),
+                    label: variables.status === 'empty' ? 'No variables' : ''
+                }, variables));
             }
-            return this.schema_validation.issues.filter(issue => issue.type === 'array_as_object');
+            const n = this.extraFieldsCount;
+            list.push(Object.assign({
+                id: 'extra',
+                title: this.$t('extra_fields'),
+                source: 'In your metadata, but not part of the schema',
+                label: this.layers.extra.status === 'info' ? (n ? n + (n === 1 ? ' field' : ' fields') : 'None') : ''
+            }, this.layers.extra));
+            return list;
         },
-        hasArrayAsObjectIssues() {
-            return this.arrayAsObjectIssues.length > 0;
-        },
-        arrayAsObjectIssuesCount() {
-            return this.arrayAsObjectIssues.length;
-        },
-        fixableTypeMismatchIssues() {
-            if (!this.schema_validation || !this.schema_validation.issues) {
-                return [];
-            }
-            return this.schema_validation.issues.filter(issue => 
-                issue.type === 'type_mismatch' && issue.fixable === true
-            );
-        },
-        hasFixableTypeMismatches() {
-            return this.fixableTypeMismatchIssues.length > 0;
-        },
-        fixableTypeMismatchCount() {
-            return this.fixableTypeMismatchIssues.length;
-        },
-        hasTemplateIssues() {
-            return this.templateValidationStatus === 'failed';
-        },
-        templateIssuesCount() {
-            return this.template_validation && this.template_validation.issues ? this.template_validation.issues.length : 0;
-        },
-        templateValidationStatus() {
-            if (!this.template_validation) {
-                return null;
-            }
-            if (this.template_validation.error) {
-                return 'skipped';
-            }
-            if (this.template_validation.valid) {
-                return 'valid';
-            }
-            return 'failed';
-        },
-        templateValidationChipColor() {
-            if (this.templateValidationStatus === 'valid') {
-                return 'success';
-            }
-            if (this.templateValidationStatus === 'skipped') {
-                return 'warning';
-            }
-            return 'error';
-        },
-        templateValidationChipIcon() {
-            if (this.templateValidationStatus === 'valid') {
-                return 'mdi-check-circle';
-            }
-            if (this.templateValidationStatus === 'skipped') {
-                return 'mdi-alert';
-            }
-            return 'mdi-alert-circle';
-        },
-        templateValidationChipLabel() {
-            if (this.templateValidationStatus === 'valid') {
-                return this.$t('valid');
-            }
-            if (this.templateValidationStatus === 'skipped') {
-                return this.$t('skipped');
-            }
-            return this.$t('failed');
-        },
-        templateValidationErrorDisplay() {
-            const err = this.template_validation && this.template_validation.error;
-            if (!err) {
-                return '';
-            }
-            if (err === 'Project does not have a template assigned') {
-                return this.$t('project_has_no_template_assigned');
-            }
-            return err;
-        },
-        templateValidationSourceNote() {
-            if (!this.template_validation || this.template_validation.error) {
-                return '';
-            }
-            const source = this.template_validation.template_uid_source;
-            const uid = this.template_validation.template_uid;
-            const suffix = uid ? ' (' + uid + ')' : '';
-            if (source === 'default') {
-                return this.$t('using_default_template') + suffix;
-            }
-            if (source === 'core') {
-                return this.$t('using_core_template') + suffix;
-            }
+        templateSourceNote() {
+            const data = this.layers.template.data;
+            if (!data || this.layers.template.status === 'skipped') return '';
+            const suffix = data.template_uid ? ' (' + data.template_uid + ')' : '';
+            if (data.template_uid_source === 'default') return this.$t('using_default_template') + suffix;
+            if (data.template_uid_source === 'core') return this.$t('using_core_template') + suffix;
             return '';
         },
-        templateValidationReport() {
-            // Only return fields that were actually validated (valid or invalid), exclude skipped
-            if (this.template_validation && this.template_validation.validation_report) {
-                return this.template_validation.validation_report.filter(item => 
-                    item.status === 'valid' || item.status === 'invalid'
-                );
-            }
-            return [];
+        templatePassedFields() {
+            const data = this.layers.template.data;
+            return ((data && data.validation_report) || []).filter(item => item.status === 'valid').map(item => {
+                const path = this.jsonPointerToDot(item.path || item.field || '');
+                const value = item.value;
+                return {
+                    title: item.title || path,
+                    path: path,
+                    rules: (item.rules_applied || []).join(', '),
+                    value: this.shortValue(value),
+                    route: this.locateField(path).route
+                };
+            });
         },
-        templateValidFields() {
-            return this.templateValidationReport.filter(item => item.status === 'valid');
+        // variable issues grouped by data file and message
+        variableGroups() {
+            const groups = {};
+            this.layers.variables.issues.forEach(issue => {
+                const key = issue.variable_fid + '|' + issue.message;
+                groups[key] = groups[key] || {
+                    key: key,
+                    fid: issue.variable_fid,
+                    file: this.dataFileName(issue.variable_fid),
+                    message: issue.message,
+                    names: []
+                };
+                groups[key].names.push(issue.variable_name || this.$t('unknown'));
+            });
+            return Object.values(groups);
         },
-        templateInvalidFields() {
-            return this.templateValidationReport.filter(item => item.status === 'invalid');
+        // The server lists extra fields of the saved version. Show those still in the
+        // draft, so fields moved or removed stay off the list until the project is saved.
+        extraFieldsList() {
+            const data = this.layers.extra.data;
+            return ((data && data.extra_fields) || []).filter(field => field.path && this.pathExists(this.ProjectMetadata, field.path)).map(field => ({
+                path: field.path,
+                type: field.type || '',
+                value: this.shortValue(this.getValueByPath(this.ProjectMetadata, field.path)),
+                route: this.extraFieldRoute(field.path)
+            }));
+        },
+        arrayAsObjectPaths() {
+            return this.layers.schema.issues.filter(issue => issue.type === 'array_as_object').map(issue => issue.path);
+        },
+        // the ones not repaired yet in the open draft
+        brokenListPaths() {
+            return this.arrayAsObjectPaths.filter(path => this.isListStoredAsObject(_.get(this.ProjectMetadata, path)));
+        },
+        canEditProject() {
+            return !!this.$store.getters.getUserHasEditAccess && !this.$store.getters.getProjectIsLocked;
         },
         hasExtraFields() {
-            return this.extra_fields && this.extra_fields.extra_fields && this.extra_fields.extra_fields.length > 0;
+            return this.extraFieldsCount > 0;
         },
         extraFieldsCount() {
-            return this.extra_fields && this.extra_fields.extra_fields ? this.extra_fields.extra_fields.length : 0;
-        },
-        loading() {
-            return this.loading_schema || this.loading_template || this.loading_extra_fields || this.loading_variables || this.processing_fields;
-        },
-        hasVariablesIssues() {
-            return this.variables_validation && !this.variables_validation.valid;
-        },
-        variablesIssuesCount() {
-            return this.variables_validation && this.variables_validation.issues ? this.variables_validation.issues.length : 0;
-        },
-        variablesIssuesDisplay() {
-            // Return only first 50 issues for display
-            if (this.variables_validation && this.variables_validation.issues) {
-                return this.variables_validation.issues.slice(0, 50);
-            }
-            return [];
-        },
-        hasMoreVariablesErrors() {
-            return this.variables_validation && this.variables_validation.has_more_errors === true;
-        },
-        isMicrodataProject() {
-            // Check if project type is microdata or survey
-            const projectType = this.$store.state.project_type || this.$store.state.formData?.type;
-            return projectType === 'microdata' || projectType === 'survey';
+            return this.extraFieldsList.length;
         },
         allExtraFieldsSelected() {
             return this.hasExtraFields && this.selected_extra_fields.length === this.extraFieldsCount;
@@ -179,219 +133,105 @@ Vue.component('validation-report', {
             return this.selected_extra_fields.length > 0 && this.selected_extra_fields.length < this.extraFieldsCount;
         },
         canManageExtraFields() {
-            if (!this.hasExtraFields || this.processing_fields) {
-                return false;
-            }
-            if (!this.$store.getters.getUserHasEditAccess) {
-                return false;
-            }
-            if (this.$store.getters.getProjectIsLocked) {
-                return false;
-            }
-            return true;
+            return this.hasExtraFields && !this.processing_fields && this.canEditProject;
         }
     },
-    mounted: function() {
-        this.loadSchemaValidation();
-        this.loadTemplateValidation();
-        this.loadExtraFields();
-
-        // Load variables validation only for microdata/survey projects
-        if (this.isMicrodataProject) {
-            this.loadVariablesValidation();
-        }
+    created: function() {
+        this.runValidation();
     },
     methods: {
-        loadSchemaValidation: function() {
-            this.loading_schema = true;
+        runValidation: function() {
+            this.notice = '';
             this.error = null;
-            const vm = this;
-            const url = CI.base_url + '/api/validation/' + vm.ProjectID + '/schema';
-            
-            axios.get(url)
-                .then(function (response) {
-                    if (response.data && response.data.status === 'success') {
-                        vm.schema_validation = response.data.validation;
-                    } else {
-                        vm.error = 'Failed to load schema validation report';
-                    }
-                })
-                .catch(function (error) {
-                    console.error('Schema validation API error:', error);
-                    vm.error = error.response && error.response.data && error.response.data.message 
-                        ? error.response.data.message 
-                        : 'Failed to load schema validation report';
-                })
-                .then(function () {
-                    vm.loading_schema = false;
-                });
+            this.visibleLayers.forEach(layer => this.runLayer(layer.id));
         },
-        refreshReport: function() {
-            this.loadSchemaValidation();
-            this.loadTemplateValidation();
-            this.loadExtraFields();
-            if (this.isMicrodataProject) {
-                this.loadVariablesValidation();
-            }
-        },
-        loadVariablesValidation: function() {
-            this.loading_variables = true;
-            this.error = null;
-            const vm = this;
-            // Limit to 50 errors - backend will stop validation once limit is reached
-            const url = CI.base_url + '/api/validation/' + vm.ProjectID + '/variables?limit=50';
-            
-            axios.get(url)
-                .then(function (response) {
-                    if (response.data && response.data.status === 'success') {
-                        vm.variables_validation = response.data.validation;
-                    } else {
-                        vm.error = 'Failed to load variables validation report';
-                    }
-                })
-                .catch(function (error) {
-                    console.error('Variables validation API error:', error);
-                    // Don't show error if project is not microdata type (400 error is expected)
-                    if (error.response && error.response.status !== 400) {
-                        vm.error = error.response && error.response.data && error.response.data.message 
-                            ? error.response.data.message 
-                            : 'Failed to load variables validation report';
-                    }
-                })
-                .then(function () {
-                    vm.loading_variables = false;
-                });
-        },
-        loadTemplateValidation: function() {
-            this.loading_template = true;
-            this.error = null;
-            const vm = this;
-            const url = CI.base_url + '/api/validation/' + vm.ProjectID + '/template';
-            
-            axios.get(url)
-                .then(function (response) {
-                    if (response.data && response.data.status === 'success') {
-                        vm.template_validation = response.data.validation;
-                    } else {
-                        vm.error = 'Failed to load template validation report';
-                    }
-                })
-                .catch(function (error) {
-                    console.error('Template validation API error:', error);
-                    vm.error = error.response && error.response.data && error.response.data.message 
-                        ? error.response.data.message 
-                        : 'Failed to load template validation report';
-                })
-                .then(function () {
-                    vm.loading_template = false;
-                });
-        },
-        loadExtraFields: function() {
-            this.loading_extra_fields = true;
-            this.error = null;
-            const vm = this;
-            const url = CI.base_url + '/api/validation/' + vm.ProjectID + '/extra_fields';
-            
-            axios.get(url)
-                .then(function (response) {
-                    if (response.data && response.data.status === 'success') {
-                        vm.extra_fields = response.data.result;
-                    } else {
-                        vm.error = 'Failed to load extra fields report';
-                    }
-                })
-                .catch(function (error) {
-                    console.error('Extra fields API error:', error);
-                    vm.error = error.response && error.response.data && error.response.data.message 
-                        ? error.response.data.message 
-                        : 'Failed to load extra fields report';
-                })
-                .then(function () {
-                    vm.loading_extra_fields = false;
-                });
-        },
-        getHelpUrl: function(errorType) {
-            // Map error types to help page anchors
-            const typeMap = {
-                'type_mismatch': '/help/errors#type_mismatch',
-                'array_as_object': '/help/errors#array_as_object',
-                'validation_error': '/help/errors#validation_error'
+        layerChecks: function() {
+            return {
+                schema: this.checkSchema,
+                template: this.checkTemplate,
+                variables: this.checkVariables,
+                extra: this.checkExtraFields
             };
-            return typeMap[errorType] || '/help/errors';
         },
-        navigateToHelp: function(errorType) {
-            this.$router.push(this.getHelpUrl(errorType));
+        isListStoredAsObject: function(value) {
+            return _.isPlainObject(value) && Object.keys(value).length > 0 && Object.keys(value).every(key => /^\d+$/.test(key));
         },
-        navigateToDatafile: function(fileId) {
-            if (!fileId) {
-                return;
-            }
-            
-            // Navigate to variables page for the file
-            if (this.$router) {
-                this.$router.push('/variables/' + fileId);
-            }
+        // turns { 1: a, 2: b } into [a, b] in the draft
+        repairLists: function() {
+            const depth = path => path.split('.').length;
+            // inner lists first: repairing an outer list renumbers the paths inside it
+            this.brokenListPaths.slice().sort((a, b) => depth(b) - depth(a)).forEach(path => {
+                // whole number keys are always read in ascending order
+                _.set(this.ProjectMetadata, path, Object.values(_.get(this.ProjectMetadata, path)));
+            });
+            this.markFormDirty();
         },
-        navigateToField: function(path) {
-            if (!path) {
-                return;
+        checkTemplate: async function() {
+            const validation = await this.loadServerValidation('template');
+            if (validation.error) {
+                return {
+                    status: 'skipped',
+                    message: validation.error === 'Project does not have a template assigned'
+                        ? this.$t('project_has_no_template_assigned')
+                        : validation.error,
+                    data: validation
+                };
             }
-            
-            // Convert JSON Pointer path to dot notation for editor navigation
-            // Remove leading slash and replace slashes with dots
-            let dotPath = path.replace(/^\//, '').replace(/\//g, '.');
-            
-            // Handle array indices in paths - editor cannot navigate directly to array elements
-            // We need to find the parent field before the first array index
-            // Examples:
-            //   study_desc.data_access.dataset_use.contact.uri[0] -> study_desc.data_access.dataset_use.contact
-            //   study_desc.some_element[0].dataset_use.contact.uri[0] -> study_desc.some_element
-            
-            // Find the first occurrence of array index pattern [number]
-            const arrayIndexMatch = dotPath.match(/\[\d+\]/);
-            if (arrayIndexMatch) {
-                // Get everything before the first array index
-                const indexPos = dotPath.indexOf(arrayIndexMatch[0]);
-                dotPath = dotPath.substring(0, indexPos);
-                
-                // If the path ends with a field name followed by a dot, remove the last field segment
-                // For example: "contact.uri[0]" -> "contact.uri" -> should be "contact" (parent)
-                // But for "some_element[0]" -> "some_element" (already the parent)
-                
-                // If there's still content after removing array index, check if we need to go up one level
-                // For paths ending with a field before array index like "contact.uri[0]",
-                // we want "contact" not "contact.uri"
-                // Find the last dot before the end
-                const lastDotIndex = dotPath.lastIndexOf('.');
-                if (lastDotIndex !== -1) {
-                    // Get parent by removing the last segment after the last dot
-                    dotPath = dotPath.substring(0, lastDotIndex);
-                }
-                // If no dot found, dotPath is already the parent field (e.g., "some_element")
+            const issues = (validation.validation_report || []).filter(item => item.status === 'invalid').map(item => {
+                const path = this.jsonPointerToDot(item.path || item.field || '');
+                return {
+                    messages: item.errors && item.errors.length ? item.errors : [(item.title || path) + ' is not valid'],
+                    path: path,
+                    // the value is only useful when there is one that breaks a rule
+                    expected: this.isVacantMetadataSlot(item.value) || item.value === '' ? '' : 'Value: ' + this.shortValue(item.value)
+                };
+            });
+            return this.serverResult(validation, issues);
+        },
+        checkVariables: async function() {
+            const validation = await this.loadServerValidation('variables?limit=' + this.variables_limit);
+            const issues = (validation.issues || []).map(issue => ({
+                variable_fid: issue.variable_fid,
+                variable_name: issue.variable_name,
+                message: this.variableMessage(issue)
+            }));
+            const result = this.serverResult(validation, issues);
+            if (result.status === 'ok' && !validation.validated_count) {
+                result.status = 'empty';
             }
-            
-            // Clean up: remove trailing dots if any
-            dotPath = dotPath.replace(/\.$/, '');
-            
-            // Check if this is a variable path (starts with "variables" or contains variable-specific patterns)
-            // Variable paths typically look like: /variables/{fid}/...
-            if (path.startsWith('/variables/') || dotPath.startsWith('variables.')) {
-                // Extract datafile ID from path
-                // Path format: /variables/{fid}/... or variables.{fid}...
-                const parts = dotPath.split('.');
-                if (parts.length >= 2 && parts[0] === 'variables') {
-                    const datafileId = parts[1];
-                    // Navigate to variables page using Vue Router
-                    if (this.$router) {
-                        this.$router.push('/variables/' + datafileId);
-                    }
-                }
-            } else {
-                // For study level metadata, use format: /study/{element-path}
-                // e.g., /study/study_desc.title_statement
-                if (this.$router) {
-                    this.$router.push('/study/' + dotPath);
-                }
+            return result;
+        },
+        checkExtraFields: async function() {
+            const result = await this.loadServerValidation('extra_fields');
+            if (result.error) {
+                throw new Error(result.error);
+            }
+            this.selected_extra_fields = [];
+            return { status: 'info', data: result };
+        },
+        // extra fields are not in the schema, but the template may still have a form for them
+        extraFieldRoute: function(path) {
+            const key = path.replace(/^\//, '').replace(/\//g, '.');
+            const place = this.locateField(key);
+            const base = place.route.replace('/study/', '');
+            // not for a path that only leads to another field of the same group
+            return base && (key === base || key.indexOf(base + '.') === 0) ? place.route : '';
+        },
+        shortValue: function(value) {
+            if (value === null || value === undefined) return '';
+            const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+            return text.length > 120 ? text.substring(0, 120) + '…' : text;
+        },
+        pathExists: function(data, path) {
+            const keys = path.replace(/^\//, '').split('/');
+            const last = keys.pop();
+            const parent = this.getValueByPath(data, keys.join('/'));
+            return parent !== null && typeof parent === 'object' && Object.prototype.hasOwnProperty.call(parent, last);
+        },
+        goToLayer: function(id) {
+            const el = this.$refs['layer-' + id];
+            if (el && el[0]) {
+                el[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
         },
         toggleExtraField: function(path) {
@@ -406,7 +246,7 @@ Vue.component('validation-report', {
             if (this.allExtraFieldsSelected) {
                 this.selected_extra_fields = [];
             } else {
-                this.selected_extra_fields = this.extra_fields.extra_fields.map(field => field.path);
+                this.selected_extra_fields = this.extraFieldsList.map(field => field.path);
             }
         },
         /**
@@ -677,18 +517,13 @@ Vue.component('validation-report', {
                 // Mark form as dirty
                 vm.markFormDirty();
                 
-                // Remove processed fields from extra_fields list (since they're now in additional)
-                if (vm.extra_fields && vm.extra_fields.extra_fields) {
-                    vm.extra_fields.extra_fields = vm.extra_fields.extra_fields.filter(
-                        field => !paths_to_process.includes(field.path)
-                    );
-                }
-                
                 // Clear selection
                 vm.selected_extra_fields = [];
                 
                 if (errors.length > 0) {
                     vm.error = `Moved ${moved_count} field(s), but ${errors.length} error(s) occurred.`;
+                } else {
+                    vm.notice = moved_count + (moved_count === 1 ? ' field' : ' fields') + ' moved to additional in your draft. Save the project to keep the change.';
                 }
             } catch(e) {
                 console.error('Error in moveToAdditional:', e);
@@ -743,18 +578,13 @@ Vue.component('validation-report', {
                 // Mark form as dirty
                 vm.markFormDirty();
                 
-                // Remove processed fields from extra_fields list
-                if (vm.extra_fields && vm.extra_fields.extra_fields) {
-                    vm.extra_fields.extra_fields = vm.extra_fields.extra_fields.filter(
-                        field => !paths.includes(field.path)
-                    );
-                }
-                
                 // Clear selection
                 vm.selected_extra_fields = [];
                 
                 if (errors.length > 0) {
                     vm.error = `Removed ${removed_count} field(s), but ${errors.length} error(s) occurred.`;
+                } else {
+                    vm.notice = removed_count + (removed_count === 1 ? ' field' : ' fields') + ' removed from your draft. Save the project to make it permanent.';
                 }
             } catch(e) {
                 console.error('Error in removeFields:', e);
@@ -773,1189 +603,177 @@ Vue.component('validation-report', {
             }
             this.fields_to_remove = [path];
             this.show_confirm_remove = true;
-        },
-        /**
-         * Check if an object/array has numeric keys that indicate it should be an array
-         * @param {*} value Value to check
-         * @returns {boolean} True if value is an object/associative array with numeric keys
-         */
-        isObjectWithNumericKeys: function(value) {
-            if (value === null || value === undefined) {
-                return false;
-            }
-            if (typeof value !== 'object') {
-                return false;
-            }
-            
-            // Convert to array if needed
-            const arr = Array.isArray(value) ? value : Object.values(value);
-            const keys = Object.keys(value);
-            
-            if (keys.length === 0) {
-                return false;
-            }
-            
-            // Check if all keys are numeric (as strings or integers)
-            let allNumeric = true;
-            const numericKeys = [];
-            
-            for (let i = 0; i < keys.length; i++) {
-                const key = keys[i];
-                if (/^\d+$/.test(String(key))) {
-                    numericKeys.push(parseInt(key, 10));
-                } else {
-                    allNumeric = false;
-                    break;
-                }
-            }
-            
-            if (!allNumeric || numericKeys.length === 0) {
-                return false;
-            }
-            
-            // Check if keys are sequential
-            numericKeys.sort((a, b) => a - b);
-            const start = numericKeys[0];
-            for (let i = 0; i < numericKeys.length; i++) {
-                if (numericKeys[i] !== start + i) {
-                    return false;
-                }
-            }
-            
-            return true;
-        },
-        /**
-         * Convert an object with numeric keys to an array
-         * @param {*} value Value to convert
-         * @returns {Array} Converted array
-         */
-        convertObjectToArray: function(value) {
-            if (value === null || value === undefined || typeof value !== 'object') {
-                return value;
-            }
-            
-            // Get keys and sort them
-            const keys = Object.keys(value);
-            const numericKeys = [];
-            
-            for (let i = 0; i < keys.length; i++) {
-                const key = keys[i];
-                if (/^\d+$/.test(String(key))) {
-                    numericKeys.push(parseInt(key, 10));
-                }
-            }
-            
-            // Sort numeric keys
-            numericKeys.sort((a, b) => a - b);
-            
-            // Build new array with sequential indices
-            const result = [];
-            for (let i = 0; i < numericKeys.length; i++) {
-                const numKey = numericKeys[i];
-                result.push(value[String(numKey)]);
-            }
-            
-            return result;
-        },
-        /**
-         * Fix a single array-as-object issue
-         * @param {string} path JSON Pointer path to the field
-         */
-        fixArrayAsObject: function(path) {
-            if (!path) {
-                return;
-            }
-            
-            this.processing_fields = true;
-            this.error = null;
-            const vm = this;
-            const metadata = vm.ProjectMetadata;
-            
-            try {
-                // Get value from path
-                const value = vm.getValueByPath(metadata, path);
-                
-                if (value !== null && value !== undefined) {
-                    // Check if it's an object with numeric keys
-                    if (vm.isObjectWithNumericKeys(value)) {
-                        // Convert to array
-                        const converted_value = vm.convertObjectToArray(value);
-                        
-                        // Update metadata using dot notation path
-                        const dot_path = vm.jsonPointerToDot(path);
-                        _.set(metadata, dot_path, converted_value);
-                        
-                        // Mark form as dirty
-                        vm.markFormDirty();
-                        
-                        // Reload schema validation to reflect changes
-                        vm.loadSchemaValidation();
-                        
-                        console.log(`Successfully fixed array-as-object issue at ${path}. Changes will be saved when you save the project.`);
-                    } else {
-                        vm.error = 'Field is not an object with numeric keys';
-                    }
-                } else {
-                    vm.error = 'Field not found';
-                }
-            } catch(e) {
-                console.error('Error in fixArrayAsObject:', e);
-                vm.error = 'Failed to fix field: ' + e.message;
-            } finally {
-                vm.processing_fields = false;
-            }
-        },
-        /**
-         * Toggle preview expansion for an issue
-         * @param {string} path JSON Pointer path to identify the issue
-         */
-        togglePreview: function(path) {
-            // Handle both path strings and numeric indices (including 0)
-            const key = path !== null && path !== undefined ? String(path) : 'default';
-            this.$set(this.expanded_previews, key, !this.expanded_previews[key]);
-        },
-        /**
-         * Check if preview is expanded for an issue
-         * @param {string|number} path JSON Pointer path or index to identify the issue
-         * @returns {boolean} True if preview is expanded
-         */
-        isPreviewExpanded: function(path) {
-            // Handle both path strings and numeric indices (including 0)
-            const key = path !== null && path !== undefined ? String(path) : 'default';
-            return !!this.expanded_previews[key];
-        },
-        /**
-         * Get before value (current incorrect value) for preview
-         * @param {string} path JSON Pointer path to the field
-         * @returns {*} Current value
-         */
-        getBeforeValue: function(path) {
-            if (!path) {
-                return null;
-            }
-            try {
-                return this.getValueByPath(this.ProjectMetadata, path);
-            } catch(e) {
-                console.error('Error getting before value:', e);
-                return null;
-            }
-        },
-        /**
-         * Get after value (fixed value) for preview
-         * @param {string} path JSON Pointer path to the field
-         * @returns {*} Fixed value
-         */
-        getAfterValue: function(path) {
-            if (!path) {
-                return null;
-            }
-            try {
-                const beforeValue = this.getBeforeValue(path);
-                if (beforeValue !== null && beforeValue !== undefined) {
-                    if (this.isObjectWithNumericKeys(beforeValue)) {
-                        return this.convertObjectToArray(beforeValue);
-                    }
-                }
-                return beforeValue;
-            } catch(e) {
-                console.error('Error getting after value:', e);
-                return null;
-            }
-        },
-        /**
-         * Get after value for type mismatch preview
-         * @param {string} path JSON Pointer path to the field
-         * @param {string} expectedType Expected JSON Schema type
-         * @param {string} actualType Current actual type
-         * @returns {*} Fixed value
-         */
-        getAfterValueForTypeMismatch: function(path, expectedType, actualType) {
-            if (!path) {
-                return null;
-            }
-            try {
-                const beforeValue = this.getBeforeValue(path);
-                return this.convertValueToType(beforeValue, expectedType, actualType);
-            } catch(e) {
-                console.error('Error getting after value for type mismatch:', e);
-                return null;
-            }
-        },
-        /**
-         * Convert value to expected type
-         * @param {*} value Current value
-         * @param {string} expectedType Expected JSON Schema type
-         * @param {string} actualType Current actual type
-         * @returns {*} Converted value
-         */
-        convertValueToType: function(value, expectedType, actualType) {
-            if (value === null || value === undefined) {
-                // Null to type: return appropriate default
-                switch (expectedType) {
-                    case 'string':
-                        return '';
-                    case 'array':
-                        return [];
-                    case 'object':
-                        return {};
-                    case 'number':
-                    case 'integer':
-                        return 0;
-                    case 'boolean':
-                        return false;
-                    default:
-                        return null;
-                }
-            }
-            
-            // String to Array: wrap in array
-            if (expectedType === 'array' && actualType === 'string') {
-                return [value];
-            }
-            
-            // Array to String: convert array to string
-            if (expectedType === 'string' && actualType === 'array') {
-                if (!Array.isArray(value) || value.length === 0) {
-                    return '';
-                }
-                // If array has one element, use that element (convert to string if needed)
-                if (value.length === 1) {
-                    const first = value[0];
-                    if (typeof first === 'string' || typeof first === 'number' || typeof first === 'boolean') {
-                        return String(first);
-                    }
-                    // If element is object/array, convert to JSON string
-                    return JSON.stringify(first);
-                }
-                // If array has multiple elements, join them (if all are strings/numbers) or use first element
-                const allScalars = value.every(item => 
-                    typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean'
-                );
-                if (allScalars) {
-                    return value.join(', ');
-                }
-                // Otherwise, use first element converted to string
-                const first = value[0];
-                if (typeof first === 'string' || typeof first === 'number' || typeof first === 'boolean') {
-                    return String(first);
-                }
-                return JSON.stringify(first);
-            }
-            
-            // Number/Integer to String
-            if (expectedType === 'string' && (actualType === 'number' || actualType === 'integer')) {
-                return String(value);
-            }
-            
-            // String to Number
-            if (expectedType === 'number' && actualType === 'string') {
-                if (!isNaN(value) && value !== '') {
-                    return parseFloat(value);
-                }
-                return value; // Return as-is if not numeric
-            }
-            
-            // String to Integer
-            if (expectedType === 'integer' && actualType === 'string') {
-                if (!isNaN(value) && value !== '') {
-                    return parseInt(value, 10);
-                }
-                return value; // Return as-is if not numeric
-            }
-            
-            // Boolean to String
-            if (expectedType === 'string' && actualType === 'boolean') {
-                return value ? 'true' : 'false';
-            }
-            
-            // String to Boolean
-            if (expectedType === 'boolean' && actualType === 'string') {
-                const lower = String(value).toLowerCase().trim();
-                if (['true', '1', 'yes', 'on'].includes(lower)) {
-                    return true;
-                } else if (['false', '0', 'no', 'off'].includes(lower)) {
-                    return false;
-                }
-                return Boolean(value); // Fallback
-            }
-            
-            return value; // Return as-is if no conversion available
-        },
-        /**
-         * Format value as JSON string for display
-         * @param {*} value Value to format
-         * @returns {string} Formatted JSON string
-         */
-        formatValueAsJson: function(value) {
-            if (value === null || value === undefined) {
-                return 'null';
-            }
-            try {
-                return JSON.stringify(value, null, 2);
-            } catch(e) {
-                return String(value);
-            }
-        },
-        /**
-         * Fix a single type mismatch issue
-         * @param {string} path JSON Pointer path to the field
-         * @param {string} expectedType Expected JSON Schema type
-         * @param {string} actualType Current actual type
-         */
-        fixTypeMismatch: function(path, expectedType, actualType) {
-            if (!path) {
-                return;
-            }
-            
-            this.processing_fields = true;
-            this.error = null;
-            const vm = this;
-            const metadata = vm.ProjectMetadata;
-            
-            try {
-                // Get value from path
-                const value = vm.getValueByPath(metadata, path);
-                
-                if (value !== null && value !== undefined) {
-                    // Convert to expected type
-                    const converted_value = vm.convertValueToType(value, expectedType, actualType);
-                    
-                    // Update metadata using dot notation path
-                    const dot_path = vm.jsonPointerToDot(path);
-                    _.set(metadata, dot_path, converted_value);
-                    
-                    // Mark form as dirty
-                    vm.markFormDirty();
-                    
-                    // Reload schema validation to reflect changes
-                    vm.loadSchemaValidation();
-                    
-                    console.log(`Successfully fixed type mismatch at ${path} (${actualType} → ${expectedType}). Changes will be saved when you save the project.`);
-                } else {
-                    vm.error = 'Field not found';
-                }
-            } catch(e) {
-                console.error('Error in fixTypeMismatch:', e);
-                vm.error = 'Failed to fix field: ' + e.message;
-            } finally {
-                vm.processing_fields = false;
-            }
-        },
-        /**
-         * Fix all type mismatch issues
-         */
-        fixAllTypeMismatches: function() {
-            if (!this.hasFixableTypeMismatches) {
-                return;
-            }
-            
-            this.processing_fields = true;
-            this.error = null;
-            const vm = this;
-            let fixed_count = 0;
-            const errors = [];
-            
-            try {
-                // Fix all issues
-                vm.fixableTypeMismatchIssues.forEach(function(issue) {
-                    try {
-                        if (issue.path && issue.expected_type && issue.actual_type) {
-                            // Get value from path
-                            const value = vm.getValueByPath(vm.ProjectMetadata, issue.path);
-                            
-                            if (value !== null && value !== undefined) {
-                                // Convert to expected type
-                                const converted_value = vm.convertValueToType(value, issue.expected_type, issue.actual_type);
-                                
-                                // Update metadata using dot notation path
-                                const dot_path = vm.jsonPointerToDot(issue.path);
-                                _.set(vm.ProjectMetadata, dot_path, converted_value);
-                                
-                                fixed_count++;
-                            }
-                        }
-                    } catch(e) {
-                        console.error('Error fixing issue:', issue.path, e);
-                        errors.push({ path: issue.path, error: e.message });
-                    }
-                });
-                
-                // Mark form as dirty
-                vm.markFormDirty();
-                
-                // Reload schema validation to reflect changes
-                vm.loadSchemaValidation();
-                
-                if (errors.length > 0) {
-                    vm.error = `Fixed ${fixed_count} issue(s), but ${errors.length} error(s) occurred.`;
-                } else {
-                    console.log(`Successfully fixed ${fixed_count} type mismatch issue(s). Changes will be saved when you save the project.`);
-                }
-            } catch(e) {
-                console.error('Error in fixAllTypeMismatches:', e);
-                vm.error = 'Failed to fix issues: ' + e.message;
-            } finally {
-                vm.processing_fields = false;
-            }
-        },
-        /**
-         * Fix all array-as-object issues
-         */
-        fixAllArrayAsObject: function() {
-            if (!this.hasArrayAsObjectIssues) {
-                return;
-            }
-            
-            this.processing_fields = true;
-            this.error = null;
-            const vm = this;
-            let fixed_count = 0;
-            const errors = [];
-            
-            try {
-                // Fix all issues
-                vm.arrayAsObjectIssues.forEach(function(issue) {
-                    try {
-                        if (issue.path) {
-                            // Get value from path
-                            const value = vm.getValueByPath(vm.ProjectMetadata, issue.path);
-                            
-                            if (value !== null && value !== undefined) {
-                                // Check if it's an object with numeric keys
-                                if (vm.isObjectWithNumericKeys(value)) {
-                                    // Convert to array
-                                    const converted_value = vm.convertObjectToArray(value);
-                                    
-                                    // Update metadata using dot notation path
-                                    const dot_path = vm.jsonPointerToDot(issue.path);
-                                    _.set(vm.ProjectMetadata, dot_path, converted_value);
-                                    
-                                    fixed_count++;
-                                }
-                            }
-                        }
-                    } catch(e) {
-                        console.error('Error fixing issue:', issue.path, e);
-                        errors.push({ path: issue.path, error: e.message });
-                    }
-                });
-                
-                // Mark form as dirty
-                vm.markFormDirty();
-                
-                // Reload schema validation to reflect changes
-                vm.loadSchemaValidation();
-                
-                if (errors.length > 0) {
-                    vm.error = `Fixed ${fixed_count} issue(s), but ${errors.length} error(s) occurred.`;
-                } else {
-                    console.log(`Successfully fixed ${fixed_count} array-as-object issue(s). Changes will be saved when you save the project.`);
-                }
-            } catch(e) {
-                console.error('Error in fixAllArrayAsObject:', e);
-                vm.error = 'Failed to fix issues: ' + e.message;
-            } finally {
-                vm.processing_fields = false;
-            }
         }
     },
     template: `
-        <div class="validation-report-page mt-5 p-3">
-            <v-card style="background:transparent">
-                <v-card-title>
-                    {{$t("validation_report")}}
-                    <v-spacer></v-spacer>
-                    <v-btn 
-                        color="primary" 
-                        outlined 
-                        @click="refreshReport"
-                        :loading="loading"
-                        :disabled="loading"
-                        small
-                    >
-                        <v-icon left small>mdi-refresh</v-icon>
-                        {{$t("refresh")}}
-                    </v-btn>
-                </v-card-title>
-                
-                <v-card-text>
-                    <!-- Loading State -->
-                    <v-progress-linear 
-                        v-if="loading" 
-                        indeterminate 
-                        color="primary"
-                        class="mb-4"
-                    ></v-progress-linear>
+        <div class="validation-report-page container-fluid pt-5 mt-5">
 
-                    <!-- Error State -->
-                    <v-alert
-                        v-if="error && !loading"
-                        type="error"
-                        dismissible
-                        @input="error = null"
-                        class="mb-4"
-                    >
-                        {{ error }}
-                    </v-alert>
-
-                    <!-- Schema Validation Section -->
-                        <v-card class="mb-4">
-                            <v-card-title class="pb-2">
-                                <v-icon class="mr-2">mdi-file-check</v-icon>
-                                <span>{{$t("schema_validation")}}</span>
-                                <v-chip
-                                    v-if="schema_validation"
-                                    :color="schema_validation.valid ? 'success' : 'error'"
-                                    text-color="white"
-                                    small
-                                    class="ml-3"
-                                >
-                                    <v-icon small left>
-                                        {{schema_validation.valid ? 'mdi-check-circle' : 'mdi-alert-circle'}}
-                                    </v-icon>
-                                    {{schema_validation.valid ? $t("valid") : $t("failed")}}
-                                </v-chip>
-                            </v-card-title>
-                            <v-card-text>
-                                <div v-if="loading_schema && !schema_validation" class="text-center py-4">
-                                    <v-progress-circular indeterminate color="primary"></v-progress-circular>
-                                    <p class="mt-2">{{$t("loading_please_wait")}}</p>
-                                </div>
-
-                                <div v-else-if="schema_validation">
-                                    <!-- Validation Issues -->
-                                    <div v-if="hasSchemaIssues">
-                                        
-                                        <v-simple-table dense>
-                                            <thead>
-                                                <tr>
-                                                    <th style="width: 30%;">{{$t("property")}}</th>
-                                                    <th style="width: 12%;">{{$t("type")}}</th>
-                                                    <th style="width: 58%;">{{$t("message")}}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <template v-for="(issue, index) in schema_validation.issues">
-                                                    <tr 
-                                                        :key="index"
-                                                        :class="{'error-row': issue.type === 'validation_error'}"
-                                                    >
-                                                        <td>
-                                                            <div class="d-flex align-center">
-                                                                <code 
-                                                                    v-if="issue.path || issue.property"
-                                                                    class="text-caption mr-2"
-                                                                    style="cursor: pointer; color: #1976d2; text-decoration: underline;"
-                                                                    @click.stop="navigateToField(issue.path || issue.property)"
-                                                                    :title='$t("click_to_navigate_to_field_in_editor")'
-                                                                >
-                                                                    {{issue.path || issue.property || '-'}}
-                                                                </code>
-                                                                <code 
-                                                                    v-else
-                                                                    class="text-caption mr-2"
-                                                                >
-                                                                    -
-                                                                </code>
-                                                                <v-btn
-                                                                    v-if="issue.path || issue.property"
-                                                                    x-small
-                                                                    text
-                                                                    icon
-                                                                    @click.stop="navigateToField(issue.path || issue.property)"
-                                                                    :title='$t("navigate_to_field")'
-                                                                    class="ml-1"
-                                                                >
-                                                                    <v-icon x-small>mdi-open-in-new</v-icon>
-                                                                </v-btn>
-                                                            </div>
-                                                        </td>
-                                                        <td>
-                                                            <v-chip 
-                                                                x-small 
-                                                                :color="issue.type === 'validation_error' ? 'error' : (issue.type === 'array_as_object' ? 'warning' : 'warning')"
-                                                                text-color="white"
-                                                            >
-                                                                {{issue.type || 'error'}}
-                                                            </v-chip>
-                                                        </td>
-                                                        <td>
-                                                            <div class="text-body-2">{{issue.message}}</div>
-                                                            <div v-if="issue.constraint" class="text-caption text--secondary">
-                                                                {{$t("constraint_colon")}} {{issue.constraint}}
-                                                            </div>
-                                                            <div v-if="issue.expected_type && issue.actual_type" class="text-caption text--secondary mt-1">
-                                                                {{$t("expected")}} {{issue.expected_type}}, {{$t("found")}} {{issue.actual_type}}
-                                                            </div>
-                                                            <div class="mt-2">
-                                                                <v-btn
-                                                                    x-small
-                                                                    text
-                                                                    color="primary"
-                                                                    @click.stop="navigateToHelp(issue.type)"
-                                                                    :title='$t("view_help_for_this_error_type")'
-                                                                >
-                                                                    <v-icon x-small left>mdi-help-circle-outline</v-icon>
-                                                                    {{$t("help")}}
-                                                                </v-btn>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                </template>
-                                            </tbody>
-                                        </v-simple-table>
-                                    </div>
-
-                                    <!-- No Issues -->
-                                    <v-alert
-                                        v-else-if="schema_validation.valid"
-                                        type="success"
-                                        outlined
-                                        icon="mdi-check-circle"
-                                    >
-                                        {{$t("no_validation_issues_found")}}
-                                    </v-alert>
-                                </div>
-
-                                <div v-else-if="!loading" class="text-center py-4 text--secondary">
-                                    {{$t("no_validation_data_available")}}
-                                </div>
-                            </v-card-text>
-                        </v-card>
-
-                        <!-- Template Validation Section -->
-                        <v-card class="mb-4">
-                            <v-card-title class="pb-2">
-                                <v-icon class="mr-2">mdi-form-select</v-icon>
-                                <span>{{$t("template_validation")}}</span>
-                                <v-chip
-                                    v-if="template_validation"
-                                    :color="templateValidationChipColor"
-                                    text-color="white"
-                                    small
-                                    class="ml-3"
-                                >
-                                    <v-icon small left>
-                                        {{templateValidationChipIcon}}
-                                    </v-icon>
-                                    {{templateValidationChipLabel}}
-                                </v-chip>
-                            </v-card-title>
-                            <v-card-text>
-                                <div v-if="loading_template && !template_validation" class="text-center py-4">
-                                    <v-progress-circular indeterminate color="primary"></v-progress-circular>
-                                    <p class="mt-2">{{$t("loading_please_wait")}}</p>
-                                </div>
-
-                                <div v-else-if="template_validation">
-                                    <div
-                                        v-if="templateValidationSourceNote"
-                                        class="text-caption text--secondary mb-3"
-                                    >
-                                        {{templateValidationSourceNote}}
-                                    </div>
-                                    <v-alert
-                                        v-if="templateValidationStatus === 'skipped'"
-                                        type="warning"
-                                        outlined
-                                        icon="mdi-alert"
-                                    >
-                                        {{templateValidationErrorDisplay}}
-                                    </v-alert>
-
-                                    <v-alert
-                                        v-else-if="templateValidationStatus === 'valid' && templateValidationReport.length === 0"
-                                        type="success"
-                                        outlined
-                                        icon="mdi-check-circle"
-                                    >
-                                        {{$t("no_template_validation_issues_found")}}
-                                    </v-alert>
-
-                                    <!-- Complete Validation Report (All Fields) -->
-                                    <div v-else-if="templateValidationReport.length > 0">
-
-                                        <v-simple-table dense>
-                                            <thead>
-                                                <tr>
-                                                    <th style="width: 25%;">{{$t("field")}}</th>
-                                                    <th style="width: 10%;">{{$t("status")}}</th>
-                                                    <th style="width: 20%;">{{$t("rules")}}</th>
-                                                    <th style="width: 25%;">{{$t("value")}}</th>
-                                                    <th style="width: 20%;">{{$t("errors")}}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr 
-                                                    v-for="(item, index) in templateValidationReport" 
-                                                    :key="index"
-                                                    :class="{
-                                                        'error-row': item.status === 'invalid',
-                                                        'success-row': item.status === 'valid'
-                                                    }"
-                                                >
-                                                    <td>
-                                                        <div class="d-flex align-center">
-                                                            <div>
-                                                                <div class="text-body-2 font-weight-medium">{{item.title || item.field || '-'}}</div>
-                                                                <code 
-                                                                    v-if="item.path || item.field"
-                                                                    class="text-caption"
-                                                                    style="cursor: pointer; color: #1976d2; text-decoration: underline;"
-                                                                    @click.stop="navigateToField(item.path || item.field)"
-                                                                    :title="$t("click_to_navigate_to_field_in_editor")"
-                                                                >
-                                                                    {{item.path || item.field || '-'}}
-                                                                </code>
-                                                                <code 
-                                                                    v-else
-                                                                    class="text-caption"
-                                                                >
-                                                                    -
-                                                                </code>
-                                                            </div>
-                                                            <v-btn
-                                                                v-if="item.path || item.field"
-                                                                x-small
-                                                                text
-                                                                icon
-                                                                @click.stop="navigateToField(item.path || item.field)"
-                                                                :title='$t("navigate_to_field")'
-                                                                class="ml-1"
-                                                            >
-                                                                <v-icon x-small>mdi-open-in-new</v-icon>
-                                                            </v-btn>
-                                                        </div>
-                                                    </td>
-                                                    <td>
-                                                        <v-chip 
-                                                            x-small 
-                                                            :color="item.status === 'valid' ? 'success' : 'error'"
-                                                            text-color="white"
-                                                            class="text-uppercase"
-                                                        >
-                                                            {{item.status}}
-                                                        </v-chip>
-                                                    </td>
-                                                    <td>
-                                                        <div class="text-caption">
-                                                            <div v-if="item.rules_applied && item.rules_applied.length > 0">
-                                                                <div v-for="(rule, idx) in item.rules_applied" :key="idx" class="mb-1">
-                                                                    <code>{{rule}}</code>
-                                                                </div>
-                                                            </div>
-                                                            <span v-else class="text--secondary">-</span>
-                                                        </div>
-                                                    </td>
-                                                    <td>
-                                                        <div class="text-caption">
-                                                            <span v-if="item.value !== null && item.value !== undefined">
-                                                                {{typeof item.value === 'object' ? JSON.stringify(item.value).substring(0, 50) + '...' : String(item.value).substring(0, 50)}}
-                                                            </span>
-                                                            <span v-else class="text--secondary">-</span>
-                                                        </div>
-                                                    </td>
-                                                    <td>
-                                                        <div v-if="item.error_count > 0">
-                                                            <div v-for="(error, errIdx) in item.errors" :key="errIdx" class="text-caption error-text mb-1">
-                                                                {{error}}
-                                                            </div>
-                                                        </div>
-                                                        <span v-else class="text--secondary text-caption">-</span>
-                                                    </td>
-                                                </tr>
-                                            </tbody>
-                                        </v-simple-table>
-                                    </div>
-
-                                    <v-alert
-                                        v-else-if="templateValidationStatus === 'failed'"
-                                        type="error"
-                                        outlined
-                                        icon="mdi-alert-circle"
-                                    >
-                                        {{$t("failed")}}
-                                    </v-alert>
-                                </div>
-
-                                <div v-else-if="!loading" class="text-center py-4 text--secondary">
-                                    {{$t("no_template_validation_data_available")}}
-                                </div>
-                            </v-card-text>
-                        </v-card>
-
-                        <!-- Variables Validation Section (only for microdata/survey projects) -->
-                        <v-card v-if="isMicrodataProject" class="mb-4">
-                            <v-card-title class="pb-2">
-                                <v-icon class="mr-2">mdi-code-braces</v-icon>
-                                <span>{{$t("variables_validation")}}</span>
-                                <v-spacer></v-spacer>
-                                <v-chip 
-                                    v-if="variables_validation" 
-                                    x-small 
-                                    :color="variables_validation.valid ? 'success' : 'error'" 
-                                    text-color="white"
-                                >
-                                    {{variables_validation.variables_checked || 0}} {{$t("checked")}}
-                                    <span v-if="variables_validation.variables_with_errors > 0">
-                                        , {{variables_validation.variables_with_errors}} {{$t("with_errors")}}
-                                    </span>
-                                </v-chip>
-                            </v-card-title>
-                            <v-card-text>
-                                <div v-if="loading_variables && !variables_validation" class="text-center py-4">
-                                    <v-progress-circular indeterminate color="primary"></v-progress-circular>
-                                    <p class="mt-2">{{$t("loading_please_wait")}}</p>
-                                </div>
-
-                                <div v-else-if="variables_validation">
-                                    <!-- Status Alert -->
-                                    <v-alert
-                                        v-if="hasVariablesIssues"
-                                        type="error"
-                                        outlined
-                                        icon="mdi-alert-circle"
-                                        class="mb-4"
-                                    >
-                                        Found {{variablesIssuesCount}} validation issue(s) in {{variables_validation.variables_with_errors}} variable(s) out of {{variables_validation.variables_checked}} {{$t("checked")}}.
-                                        <span v-if="hasMoreVariablesErrors" class="font-weight-bold">
-                                            <br>{{$t("showing_first_50_errors")}}
-                                        </span>
-                                    </v-alert>
-
-                                    <v-alert
-                                        v-else-if="variables_validation.valid"
-                                        type="success"
-                                        outlined
-                                        icon="mdi-check-circle"
-                                        class="mb-4"
-                                    >
-                                        {{$t("all_variables_validated_successfully")}}
-                                    </v-alert>
-
-                                    <!-- Validation Issues -->
-                                    <div v-if="hasVariablesIssues">
-                                        <!-- More errors warning -->
-                                        <v-alert
-                                            v-if="hasMoreVariablesErrors"
-                                            type="warning"
-                                            outlined
-                                            dense
-                                            icon="mdi-information"
-                                            class="mb-3"
-                                        >
-                                            {{$t("showing_first_50_errors_warning")}}
-                                        </v-alert>
-                                        
-                                        <v-simple-table dense>
-                                            <thead>
-                                                <tr>
-                                                    <th style="width: 25%;">{{$t("variable")}}</th>
-                                                    <th style="width: 15%;">{{$t("file")}}</th>
-                                                    <th style="width: 12%;">{{$t("type")}}</th>
-                                                    <th style="width: 48%;">{{$t("message")}}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <template v-for="(issue, index) in variablesIssuesDisplay">
-                                                    <tr 
-                                                        :key="index"
-                                                        :class="{'error-row': issue.type === 'validation_error'}"
-                                                    >
-                                                        <td>
-                                                            <code class="text-caption">{{issue.variable_name || $t("unknown")}}</code>
-                                                        </td>
-                                                        <td>
-                                                            <div class="d-flex align-center">
-                                                                <code 
-                                                                    v-if="issue.variable_fid"
-                                                                    class="text-caption mr-1"
-                                                                    style="cursor: pointer; color: #1976d2; text-decoration: underline;"
-                                                                    @click="navigateToDatafile(issue.variable_fid)"
-                                                                    :title="$t("click_to_navigate_to_variables_page")"
-                                                                >
-                                                                    {{issue.variable_fid}}
-                                                                </code>
-                                                                <code v-else class="text-caption">{{$t("unknown")}}</code>
-                                                                <v-btn
-                                                                    v-if="issue.variable_fid"
-                                                                    x-small
-                                                                    text
-                                                                    icon
-                                                                    @click="navigateToDatafile(issue.variable_fid)"
-                                                                    :title='$t("navigate_to_variables_page")'
-                                                                    class="ml-1"
-                                                                >
-                                                                    <v-icon x-small>mdi-open-in-new</v-icon>
-                                                                </v-btn>
-                                                            </div>
-                                                        </td>
-                                                        <td>
-                                                            <v-chip 
-                                                                x-small 
-                                                                :color="issue.type === 'validation_error' ? 'error' : 'warning'"
-                                                                text-color="white"
-                                                            >
-                                                                {{issue.type || 'error'}}
-                                                            </v-chip>
-                                                        </td>
-                                                        <td>
-                                                            <div class="text-body-2">{{issue.message}}</div>
-                                                            <div v-if="issue.constraint" class="text-caption text--secondary mt-1">
-                                                                {{$t("constraint_colon")}} {{issue.constraint}}
-                                                            </div>
-                                                            <div v-if="issue.path" class="text-caption text--secondary mt-1">
-                                                                {{$t("path_colon")}} <code>{{issue.path}}</code>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                </template>
-                                            </tbody>
-                                        </v-simple-table>
-                                    </div>
-
-                                </div>
-
-                                <div v-else-if="!loading_variables" class="text-center py-4 text--secondary">
-                                    {{$t("no_variables_validation_data_available")}}
-                                </div>
-                            </v-card-text>
-                        </v-card>
-
-                        <!-- Schema: metadata keys not defined in JSON schema (excludes additional subtree) -->
-                        <v-card class="mb-4">
-                            <v-card-title class="pb-2">
-                                <v-icon class="mr-2">mdi-alert-circle-outline</v-icon>
-                                <span>{{$t("extra_fields")}}</span>
-                                <v-chip
-                                    v-if="extra_fields && extraFieldsCount > 0"
-                                    small
-                                    class="ml-3"
-                                    color="warning"
-                                    text-color="white"
-                                >
-                                    {{ extraFieldsCount }}
-                                </v-chip>
-                            </v-card-title>
-                            <v-card-text>
-                                <div v-if="loading_extra_fields && !extra_fields" class="text-center py-4">
-                                    <v-progress-circular indeterminate color="primary"></v-progress-circular>
-                                    <p class="mt-2">{{$t("loading_please_wait")}}</p>
-                                </div>
-
-                                <div v-else-if="extra_fields">
-                                    <!-- Info Alert -->
-                                    <v-alert
-                                        type="info"
-                                        class="mb-4"
-                                        outlined
-                                        icon="mdi-information-outline"
-                                    >
-                                        <div>
-                                            <strong>{{$t("fields_not_defined_in_schema")}}</strong>
-                                            <div class="text-caption mt-1">
-                                                {{$t("schema_fields_description")}}
-                                            </div>
-                                        </div>
-                                    </v-alert>
-
-                                    <!-- Extra Fields List -->
-                                    <div v-if="hasExtraFields">
-                                        <div class="d-flex justify-space-between align-center mb-3">
-                                            <h3 class="mb-0">{{$t("extra_fields")}} ({{extraFieldsCount}})</h3>
-                                            <div class="d-flex align-center">
-                                                <v-btn
-                                                    v-if="canManageExtraFields"
-                                                    small
-                                                    outlined
-                                                    color="primary"
-                                                    @click="moveToAdditional"
-                                                    :disabled="selected_extra_fields.length === 0"
-                                                    class="mr-2"
-                                                >
-                                                    <v-icon left small>mdi-folder-move</v-icon>
-                                                    {{$t("move_selected_to_additional")}}
-                                                </v-btn>
-                                                <v-btn
-                                                    v-if="canManageExtraFields"
-                                                    small
-                                                    outlined
-                                                    color="error"
-                                                    @click="confirmRemoveFields"
-                                                    :disabled="selected_extra_fields.length === 0"
-                                                >
-                                                    <v-icon left small>mdi-delete</v-icon>
-                                                    {{$t("remove_selected")}}
-                                                </v-btn>
-                                            </div>
-                                        </div>
-                                        
-                                        <v-simple-table dense>
-                                            <thead>
-                                                <tr>
-                                                    <th v-if="canManageExtraFields" style="width: 5%;">
-                                                        <v-checkbox
-                                                            :input-value="allExtraFieldsSelected"
-                                                            :indeterminate="someExtraFieldsSelected"
-                                                            @click.stop="selectAllExtraFields"
-                                                            hide-details
-                                                            dense
-                                                        ></v-checkbox>
-                                                    </th>
-                                                    <th style="width: 5%;"></th>
-                                                    <th style="width: 32%;">{{$t("path")}}</th>
-                                                    <th style="width: 12%;">{{$t("type")}}</th>
-                                                    <th style="width: 36%;">{{$t("value_preview")}}</th>
-                                                    <th v-if="canManageExtraFields" style="width: 10%;">{{$t("actions")}}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr 
-                                                    v-for="(field, index) in extra_fields.extra_fields" 
-                                                    :key="index"
-                                                >
-                                                    <td v-if="canManageExtraFields">
-                                                        <v-checkbox
-                                                            :value="field.path"
-                                                            v-model="selected_extra_fields"
-                                                            hide-details
-                                                            dense
-                                                            @click.stop
-                                                        ></v-checkbox>
-                                                    </td>
-                                                    <td>
-                                                        <v-btn
-                                                            v-if="field.path"
-                                                            x-small
-                                                            text
-                                                            icon
-                                                            @click="navigateToField(field.path)"
-                                                            :title="$t('navigate_to_field')"
-                                                        >
-                                                            <v-icon x-small>mdi-open-in-new</v-icon>
-                                                        </v-btn>
-                                                    </td>
-                                                    <td>
-                                                        <code class="text-caption">{{field.path || field.field || '-'}}</code>
-                                                    </td>
-                                                    <td>
-                                                        <v-chip 
-                                                            x-small 
-                                                            outlined
-                                                        >
-                                                            {{field.type || $t("unknown_type")}}
-                                                        </v-chip>
-                                                    </td>
-                                                    <td>
-                                                        <div class="text-body-2 text--secondary">
-                                                            {{field.value_preview || '-'}}
-                                                        </div>
-                                                    </td>
-                                                    <td v-if="canManageExtraFields">
-                                                        <v-btn
-                                                            x-small
-                                                            text
-                                                            color="error"
-                                                            icon
-                                                            :title="$t('remove_this_field')"
-                                                            @click.stop="confirmRemoveSingleField(field.path)"
-                                                        >
-                                                            <v-icon x-small>mdi-delete-outline</v-icon>
-                                                        </v-btn>
-                                                    </td>
-                                                </tr>
-                                            </tbody>
-                                        </v-simple-table>
-                                    </div>
-
-                                    <!-- No Extra Fields -->
-                                    <v-alert
-                                        v-else
-                                        type="success"
-                                        outlined
-                                        icon="mdi-check-circle"
-                                    >
-                                        {{$t("no_extra_fields_found")}}
-                                    </v-alert>
-
-                                    <!-- Error State -->
-                                    <v-alert
-                                        v-if="extra_fields.error"
-                                        type="warning"
-                                        outlined
-                                        class="mt-4"
-                                    >
-                                        {{extra_fields.error}}
-                                    </v-alert>
-                                </div>
-
-                                <div v-else-if="!loading_extra_fields" class="text-center py-4 text--secondary">
-                                    {{$t("no_extra_fields_data_available")}}
-                                </div>
-                            </v-card-text>
-                        </v-card>
-
-                        <!-- Confirm Remove Dialog -->
-                        <v-dialog
-                            v-model="show_confirm_remove"
-                            max-width="640"
-                            persistent
-                        >
-                            <v-card>
-                                <v-card-title class="headline">
-                                    {{$t("confirm_remove_fields")}}
-                                </v-card-title>
-                                <v-card-text>
-                                    <p>{{$t("are_you_sure_permanently_remove")}} <strong>{{fields_to_remove.length}}</strong> field(s)?</p>
-                                    <p class="text-caption text--secondary">{{$t("action_cannot_be_undone")}}</p>
-                                    <v-alert
-                                        type="warning"
-                                        outlined
-                                        dense
-                                        class="mt-3"
-                                    >
-                                        {{$t("fields_will_be_removed")}}
-                                        <div
-                                            class="mt-2 pa-2"
-                                            style="max-height: 220px; overflow-y: auto; overflow-x: hidden; border-radius: 4px; background: rgba(0, 0, 0, 0.04);"
-                                        >
-                                            <ul class="mb-0 pl-0" style="list-style: none;">
-                                                <li
-                                                    v-for="(path, idx) in fields_to_remove"
-                                                    :key="idx"
-                                                    class="text-caption py-1"
-                                                    style="word-break: break-word; overflow-wrap: anywhere;"
-                                                >
-                                                    <code
-                                                        class="text-caption"
-                                                        style="display: block; word-break: break-word; overflow-wrap: anywhere; white-space: pre-wrap;"
-                                                    >{{path}}</code>
-                                                </li>
-                                            </ul>
-                                        </div>
-                                    </v-alert>
-                                </v-card-text>
-                                <v-card-actions>
-                                    <v-spacer></v-spacer>
-                                    <v-btn
-                                        text
-                                        @click="cancelRemoveFields"
-                                    >
-                                        {{$t("cancel")}}
-                                    </v-btn>
-                                    <v-btn
-                                        color="error"
-                                        text
-                                        @click="removeFields"
-                                    >
-                                        {{$t("remove")}}
-                                    </v-btn>
-                                </v-card-actions>
-                            </v-card>
-                        </v-dialog>
-                </v-card-text>
+            <v-card class="page-card">
+                <div class="page-card-head">
+                    <h5 class="page-card-title">{{$t("validation_report")}}</h5>
+                    <div class="page-card-actions">
+                        <v-btn class="page-btn" outlined small :loading="isChecking" @click="runValidation">{{$t("refresh")}}</v-btn>
+                    </div>
+                </div>
+                <div class="val-summary">
+                    <button v-for="layer in visibleLayers" :key="layer.id" type="button" class="val-summary-item" @click="goToLayer(layer.id)">
+                        <span class="val-layer-title">{{layer.title}}</span>
+                        <span class="val-status" :class="'is-' + layer.status">
+                            <v-icon v-if="statusIcon(layer)" small>{{statusIcon(layer)}}</v-icon>
+                            {{statusLabel(layer)}}
+                        </span>
+                    </button>
+                </div>
             </v-card>
+
+            <div v-for="layer in visibleLayers" :key="layer.id" :ref="'layer-' + layer.id" :data-layer="layer.id" class="val-report-layer">
+                <v-card class="page-card">
+                    <div class="page-card-head">
+                        <div>
+                            <h6 class="page-card-title">{{layer.title}}</h6>
+                            <div class="page-card-sub">{{layer.source}}</div>
+                        </div>
+                        <div class="page-card-actions">
+                            <div class="val-status" :class="'is-' + layer.status" role="status">
+                                <v-icon v-if="statusIcon(layer)" small>{{statusIcon(layer)}}</v-icon>
+                                {{statusLabel(layer)}}
+                            </div>
+                            <v-btn v-if="layer.status === 'error'" class="page-btn" outlined small @click="runLayer(layer.id)">{{$t("retry")}}</v-btn>
+                        </div>
+                    </div>
+
+                    <div v-if="layer.message" class="val-report-body"><div class="val-note">{{layer.message}}</div></div>
+
+                    <!-- schema and template issues -->
+                    <div v-if="(layer.id === 'schema' || layer.id === 'template') && layer.issues.length" class="val-report-body">
+                        <component
+                            :is="issue.route ? 'button' : 'div'"
+                            v-for="(issue, i) in layer.issues"
+                            :key="i"
+                            :type="issue.route ? 'button' : null"
+                            class="val-issue"
+                            :class="{ 'is-link': issue.route }"
+                            @click="openIssue(issue)"
+                        >
+                            <span class="val-issue-main">
+                                <span v-for="(message, m) in issue.messages" :key="m" class="val-issue-message">{{message}}</span>
+                                <span v-if="issue.expected" class="val-issue-detail">{{issue.expected}}</span>
+                                <span class="val-issue-detail">
+                                    <template v-if="issue.detail !== issue.path">{{issue.detail}} · </template><span class="val-path">{{issue.path}}</span>
+                                </span>
+                            </span>
+                            <v-icon v-if="issue.route" small>mdi-chevron-right</v-icon>
+                        </component>
+                        <div v-if="layer.id === 'schema' && arrayAsObjectPaths.length" class="val-help" role="status">
+                            <template v-if="brokenListPaths.length">
+                                <span>The entries are still there, but {{brokenListPaths.length === 1 ? 'the list' : 'these lists'}} can't be edited properly until repaired. Repairing keeps every entry in the same order.</span>
+                                <v-btn v-if="canEditProject" class="page-btn" outlined small @click="repairLists">{{brokenListPaths.length === 1 ? 'Repair' : 'Repair ' + brokenListPaths.length + ' lists'}}</v-btn>
+                            </template>
+                            <span v-else-if="projectIsDirty">Repaired in your draft. Save the project to make it permanent.</span>
+                            <span v-else>The entries are still there. Reload the page to see the current version of this project.</span>
+                        </div>
+                    </div>
+
+                    <!-- template fields that passed -->
+                    <div v-if="layer.id === 'template' && templatePassedFields.length" class="val-report-body">
+                        <v-btn class="page-btn" outlined small :aria-expanded="show_passed_fields ? 'true' : 'false'" @click="show_passed_fields = !show_passed_fields">
+                            {{show_passed_fields ? 'Hide' : 'Show'}} {{templatePassedFields.length}} passed {{templatePassedFields.length === 1 ? 'field' : 'fields'}}
+                        </v-btn>
+                        <table v-if="show_passed_fields" class="table page-table mt-3">
+                            <thead><tr><th>{{$t("field")}}</th><th>{{$t("rules")}}</th><th>{{$t("value")}}</th></tr></thead>
+                            <tbody>
+                                <tr v-for="(field, i) in templatePassedFields" :key="i">
+                                    <td>
+                                        <a v-if="field.route" class="page-table-link" :href="'#' + field.route">{{field.title}}</a>
+                                        <span v-else>{{field.title}}</span>
+                                        <div class="page-table-sub"><span class="val-path">{{field.path}}</span></div>
+                                    </td>
+                                    <td>{{field.rules}}</td>
+                                    <td class="val-value">{{field.value}}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- variables grouped by file and problem -->
+                    <div v-if="layer.id === 'variables' && layer.issues.length" class="val-report-body">
+                        <div v-for="group in variableGroups" :key="group.key" class="val-group">
+                            <div class="val-group-head">
+                                <span class="val-issue-message">{{group.message}}</span>
+                                <span class="page-group-count">{{group.names.length}}</span>
+                                <a v-if="group.fid" class="page-table-link val-group-file" :href="'#/variables/' + group.fid">{{group.fid}}<template v-if="group.file"> · {{group.file}}</template></a>
+                            </div>
+                            <div class="val-names"><span v-for="(name, i) in group.names" :key="i" class="val-name">{{name}}</span></div>
+                        </div>
+                        <div v-if="layer.limited" class="val-note">First {{layer.issues.length}} issues shown. Fix these and refresh to see the rest.</div>
+                    </div>
+
+                    <!-- extra fields -->
+                    <div v-if="layer.id === 'extra' && (hasExtraFields || notice || error)" class="val-report-body">
+                        <div v-if="error" class="val-error" role="alert">{{error}}</div>
+                        <div v-if="notice" class="val-notice" role="status">{{notice}}</div>
+                        <template v-if="hasExtraFields">
+                            <div class="val-extra-bar">
+                                <div class="val-note">Move them under "additional" to keep them, or remove them.</div>
+                                <div v-if="canManageExtraFields" class="page-card-actions">
+                                    <v-btn class="page-btn" outlined small :disabled="!selected_extra_fields.length" @click="moveToAdditional">{{$t("move_selected_to_additional")}}</v-btn>
+                                    <v-btn class="page-btn page-btn-danger" outlined small :disabled="!selected_extra_fields.length" @click="confirmRemoveFields">{{$t("remove_selected")}}</v-btn>
+                                </div>
+                            </div>
+                            <table class="table page-table fm-table">
+                                <thead>
+                                    <tr>
+                                        <th v-if="canManageExtraFields" class="fm-col-check">
+                                            <v-checkbox :input-value="allExtraFieldsSelected" :indeterminate="someExtraFieldsSelected" hide-details dense aria-label="Select all" @change="selectAllExtraFields"></v-checkbox>
+                                        </th>
+                                        <th>{{$t("field")}}</th>
+                                        <th>{{$t("type")}}</th>
+                                        <th>{{$t("value")}}</th>
+                                        <th v-if="canManageExtraFields"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="field in extraFieldsList" :key="field.path">
+                                        <td v-if="canManageExtraFields" class="fm-col-check">
+                                            <v-checkbox v-model="selected_extra_fields" :value="field.path" hide-details dense :aria-label="'Select ' + field.path"></v-checkbox>
+                                        </td>
+                                        <td>
+                                            <a v-if="field.route" class="page-table-link val-path" :href="'#' + field.route">{{jsonPointerToDot(field.path)}}</a>
+                                            <span v-else class="val-path">{{jsonPointerToDot(field.path)}}</span>
+                                        </td>
+                                        <td>{{field.type}}</td>
+                                        <td class="val-value">{{field.value}}</td>
+                                        <td v-if="canManageExtraFields" class="text-right">
+                                            <v-btn icon small :title="$t('remove_this_field')" :aria-label="$t('remove_this_field') + ' ' + field.path" @click="confirmRemoveSingleField(field.path)">
+                                                <v-icon small>mdi-delete-outline</v-icon>
+                                            </v-btn>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </template>
+                    </div>
+                </v-card>
+            </div>
+
+            <v-dialog v-model="show_confirm_remove" max-width="480">
+                <v-card class="page-card">
+                    <div class="fm-confirm-body">
+                        <div class="fm-confirm-title">
+                            <v-icon class="fm-confirm-icon">mdi-alert-circle-outline</v-icon>
+                            Remove {{fields_to_remove.length}} {{fields_to_remove.length === 1 ? 'field' : 'fields'}}?
+                        </div>
+                        <p class="fm-confirm-message">This changes your draft. Save the project to make it permanent.</p>
+                        <ul class="fm-confirm-list">
+                            <li v-for="path in fields_to_remove" :key="path">{{jsonPointerToDot(path)}}</li>
+                        </ul>
+                    </div>
+                    <div class="fm-confirm-actions">
+                        <v-btn class="page-btn" outlined small @click="cancelRemoveFields">{{$t("cancel")}}</v-btn>
+                        <v-btn class="page-btn fm-btn-danger" color="error" depressed small @click="removeFields">{{$t("remove")}}</v-btn>
+                    </div>
+                </v-card>
+            </v-dialog>
         </div>
     `
 });
-

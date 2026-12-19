@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/Storage_guard.php';
+
 /**
  * Validate and extract microdata files (.dta, .sav, .csv) from ZIP uploads.
  *
@@ -9,20 +11,6 @@
 class Microdata_zip_processor
 {
 	private $allowed_extensions = array('dta', 'sav', 'csv');
-
-	private $max_entries = 100;
-
-	public function __construct()
-	{
-		if (function_exists('get_instance')) {
-			$CI =& get_instance();
-			$CI->config->load('uploads');
-			$configured = $CI->config->item('microdata_zip_max_entries');
-			if (is_numeric($configured) && (int) $configured > 0) {
-				$this->max_entries = (int) $configured;
-			}
-		}
-	}
 
 	/**
 	 * Scan a ZIP without writing files.
@@ -49,6 +37,14 @@ class Microdata_zip_processor
 			return $result;
 		}
 
+		try {
+			$guard = new Storage_guard();
+			$guard->check_zip($zip_path, dirname($zip_path));
+		} catch (Exception $e) {
+			$result['errors'][] = $e->getMessage();
+			return $result;
+		}
+
 		$zip = new ZipArchive();
 		$opened = $zip->open($zip_path);
 		if ($opened !== true) {
@@ -57,12 +53,6 @@ class Microdata_zip_processor
 		}
 
 		$entry_count = $zip->numFiles;
-		if ($entry_count > $this->max_entries) {
-			$zip->close();
-			$result['errors'][] = 'ZIP contains too many entries (maximum ' . $this->max_entries . ').';
-			return $result;
-		}
-
 		$seen_flat_names = array();
 
 		for ($i = 0; $i < $entry_count; $i++) {
@@ -165,11 +155,11 @@ class Microdata_zip_processor
 			return $result;
 		}
 
+		$guard = new Storage_guard();
 		foreach ($files as $file) {
 			$entry_name = $file['name'];
 			$flat_name = $file['flat_name'];
 			$target_path = rtrim($destination, '/\\') . DIRECTORY_SEPARATOR . $flat_name;
-			$max_bytes = isset($file['size']) ? (int) $file['size'] : 0;
 
 			$fp_in = $zip->getStream($entry_name);
 			if ($fp_in === false) {
@@ -184,20 +174,12 @@ class Microdata_zip_processor
 				continue;
 			}
 
-			$bytes_written = $this->stream_copy_with_limit($fp_in, $fp_out, $max_bytes);
-			fclose($fp_in);
-			fclose($fp_out);
-
-			if ($bytes_written === false || $bytes_written <= 0) {
-				$result['errors'][] = "Failed to write file: {$flat_name}";
+			try {
+				$guard->copy_entry($fp_in, $fp_out, $file['size'], $flat_name);
+			} catch (Exception $e) {
+				$result['errors'][] = $e->getMessage();
 				@unlink($target_path);
-				continue;
-			}
-
-			if ($max_bytes > 0 && $bytes_written > $max_bytes) {
-				$result['errors'][] = "File exceeded declared size: {$flat_name}";
-				@unlink($target_path);
-				continue;
+				break;
 			}
 
 			$result['extracted_files'][] = $flat_name;
@@ -307,37 +289,5 @@ class Microdata_zip_processor
 		}
 
 		return false;
-	}
-
-	/**
-	 * @param resource $in
-	 * @param resource $out
-	 * @param int $max_bytes 0 = no limit
-	 * @return int|false
-	 */
-	private function stream_copy_with_limit($in, $out, $max_bytes = 0)
-	{
-		$total = 0;
-		while (!feof($in)) {
-			$chunk = fread($in, 8192);
-			if ($chunk === false) {
-				return false;
-			}
-			if ($chunk === '') {
-				break;
-			}
-
-			$total += strlen($chunk);
-			if ($max_bytes > 0 && $total > $max_bytes) {
-				return false;
-			}
-
-			$written = fwrite($out, $chunk);
-			if ($written === false) {
-				return false;
-			}
-		}
-
-		return $total;
 	}
 }
