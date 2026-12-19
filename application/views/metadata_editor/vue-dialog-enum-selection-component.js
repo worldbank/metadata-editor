@@ -245,21 +245,26 @@ Vue.component('vue-dialog-enum-selection-component', {
     template: `
         <div class="vue-dialog-enum-selection-component">
 
-            <v-dialog v-model="dialog" max-width="700" persistent scrollable content-class="vue-dialog-enum-selection-dialog">
-                <v-card>
-                    <v-card-title class="text-subtitle-1 py-3 grey lighten-4">
-                        {{ useRegistryPicker ? ($t('pick_from_codelist') || 'Pick from codelist') : ($t('pick_from_list') || 'Pick from list') }}
-                    </v-card-title>
-                    <v-card-text class="pt-3 pb-0">
+            <v-dialog v-model="dialog" max-width="720" persistent scrollable content-class="page-dialog vue-dialog-enum-selection-dialog">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">
+                            {{ useRegistryPicker ? ($t('pick_from_codelist') || 'Pick from codelist') : ($t('pick_from_list') || 'Pick from list') }}
+                        </h2>
+                        <v-btn icon small class="page-dialog-close" @click="dialog = false">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <div class="page-dialog-body">
                         <v-text-field
                             v-model="search"
-                            append-icon="mdi-magnify"
-                            :label="$t('search') || 'Search'"
-                            single-line
+                            prepend-inner-icon="mdi-magnify"
+                            :placeholder="$t('search') || 'Search'"
                             dense
                             outlined
                             hide-details
-                            class="mb-3"
+                            clearable
+                            class="page-field mb-3"
                             @input="useRegistryPicker ? onRegistrySearchInput() : null"
                         ></v-text-field>
 
@@ -275,7 +280,7 @@ Vue.component('vue-dialog-enum-selection-component', {
                             :single-select="registrySingleSelect"
                             item-key="__rowKey"
                             show-select
-                            class="elevation-0 enum-selection-registry-table"
+                            class="idsd-data-table elevation-0 enum-selection-registry-table"
                             fixed-header
                             height="320px"
                         ></v-data-table>
@@ -287,7 +292,7 @@ Vue.component('vue-dialog-enum-selection-component', {
                             :items="items"
                             item-key="__rowKey"
                             show-select
-                            class="elevation-1"
+                            class="idsd-data-table elevation-0"
                             hide-default-header
                             hide-default-footer
                             :search="search"
@@ -296,18 +301,17 @@ Vue.component('vue-dialog-enum-selection-component', {
                             height="320px"
                         ></v-data-table>
 
-                        <div v-if="registryLoadError" class="text-caption error--text mt-2">{{ registryLoadError }}</div>
-                    </v-card-text>
+                        <v-alert v-if="registryLoadError" type="error" dense text class="mt-3 mb-0">{{ registryLoadError }}</v-alert>
+                    </div>
 
-                    <v-card-actions class="pa-3">
-                        <v-spacer></v-spacer>
-                        <v-btn text small @click="dialog = false">
+                    <div class="page-dialog-actions">
+                        <v-btn outlined small class="page-btn" @click="dialog = false">
                             {{ $t('cancel') || 'Cancel' }}
                         </v-btn>
-                        <v-btn color="primary" text small @click="addSelection" :disabled="!selected.length">
+                        <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="addSelection" :disabled="!selected.length">
                             {{ $t('apply') || 'Apply' }}
                         </v-btn>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
 

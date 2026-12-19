@@ -153,43 +153,57 @@ Vue.component('dialog-datafiles-sum-stats-options', {
     },
     template: `
         <div class="vue-dialog-datafiles-sum-stats-options-component">
-            <v-dialog v-model="dialog" width="480" persistent @input="function(v){ if(!v) resetState(); }">
-                <v-card>
-                    <v-card-title class="text-h6 grey lighten-2">
-                        {{ $t('summary_stats_options') }}
-                    </v-card-title>
-                    <v-card-text class="pt-4">
+            <v-dialog v-model="dialog" max-width="500" persistent scrollable content-class="page-dialog" @input="function(v){ if(!v) resetState(); }">
+                <v-card class="page-card">
+                    <div class="page-dialog-head">
+                        <h2 class="page-dialog-title">{{ $t('summary_stats_options') }}</h2>
+                        <v-btn v-if="state !== 'running'" icon small class="page-dialog-close" @click="state === 'done' ? closeAndClear() : closeDialog()">
+                            <v-icon small>mdi-close</v-icon>
+                        </v-btn>
+                    </div>
+                    <div class="page-dialog-body">
 
                         <!-- Config: interval type + stat options -->
                         <template v-if="state === 'config'">
-                            <div class="text-caption text--secondary mb-3">{{ $t('summary_stats_options_help') }}</div>
+                            <div class="page-card-sub mb-3" style="margin-top: 0;">{{ $t('summary_stats_options_help') }}</div>
 
-                            <div class="mb-3">
-                                <label class="text-body-2 font-weight-medium d-block mb-2">{{ $t('files') }} ({{ selectedFiles.length }})</label>
-                                <ul class="text-caption pl-3 mb-0" style="max-height: 100px; overflow-y: auto;">
-                                    <li v-for="f in selectedFiles" :key="f.file_id">{{ f.file_name || f.file_id }}</li>
-                                </ul>
+                            <div class="pissues-field-group">
+                                <label class="pissues-field-label">{{ $t('files') }} ({{ selectedFiles.length }})</label>
+                                <div class="geo-import-meta" style="max-height: 100px; overflow-y: auto;">
+                                    <ul class="text-caption pl-4 mb-0">
+                                        <li v-for="f in selectedFiles" :key="f.file_id">{{ f.file_name || f.file_id }}</li>
+                                    </ul>
+                                </div>
                             </div>
 
-                            <v-divider class="mb-3"></v-divider>
+                            <div class="pissues-field-group pt-3" style="border-top: 1px solid #eef0f5;">
+                                <label class="pissues-field-label">{{ $t('apply_to_interval_type') }}</label>
+                                <v-radio-group v-model="interval_type" row hide-details class="er-gen-check mt-1">
+                                    <v-radio :label="$t('discrete')" value="discrete" color="primary"></v-radio>
+                                    <v-radio :label="$t('contin')" value="contin" color="primary"></v-radio>
+                                </v-radio-group>
+                            </div>
 
-                            <div class="text-caption text--secondary mb-2">{{ $t('apply_to_interval_type') }}</div>
-                            <v-radio-group v-model="interval_type" hide-details class="mt-0 mb-3">
-                                <v-radio :label="$t('discrete')" value="discrete"></v-radio>
-                                <v-radio :label="$t('contin')" value="contin"></v-radio>
-                            </v-radio-group>
-
-                            <div class="text-caption text--secondary mb-2">{{ $t('summary_stats') }}</div>
-                            <div class="v-checkbox-rm-styles">
-                                <div v-for="key in optionKeys" :key="key" class="mb-1">
-                                    <v-checkbox v-model="sum_stats_options[key]" :label="optionLabels[key]" hide-details dense></v-checkbox>
+                            <div class="pissues-field-group mb-0">
+                                <label class="pissues-field-label">{{ $t('summary_stats') }}</label>
+                                <div class="v-checkbox-rm-styles" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px;">
+                                    <v-checkbox
+                                        v-for="key in optionKeys"
+                                        :key="key"
+                                        v-model="sum_stats_options[key]"
+                                        :label="optionLabels[key]"
+                                        color="primary"
+                                        hide-details
+                                        dense
+                                        class="er-gen-check mt-0 pt-0"
+                                    ></v-checkbox>
                                 </div>
                             </div>
                         </template>
 
                         <!-- Running: progress -->
                         <template v-if="state === 'running'">
-                            <div class="mb-3">
+                            <div class="geo-import-meta">
                                 <div class="text-body-2 mb-2">{{ $t('processing_please_wait') }}</div>
                                 <v-progress-linear
                                     :value="results.length > 0 ? (doneCount / results.length) * 100 : 0"
@@ -203,14 +217,14 @@ Vue.component('dialog-datafiles-sum-stats-options', {
 
                         <!-- Done: per-file results -->
                         <template v-if="state === 'done'">
-                            <div class="text-body-2 mb-3">
-                                <span v-if="successCount > 0" class="success--text">{{ totalUpdated }} {{ $t('variables') }} ({{ successCount }} {{ $t('files') }})</span>
-                                <span v-if="failedCount > 0" class="error--text ml-2">{{ failedCount }} {{ $t('failed') }}</span>
+                            <div class="d-flex align-center flex-wrap mb-3" style="gap: 8px;">
+                                <span v-if="successCount > 0" class="templates-badge is-default">{{ totalUpdated }} {{ $t('variables') }} ({{ successCount }} {{ $t('files') }})</span>
+                                <span v-if="failedCount > 0" class="templates-badge is-error">{{ failedCount }} {{ $t('failed') }}</span>
                             </div>
-                            <div style="max-height: 220px; overflow-y: auto;">
-                                <div v-for="(r, idx) in results" :key="idx" class="d-flex align-center py-1">
+                            <div class="dfi-report-item" style="max-height: 220px; overflow-y: auto;">
+                                <div v-for="(r, idx) in results" :key="idx" class="d-flex align-center px-3 py-2" :style="idx > 0 ? 'border-top: 1px solid #eef0f5;' : ''">
                                     <v-icon small :color="r.status === 'done' ? 'success' : 'error'" class="mr-2">
-                                        {{ r.status === 'done' ? 'mdi-check-circle' : 'mdi-alert-circle' }}
+                                        {{ r.status === 'done' ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline' }}
                                     </v-icon>
                                     <span class="text-body-2 flex-grow-1">{{ r.file_name || r.file_id }}</span>
                                     <span v-if="r.status === 'done'" class="text-caption text--secondary">{{ r.updated }} {{ $t('variables') }}</span>
@@ -219,23 +233,21 @@ Vue.component('dialog-datafiles-sum-stats-options', {
                             </div>
                         </template>
 
-                    </v-card-text>
-                    <v-divider></v-divider>
-                    <v-card-actions class="px-4 pb-4 pt-3">
-                        <v-spacer></v-spacer>
+                    </div>
+                    <div class="page-dialog-actions">
                         <template v-if="state === 'config'">
-                            <v-btn text small @click="closeDialog">{{ $t('close') }}</v-btn>
-                            <v-btn color="primary" small :disabled="selectedFiles.length === 0" @click="startApply">
+                            <v-btn outlined small class="page-btn" @click="closeDialog">{{ $t('close') }}</v-btn>
+                            <v-btn color="primary" small depressed class="page-btn page-btn-primary" :disabled="selectedFiles.length === 0" @click="startApply">
                                 {{ $t('apply') }}
                             </v-btn>
                         </template>
                         <template v-if="state === 'running'">
-                            <v-btn color="grey" text small disabled>{{ $t('close') }}</v-btn>
+                            <v-btn outlined small class="page-btn" disabled>{{ $t('close') }}</v-btn>
                         </template>
                         <template v-if="state === 'done'">
-                            <v-btn color="primary" text small @click="closeAndClear">{{ $t('close') }}</v-btn>
+                            <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="closeAndClear">{{ $t('close') }}</v-btn>
                         </template>
-                    </v-card-actions>
+                    </div>
                 </v-card>
             </v-dialog>
         </div>
