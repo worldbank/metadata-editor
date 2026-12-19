@@ -5270,6 +5270,34 @@ body.has-global-sidebar .wrapper > .v-application .v-application--wrap {
 }
 
 /* ------------------------------------------------------------------
+   Vuetify typed alerts (type="warning"|success|error|info) force
+   theme--dark so solid backgrounds get light text. The text/outlined
+   variants clear that background, and this CSS build has no *-text
+   color utilities — so the message becomes white-on-white. Keep the
+   tint from :before (currentColor) by restoring readable colors.
+   ------------------------------------------------------------------ */
+.theme--light .v-alert.v-alert--text.theme--dark.success--text,
+.theme--light .v-alert.v-alert--outlined.theme--dark.success--text {
+    color: #2e7d32 !important;
+}
+.theme--light .v-alert.v-alert--text.theme--dark.info--text,
+.theme--light .v-alert.v-alert--outlined.theme--dark.info--text {
+    color: #1565c0 !important;
+}
+.theme--light .v-alert.v-alert--text.theme--dark.warning--text,
+.theme--light .v-alert.v-alert--outlined.theme--dark.warning--text {
+    color: #e65100 !important;
+}
+.theme--light .v-alert.v-alert--text.theme--dark.error--text,
+.theme--light .v-alert.v-alert--outlined.theme--dark.error--text {
+    color: #c62828 !important;
+}
+.theme--light .v-alert.v-alert--text.theme--dark .v-icon,
+.theme--light .v-alert.v-alert--outlined.theme--dark .v-icon {
+    color: inherit !important;
+}
+
+/* ------------------------------------------------------------------
    Form dialogs: header with close, body, notes, footer actions
    (v-dialog content-class="page-dialog", v-card class="page-card")
    ------------------------------------------------------------------ */

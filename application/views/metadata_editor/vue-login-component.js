@@ -81,7 +81,7 @@ Vue.component('v-login', {
                     </div>
                     <template v-if="is_logged_in">
                         <div class="page-dialog-body">
-                            <v-alert type="success" dense text class="mb-0">{{$t('you_are_logged_in')}}</v-alert>
+                            <div class="page-dialog-note is-success">{{$t('you_are_logged_in')}}</div>
                         </div>
                         <div class="page-dialog-actions">
                             <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="closeDialog">{{$t("close")}}</v-btn>
@@ -89,8 +89,8 @@ Vue.component('v-login', {
                     </template>
                     <template v-else>
                         <div class="page-dialog-body">
-                            <v-alert type="warning" dense text class="mb-0">{{$t('session_expired_warning')}}</v-alert>
-                            <v-alert v-if="login_error.data" type="error" dense text class="mt-3 mb-0">{{login_error.data.message}}</v-alert>
+                            <div class="page-dialog-note is-warning">{{$t('session_expired_warning')}}</div>
+                            <div v-if="login_error.data" class="page-dialog-note is-error">{{login_error.data.message}}</div>
                         </div>
                         <div class="page-dialog-actions">
                             <v-btn outlined small class="page-btn" @click="$emit('input', false)">{{$t('cancel') || 'Cancel'}}</v-btn>
