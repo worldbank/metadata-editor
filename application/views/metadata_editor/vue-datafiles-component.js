@@ -1143,9 +1143,9 @@ Vue.component('datafiles', {
                             class="my-2"
                             ></v-progress-linear>
 
-                        <div class="alert alert-success" v-if="dialog.message_success" type="success">
+                        <v-alert v-if="dialog.message_success" type="success" dense text class="mb-0">
                             {{dialog.message_success}}
-                        </div>
+                        </v-alert>
 
                         <div v-html="dialog.message_success_html" v-if="dialog.message_success_html"></div>
 
@@ -1155,9 +1155,9 @@ Vue.component('datafiles', {
                             </div>
                         </div>
 
-                        <div class="alert alert-danger" v-if="dialog.message_error" type="error">
+                        <v-alert v-if="dialog.message_error" type="error" dense text class="mb-0">
                             {{dialog.message_error}}
-                        </div>
+                        </v-alert>
 
                         <!-- end card text -->
                     </div>
@@ -1203,7 +1203,7 @@ Vue.component('datafiles', {
                             <span class="ml-3">{{$t("loading")}}...</span>
                         </div>
                         <template v-else>
-                            <div v-if="dialog_unmatched.error" class="alert alert-danger">{{dialog_unmatched.error}}</div>
+                            <v-alert v-if="dialog_unmatched.error" type="error" dense text class="mb-3">{{dialog_unmatched.error}}</v-alert>
                             <p v-if="!dialog_unmatched.done" class="text-body-2">{{$t("remove_unmatched_variables_help")}}</p>
 
                             <!-- Summary -->
@@ -1221,12 +1221,12 @@ Vue.component('datafiles', {
                             </v-alert>
 
                             <!-- Failed files -->
-                            <div v-if="unmatchedFailedRows.length" class="alert alert-danger py-2">
+                            <v-alert v-if="unmatchedFailedRows.length" type="error" dense text class="mb-3">
                                 <div class="font-weight-medium mb-1">{{$t("unmatched_failed_files", {count: unmatchedFailedRows.length})}}</div>
                                 <div v-for="r in unmatchedFailedRows" :key="'unf-' + r.file_id" class="text-body-2">
                                     {{r.file_id}} — {{unmatchedFileName(r.file_id)}}: {{r.message}}
                                 </div>
-                            </div>
+                            </v-alert>
 
                             <!-- Filter (many files only) -->
                             <div v-if="unmatchedShowTools" class="d-flex align-center flex-wrap mb-2">
@@ -1342,12 +1342,12 @@ Vue.component('datafiles', {
                             prepend-inner-icon="mdi-paperclip"
                             show-size
                         ></v-file-input>
-                        <div class="alert alert-success mt-3" v-if="dialog_import_variable_documentation.message_success">
+                        <v-alert v-if="dialog_import_variable_documentation.message_success" type="success" dense text class="mt-3 mb-0">
                             {{dialog_import_variable_documentation.message_success}}
-                        </div>
-                        <div class="alert alert-danger mt-3" v-if="dialog_import_variable_documentation.message_error">
+                        </v-alert>
+                        <v-alert v-if="dialog_import_variable_documentation.message_error" type="error" dense text class="mt-3 mb-0">
                             {{dialog_import_variable_documentation.message_error}}
-                        </div>
+                        </v-alert>
                     </v-card-text>
                     <v-card-actions>
                         <v-spacer></v-spacer>
@@ -1381,12 +1381,12 @@ Vue.component('datafiles', {
                             prepend-inner-icon="mdi-paperclip"
                             show-size
                         ></v-file-input>
-                        <div class="alert alert-success mt-3" v-if="dialog_import_metadata.message_success">
+                        <v-alert v-if="dialog_import_metadata.message_success" type="success" dense text class="mt-3 mb-0">
                             {{dialog_import_metadata.message_success}}
-                        </div>
-                        <div class="alert alert-danger mt-3" v-if="dialog_import_metadata.message_error">
+                        </v-alert>
+                        <v-alert v-if="dialog_import_metadata.message_error" type="error" dense text class="mt-3 mb-0">
                             {{dialog_import_metadata.message_error}}
-                        </div>
+                        </v-alert>
                     </v-card-text>
                     <v-card-actions>
                         <v-spacer></v-spacer>

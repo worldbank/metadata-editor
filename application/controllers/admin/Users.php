@@ -885,11 +885,8 @@ class Users extends MY_Controller {
 			return;
 		}
 		
-		// For non-AJAX requests, render full page (fallback)
-		$content = $this->load->view('users/bulk_assign_roles_page', $data, true);
-		$this->template->write('content', $content, true);
-		$this->template->write('title', 'Bulk Assign Roles', true);
-		$this->template->render();
+		// For non-AJAX requests, redirect to users list
+		redirect('admin/users');
 	}
 	
 	/**
@@ -1003,11 +1000,8 @@ class Users extends MY_Controller {
 			return;
 		}
 		
-		// For non-AJAX requests, render full page (fallback)
-		$content = $this->load->view('users/bulk_remove_roles_page', $data, true);
-		$this->template->write('content', $content, true);
-		$this->template->write('title', 'Bulk Remove Roles', true);
-		$this->template->render();
+		// For non-AJAX requests, redirect to users list
+		redirect('admin/users');
 	}
 	
 	/**

@@ -521,16 +521,9 @@ Vue.component('variable-edit', {
                             <div class="variable-stats-title">{{$t('frequencies')}}</div>
                             
                             <!-- Show message if exceeds max categories (hide table) -->
-                            <div v-if="exceedsMaxCategories" class="alert alert-warning mt-3 mb-3">
-                                <div class="row no-gutters align-items-center">
-                                    <div class="col-auto pr-3">
-                                        <v-icon x-large aria-hidden="false" class="var-icon" style="color:orange">mdi-alert</v-icon>
-                                    </div>
-                                    <div class="col">
-                                        <span style="font-size:1.2em;">{{$t('too_many_categories_frequencies_message')}}</span>
-                                    </div>
-                                </div>
-                            </div>
+                            <v-alert v-if="exceedsMaxCategories" type="warning" dense text class="mt-3 mb-3">
+                                {{$t('too_many_categories_frequencies_message')}}
+                            </v-alert>
                             
                             <!-- Show table only if 500 or fewer categories -->
                             <table v-else class="table table-sm variable-frequencies variable-freq-table">

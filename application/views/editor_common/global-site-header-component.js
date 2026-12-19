@@ -9,6 +9,10 @@ Vue.component('vue-global-site-header', {
             recentNotifications: [],
             notificationsLoading: false,
             notificationPollTimer: null,
+            searchQuery: '',
+            searchFocused: false,
+            accountMenuOpen: false,
+            langMenuExpanded: false,
             // only on pages with the main menu (global-sidebar-component.js)
             sidebar: typeof GlobalSidebar !== 'undefined' ? GlobalSidebar : null
         }  
@@ -16,12 +20,50 @@ Vue.component('vue-global-site-header', {
     mounted() {
         this.loadLanguages();
         this.startNotificationPolling();
+        this.syncSearchFromUrl();
+        document.addEventListener('keydown', this.onGlobalKeydown);
     },
     beforeDestroy() {
         this.stopNotificationPolling();
+        document.removeEventListener('keydown', this.onGlobalKeydown);
     },
     methods: {
+        label: function(key, fallback) {
+            var text = this.$t(key);
+            return text && text !== key ? text : fallback;
+        },
+        syncSearchFromUrl: function() {
+            try {
+                var params = new URLSearchParams(window.location.search);
+                var kw = params.get('keywords');
+                if (kw) {
+                    this.searchQuery = kw;
+                }
+            } catch (e) {}
+        },
+        onGlobalKeydown: function(e) {
+            if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+                var input = this.$refs.headerSearchInput;
+                if (input) {
+                    e.preventDefault();
+                    input.focus();
+                    input.select();
+                }
+            }
+        },
+        submitSearch: function() {
+            var q = (this.searchQuery || '').trim();
+            var base = (CI.site_url || '').replace(/\/$/, '') + '/editor';
+            window.location.href = q ? (base + '?keywords=' + encodeURIComponent(q)) : base;
+        },
+        clearSearch: function() {
+            this.searchQuery = '';
+            if (this.$refs.headerSearchInput) {
+                this.$refs.headerSearchInput.focus();
+            }
+        },
         pageLink: function(page) {
+            this.accountMenuOpen = false;
             window.location.href = CI.site_url + '/' + page;
         },
         notificationsApi: function() {
@@ -171,20 +213,44 @@ Vue.component('vue-global-site-header', {
             }
             return CI.user_info.can_access_admin_dashboard === true;
         },
-        canViewPublishQueue(){
-            if (!CI || !CI.user_info) {
-                return false;
-            }
-            if (CI.user_info.is_admin === true) {
-                return true;
-            }
-            return CI.user_info.can_view_publish_queue === true;
-        },
         isLoggedIn(){
             if (!CI || !CI.user_info) {
                 return false;
             }
             return CI.user_info.is_logged_in === true || !!CI.user_info.username;
+        },
+        userDisplayName(){
+            if (!CI || !CI.user_info) {
+                return '';
+            }
+            return CI.user_info.username || '';
+        },
+        userInitials(){
+            var name = (this.userDisplayName || '').trim();
+            if (!name) {
+                return '?';
+            }
+            var parts = name.split(/[\s._-]+/).filter(Boolean);
+            if (parts.length >= 2) {
+                return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+            }
+            return name.slice(0, 2).toUpperCase();
+        },
+        userRoleLabel(){
+            if (!CI || !CI.user_info) {
+                return '';
+            }
+            if (CI.user_info.is_admin === true) {
+                return this.label('administrator', 'Administrator');
+            }
+            if (CI.user_info.can_access_admin_dashboard === true) {
+                return this.label('site_administration', 'Site administration');
+            }
+            return '';
+        },
+        searchShortcutLabel(){
+            var isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+            return isMac ? '⌘K' : 'Ctrl K';
         }
 
     },
@@ -208,147 +274,201 @@ Vue.component('vue-global-site-header', {
                         <span>Metadata Editor</span>
                     </a>
                 </v-toolbar-title>
-                <v-spacer></v-spacer>
-                
-                <v-btn text @click="pageLink('about')">{{$t('About')}}</v-btn>
 
-                <v-menu offset-y style="z-index: 2000;" >
-                    <template v-slot:activator="{ on, attrs }">
-                        <v-btn
-                        text
-                        dark
-                        v-bind="attrs"
-                        v-on="on"
-                        >
-                        <v-icon>mdi mdi-translate</v-icon> {{current_language.title}}
-                        </v-btn>
-                    </template>
-                    <v-list>
-                        <v-list-item v-for="lang in languages" :key="lang.code">
-                            <v-list-item-title>
-                                <v-btn text @click="switchLanguage(lang.name)" >                                    
-                                    {{lang.display}}
-                                </v-btn>
-                            </v-list-item-title>
-                        </v-list-item>
-                    </v-list>
-                </v-menu>
-
-                <v-menu
-                    v-if="isLoggedIn"
-                    offset-y
-                    :close-on-content-click="true"
-                    style="z-index: 2000;"
-                    min-width="360"
-                    max-width="420"
-                    @input="onNotificationsMenu"
-                >
-                    <template v-slot:activator="{ on, attrs }">
-                        <v-btn
-                            text
-                            dark
-                            v-bind="attrs"
-                            v-on="on"
-                            :title="$t('notifications') || 'Notifications'"
-                        >
-                            <v-badge
-                                :value="unreadCount > 0"
-                                color="error"
-                                dot
-                                overlap
-                                class="header-notification-badge"
-                            >
-                                <v-icon>mdi-bell</v-icon>
-                            </v-badge>
-                        </v-btn>
-                    </template>
-                    <v-list two-line dense>
-                        <v-subheader>{{ $t('notifications') || 'Notifications' }}</v-subheader>
-                        <v-list-item v-if="notificationsLoading && recentNotifications.length === 0">
-                            <v-list-item-title class="grey--text">{{ $t('loading') || 'Loading...' }}</v-list-item-title>
-                        </v-list-item>
-                        <div v-else-if="recentNotifications.length === 0" class="header-notification-empty">
-                            {{ $t('notifications_empty_unread') || 'No unread notifications.' }}
-                        </div>
-                        <v-list-item
-                            v-for="item in recentNotifications"
-                            :key="item.id"
-                            @click="openHeaderNotification(item)"
-                        >
-                            <v-list-item-icon class="header-notification-item-icon">
-                                <v-icon>mdi-bell-outline</v-icon>
-                            </v-list-item-icon>
-                            <v-list-item-content>
-                                <v-list-item-title>{{ item.subject || item.title }}</v-list-item-title>
-                                <v-list-item-subtitle>{{ item.title }}</v-list-item-subtitle>
-                            </v-list-item-content>
-                            <v-list-item-action v-if="item.created">
-                                <v-list-item-action-text>{{ formatNotificationTime(item.created) }}</v-list-item-action-text>
-                            </v-list-item-action>
-                        </v-list-item>
-                        <v-list-item class="header-notification-view-all">
-                            <v-btn small text color="primary" @click.stop="pageLink('notifications')">
-                                {{ $t('view_all_notifications') || 'View all' }}
-                            </v-btn>
-                        </v-list-item>
-                    </v-list>
-                </v-menu>
-
-                <!-- pages with the main menu have these links there -->
-                <v-menu v-if="!sidebar" offset-y style="z-index: 2000;" >
-                    <template v-slot:activator="{ on, attrs }">
-                        <v-btn
-                        text
-                        dark
-                        v-bind="attrs"
-                        v-on="on"
-                        >
-                        <v-icon>mdi-cog</v-icon>
-                        </v-btn>
-                    </template>
-                    <v-list>
-                        <v-list-item>
-                            <v-list-item-title><v-btn text @click="pageLink('settings/catalogs')">{{$t('catalog_connections')}}</v-btn></v-list-item-title>
-                        </v-list-item>
-                        <v-list-item>
-                            <v-list-item-title><v-btn text @click="pageLink('jobs')">{{$t('my_jobs')}}</v-btn></v-list-item-title>
-                        </v-list-item>
-                        <v-list-item v-if="canViewPublishQueue">
-                            <v-list-item-title><v-btn text @click="pageLink('publish-queue')">{{$t('publishing_queue')}}</v-btn></v-list-item-title>
-                        </v-list-item>
-                    </v-list>
-                </v-menu>
-                
-                <v-menu offset-y style="z-index: 2000;" >
-                <template v-slot:activator="{ on, attrs }">
-                    <v-btn
-                     text
-                    dark
-                    v-bind="attrs"
-                    v-on="on"
+                <form v-if="isLoggedIn" class="header-search" :class="{ 'is-focused': searchFocused }" @submit.prevent="submitSearch" role="search">
+                    <v-icon small class="header-search-icon">mdi-magnify</v-icon>
+                    <input
+                        ref="headerSearchInput"
+                        v-model="searchQuery"
+                        type="text"
+                        dir="auto"
+                        class="header-search-input"
+                        :placeholder="label('search_projects', 'Search projects…')"
+                        :aria-label="label('search_projects', 'Search projects')"
+                        @focus="searchFocused = true"
+                        @blur="searchFocused = false"
+                        @keydown.esc="$event.target.blur()"
                     >
-                    <v-icon>mdi-account-circle</v-icon> {{CI.user_info.username}}
+                    <button v-if="searchQuery" type="button" class="header-search-clear" :aria-label="label('clear', 'Clear')" @click="clearSearch">
+                        <v-icon x-small>mdi-close</v-icon>
+                    </button>
+                    <kbd v-else-if="!searchFocused" class="header-search-kbd">{{ searchShortcutLabel }}</kbd>
+                </form>
+                <v-spacer v-else></v-spacer>
+
+                <div class="header-actions">
+                    <v-btn
+                        icon
+                        dark
+                        class="header-icon-btn"
+                        :title="label('help', 'Help & About')"
+                        :aria-label="label('help', 'Help & About')"
+                        @click="pageLink('about')"
+                    >
+                        <v-icon size="20">mdi-help-circle-outline</v-icon>
                     </v-btn>
-                </template>
-                    <v-list>
-                    <v-list-item>
-                        <v-list-item-title><v-btn text @click="pageLink('notifications')">{{$t('notifications') || 'Notifications'}}</v-btn></v-list-item-title>
-                    </v-list-item>
-                    <v-list-item>
-                        <v-list-item-title><v-btn @click="pageLink('auth/profile')" text>{{$t('profile')}}</v-btn></v-list-item-title>
-                    </v-list-item>
-                    <v-list-item>
-                        <v-list-item-title><v-btn text @click="pageLink('auth/change_password')" >{{$t('password')}}</v-btn></v-list-item-title>
-                    </v-list-item>
-                    <v-list-item v-if="canAccessSiteAdmin">
-                        <v-list-item-title><v-btn text @click="pageLink('admin')">{{$t('site_administration')}}</v-btn></v-list-item-title>
-                    </v-list-item>
-                    <v-list-item>
-                        <v-list-item-title><v-btn text @click="pageLink('auth/logout')" >{{$t('logout')}}</v-btn></v-list-item-title>
-                    </v-list-item>
-                </v-list>
-                </v-menu>
-                
+
+                    <v-menu v-if="!isLoggedIn && languages.length" offset-y style="z-index: 2000;">
+                        <template v-slot:activator="{ on, attrs }">
+                            <v-btn text small dark v-bind="attrs" v-on="on">
+                                <v-icon small left>mdi-translate</v-icon>{{current_language.title}}
+                            </v-btn>
+                        </template>
+                        <v-list dense>
+                            <v-list-item v-for="lang in languages" :key="lang.code" @click="switchLanguage(lang.name)">
+                                <v-list-item-title>{{lang.display}}</v-list-item-title>
+                            </v-list-item>
+                        </v-list>
+                    </v-menu>
+
+                    <v-menu
+                        v-if="isLoggedIn"
+                        offset-y
+                        left
+                        :close-on-content-click="true"
+                        style="z-index: 2000;"
+                        min-width="360"
+                        max-width="420"
+                        @input="onNotificationsMenu"
+                    >
+                        <template v-slot:activator="{ on, attrs }">
+                            <v-btn
+                                icon
+                                dark
+                                class="header-icon-btn"
+                                v-bind="attrs"
+                                v-on="on"
+                                :title="label('notifications', 'Notifications')"
+                                :aria-label="label('notifications', 'Notifications')"
+                            >
+                                <v-badge
+                                    :value="unreadCount > 0"
+                                    :content="unreadCount > 99 ? '99+' : unreadCount"
+                                    color="error"
+                                    overlap
+                                    class="header-notification-badge"
+                                >
+                                    <v-icon size="20">mdi-bell-outline</v-icon>
+                                </v-badge>
+                            </v-btn>
+                        </template>
+                        <v-list two-line dense>
+                            <v-subheader>{{ label('notifications', 'Notifications') }}</v-subheader>
+                            <v-list-item v-if="notificationsLoading && recentNotifications.length === 0">
+                                <v-list-item-title class="grey--text">{{ label('loading', 'Loading...') }}</v-list-item-title>
+                            </v-list-item>
+                            <div v-else-if="recentNotifications.length === 0" class="header-notification-empty">
+                                {{ label('notifications_empty_unread', 'No unread notifications.') }}
+                            </div>
+                            <v-list-item
+                                v-for="item in recentNotifications"
+                                :key="item.id"
+                                @click="openHeaderNotification(item)"
+                            >
+                                <v-list-item-icon class="header-notification-item-icon">
+                                    <v-icon>mdi-bell-outline</v-icon>
+                                </v-list-item-icon>
+                                <v-list-item-content>
+                                    <v-list-item-title>{{ item.subject || item.title }}</v-list-item-title>
+                                    <v-list-item-subtitle>{{ item.title }}</v-list-item-subtitle>
+                                </v-list-item-content>
+                                <v-list-item-action v-if="item.created">
+                                    <v-list-item-action-text>{{ formatNotificationTime(item.created) }}</v-list-item-action-text>
+                                </v-list-item-action>
+                            </v-list-item>
+                            <v-list-item class="header-notification-view-all">
+                                <v-btn small text color="primary" @click.stop="pageLink('notifications')">
+                                    {{ label('view_all_notifications', 'View all') }}
+                                </v-btn>
+                            </v-list-item>
+                        </v-list>
+                    </v-menu>
+
+                    <v-menu
+                        v-if="isLoggedIn"
+                        v-model="accountMenuOpen"
+                        offset-y
+                        left
+                        :close-on-content-click="false"
+                        min-width="260"
+                        max-width="290"
+                        content-class="header-account-menu"
+                        style="z-index: 2000;"
+                        @input="function(open){ if (!open) langMenuExpanded = false; }"
+                    >
+                        <template v-slot:activator="{ on, attrs }">
+                            <button
+                                type="button"
+                                class="header-account-btn"
+                                v-bind="attrs"
+                                v-on="on"
+                                :title="userDisplayName"
+                                :aria-label="label('account', 'Account') + (userDisplayName ? ': ' + userDisplayName : '')"
+                            >
+                                <span class="header-avatar">{{ userInitials }}</span>
+                            </button>
+                        </template>
+                        <v-card class="page-card">
+                            <div class="header-account-head">
+                                <span class="header-avatar is-lg">{{ userInitials }}</span>
+                                <div class="header-account-info">
+                                    <div class="header-account-name">{{ userDisplayName }}</div>
+                                    <div v-if="userRoleLabel" class="header-account-role">{{ userRoleLabel }}</div>
+                                </div>
+                            </div>
+                            <v-divider></v-divider>
+                            <v-list dense class="header-menu-list py-1">
+                                <v-list-item @click="pageLink('auth/profile')">
+                                    <v-list-item-icon class="mr-3"><v-icon small>mdi-account-outline</v-icon></v-list-item-icon>
+                                    <v-list-item-title>{{label('profile', 'Profile')}}</v-list-item-title>
+                                </v-list-item>
+                                <v-list-item @click="pageLink('auth/change_password')">
+                                    <v-list-item-icon class="mr-3"><v-icon small>mdi-lock-outline</v-icon></v-list-item-icon>
+                                    <v-list-item-title>{{label('password', 'Password')}}</v-list-item-title>
+                                </v-list-item>
+                                <v-list-item v-if="languages.length" @click="langMenuExpanded = !langMenuExpanded">
+                                    <v-list-item-icon class="mr-3"><v-icon small>mdi-translate</v-icon></v-list-item-icon>
+                                    <v-list-item-title>{{label('language', 'Language')}}</v-list-item-title>
+                                    <v-list-item-action-text class="header-menu-hint">
+                                        {{ current_language.title }}
+                                        <v-icon x-small class="ml-1">{{ langMenuExpanded ? 'mdi-chevron-up' : 'mdi-chevron-down' }}</v-icon>
+                                    </v-list-item-action-text>
+                                </v-list-item>
+                                <div v-if="langMenuExpanded && languages.length" class="header-lang-sublist">
+                                    <button
+                                        v-for="lang in languages"
+                                        :key="lang.code"
+                                        type="button"
+                                        class="header-lang-option"
+                                        :class="{ 'is-active': lang.display === current_language.title }"
+                                        @click="switchLanguage(lang.name)"
+                                    >
+                                        <span>{{ lang.display }}</span>
+                                        <v-icon v-if="lang.display === current_language.title" x-small color="primary">mdi-check</v-icon>
+                                    </button>
+                                </div>
+                                <v-list-item @click="pageLink('notifications')">
+                                    <v-list-item-icon class="mr-3"><v-icon small>mdi-bell-outline</v-icon></v-list-item-icon>
+                                    <v-list-item-title>{{label('notifications', 'Notifications')}}</v-list-item-title>
+                                    <v-list-item-action-text v-if="unreadCount > 0">
+                                        <span class="templates-badge is-info">{{ unreadCount }}</span>
+                                    </v-list-item-action-text>
+                                </v-list-item>
+                                <v-list-item v-if="canAccessSiteAdmin" @click="pageLink('admin')">
+                                    <v-list-item-icon class="mr-3"><v-icon small>mdi-cog-outline</v-icon></v-list-item-icon>
+                                    <v-list-item-title>{{label('site_administration', 'Site administration')}}</v-list-item-title>
+                                </v-list-item>
+                            </v-list>
+                            <v-divider></v-divider>
+                            <v-list dense class="header-menu-list py-1">
+                                <v-list-item @click="pageLink('auth/logout')">
+                                    <v-list-item-icon class="mr-3"><v-icon small>mdi-logout</v-icon></v-list-item-icon>
+                                    <v-list-item-title>{{label('logout', 'Sign out')}}</v-list-item-title>
+                                </v-list-item>
+                            </v-list>
+                        </v-card>
+                    </v-menu>
+                </div>
 
             </v-app-bar>
         </div>

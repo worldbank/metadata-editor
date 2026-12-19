@@ -199,22 +199,19 @@ Vue.component('variable-categories', {
                     <div v-if="variable.var_intrvl=='discrete'" class="section-rows">
                         
                         <!-- too many categories -->
-                        <div v-if="hasTooManyCategories" class="alert alert-warning m-3">
-                            <h6><strong>
-                            <v-icon aria-hidden="false" x-large class="var-icon">mdi-alert-box</v-icon> {{$t('large_number_of_categories')}}</strong></h6>
-                            <p>
-                                {{$t('too_many_categories_message')}}
-                            </p>
+                        <v-alert v-if="hasTooManyCategories" type="warning" dense text class="ma-3">
+                            <div class="font-weight-medium mb-1">{{$t('large_number_of_categories')}}</div>
+                            <div class="mb-2">{{$t('too_many_categories_message')}}</div>
                             <v-btn
-                                color="red"
-                                small
                                 outlined
+                                small
+                                class="page-btn page-btn-danger"
                                 @click="deleteAllCategories"
                                 type="button">
-                                <v-icon small class="mr-1">mdi-delete</v-icon>
+                                <v-icon small left>mdi-delete-outline</v-icon>
                                 {{$t('delete')}} ({{categoriesCount}})
                             </v-btn>
-                        </div>
+                        </v-alert>
                         
                         <!-- if categories count is <= 1000 -->
                         <table-grid-component 

@@ -92,6 +92,7 @@ Vue.component('global-sidebar', {
                     items: [
                         { id: 'issues', page: 'issues', icon: 'mdi-alert-circle-outline', title: this.label('issues', 'Issues'), show: enabled('issues') },
                         { id: 'publish_queue', page: 'publish-queue', icon: 'mdi-cloud-upload-outline', title: this.label('publishing_queue', 'Publishing queue'), show: can('can_view_publish_queue') || info.is_admin === true },
+                        { id: 'notifications', page: 'notifications', icon: 'mdi-bell-outline', title: this.label('notifications', 'Notifications') },
                         { id: 'jobs', page: 'jobs', icon: 'mdi-clock-outline', title: this.label('my_jobs', 'My jobs') }
                     ]
                 },
