@@ -35,6 +35,7 @@ class Dashboard_attention
 	{
 		$items = array();
 		$checks = array(
+			'storage folder' => function () { return $this->check_storage_folder(); },
 			'data service' => function () use ($fastapi) { return $this->check_fastapi($fastapi); },
 			'jobs' => function () { return $this->check_jobs(); },
 			'database updates' => function () { return $this->check_migrations(); },
@@ -62,6 +63,30 @@ class Dashboard_attention
 			return $order[$a['level']] - $order[$b['level']];
 		});
 		return $items;
+	}
+
+	/**
+	 * Only the main folder: checking every project folder would take too long.
+	 */
+	private function check_storage_folder()
+	{
+		$this->ci->load->model('Editor_model');
+		$path = $this->ci->Editor_model->get_storage_path();
+		$link = 'admin/configurations';
+
+		if ($path === '') {
+			return array($this->item('storage', 'error', t('Project storage folder is not set'),
+				t('Uploads and imports will not work.'), $link));
+		}
+		if (!is_dir($path)) {
+			return array($this->item('storage', 'error', t('Project storage folder was not found'),
+				t('Check the path, and that the drive is connected.'), $link));
+		}
+		if (!is_writable($path)) {
+			return array($this->item('storage', 'error', t('Project storage folder is not writable'),
+				t('Uploads and imports will not work. Give the web server write access to the folder.'), $link));
+		}
+		return array();
 	}
 
 	private function check_fastapi(array $fastapi)

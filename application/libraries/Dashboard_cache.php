@@ -11,13 +11,15 @@ defined('BASEPATH') OR exit('No direct script access allowed');
  */
 class Dashboard_cache
 {
+	private $storage;
 	private $folder;
 
 	public function __construct()
 	{
 		$ci =& get_instance();
 		$ci->load->model('Editor_model');
-		$this->folder = rtrim($ci->Editor_model->get_storage_path(), '/') . '/tmp/cache';
+		$this->storage = rtrim($ci->Editor_model->get_storage_path(), '/');
+		$this->folder = $this->storage . '/tmp/cache';
 	}
 
 	/**
@@ -38,6 +40,11 @@ class Dashboard_cache
 	 */
 	public function save($name, $data, $seconds)
 	{
+		// Never create the storage folder itself: a drive that is not mounted would look fine
+		if ($this->storage === '' || !is_dir($this->storage)) {
+			return false;
+		}
+
 		$json = json_encode(array('expires' => time() + $seconds, 'data' => $data), JSON_PARTIAL_OUTPUT_ON_ERROR);
 		if ($json === false || (!is_dir($this->folder) && !@mkdir($this->folder, 0770, true) && !is_dir($this->folder))) {
 			log_message('error', 'Dashboard numbers not saved: ' . $this->folder);
