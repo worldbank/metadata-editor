@@ -1163,8 +1163,9 @@ html {
     accent-color: #526bc7;
 }
 
-/* field issues are kept per project field, not per variable */
-.variable-list-component .field-issues {
+/* field issues are kept per project field, not per variable or admin metadata */
+.variable-list-component .field-issues,
+.admin-metadata-edit-container .field-issues {
     display: none !important;
 }
 
@@ -12735,4 +12736,372 @@ label.users-role-option input[type="checkbox"] {
 .translation-edit .form-control:disabled {
     background: #f4f6fa;
     color: #6b7188;
+}
+
+/* ------------------------------------------------------------------
+   Project issues (list, create, edit, field-issue dialogs)
+   ------------------------------------------------------------------ */
+#app .pissues-tabs .v-tabs-bar {
+    background: #fafbfd;
+    border-bottom: 1px solid #eef0f5;
+    padding: 0 12px;
+}
+
+#app .pissues-tabs .v-tab {
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: 13px;
+    font-weight: 500;
+    color: #5c6378;
+}
+
+#app .pissues-tabs .v-tab--active {
+    color: #1b2440;
+    font-weight: 600;
+}
+
+#app .pissues-tab-items {
+    background: transparent;
+}
+
+.pissues-list {
+    padding: 16px 20px 20px;
+}
+
+.pissues-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.pissues-field-group {
+    margin-bottom: 16px;
+}
+
+.pissues-field-label {
+    display: block;
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5c6378;
+}
+
+.pissues-form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 20px 16px;
+    border-top: 1px solid #eef0f5;
+}
+
+.pissues-body-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #1b2440;
+    line-height: 1.4;
+}
+
+.pissues-body-text {
+    font-size: 13.5px;
+    color: #1b2440;
+    line-height: 1.55;
+    white-space: pre-wrap;
+}
+
+#app .pissues-panel.v-expansion-panels {
+    border: 1px solid #e3e6ef;
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+#app .pissues-panel .v-expansion-panel-header {
+    min-height: 40px;
+    padding: 8px 14px;
+    background: #fafbfd;
+    font-size: 13px;
+}
+
+#app .pissues-panel .v-expansion-panel-content__wrap {
+    padding: 12px 14px 14px;
+    border-top: 1px solid #eef0f5;
+}
+
+.pissues-panel-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1b2440;
+}
+
+.pissues-pre {
+    margin: 0;
+    padding: 10px 12px;
+    background: #f4f6fa;
+    border: 1px solid #e3e6ef;
+    border-radius: 7px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #1b2440;
+    overflow: auto;
+    max-height: 240px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.pissues-diff {
+    min-height: 100px;
+    max-height: 360px;
+    overflow: auto;
+    background: #fafbfd;
+    border: 1px solid #e3e6ef;
+    border-radius: 7px;
+    padding: 8px;
+}
+
+.pissues-side-group {
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #eef0f5;
+}
+
+.pissues-side-group .schemas-code {
+    display: inline-block;
+    max-width: 100%;
+    word-break: break-all;
+}
+
+.pissues-activity {
+    font-size: 12px;
+    color: #5c6378;
+    line-height: 1.55;
+}
+
+.pissues-activity > div + div {
+    margin-top: 3px;
+}
+
+.pissues-meta-row {
+    font-size: 13px;
+    color: #1b2440;
+    line-height: 1.5;
+}
+
+.pissues-meta-row + .pissues-meta-row {
+    margin-top: 6px;
+}
+
+.pissues-dialog-box {
+    padding: 16px;
+    border: 1px solid #e3e6ef;
+    border-radius: 10px;
+    background: #fff;
+}
+
+#app .v-btn.page-btn.pissues-btn-success.v-btn--outlined {
+    border-color: #a7dfc0;
+    color: #1e6b3c;
+}
+
+#app .v-btn.page-btn.pissues-btn-success.v-btn--outlined:hover {
+    background: #eef9f2;
+}
+
+#app .v-btn.page-btn.page-btn-icon .v-icon {
+    margin-right: 0;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field {
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field.v-text-field--outlined fieldset {
+    top: 0;
+    border-color: #cfd5e3;
+    border-radius: 8px;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field.v-text-field--outlined fieldset legend {
+    display: none;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field.v-text-field--outlined.v-input--is-focused fieldset {
+    border-width: 1px;
+    border-color: #526bc7;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field:not(.v-textarea) > .v-input__control > .v-input__slot {
+    min-height: 32px !important;
+    padding: 0 8px 0 10px;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field .v-select__selections {
+    min-height: 30px;
+    padding: 0 !important;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field input {
+    max-height: 28px;
+    padding: 4px 0;
+    font-size: 13px;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field textarea {
+    margin: 0;
+    padding: 7px 0;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field.v-textarea > .v-input__control > .v-input__slot {
+    padding: 0 10px;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field .v-input__prepend-inner,
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field .v-input__append-inner {
+    align-self: center;
+    margin-top: 0 !important;
+}
+
+#app :is(.project-issues, .issue-create-page, .issue-edit-page) .page-field .v-input__icon .v-icon {
+    font-size: 18px;
+    color: #6b7188;
+}
+
+/* ------------------------------------------------------------------
+   Change log & administrative metadata
+   ------------------------------------------------------------------ */
+#app .phistory-table.v-data-table > .v-data-table__wrapper > table > tbody > tr > td {
+    vertical-align: top;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+.phistory-json {
+    max-height: 420px;
+    overflow: auto;
+    font-size: 12.5px;
+}
+
+.admin-meta-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+@media (max-width: 960px) {
+    .admin-meta-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.admin-meta-dl {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+
+.admin-meta-dl > div {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.admin-meta-dl > div + div {
+    margin-top: 8px;
+}
+
+.admin-meta-dl dt {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #6b7188;
+}
+
+.admin-meta-dl dd {
+    margin: 0;
+    color: #1b2440;
+    word-break: break-word;
+}
+
+.admin-meta-dl .schemas-code {
+    display: inline-block;
+    max-width: 100%;
+    word-break: break-all;
+}
+
+.admin-meta-json {
+    min-width: 0;
+}
+
+.admin-meta-form > .pa-5 > div:first-child > .form-section.mt-3,
+.admin-meta-form > .pa-5 > div:first-child > .form-input-field.mt-3 {
+    margin-top: 0 !important;
+}
+
+#app .admin-meta-json-tabs .v-tabs-bar {
+    background: transparent;
+    border-bottom: 1px solid #eef0f5;
+    margin-bottom: 8px;
+}
+
+#app .admin-meta-json-tabs .v-tab {
+    min-width: 0;
+    padding: 0 10px;
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: 12px;
+    font-weight: 500;
+    color: #5c6378;
+}
+
+#app .admin-meta-json-tabs .v-tab--active {
+    color: #1b2440;
+    font-weight: 600;
+}
+
+#app .admin-meta-json-items {
+    background: transparent;
+}
+
+.admin-meta-json-pre {
+    max-height: 320px;
+}
+
+#app .admin-meta-json-input textarea {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.45;
+    max-height: 320px;
+    overflow: auto;
+    padding: 8px 0;
+}
+
+#app .admin-meta-json-input.v-text-field--outlined fieldset {
+    top: 0;
+    border-color: #cfd5e3;
+    border-radius: 7px;
+}
+
+#app .admin-meta-json-input.v-text-field--outlined fieldset legend {
+    display: none;
+}
+
+#app .admin-meta-json-input.v-text-field--outlined.v-input--is-focused fieldset {
+    border-width: 1px;
+    border-color: #526bc7;
+}
+
+.admin-meta-json-error {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #b42318;
+}
+
+#app .admin-meta-dialog-table.v-data-table > .v-data-table__wrapper > table > tbody > tr > td {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    vertical-align: top;
 }

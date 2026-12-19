@@ -277,87 +277,93 @@ const VueAdminMetadataEdit = Vue.component('admin-metadata-edit', {
         }        
     },
     template: `
-        <div class="admin-metadata-edit-container container-fluid">
-        
-        <section style="display: flex; flex-flow: column;height: calc(100vh - 140px);" v-if="MetadataTemplate">
-
-            <v-card class="mt-4 mb-2">                    
-                    <v-card-title class="d-flex justify-space-between">                    
-                        <div style="font-weight:normal">{{$t("Edit")}} - <span v-if="MetadataTemplateRaw">{{MetadataTemplateRaw.name}}</span></div>
-
-                        <div v-if="HasEditAccess">
-                            <v-btn  small outlined color="primary" class="mr-2" @click="navigateToChangeLog">{{$t("Change log")}}</v-btn>
-                            <v-btn  small outlined color="red" class="mr-5" @click="deleteMetadata" >{{$t("delete")}}</v-btn>
-                            <v-btn color="primary" small @click="saveMetadata" >{{$t("save")}} <span v-if="is_dirty">*</span></v-btn>
-                            <v-btn  small>{{$t("cancel")}}</v-btn>
+        <div class="admin-metadata-edit-container container-fluid pt-5 mt-5 mb-5 pb-5">
+            <template v-if="MetadataTemplate">
+                <v-card class="page-card mb-4">
+                    <div class="page-card-head">
+                        <div class="d-flex align-center" style="gap: 10px; min-width: 0;">
+                            <v-btn outlined small class="page-btn page-btn-icon" to="/metadata-types" :title="$t('Back')">
+                                <v-icon small>mdi-arrow-left</v-icon>
+                            </v-btn>
+                            <div style="min-width: 0;">
+                                <h1 class="page-card-title">
+                                    <span class="text-truncate">{{MetadataTemplateRaw.name || $t("Edit")}}</span>
+                                    <span v-if="!HasEditAccess" class="templates-badge is-error">{{$t("read_only")}}</span>
+                                </h1>
+                                <div v-if="MetadataTemplateRaw.uid" class="page-card-sub">
+                                    <code class="schemas-code">{{MetadataTemplateRaw.uid}}</code>
+                                </div>
+                            </div>
                         </div>
-                        <div v-else>
-                            <v-btn  small class="mr-2" @click="navigateToChangeLog">{{$t("Change log")}}</v-btn>
-                            <v-btn  small outlined color="red">{{$t("read_only")}}</v-btn>
+
+                        <div v-if="HasEditAccess" class="page-card-actions">
+                            <v-btn outlined small class="page-btn" @click="navigateToChangeLog">
+                                <v-icon left small>mdi-history</v-icon>{{$t("Change log")}}
+                            </v-btn>
+                            <v-btn outlined small class="page-btn page-btn-danger" @click="deleteMetadata">
+                                <v-icon left small>mdi-delete</v-icon>{{$t("delete")}}
+                            </v-btn>
+                            <v-btn outlined small class="page-btn" to="/metadata-types">{{$t("cancel")}}</v-btn>
+                            <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="saveMetadata">
+                                {{$t("save")}}<span v-if="is_dirty" class="ml-1">*</span>
+                            </v-btn>
                         </div>
-                    </v-card-title>
+                        <div v-else class="page-card-actions">
+                            <v-btn outlined small class="page-btn" @click="navigateToChangeLog">
+                                <v-icon left small>mdi-history</v-icon>{{$t("Change log")}}
+                            </v-btn>
+                        </div>
+                    </div>
                 </v-card>
 
-            <v-card style="flex: 1;overflow:auto;">
-            <v-card-text class="mb-5" >
-            <v-row>
-                <v-col md="8">
-                <div  v-for="(column,idx_col) in MetadataTemplate.items" scope="row" :key="column.key"  >            
-                    <template v-if="column.type=='section'">
-                    
-                        <form-section
-                            :parentElement="metadata_model"
-                            :value="localValue(column.key)"
-                            :columns="column.items"
-                            :title="column.title"
-                            :path="column.key"
-                            :field="column"                            
-                            @sectionUpdate="updateSection($event)"
-                        ></form-section>  
-                    
-                    </template>
-                    <template v-else>
+                <div class="schemas-detail-grid admin-meta-grid">
+                    <v-card class="page-card section-form admin-meta-form">
+                        <div class="pa-5">
+                            <div v-for="(column,idx_col) in MetadataTemplate.items" scope="row" :key="column.key">
+                                <template v-if="column.type=='section'">
+                                    <form-section
+                                        :parentElement="metadata_model"
+                                        :value="localValue(column.key)"
+                                        :columns="column.items"
+                                        :title="column.title"
+                                        :path="column.key"
+                                        :field="column"
+                                        @sectionUpdate="updateSection($event)"
+                                    ></form-section>
+                                </template>
+                                <template v-else>
+                                    <form-input
+                                        :value="localValue(column.key)"
+                                        :field="column"
+                                        @input="update(column.key, $event)"
+                                    ></form-input>
+                                </template>
+                            </div>
+                        </div>
+                    </v-card>
 
-                        <form-input
-                            :value="localValue(column.key)"
-                            :field="column"
-                            @input="update(column.key, $event)"
-                        ></form-input>                              
-                        
-                    </template>
-                </div>
-              
-                </v-col>
-                <v-col md="4">
-                    <div class="text-secondary border-left mt-2 p-2">
-                        <div class="border-bottom p-2 mb-5">
-                            <strong>UID:</strong> {{MetadataTemplateRaw.uid}}<br/>
-                            <strong>Name:</strong> {{MetadataTemplateRaw.name}} <br/>                            
-                            <strong>Created:</strong> {{momentDateUnix(metadata_info.created)}}<br/>
-                            <span v-if="metadata_info.changed"> 
-                                <strong>Updated:</strong> {{momentDateUnix(metadata_info.changed)}}<br/>
-                            </span>
-                            <span v-if="metadata_info.cr_username">
-                            <strong>Created By:</strong> {{metadata_info.cr_username}}<br/>
-                            </span>
-
-                            <span v-if="metadata_info.ch_username">
-                            <strong>Updated By:</strong> {{metadata_info.ch_username}}
-                            </span>
-                            
+                    <v-card class="page-card schemas-detail-side">
+                        <div class="schemas-side-section">
+                            <div class="schemas-side-title">Details</div>
+                            <dl class="admin-meta-dl">
+                                <div><dt>UID</dt><dd><code class="schemas-code">{{MetadataTemplateRaw.uid}}</code></dd></div>
+                                <div><dt>Name</dt><dd>{{MetadataTemplateRaw.name}}</dd></div>
+                                <div v-if="metadata_info.created"><dt>Created</dt><dd>{{momentDateUnix(metadata_info.created)}}</dd></div>
+                                <div v-if="metadata_info.changed"><dt>Updated</dt><dd>{{momentDateUnix(metadata_info.changed)}}</dd></div>
+                                <div v-if="metadata_info.cr_username"><dt>Created By</dt><dd>{{metadata_info.cr_username}}</dd></div>
+                                <div v-if="metadata_info.ch_username"><dt>Updated By</dt><dd>{{metadata_info.ch_username}}</dd></div>
+                            </dl>
                         </div>
 
-                        <div>Metadata</div>
-                        <json-edit :value="metadata_model" @input="updateModelJson($event)" ></json-edit>                        
-                    </div>
-                </v-col>
-            </v-row>
-            
-            </v-card-text>
-            </v-card>
-        </section>
-
-
+                        <div class="schemas-side-section">
+                            <div class="schemas-side-title">Metadata</div>
+                            <div class="admin-meta-json">
+                                <json-edit :value="metadata_model" @input="updateModelJson($event)"></json-edit>
+                            </div>
+                        </div>
+                    </v-card>
+                </div>
+            </template>
         </div>
     `
 })

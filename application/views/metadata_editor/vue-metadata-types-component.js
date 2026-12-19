@@ -85,45 +85,61 @@ const VueMetadataTypes = Vue.component('metadata-types', {
 
             return [];
         },
+        activeMetadataTypes(){
+            return this.MetadataTypes.filter(function(item){
+                return item && item.is_active;
+            });
+        },
     },
     template: `
-        <div class="metadata-types-container container-fluid pt-5 mt-5"" >
+        <div class="metadata-types-container container-fluid pt-5 mt-5 mb-5 pb-5">
+            <v-card class="page-card" v-if="MetadataTypes">
+                <div class="page-card-head">
+                    <h1 class="page-card-title">{{$t("Administrative metadata")}}</h1>
+                    <span v-if="activeMetadataTypes.length > 0" class="data-explorer-range">
+                        {{ activeMetadataTypes.length }}
+                    </span>
+                </div>
 
-            <v-card class="mt-4 mb-2" v-if="MetadataTypes">                    
-                    <v-card-title>                    
-                        <div style="font-weight:normal">{{$t("Administrative metadata")}}</div>
-                    </v-card-title>
-                
-            <v-card-text class="mb-5" >
+                <div class="pa-5">
+                    <v-simple-table v-if="activeMetadataTypes.length > 0" class="idsd-data-table">
+                        <template v-slot:default>
+                            <thead>
+                                <tr>
+                                    <th class="text-left">{{$t("UID")}}</th>
+                                    <th class="text-left">{{$t("Name")}}</th>
+                                    <th class="text-left">{{$t("Description")}}</th>
+                                    <th class="text-right" style="width:110px">{{$t("Actions")}}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="metadata_type in activeMetadataTypes" :key="metadata_type.uid">
+                                    <td>
+                                        <router-link :to="'/metadata-types/' + metadata_type.uid" class="page-table-link">
+                                            <code class="schemas-code">{{metadata_type.uid}}</code>
+                                        </router-link>
+                                    </td>
+                                    <td>
+                                        <router-link :to="'/metadata-types/' + metadata_type.uid" class="page-table-link">
+                                            {{metadata_type.name}}
+                                        </router-link>
+                                    </td>
+                                    <td class="text--secondary">{{metadata_type.description}}</td>
+                                    <td class="text-right">
+                                        <v-btn outlined small class="page-btn" :to="'/metadata-types/' + metadata_type.uid">
+                                            {{$t("Edit")}}
+                                        </v-btn>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </template>
+                    </v-simple-table>
 
-            <v-simple-table>
-                <template v-slot:default>
-                    <thead>
-                        <tr>
-                            <th class="text-left">{{$t("UID")}}</th>
-                            <th class="text-left">{{$t("Name")}}</th>
-                            <th class="text-left">{{$t("Description")}}</th>
-                            <th class="text-left">{{$t("Actions")}}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="metadata_type in MetadataTypes" v-if="metadata_type.is_active">
-                            <td><router-link :to="'/metadata-types/' + metadata_type.uid" >{{metadata_type.uid}}</router-link></td>
-                            <td>{{metadata_type.name}}</td>
-                            <td>{{metadata_type.description}}</td>
-                            <td>
-                                <router-link :to="'/metadata-types/' + metadata_type.uid" >{{$t("Edit")}}</router-link>                                
-                            </td>
-                        </tr>
-                    </tbody>
-                </template>
-            </v-simple-table>
-            
-            </v-card-text>
+                    <div v-else class="page-empty-state">
+                        {{$t("No metadata templates available")}}
+                    </div>
+                </div>
             </v-card>
-        
-
-
         </div>
     `
 });

@@ -69,30 +69,30 @@ Vue.component('json-edit', {
     },
     template: `
         <div class="json-edit-component">
-            <v-tabs v-model="activeTab">
+            <v-tabs v-model="activeTab" class="admin-meta-json-tabs" slider-color="primary" height="32">
                 <v-tab>Preview</v-tab>
                 <v-tab>Edit JSON</v-tab>
             </v-tabs>
-            <v-tabs-items v-model="activeTab">
+            <v-tabs-items v-model="activeTab" class="admin-meta-json-items">
                 <v-tab-item>
-                    <div class="bg-light p-2">
-                    <pre>{{ removeEmptyValues(localValue) }}</pre>
-                    </div>
+                    <pre class="pissues-pre admin-meta-json-pre">{{ removeEmptyValues(localValue) }}</pre>
                 </v-tab-item>
                 <v-tab-item>
-                    <div class="bg-light p-2">
                     <v-textarea
                         v-model="localValue"
-                        style="font-size: small;max-height:400px;overflow:auto;"
-                        label=""
-                        filled
+                        outlined
+                        dense
+                        hide-details
                         auto-grow
+                        rows="6"
+                        class="page-field admin-meta-json-input"
                         @input="validateJSON(localValue)"
                     ></v-textarea>
+                    <div v-if="errorMessage" class="admin-meta-json-error">{{ errorMessage }}</div>
+                    <div class="d-flex align-center mt-2" style="gap: 6px;">
+                        <v-btn color="primary" small depressed class="page-btn page-btn-primary" @click="update">{{$t("update")}}</v-btn>
+                        <v-btn outlined small class="page-btn" @click="resetValue">Reset</v-btn>
                     </div>
-                    <v-btn @click="update" small outlined color="primary">{{$t("update")}}</v-btn>
-                    <v-btn @click="resetValue" small outlined color="default">Reset</v-btn>
-                    <div v-if="errorMessage" class="error text-white p-1">{{ errorMessage }}</div>
                 </v-tab-item>
             </v-tabs-items>
         </div>

@@ -947,7 +947,7 @@ class Editor_template_model extends ci_model {
 		$original_uid = null;
 
 		if (!isset($template_options['uid']) || $template_options['uid'] === '') {
-			$template_options["uid"]=nada_random_hash();
+			$template_options["uid"]=$this->generate_template_uid($template_options['data_type']);
 		}
 		else {
 			$requested_uid = $template_options['uid'];
@@ -958,7 +958,7 @@ class Editor_template_model extends ci_model {
 					throw new Exception("assign_new_uid is only allowed when the template UID already exists.");
 				}
 				$original_uid = $requested_uid;
-				$template_options['uid'] = nada_random_hash();
+				$template_options['uid'] = $this->generate_template_uid($template_options['data_type']);
 				$uid_reassigned = true;
 			}
 			else if ($conflict['exists']) {
@@ -1055,9 +1055,10 @@ class Editor_template_model extends ci_model {
 		}
 
 		//create template
+		$data_type=$this->canonical_data_type($template['data_type']);
 		$template_options=array(
-			"uid"=>nada_random_hash(),
-			"data_type"=>$this->canonical_data_type($template['data_type']),
+			"uid"=>$this->generate_template_uid($data_type),
+			"data_type"=>$data_type,
 			"lang"=>'en', 
 			"name"=>$template['name']. ' - copy', 
 			"template"=>json_encode($template['template']),
@@ -1547,6 +1548,35 @@ class Editor_template_model extends ci_model {
 		if (!preg_match('/^[a-zA-Z0-9-]{3,32}$/', $uid)){
 			throw new Exception("Invalid UID format. Must be alphanumeric and between 3 and 32 characters");
 		}
+	}
+
+	/**
+	 * Generate a unique, URL-safe lowercase template UID (e.g. tpl-7k3m9x2p, adm-7k3m9x2p).
+	 * Uses Crockford base32 (32 chars, no i/l/o/u) and checks existing active/deleted/core UIDs.
+	 *
+	 * @param string|null $data_type
+	 * @param int $length Random suffix length (default 8 = 40 bits)
+	 * @return string
+	 */
+	function generate_template_uid($data_type = null, $length = 8)
+	{
+		$canonical = $data_type !== null ? $this->canonical_data_type($data_type) : '';
+		$prefix = ($canonical === 'admin_meta') ? 'adm' : 'tpl';
+		$alphabet = '0123456789abcdefghjkmnpqrstvwxyz';
+
+		for ($attempt = 0; $attempt < 10; $attempt++) {
+			$bytes = random_bytes($length);
+			$suffix = '';
+			for ($i = 0; $i < $length; $i++) {
+				$suffix .= $alphabet[ord($bytes[$i]) & 31];
+			}
+			$uid = $prefix . '-' . $suffix;
+			if (!$this->check_uid_exists($uid)) {
+				return $uid;
+			}
+		}
+
+		throw new Exception("Unable to generate a unique template UID");
 	}
 
 

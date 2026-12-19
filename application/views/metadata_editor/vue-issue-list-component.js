@@ -298,9 +298,9 @@ Vue.component('issue-list', {
         }
     },
     template: `
-        <div class="issue-list mt-4">
+        <div class="issue-list pissues-list">
             <!-- Toolbar: search + bulk actions -->
-            <div class="d-flex align-center flex-wrap px-3 mb-3" style="gap: 8px;">
+            <div class="pissues-toolbar">
                 <v-text-field
                     v-model="search"
                     :placeholder="$t('search')"
@@ -309,24 +309,24 @@ Vue.component('issue-list', {
                     dense
                     hide-details
                     clearable
-                    class="issue-list__search"
+                    class="page-field issue-list__search"
                     style="max-width: 320px;"
                 ></v-text-field>
 
                 <template v-if="canEdit && hasSelected">
                     <v-spacer></v-spacer>
-                    <span class="text-body-2">{{ $t('activity_selected').replace(':count', selected.length) }}</span>
+                    <span class="caption codelists-muted">{{ $t('activity_selected').replace(':count', selected.length) }}</span>
                     <v-menu offset-y left>
                         <template v-slot:activator="{ on, attrs }">
                             <v-btn
-                                color="primary"
+                                class="page-btn"
                                 outlined
                                 small
                                 v-bind="attrs"
                                 v-on="on"
                             >
                                 {{ $t('action_bulk_actions') }}
-                                <v-icon right>mdi-menu-down</v-icon>
+                                <v-icon right small>mdi-menu-down</v-icon>
                             </v-btn>
                         </template>
                         <v-list dense>
@@ -343,11 +343,11 @@ Vue.component('issue-list', {
                                 <v-list-item-title>{{ $t('action_reject') }}</v-list-item-title>
                             </v-list-item>
                             <v-divider class="my-1"></v-divider>
-                            <v-list-item @click="bulkDeleteIssues()">
+                            <v-list-item class="fm-menu-danger" @click="bulkDeleteIssues()">
                                 <v-list-item-icon class="mr-2">
-                                    <v-icon small color="error">mdi-delete</v-icon>
+                                    <v-icon small>mdi-delete-outline</v-icon>
                                 </v-list-item-icon>
-                                <v-list-item-title class="error--text">{{ $t('action_delete_selected') }}</v-list-item-title>
+                                <v-list-item-title>{{ $t('action_delete_selected') }}</v-list-item-title>
                             </v-list-item>
                         </v-list>
                     </v-menu>
@@ -370,18 +370,18 @@ Vue.component('issue-list', {
                 }"
                 :show-select="canEdit"
                 item-key="id"
-                class="elevation-1"
+                class="idsd-data-table pissues-table elevation-0"
             >
                 <template v-slot:item.title="{ item }">
                     <div class="issue-row">
                         <a
                             href="javascript:void(0)"
                             @click="viewIssue(item)"
-                            class="issue-row__title text-decoration-none"
+                            class="issue-row__title page-table-link"
                             :title="item.title"
                         >{{ item.title }}</a>
-                        <div class="issue-row__meta text-caption text--secondary">
-                            <span>#{{ item.id }}</span>
+                        <div class="issue-row__meta text-caption codelists-muted">
+                            <span class="schemas-mono">#{{ item.id }}</span>
                             <template v-if="isCompact && item.severity">
                                 <span>&middot;</span>
                                 <span class="d-inline-flex align-center">
@@ -395,11 +395,11 @@ Vue.component('issue-list', {
                             </template>
                             <template v-if="item.category">
                                 <span>&middot;</span>
-                                <span>{{ getCategoryLabel(item.category) }}</span>
+                                <span class="issues-category-chip">{{ getCategoryLabel(item.category) }}</span>
                             </template>
                             <template v-if="item.field_path">
                                 <span>&middot;</span>
-                                <code class="issue-row__path" :title="item.field_path">{{ item.field_path }}</code>
+                                <code class="issue-row__path schemas-code" :title="item.field_path">{{ item.field_path }}</code>
                             </template>
                             <span>&middot;</span>
                             <span :title="formatDate(item.created)">{{ formatRelativeDate(item.created) }}</span>
@@ -412,7 +412,7 @@ Vue.component('issue-list', {
                         <span class="issue-severity-dot" :class="getSeverityColor(item.severity)"></span>
                         {{ getSeverityLabel(item.severity) }}
                     </span>
-                    <span v-else class="text--disabled">-</span>
+                    <span v-else class="codelists-muted">—</span>
                 </template>
 
                 <template v-slot:item.status="{ item }">
@@ -438,8 +438,8 @@ Vue.component('issue-list', {
                                     <v-list-item-title>{{ $t('action_dismiss') }}</v-list-item-title>
                                 </v-list-item>
                                 <v-divider class="my-1"></v-divider>
-                                <v-list-item @click="deleteIssue(item)">
-                                    <v-list-item-title class="error--text">{{ $t('action_delete') }}</v-list-item-title>
+                                <v-list-item class="fm-menu-danger" @click="deleteIssue(item)">
+                                    <v-list-item-title>{{ $t('action_delete') }}</v-list-item-title>
                                 </v-list-item>
                             </template>
                         </v-list>
@@ -447,12 +447,10 @@ Vue.component('issue-list', {
                 </template>
 
                 <template v-slot:no-data>
-                    <div class="text-center pa-5">
-                        <v-icon size="64" color="grey lighten-2">mdi-alert-circle-outline</v-icon>
-                        <p class="text-h6 mt-3">{{ $t('no_issues_found') }}</p>
-                        <p v-if="search" class="text--secondary">
-                            {{ $t('try_adjusting_filters') }}
-                        </p>
+                    <div class="page-empty-state">
+                        <v-icon size="40">mdi-alert-circle-outline</v-icon>
+                        <div class="page-empty-title">{{ $t('no_issues_found') }}</div>
+                        <div v-if="search">{{ $t('try_adjusting_filters') }}</div>
                     </div>
                 </template>
             </v-data-table>

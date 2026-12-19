@@ -226,56 +226,48 @@ Vue.component('create-issue-dialog', {
             :fullscreen="isMaximized"
             persistent
             transition="dialog-transition"
-            content-class="create-issue-dialog"
+            content-class="page-dialog create-issue-dialog"
         >
-            <v-card class="d-flex flex-column" :class="{ 'fill-height': isMaximized }">
-                <v-card-title class="headline grey lighten-2 flex-shrink-0">
-                    <v-icon left>mdi-plus-circle</v-icon>
-                    {{ $t('create_issue') }}
-                    <v-spacer></v-spacer>
-                    <v-btn icon @click="isMaximized = !isMaximized" :title="isMaximized ? $t('action_restore') : $t('action_maximize')">
-                        <v-icon>{{ isMaximized ? 'mdi-window-restore' : 'mdi-window-maximize' }}</v-icon>
+            <v-card class="page-card d-flex flex-column" :class="{ 'fill-height': isMaximized }">
+                <div class="page-dialog-head flex-shrink-0">
+                    <h3 class="page-dialog-title">{{ $t('create_issue') }}</h3>
+                    <v-btn icon small @click="isMaximized = !isMaximized" :title="isMaximized ? $t('action_restore') : $t('action_maximize')">
+                        <v-icon small>{{ isMaximized ? 'mdi-window-restore' : 'mdi-window-maximize' }}</v-icon>
                     </v-btn>
-                    <v-btn icon @click="close">
-                        <v-icon>mdi-close</v-icon>
+                    <v-btn icon small class="page-dialog-close" @click="close">
+                        <v-icon small>mdi-close</v-icon>
                     </v-btn>
-                </v-card-title>
+                </div>
 
-                <v-card-text class="pt-4 flex-grow-1 overflow-auto" style="min-height: 320px;">
+                <div class="page-dialog-body flex-grow-1 overflow-auto" style="min-height: 320px;">
+                    <div class="page-dialog-section">
+                        <label class="page-dialog-label">{{ $t('issue_title') }} <span class="error--text">*</span></label>
+                        <v-text-field
+                            v-model="newIssue.title"
+                            outlined
+                            dense
+                            class="page-field"
+                            :placeholder="$t('placeholder_issue_title')"
+                            hide-details="auto"
+                            counter="255"
+                        ></v-text-field>
+                    </div>
 
-                    <!-- Title -->
-                    <v-row dense>
-                        <v-col cols="12">
-                            <div class="body-2 mb-1">{{ $t('issue_title') }} <span class="error--text">*</span></div>
-                            <v-text-field
-                                v-model="newIssue.title"
-                                outlined
-                                dense
-                                :placeholder="$t('placeholder_issue_title')"
-                                hide-details="auto"
-                                counter="255"
-                            ></v-text-field>
-                        </v-col>
-                    </v-row>
+                    <div class="page-dialog-section">
+                        <label class="page-dialog-label">{{ $t('issue_description') }} <span class="error--text">*</span></label>
+                        <v-textarea
+                            v-model="newIssue.description"
+                            outlined
+                            rows="3"
+                            class="page-field"
+                            :placeholder="$t('placeholder_issue_description')"
+                            hide-details="auto"
+                        ></v-textarea>
+                    </div>
 
-                    <!-- Description -->
-                    <v-row dense class="mt-4">
-                        <v-col cols="12">
-                            <div class="body-2 mb-1">{{ $t('issue_description') }} <span class="error--text">*</span></div>
-                            <v-textarea
-                                v-model="newIssue.description"
-                                outlined
-                                rows="3"
-                                :placeholder="$t('placeholder_issue_description')"
-                                hide-details="auto"
-                            ></v-textarea>
-                        </v-col>
-                    </v-row>
-
-                    <!-- Category and Severity -->
-                    <v-row dense class="mt-4">
+                    <v-row dense class="page-dialog-section">
                         <v-col cols="12" md="6">
-                            <div class="body-2 mb-1">{{ $t('issue_category') }}</div>
+                            <label class="page-dialog-label">{{ $t('issue_category') }}</label>
                             <v-select
                                 v-model="newIssue.category"
                                 :items="categoryOptions"
@@ -283,90 +275,80 @@ Vue.component('create-issue-dialog', {
                                 item-value="value"
                                 outlined
                                 dense
+                                class="page-field"
                                 :placeholder="$t('placeholder_issue_category')"
                                 hide-details="auto"
                                 clearable
                             ></v-select>
                         </v-col>
                         <v-col cols="12" md="6">
-                            <div class="body-2 mb-1">{{ $t('issue_severity') }}</div>
+                            <label class="page-dialog-label">{{ $t('issue_severity') }}</label>
                             <v-select
                                 v-model="newIssue.severity"
                                 :items="severityOptions"
                                 outlined
                                 dense
+                                class="page-field"
                                 hide-details="auto"
                             ></v-select>
                         </v-col>
                     </v-row>
 
-                    <!-- Field Path -->
-                    <v-row dense class="mt-4">
-                        <v-col cols="12">
-                            <div class="body-2 mb-1">{{ $t('issue_field_path') }}</div>
-                            <v-text-field
-                                v-model="newIssue.field_path"
+                    <div class="page-dialog-section">
+                        <label class="page-dialog-label">{{ $t('issue_field_path') }}</label>
+                        <v-text-field
+                            v-model="newIssue.field_path"
+                            outlined
+                            dense
+                            class="page-field"
+                            :placeholder="$t('placeholder_issue_field_path')"
+                            hint="Identifies the specific metadata field this issue refers to"
+                            persistent-hint
+                        ></v-text-field>
+                    </div>
+
+                    <v-row v-if="newIssue.field_path" dense class="page-dialog-section">
+                        <v-col cols="12" md="6">
+                            <label class="page-dialog-label">{{ $t('issue_current_value') }}</label>
+                            <v-textarea
+                                v-model="currentMetadataText"
                                 outlined
-                                dense
-                                :placeholder="$t('placeholder_issue_field_path')"
-                                hint="Identifies the specific metadata field this issue refers to"
-                                persistent-hint
-                            ></v-text-field>
+                                rows="4"
+                                class="page-field"
+                                :placeholder="$t('placeholder_issue_current')"
+                                hide-details="auto"
+                                :error-messages="errors.current_metadata"
+                            ></v-textarea>
+                        </v-col>
+                        <v-col cols="12" md="6">
+                            <label class="page-dialog-label">{{ $t('issue_suggested_value') }}</label>
+                            <v-textarea
+                                v-model="suggestedMetadataText"
+                                outlined
+                                rows="4"
+                                class="page-field"
+                                :placeholder="$t('placeholder_issue_suggested')"
+                                hide-details="auto"
+                                :error-messages="errors.suggested_metadata"
+                            ></v-textarea>
                         </v-col>
                     </v-row>
+                </div>
 
-                    <!-- Current and Suggested Values (shown when field path is set) -->
-                    <template v-if="newIssue.field_path">
-                        <v-row dense class="mt-4">
-                            <v-col cols="12" md="6">
-                                <div class="body-2 mb-1">{{ $t('issue_current_value') }}</div>
-                                <v-textarea
-                                    v-model="currentMetadataText"
-                                    outlined
-                                    rows="4"
-                                    :placeholder="$t('placeholder_issue_current')"
-                                    hide-details="auto"
-                                    :error-messages="errors.current_metadata"
-                                ></v-textarea>
-                            </v-col>
-                            <v-col cols="12" md="6">
-                                <div class="body-2 mb-1">{{ $t('issue_suggested_value') }}</div>
-                                <v-textarea
-                                    v-model="suggestedMetadataText"
-                                    outlined
-                                    rows="4"
-                                    :placeholder="$t('placeholder_issue_suggested')"
-                                    hide-details="auto"
-                                    :error-messages="errors.suggested_metadata"
-                                ></v-textarea>
-                            </v-col>
-                        </v-row>
-                    </template>
-
-                </v-card-text>
-
-                <v-divider></v-divider>
-
-                <v-card-actions class="pa-4">
-                    <v-spacer></v-spacer>
+                <div class="page-dialog-actions flex-shrink-0">
+                    <v-btn class="page-btn" outlined small @click="close">{{ $t('action_cancel') }}</v-btn>
                     <v-btn
-                        small
-                        text
-                        @click="close"
-                    >
-                        {{ $t('action_cancel') }}
-                    </v-btn>
-                    <v-btn
-                        small
+                        class="page-btn page-btn-primary"
                         color="primary"
+                        depressed
+                        small
                         @click="createIssue"
                         :loading="loading"
                         :disabled="!isValid"
                     >
-                        <v-icon left>mdi-plus</v-icon>
-                        {{ $t('action_create_issue') }}
+                        <v-icon left small>mdi-plus</v-icon>{{ $t('action_create_issue') }}
                     </v-btn>
-                </v-card-actions>
+                </div>
             </v-card>
         </v-dialog>
     `
