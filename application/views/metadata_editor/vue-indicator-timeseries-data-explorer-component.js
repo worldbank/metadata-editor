@@ -533,7 +533,7 @@ Vue.component('indicator-timeseries-data-explorer', {
                         <h5 class="page-card-title">{{ $t('data_view') || 'Data' }}</h5>
                         <div class="page-card-actions">
                             <v-btn
-                                v-if="records.length || totalRows > 0"
+                                v-if="(records.length || totalRows > 0) && $store.state.user_has_edit_permission"
                                 class="page-btn"
                                 outlined
                                 small

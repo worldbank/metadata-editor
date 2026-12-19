@@ -201,6 +201,24 @@ class Geospatial_features_model extends CI_Model {
     }
 
     /**
+     * Throw if the project is locked
+     */
+    private function check_project_editable($sid)
+    {
+        $this->load->model('Editor_model');
+        $this->Editor_model->check_project_editable($sid);
+    }
+
+    /**
+     * Throw if the feature belongs to a locked project
+     */
+    private function check_feature_editable($id)
+    {
+        $feature = $this->select_single($id);
+        $this->check_project_editable($feature['sid']);
+    }
+
+    /**
      * Check if feature code exists
      */
     function feature_code_exists($code, $sid = null, $exclude_id = null)
@@ -249,6 +267,10 @@ class Geospatial_features_model extends CI_Model {
             throw new Exception('Project not found');
         }
 
+        if (isset($data['sid'])) {
+            $this->check_project_editable($data['sid']);
+        }
+
         // Generate unique name if conflict exists (auto-rename instead of throwing exception)
         if (isset($data['name']) && isset($data['sid']) && $this->feature_name_exists($data['name'], $data['sid'])) {
             $original_name = $data['name'];
@@ -283,6 +305,8 @@ class Geospatial_features_model extends CI_Model {
         if (!$this->feature_id_exists($id)) {
             throw new Exception('Feature not found');
         }
+
+        $this->check_feature_editable($id);
 
         $data = array_intersect_key($data, array_flip($this->fields));
         
@@ -365,6 +389,8 @@ class Geospatial_features_model extends CI_Model {
         if (!$this->feature_id_exists($id)) {
             throw new Exception('Feature not found');
         }
+
+        $this->check_feature_editable($id);
 
         $this->db->where('id', $id);
         $this->db->delete($this->table);
@@ -451,6 +477,8 @@ class Geospatial_features_model extends CI_Model {
      */
     public function delete_associated_file_if_unused($sid, $file_name, $exclude_id)
     {
+        $this->check_project_editable($sid);
+
         try {
             // Check if other features use this file
             $other_features = $this->select_by_project($sid);
@@ -776,6 +804,8 @@ class Geospatial_features_model extends CI_Model {
      */
     public function delete_source_file($sid, $file_name)
     {
+        $this->check_project_editable($sid);
+
         $this->delete_associated_file($sid, basename($file_name));
     }
 
@@ -1003,6 +1033,7 @@ class Geospatial_features_model extends CI_Model {
         if (!is_array($metadata_obj) || empty($metadata_obj['analytics']) || !is_array($metadata_obj['analytics'])) {
             throw new Exception('No metadata found in job result');
         }
+        $this->check_feature_editable($feature_id);
         $this->load->model('Geospatial_feature_chars_model');
         $this->update_feature_from_extraction($this->select_single($feature_id), $metadata_obj, $is_raster, $user_id);
 

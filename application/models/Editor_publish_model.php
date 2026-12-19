@@ -680,6 +680,9 @@ class Editor_publish_model extends ci_model {
 		if (!$this->editor_nada_indicator_publish->is_indicator_project_type($project['type'])) {
 			throw new Exception('Indicator publish options apply only to indicator/timeseries projects');
 		}
+		if (!empty($project['pid'])) {
+			throw new Exception('Data, notes and the data structure cannot be published from a project version. Publish them from the main project.');
+		}
 
 		return $this->editor_nada_indicator_publish->publish_indicator_extras(
 			$sid,

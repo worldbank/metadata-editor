@@ -1575,7 +1575,8 @@ Vue.component('publish-options', {
         },
         isIndicatorProject(){
             var t = this.ProjectType;
-            return t === 'indicator' || t === 'timeseries';
+            // Versions have no data, notes or data structure to publish
+            return (t === 'indicator' || t === 'timeseries') && !this.$store.getters.getIsIndicatorVersion;
         },
         canPublishDsd(){
             return this.isIndicatorProject

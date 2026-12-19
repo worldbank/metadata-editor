@@ -448,6 +448,7 @@
         let project_idno='<?php echo isset($idno) ? $idno : '';?>';
         let project_type='<?php echo isset($type) ? $type : '';?>';
         let user_has_edit_access=<?php echo $user_has_edit_access ? 'true' : 'false';?>;
+        let user_has_edit_permission=<?php echo !empty($user_has_edit_permission) ? 'true' : 'false';?>;
 
         function editorTemplateHasItems(ft) {
             return !!(ft && ft.template && Array.isArray(ft.template.items));
@@ -598,6 +599,13 @@
         })
 
 
+        // Pages that need indicator data, which versions do not have
+        function isIndicatorDataRoute(path) {
+            return ['/indicator-dsd', '/indicator-notes', '/data-explorer'].some(function (prefix) {
+                return path.startsWith(prefix);
+            });
+        }
+
         router.beforeEach((to, from, next)=>{
             route_path=to.path.replace('/study/','');
 
@@ -610,6 +618,11 @@
             }
 
             if (!store.state.template_structure_valid && to.path !== '/' && to.path !== '/page-preview' && to.path !== '/import-report' && to.path !== '/publications' && to.path !== '/publish' && to.path !== '/publish-ready' && to.path !== '/publish-request') {
+                next({ path: '/', replace: true });
+                return;
+            }
+
+            if (store.getters.getIsIndicatorVersion && isIndicatorDataRoute(to.path)) {
                 next({ path: '/', replace: true });
                 return;
             }
@@ -637,7 +650,8 @@
 
         var store = new Vuex.Store({
             state: {
-                user_has_edit_access:user_has_edit_access,
+                user_has_edit_access:user_has_edit_access, //false when the project is locked
+                user_has_edit_permission:user_has_edit_permission, //ignores the lock
                 active_section: "not set",
                 project_type:project_type,
                 idno:project_idno, //project unique ID
@@ -723,6 +737,11 @@
                 },
                 getProjectIsLocked(state){
                     return state.project_is_locked;
+                },
+                // Indicator versions hold metadata and documentation only
+                getIsIndicatorVersion(state){
+                    return (state.project_type === 'indicator' || state.project_type === 'timeseries')
+                        && !!(state.project_version_info && state.project_version_info.pid);
                 },
                 getProjectVersionInfo(state){
                     return state.project_version_info;
@@ -988,6 +1007,7 @@
                                 store.state.project_is_locked = parseInt(response.data.project.is_locked, 10) === 1;
 
                                 store.state.project_version_info={
+                                    pid:response.data.project.pid,
                                     version_number:response.data.project.version_number,
                                     version_created:response.data.project.version_created,
                                     version_notes:response.data.project.version_notes,

@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/Storage_guard.php';
+
 /**
  * Geospatial Processor Library
  * 
@@ -186,6 +188,14 @@ class Geospatial_processor {
             return $result;
         }
 
+        try {
+            $guard = new Storage_guard();
+            $guard->check_zip($zip_path, dirname($zip_path));
+        } catch (Exception $e) {
+            $result['errors'][] = $e->getMessage();
+            return $result;
+        }
+
         $zip = new ZipArchive();
         if ($zip->open($zip_path) !== TRUE) {
             $result['errors'][] = 'Cannot open ZIP file';
@@ -311,6 +321,7 @@ class Geospatial_processor {
             return $result;
         }
 
+        $guard = new Storage_guard();
         $file_count = $zip->numFiles;
         for ($i = 0; $i < $file_count; $i++) {
             $file_info = $zip->statIndex($i);
@@ -342,22 +353,27 @@ class Geospatial_processor {
                 continue;
             }
 
-            $bytes_written = stream_copy_to_stream($fp_in, $fp_out);
-
-            fclose($fp_in);
-            fclose($fp_out);
-
             // Empty files (e.g. a blank .cpg or readme) are valid
-            if ($bytes_written === false || $bytes_written < (int) $file_info['size']) {
-                $result['errors'][] = "Failed to write file: {$flat_filename}";
+            try {
+                $guard->copy_entry($fp_in, $fp_out, $file_info['size'], $flat_filename);
+            } catch (Exception $e) {
+                $result['errors'][] = $e->getMessage();
                 @unlink($target_path);
-                continue;
+                break;
             }
 
             $result['extracted_files'][] = $flat_filename;
         }
 
         $result['success'] = !empty($result['extracted_files']) && empty($result['errors']);
+
+        // The whole upload is rejected on errors: do not leave part of its files behind
+        if (!empty($result['errors'])) {
+            foreach ($result['extracted_files'] as $extracted_file) {
+                @unlink($destination . '/' . $extracted_file);
+            }
+            $result['extracted_files'] = array();
+        }
 
         $zip->close();
         return $result;

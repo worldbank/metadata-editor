@@ -74,11 +74,11 @@ Vue.component('file-manager', {
         },
         toggleSelectAll() {
             if (this.isAllSelected) {
-                const shown = this.filesToShow.map(f => this.fileKey(f));
+                const shown = this.selectableFiles.map(f => this.fileKey(f));
                 this.selectedFiles = this.selectedFiles.filter(k => shown.indexOf(k) === -1);
             } else {
                 const keys = this.selectedFiles.slice();
-                this.filesToShow.forEach(f => { const k = this.fileKey(f); if (keys.indexOf(k) === -1) keys.push(k); });
+                this.selectableFiles.forEach(f => { const k = this.fileKey(f); if (keys.indexOf(k) === -1) keys.push(k); });
                 this.selectedFiles = keys;
             }
         },
@@ -105,7 +105,7 @@ Vue.component('file-manager', {
         },
         batchDelete() {
             const vm = this;
-            const toDelete = this.files.filter(f => !f.is_dir && vm.selectedFiles.indexOf(vm.fileKey(f)) !== -1);
+            const toDelete = this.files.filter(f => !f.is_dir && vm.canDelete(f) && vm.selectedFiles.indexOf(vm.fileKey(f)) !== -1);
             const n = toDelete.length;
             if (!n) return;
             this.askConfirm({
@@ -203,7 +203,15 @@ Vue.component('file-manager', {
         },
 
         isTemporary: function(dir_path){
-            return dir_path == 'data/tmp' || dir_path == '.';
+            return /^(data\/tmp|tmp|_tmp)(\/|$)/.test(dir_path);
+        },
+        // Same rule as the server: exports in data/tmp can be deleted from locked projects too
+        canDelete: function(file){
+            if (!this.hasEditPermission) return false;
+            return !this.isLocked || /^data\/tmp(\/|$)/.test(file.dir_path);
+        },
+        canExtract: function(file){
+            return this.hasEditPermission && !this.isLocked && this.ProjectType=='geospatial' && this.isZip(file.name);
         },
         folderLabel: function(path){
             if (path === null) return this.$t('All files');
@@ -273,6 +281,16 @@ Vue.component('file-manager', {
         }
     },
     computed: {
+        hasEditPermission() {
+            return !!this.$store.state.user_has_edit_permission;
+        },
+        isLocked() {
+            return !!this.$store.getters.getProjectIsLocked;
+        },
+        // Files are selected only to delete them
+        selectableFiles() {
+            return this.filesToShow.filter(f => this.canDelete(f));
+        },
         ExternalResources()
         {
           return this.$store.state.external_resources;
@@ -333,8 +351,8 @@ Vue.component('file-manager', {
             });
         },
         isAllSelected() {
-            if (!this.filesToShow.length) return false;
-            return this.filesToShow.every(f => this.isSelected(f));
+            if (!this.selectableFiles.length) return false;
+            return this.selectableFiles.every(f => this.isSelected(f));
         },
         isSomeSelected() {
             return this.filesToShow.some(f => this.isSelected(f));
@@ -412,7 +430,7 @@ Vue.component('file-manager', {
                                             <v-checkbox
                                                 :input-value="isAllSelected"
                                                 :indeterminate="isSomeSelected && !isAllSelected"
-                                                :disabled="filesToShow.length === 0"
+                                                :disabled="selectableFiles.length === 0"
                                                 hide-details
                                                 dense
                                                 aria-label="Select all"
@@ -441,6 +459,7 @@ Vue.component('file-manager', {
                                     <tr v-for="file in filesToShow" :key="fileKey(file)" :class="{ 'is-selected': isSelected(file) }">
                                         <td class="fm-col-check">
                                             <v-checkbox
+                                                v-if="canDelete(file)"
                                                 :input-value="isSelected(file)"
                                                 hide-details
                                                 dense
@@ -463,21 +482,21 @@ Vue.component('file-manager', {
                                         <td class="fm-col-size">{{ file.size_human }}</td>
                                         <td class="fm-col-date">{{ momentDate(file.timestamp) }}</td>
                                         <td class="fm-col-actions">
-                                            <v-btn icon small :href="downloadFileUrl(file)" :title="$t('download')" :aria-label="$t('download') + ' ' + file.name" target="_blank" rel="noopener">
+                                            <v-btn v-if="hasEditPermission" icon small :href="downloadFileUrl(file)" :title="$t('download')" :aria-label="$t('download') + ' ' + file.name" target="_blank" rel="noopener">
                                                 <v-icon small>mdi-download-outline</v-icon>
                                             </v-btn>
-                                            <v-menu offset-y left>
+                                            <v-menu v-if="canDelete(file) || canExtract(file)" offset-y left>
                                                 <template v-slot:activator="{ on, attrs }">
                                                     <v-btn icon small v-bind="attrs" v-on="on" :title="$t('more_options')" :aria-label="$t('more_options')">
                                                         <v-icon small>mdi-dots-vertical</v-icon>
                                                     </v-btn>
                                                 </template>
                                                 <v-list dense>
-                                                    <v-list-item v-if="ProjectType=='geospatial' && isZip(file.name)" @click="extractZip(file)">
+                                                    <v-list-item v-if="canExtract(file)" @click="extractZip(file)">
                                                         <v-list-item-icon><v-icon small>mdi-folder-zip-outline</v-icon></v-list-item-icon>
                                                         <v-list-item-title>{{$t('extract_zip')}}</v-list-item-title>
                                                     </v-list-item>
-                                                    <v-list-item class="fm-menu-danger" @click="deleteFile(file)">
+                                                    <v-list-item v-if="canDelete(file)" class="fm-menu-danger" @click="deleteFile(file)">
                                                         <v-list-item-icon><v-icon small color="red">mdi-delete-outline</v-icon></v-list-item-icon>
                                                         <v-list-item-title class="red--text">{{$t('Delete')}}</v-list-item-title>
                                                     </v-list-item>

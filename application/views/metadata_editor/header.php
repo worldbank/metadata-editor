@@ -91,7 +91,7 @@
                         <v-list-item-group       
                             color="primary"
                         >
-                            <v-list-item @click="onRouterLinkClick('/project-package')">
+                            <v-list-item v-if="$store.state.user_has_edit_permission" @click="onRouterLinkClick('/project-package')">
                             <v-list-item-icon>
                                 <v-icon>mdi-package-down</v-icon>
                             </v-list-item-icon>

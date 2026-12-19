@@ -196,7 +196,7 @@ Vue.component('summary-component', {
                             </v-card-title>
                             <v-card-text>
                                 <div class="files-container" v-if="ProjectType!=='timeseries-db'" style="max-height:400px;overflow:auto;">
-                                <summary-files v-on:file-deleted="getProjectDiskUsage" ></summary-files>
+                                <summary-files></summary-files>
                                 </div>
                             </v-card-text>
                         </v-card>

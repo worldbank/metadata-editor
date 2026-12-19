@@ -72,10 +72,13 @@ Vue.component('summary-files', {
             return parts[0]=='data';
         },
 
+        isTemporary: function(dir_path){
+            return /^(data\/tmp|tmp|_tmp)(\/|$)/.test(dir_path);
+        },
         colorByFolderType: function(dir_path){
             let parts=dir_path.split('/');
 
-            if (dir_path=='data/tmp' || dir_path=='.'){
+            if (this.isTemporary(dir_path)){
                 return 'red';
             }
 
@@ -101,29 +104,13 @@ Vue.component('summary-files', {
             return ext;
         },
         fileTypeTitle: function(file){
-            if (file.dir_path=='data/tmp' || file.dir_path=='.'){
+            if (this.isTemporary(file.dir_path)){
                 return this.$t('temporary');
             }
-            return this.$t(file.dir_path);
-        },
-        deleteFile: function(file){
-            if (!confirm(this.$t("confirm_delete") + ' ' + file.name)){
-                return;
+            if (file.dir_path=='.'){
+                return this.$t('Project root');
             }
-
-            vm=this;
-            let url=CI.base_url + '/api/files/delete/'+ this.ProjectID;
-            let formData=new FormData();
-            formData.append('file_path',file.dir_path+'/'+file.name);
-
-            axios.post( url, formData,
-            ).then(function(response){
-                vm.loadData();
-                vm.$emit('file-deleted', file);
-            })
-            .catch(function(response){
-                vm.errors=response;
-            });
+            return this.$t(file.dir_path);
         },
     },    
     template: `
@@ -161,6 +148,11 @@ Vue.component('summary-files', {
                     </div>                
                 </v-tab-item>
                 <v-tab-item>
+                    <div class="text-right mt-2">
+                        <v-btn small text color="primary" to="/files">
+                            <v-icon small left>mdi-folder-open-outline</v-icon>{{$t('manage_files')}}
+                        </v-btn>
+                    </div>
                     <v-simple-table class="mb-5" style="font-size:smaller;">
                         <template v-slot:default>
                             <thead>
@@ -174,9 +166,6 @@ Vue.component('summary-files', {
                                     </th>
                                     <th class="text-left" style="width:100px;">
                                         {{$t('Created')}}
-                                    </th>
-                                    <th class="text-left">
-                                        
                                     </th>
                                 </tr>
                             </thead>
@@ -193,12 +182,6 @@ Vue.component('summary-files', {
                                 
                                 <td style="font-size:small;">{{file.size_human}}</td>
                                 <td><span style="font-size:small;" :title="momentDate(file.timestamp)" >{{momentDate(file.timestamp, true)}}</span></td>
-                                
-                                <td>
-                                    <v-btn small danger text @click="deleteFile(file)">
-                                        <v-icon>mdi-delete-outline</v-icon> 
-                                    </v-btn>                            
-                                </td>
                             </tr>
                             </tbody>
                         </template>

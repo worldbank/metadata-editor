@@ -50,6 +50,8 @@ class Editor_resource_model extends ci_model {
 
     function delete($sid,$resource_id)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		$resource = $this->select_single($sid, $resource_id);
 		if (!$resource) {
 			throw new Exception('Resource not found: ' . $resource_id);
@@ -132,6 +134,8 @@ class Editor_resource_model extends ci_model {
 	 **/ 
 	function upload_file($sid,$file_type='documentation',$file_field_name='file',$remove_spaces=true)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
         $survey_folder=$this->Editor_model->get_project_folder($sid);
 
         if (!$survey_folder){
@@ -243,6 +247,8 @@ class Editor_resource_model extends ci_model {
 	 */
 	function move_resumable_upload($sid, $file_type='documentation', $upload_id)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		// Load resumable upload library
 		$this->load->library('Resumable_upload', null, 'uploader');
 
@@ -431,6 +437,8 @@ class Editor_resource_model extends ci_model {
 
 	function upload_thumbnail($sid,$file_field_name='file')
 	{
+		$this->Editor_model->check_project_editable($sid);
+
         $survey_folder=$this->Editor_model->get_project_folder($sid);
 
         if (!$survey_folder){
@@ -475,6 +483,8 @@ class Editor_resource_model extends ci_model {
 	 */
 	function delete_thumbnail($sid)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		$this->load->helper('file');
 		$thumbnail_path=$this->Editor_model->get_thumbnail_file($sid);
 		safe_unlink_file($thumbnail_path);
@@ -498,6 +508,8 @@ class Editor_resource_model extends ci_model {
 	 **/ 
 	function upload_data($sid,$file_id,$file_field_name='file', $append=false)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
         $survey_folder=$this->Editor_model->get_project_folder($sid);
 
         if (!$survey_folder){
@@ -1321,6 +1333,8 @@ class Editor_resource_model extends ci_model {
 	 */
 	function delete_file($sid,$documentation_type,$filename)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		$this->load->helper('file');
 
 		if ($filename === null || trim((string) $filename) === '') {
@@ -1375,6 +1389,8 @@ class Editor_resource_model extends ci_model {
 
 	function unzip_resource_file($sid,$resource_id)	
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		$resource=$this->select_single($sid,$resource_id);
 
 		if (!$resource || !$resource['filename']){
@@ -1394,19 +1410,15 @@ class Editor_resource_model extends ci_model {
 		$project_folder=$this->Editor_model->get_project_folder($sid);
 		$resource_file=$project_folder.'/documentation/'.$resource['filename'];
 
-		$zip = new ZipArchive;
-		$res = $zip->open($resource_file);
-		if ($res === TRUE) {
-			$zip->extractTo($project_folder.'/tmp/'.$filename);
-			$zip->close();
-			return true;
-		} else {
-			throw new Exception("Failed to extract zip file");
-		}		
+		$this->load->library('Storage_guard');
+		$this->storage_guard->extract_zip($resource_file, $project_folder.'/tmp/'.$filename);
+		return true;
 	}
 
 	function unzip_file($sid,$file_name)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		$file_name = ltrim((string) $file_name, '/\\');
 		if ($file_name === '' || strpos($file_name, '..') !== false) {
 			throw new Exception("Invalid file path");
@@ -1457,17 +1469,31 @@ class Editor_resource_model extends ci_model {
 		}
 		$extract_to = $tmp_real . DIRECTORY_SEPARATOR . $basename_no_ext;
 
-		$zip = new ZipArchive;
-		$res = $zip->open($file_path);
-		if ($res === TRUE) {
-			$zip->extractTo($extract_to);
-			$zip->close();
-			return true;
-		}
-
-		throw new Exception("Failed to extract zip file");
+		$this->load->library('Storage_guard');
+		$this->storage_guard->extract_zip($file_path, $extract_to);
+		return true;
 	}
 
+
+
+	/**
+	 * Picture shown in the image gallery: resource type contains "pic" and the file is a web image.
+	 *
+	 * @param int $sid
+	 * @param int $resource_id
+	 * @return bool
+	 */
+	function is_picture($sid,$resource_id)
+	{
+		$resource=$this->select_single($sid,$resource_id);
+		if (!$resource || empty($resource['filename']) || empty($resource['dctype'])){
+			return false;
+		}
+
+		$ext=strtolower(pathinfo($resource['filename'], PATHINFO_EXTENSION));
+		return strpos($resource['dctype'],'pic')!==false
+			&& in_array($ext, array('jpg','jpeg','png','gif','bmp','webp','svg'), true);
+	}
 
 
 	function download_resource($sid,$resource_id,$resource_type='documentation')

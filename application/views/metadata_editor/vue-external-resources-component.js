@@ -448,10 +448,6 @@ const VueExternalResources = Vue.component('external-resources', {
                                     <v-list-item-icon><v-icon small>mdi-file-upload</v-icon></v-list-item-icon>
                                     <v-list-item-title>{{$t("import_resources")}}</v-list-item-title>
                                 </v-list-item>
-                                <v-list-item :to="'/files'">
-                                    <v-list-item-icon><v-icon small>mdi-folder-open</v-icon></v-list-item-icon>
-                                    <v-list-item-title>{{$t("file_manager")}}</v-list-item-title>
-                                </v-list-item>
                             </v-list>
                         </v-menu>
                     </div>

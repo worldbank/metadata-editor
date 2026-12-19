@@ -160,7 +160,12 @@
                     type="warning"
                 >
                     <div v-cloak>
-                        <div class="ml-2">
+                        <div v-if="IsIndicatorVersion" class="ml-2">
+                            <strong>{{$t('indicator_version_title')}}</strong><br>
+                            {{$t('indicator_version_message')}}
+                            <a :href="MainProjectUrl">{{$t('open_main_project')}}</a>
+                        </div>
+                        <div v-else class="ml-2">
                             <strong>{{$t('project_locked')}}</strong><br>
                             {{$t('project_locked_message')}}
                         </div>

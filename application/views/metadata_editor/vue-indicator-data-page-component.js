@@ -129,7 +129,7 @@ Vue.component('indicator-data-page', {
                                 <v-icon left small>mdi-note-text-outline</v-icon>{{ $t('indicator_notes') || 'Notes' }}
                             </v-btn>
                             <v-btn
-                                v-if="hasPublishedData"
+                                v-if="hasPublishedData && $store.state.user_has_edit_permission"
                                 class="page-btn"
                                 small
                                 outlined

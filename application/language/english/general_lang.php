@@ -202,6 +202,10 @@ $lang['version_type_help']="<p>For project versioning, <a href='https://semver.o
     <li><strong>Patch</strong>: for small, backward-compatible corrections or refinements</li>
 </ul>";
 $lang['version_created_successfully']="Version created successfully";
+$lang['indicator_version_create_note']="This version will save the project metadata, translations and documentation. Data, data notes and the data structure are not included. To keep a copy of the current data, download it as CSV first.";
+$lang['indicator_version_title']="This is a saved version of the project";
+$lang['indicator_version_message']="It is read-only and shows the metadata, translations and documentation. Data, data notes and the data structure are not available in versions.";
+$lang['open_main_project']="Open the main project";
 
 $lang['Cancel changes']="Cancel changes";
 $lang['READ ONLY']="READ ONLY";
@@ -584,6 +588,7 @@ $lang['login_opens_new_tab']='Login (Opens a new tab)';
 
 // File manager
 $lang['file_manager']='File manager';
+$lang['manage_files']='Manage files';
 $lang['files']='files';
 $lang['All files']='All files';
 $lang['Project root']='Project root';

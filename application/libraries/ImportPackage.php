@@ -210,19 +210,8 @@ class ImportPackage
 
         $this->validate_zip_entries($zip_path);
 
-        // Extract ZIP using PhpZip
-        $zipFile = new \PhpZip\ZipFile();
-        try {
-            $zipFile
-                ->openFile($zip_path)
-                ->extractTo($project_folder_path);
-        }
-        catch(\PhpZip\Exception\ZipException $e){
-            throw new Exception("Failed to extract ZIP file: " . $e->getMessage());
-        }
-        finally {
-            $zipFile->close();
-        }
+        $this->ci->load->library('Storage_guard');
+        $this->ci->storage_guard->extract_zip($zip_path, $project_folder_path);
 
         return $project_folder_path;
     }

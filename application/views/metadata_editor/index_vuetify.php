@@ -227,6 +227,10 @@
         await this.$store.dispatch('syncActiveNodeFromRoute', this.$route);
         this.$store.state.app_bootstrap_complete = true;
 
+        if (this.IsIndicatorVersion && isIndicatorDataRoute(this.$route.path)){
+          router.replace('/');
+        }
+
         let vm=this;
 
         window.addEventListener('beforeunload', function(event) {
@@ -275,6 +279,12 @@
         },
         ProjectIsLocked(){
           return this.$store.state.project_is_locked;
+        },
+        IsIndicatorVersion(){
+          return this.$store.getters.getIsIndicatorVersion;
+        },
+        MainProjectUrl(){
+          return CI.site_url + '/editor/edit/' + this.ProjectVersionInfo.pid;
         },
         ProjectVersionInfo(){
           return this.$store.state.project_version_info;
@@ -752,6 +762,11 @@
             return;
           }
 
+          if (path === '/files') {
+            this.tree_active_items = ['files'];
+            return;
+          }
+
           this.tree_active_items.push(path);
 
           //expand datafile
@@ -1039,7 +1054,7 @@
             }
           }
 
-          if (this.dataset_type=='indicator' || this.dataset_type=='timeseries'){
+          if ((this.dataset_type=='indicator' || this.dataset_type=='timeseries') && !this.IsIndicatorVersion){
             tree_data.push({
               title: this.$t('data_structure_definition'),
               type: 'indicator-dsd-container',
@@ -1077,6 +1092,13 @@
               items:this.ExternalResourcesTreeNodes
           });
 
+          tree_data.push({
+              title: this.$t('file_manager'),
+              type: 'files',
+              file: 'file-manager',
+              key:'files'
+          });
+
           //move tags after datafiles
           this.move_item_to_end(tree_data, 'tags_container');
 
@@ -1085,14 +1107,6 @@
 
           //move provenance at the end
           this.move_item_to_end(tree_data, 'provenance_container');
-
-          /*tree_data.push({
-              title: this.$t('File manager'),
-              type: 'files',
-              file: 'file-manager',
-              key:'files'
-          });
-          */
 
           if (this.MetadataTypesTreeNodes.length>0){
             //metadata types

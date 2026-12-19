@@ -48,6 +48,7 @@ class Indicator_csv_import
 	public function prepare($sid, $source_path, $is_php_upload = false, $delimiter = ',', $distinct_limit = 2000, $user_id = null)
 	{
 		$sid = (int) $sid;
+		$this->ci->Editor_model->check_project_editable($sid);
 		$delimiter = (is_string($delimiter) && strlen($delimiter) === 1) ? $delimiter : ',';
 
 		$lock = $this->lock($sid);
@@ -138,6 +139,7 @@ class Indicator_csv_import
 	public function queue_import($sid, $user_id = null, $keep_extra_columns = false, array $time_overrides = array(), $indicator_value = null)
 	{
 		$sid = (int) $sid;
+		$this->ci->Editor_model->check_project_editable($sid);
 		$lock = $this->lock($sid);
 		try {
 			$this->assert_no_running_import($sid, $user_id);

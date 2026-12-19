@@ -2365,6 +2365,13 @@ class Editor_model extends CI_Model {
 		$this->db->where('sid', $sid);
 		$this->db->delete("editor_project_owners");
 
+		// Delete geospatial features and their characteristics
+		$this->db->where('sid', $sid);
+		$this->db->delete('geospatial_feature_chars');
+
+		$this->db->where('sid', $sid);
+		$this->db->delete('geospatial_features');
+
 		// Indicator data notes (also removed by the foreign key cascade)
 		if ($this->db->table_exists('indicator_notes')) {
 			$this->db->where('sid', $sid);

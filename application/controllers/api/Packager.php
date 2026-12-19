@@ -34,7 +34,7 @@ class Packager extends MY_REST_Controller
 
 		try{
 			$sid=$this->get_sid($sid);
-			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->require_package_access($sid);
 
 			$this->load->library("ProjectPackage");
 			$zip_path=$this->projectpackage->prepare_package($sid);
@@ -63,7 +63,7 @@ class Packager extends MY_REST_Controller
 		
 		try{
 			$sid=$this->get_sid($sid);
-			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->require_package_access($sid);
 
 			$this->load->library('zip');
 			$this->load->library("ProjectPackage");
@@ -96,7 +96,7 @@ class Packager extends MY_REST_Controller
 	{		
 		try{
 			$sid=$this->get_sid($sid);
-			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->require_package_access($sid);
 
 			$this->load->library("ProjectPackage");
 
@@ -118,6 +118,20 @@ class Packager extends MY_REST_Controller
 		}
 	}
 
+
+
+	/**
+	 * The package holds all project files, so view access is not enough.
+	 */
+	private function require_package_access($sid)
+	{
+		try{
+			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+		}
+		catch(Exception $e){
+			throw new Exception("You need edit access to the project to export the project package.");
+		}
+	}
 
 
 	function _auth_override_check()

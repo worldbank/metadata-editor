@@ -46,6 +46,9 @@ Vue.component('vue-create-revision-dialog', {
                 { value: 'patch', text: this.$t('version_patch') }
             ];
         },
+        isIndicator: function() {
+            return !!this.project && (this.project.type === 'indicator' || this.project.type === 'timeseries');
+        },
         versions: function() {
             return (this.project && this.project.versions) || [];
         },
@@ -68,6 +71,8 @@ Vue.component('vue-create-revision-dialog', {
                     </div>
                     <div class="page-dialog-body">
                         <div v-if="project && project.title" class="page-dialog-subject" dir="auto">{{ project.title }}</div>
+
+                        <div v-if="isIndicator" class="page-dialog-note">{{ $t('indicator_version_create_note') }}</div>
 
                         <div class="page-dialog-section">
                             <label class="page-dialog-label">{{ $t('version_type') }}</label>

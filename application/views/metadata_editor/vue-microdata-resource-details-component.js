@@ -272,7 +272,7 @@ Vue.component('microdata-resource-details', {
                                 >mdi-alert-circle-outline</v-icon>
                                 <span class="font-weight-medium">{{ filename || ($t('no_file_attached') || 'No file attached') }}</span>
                                 <v-btn
-                                    v-if="downloadUrl && file_exists"
+                                    v-if="downloadUrl && file_exists && $store.state.user_has_edit_permission"
                                     small
                                     outlined
                                     class="page-btn ml-auto"

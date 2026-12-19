@@ -80,6 +80,12 @@ class Editor_files_model extends ci_model {
 			throw new Exception("Invalid file type - not a regular file");
 		}
 
+		// Exported files in data/tmp are disposable, also for locked projects
+		$export_folder = $project_folder . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR;
+		if (strpos($full_path, $export_folder) !== 0) {
+			$this->Editor_model->check_project_editable($sid);
+		}
+
 		if (!unlink($full_path)) {
 			throw new Exception("Failed to delete file: " . $full_path);
 		}
