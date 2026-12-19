@@ -637,9 +637,10 @@ class Analytics_model extends CI_Model
      */
     public function aggregate_analytics()
     {
-        // Get date range to aggregate
+        // Get date range to aggregate. Events have database time; with PHP's date, a day could be
+        // closed before it is over when the two are in different time zones
         $last_aggregated = $this->get_last_aggregated_date();
-        $today = date('Y-m-d');
+        $today = $this->db->query('SELECT CURDATE() AS today')->row()->today;
 
         if ($last_aggregated >= $today) {
             return [

@@ -50,7 +50,9 @@ class DataUtils
 	{
 		try{
 			$client = new Client([
-				'base_uri' => $this->DataApiUrl.'status'
+				'base_uri' => $this->DataApiUrl.'status',
+				'connect_timeout' => 3,
+				'timeout' => 10
 			]);
 
 			$request_body=[];
@@ -80,7 +82,9 @@ class DataUtils
 	{
 		try {
 			$client = new Client([
-				'base_uri' => $this->DataApiUrl . 'jobs'
+				'base_uri' => $this->DataApiUrl . 'jobs',
+				'connect_timeout' => 3,
+				'timeout' => 10
 			]);
 
 			$api_response = $client->request('GET');

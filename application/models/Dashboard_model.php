@@ -24,9 +24,7 @@ class Dashboard_model extends CI_Model {
         // Try to get cached dashboard stats first
         $cached_stats = $this->get_cached_dashboard_stats();
         if ($cached_stats !== false) {
-            $cached_stats['fastapi'] = $this->get_fastapi_status();
-            $cached_stats['fastapi_jobs'] = $this->get_fastapi_jobs();
-            return $cached_stats;
+            return $this->add_current_status($cached_stats);
         }
         
         // If no cache, calculate all stats
@@ -37,14 +35,27 @@ class Dashboard_model extends CI_Model {
             'activity' => $this->get_recent_activity(5),
             'analytics' => $this->get_analytics_summary(),
             'api_logs' => $this->get_api_logs_summary(),
-            'system' => $this->get_system_info(),
-            'fastapi' => $this->get_fastapi_status(),
-            'fastapi_jobs' => $this->get_fastapi_jobs()
+            'system' => $this->get_system_info()
         ];
 
-        // Cache the results for 15 minutes (shorter than storage cache)
+        // Cache the results for 15 minutes
         $this->cache_dashboard_stats($stats);
         
+        return $this->add_current_status($stats);
+    }
+
+    /**
+     * Add the parts that must be current and are never cached
+     */
+    private function add_current_status(array $stats)
+    {
+        $stats['fastapi'] = $this->get_fastapi_status();
+        // Don't wait for a second timeout when the service is offline
+        $stats['fastapi_jobs'] = $stats['fastapi']['status'] === 'online' ? $this->get_fastapi_jobs() : null;
+
+        $this->load->library('Dashboard_attention');
+        $stats['attention'] = $this->dashboard_attention->get_items($stats['fastapi'], $this->get_disk_space_stats());
+
         return $stats;
     }
 
@@ -54,7 +65,7 @@ class Dashboard_model extends CI_Model {
     private function get_cached_dashboard_stats()
     {
         $this->load->driver('cache');
-        return $this->cache->get('dashboard_stats');
+        return $this->cache->get('dashboard_overview_stats');
     }
 
     /**
@@ -63,7 +74,7 @@ class Dashboard_model extends CI_Model {
     private function cache_dashboard_stats($stats)
     {
         $this->load->driver('cache');
-        $this->cache->save('dashboard_stats', $stats, 900); // Cache for 15 minutes
+        $this->cache->save('dashboard_overview_stats', $stats, 900); // Cache for 15 minutes
     }
 
     /**
@@ -72,7 +83,7 @@ class Dashboard_model extends CI_Model {
     public function clear_dashboard_cache()
     {
         $this->load->driver('cache');
-        $this->cache->delete('dashboard_stats');
+        $this->cache->delete('dashboard_overview_stats');
         $this->cache->delete('dashboard_project_storage');
     }
 
@@ -152,6 +163,10 @@ class Dashboard_model extends CI_Model {
         $this->db->where('created_on >=', $this_month_start);
         $this_month_users = $this->db->count_all_results('users');
 
+        // Get users created within the last 30 days
+        $this->db->where('created_on >=', $thirty_days_ago);
+        $recent_users = $this->db->count_all_results('users');
+
         // Get users by status
         $this->db->select('active, COUNT(*) as count');
         $this->db->from('users');
@@ -186,6 +201,7 @@ class Dashboard_model extends CI_Model {
             'total' => $total_users,
             'active' => $active_users,
             'this_month' => $this_month_users,
+            'recent_30_days' => $recent_users,
             'by_status' => $status_stats,
             'top_active' => $top_users,
             'no_projects' => $users_without_projects
@@ -280,14 +296,16 @@ class Dashboard_model extends CI_Model {
         // Get recent audit log entries
         // Only the columns the feed shows: sorting rows that carry large JSON (metadata)
         // can fail with "Out of sort memory"
-        $this->db->select('al.id, al.obj_type, al.obj_id, al.user_id, al.action_type, al.created, al.obj_ref_id, u.username, ep.title as project_title, ep.type as project_type');
+        $this->db->select('al.id, al.obj_type, al.obj_id, al.user_id, al.action_type, al.created, al.obj_ref_id, u.username, ep.id as project_id, ep.title as project_title, ep.type as project_type, c.title as collection_title');
         $this->db->from('audit_logs al');
         $this->db->join('users u', 'al.user_id = u.id', 'left');
-        $this->db->join('editor_projects ep', 'al.obj_ref_id = ep.id AND al.obj_type = "project"', 'left');
+        $this->db->join('editor_projects ep', 'al.obj_id = ep.id AND al.obj_type = "project"', 'left');
+        $this->db->join('editor_collections c', 'al.obj_id = c.id AND al.obj_type = "collection"', 'left');
         $this->db->order_by('al.created', 'DESC');
         $this->db->limit($limit);
         $query = $this->db->get();
         $audit_logs = $query ? $query->result_array() : array();
+        $audit_logs = $this->add_deleted_project_titles($audit_logs);
 
         // Get recent project creations
         $this->db->select('ep.id, ep.title, ep.type, ep.created, ep.created_by, u.username');
@@ -300,19 +318,25 @@ class Dashboard_model extends CI_Model {
 
         // Format activity items
         $activity_items = [];
+        $logged_project_ids = [];
         
         // Add audit log entries
         foreach ($audit_logs as $log) {
             // Convert datetime to timestamp for consistent handling
             $timestamp = is_string($log['created']) ? strtotime($log['created']) : $log['created'];
             
+            if ($log['obj_type'] === 'project' && $log['action_type'] === 'create') {
+                $logged_project_ids[(int)$log['obj_id']] = true;
+            }
+
             $activity_items[] = [
                 'type' => 'audit',
                 'timestamp' => $timestamp,
                 'user' => $log['username'],
                 'action' => $log['action_type'],
                 'object_type' => $log['obj_type'],
-                'object_id' => $log['obj_ref_id'],
+                'object_id' => $log['obj_id'],
+                'project_id' => $log['project_id'],
                 'project_title' => $log['project_title'],
                 'project_type' => $log['project_type'],
                 'description' => $this->format_activity_description($log)
@@ -321,6 +345,10 @@ class Dashboard_model extends CI_Model {
 
         // Add recent project creations
         foreach ($recent_projects as $project) {
+            // Already listed from the audit log
+            if (isset($logged_project_ids[(int)$project['id']])) {
+                continue;
+            }
             $activity_items[] = [
                 'type' => 'project',
                 'timestamp' => $project['created'],
@@ -328,9 +356,10 @@ class Dashboard_model extends CI_Model {
                 'action' => 'created',
                 'object_type' => 'project',
                 'object_id' => $project['id'],
+                'project_id' => $project['id'],
                 'project_title' => $project['title'],
                 'project_type' => $project['type'],
-                'description' => "Created project: {$project['title']}"
+                'description' => "Create project: {$project['title']}"
             ];
         }
 
@@ -361,14 +390,39 @@ class Dashboard_model extends CI_Model {
      */
     private function format_activity_description($log)
     {
-        $action = ucfirst($log['action_type']);
-        $object_type = ucfirst($log['obj_type']);
-        
-        if ($log['project_title']) {
-            return "{$action} {$object_type}: {$log['project_title']}";
-        } else {
-            return "{$action} {$object_type} #{$log['obj_ref_id']}";
+        $action = ucfirst(str_replace(['_', '-'], ' ', $log['action_type']));
+        $object_type = str_replace(['_', '-'], ' ', $log['obj_type']);
+        $title = $log['project_title'] ?: $log['collection_title'];
+
+        return "{$action} {$object_type}" . ($title ? ": {$title}" : " #{$log['obj_id']}");
+    }
+
+    /**
+     * Titles of projects that no longer exist, from the metadata saved with the log entry.
+     * A separate query, because sorting rows with the metadata JSON can run out of sort memory.
+     */
+    private function add_deleted_project_titles(array $logs)
+    {
+        $ids = [];
+        foreach ($logs as $log) {
+            if ($log['obj_type'] === 'project' && $log['project_id'] === null) {
+                $ids[] = (int)$log['id'];
+            }
         }
+        if (!$ids) {
+            return $logs;
+        }
+
+        $query = $this->db->query(
+            'SELECT id, JSON_UNQUOTE(JSON_EXTRACT(metadata, "$.project_title")) AS title FROM audit_logs WHERE id IN (' . implode(',', $ids) . ')'
+        );
+        $titles = $query ? array_column($query->result_array(), 'title', 'id') : [];
+        foreach ($logs as $i => $log) {
+            if (!empty($titles[$log['id']])) {
+                $logs[$i]['project_title'] = $titles[$log['id']];
+            }
+        }
+        return $logs;
     }
 
     /**
@@ -456,7 +510,6 @@ class Dashboard_model extends CI_Model {
             $today_result = $this->db->query('SELECT CURDATE() as today')->row();
             $today_from_db = $today_result ? $today_result->today : date('Y-m-d');
             $today_start = $today_from_db . ' 00:00:00';
-            $last_hour = date('Y-m-d H:i:s', strtotime('-1 hour'));
 
             $today_date = new DateTime($today_from_db);
             $start_30d = (clone $today_date)->modify('-29 days');
@@ -477,20 +530,16 @@ class Dashboard_model extends CI_Model {
                 $aggregated_totals_map[$row['stat_date']] = $row;
             }
 
-            // Page views today (prefer aggregated data)
-            if (isset($aggregated_totals_map[$today_from_db])) {
-                $page_views_today = (int)$aggregated_totals_map[$today_from_db]['total_views'];
-            } else {
-                $page_views_today = $this->db
-                    ->where('event_type', 'page_view')
-                    ->where('DATE(created_at) =', $today_from_db)
-                    ->count_all_results('analytics_events');
-            }
+            // Page views today: always counted, the day is not over
+            $page_views_today = $this->db
+                ->where('event_type', 'page_view')
+                ->where('created_at >=', $today_start)
+                ->count_all_results('analytics_events');
             
-            // Active users (last hour)
+            // Active users (last hour); created_at is in database time, which can differ from PHP time
             $active_users = $this->db
                 ->select('COUNT(DISTINCT user_id) as count')
-                ->where('created_at >=', $last_hour)
+                ->where('created_at >= NOW() - INTERVAL 1 HOUR', null, false)
                 ->where('user_id IS NOT NULL')
                 ->get('analytics_events')
                 ->row()->count ?? 0;
@@ -508,15 +557,12 @@ class Dashboard_model extends CI_Model {
                     ->row()->count ?? 0;
             }
             
-            // Errors today (prefer aggregated)
-            if (isset($aggregated_totals_map[$today_from_db])) {
-                $errors_today = (int)$aggregated_totals_map[$today_from_db]['total_errors'];
-            } else {
-                $errors_today = $this->db
-                    ->where('event_type', 'error')
-                    ->where('DATE(created_at) =', $today_from_db)
-                    ->count_all_results('analytics_events');
-            }
+            // Errors today, without the harmless message for clicking a link to the current page
+            $errors_today = $this->db
+                ->where('event_type', 'error')
+                ->where('created_at >=', $today_start)
+                ->where("(data IS NULL OR data NOT LIKE '%Avoided redundant navigation%')", null, false)
+                ->count_all_results('analytics_events');
             
             // Top pages (today only, limit 10) - prefer aggregated page stats
             $top_pages_query = $this->db
@@ -662,10 +708,13 @@ class Dashboard_model extends CI_Model {
         }
 
         $startDate = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
+        $this->load->model('Analytics_model');
 
+        // Each day has one row with the total, and one row per endpoint
         $totalsRow = $this->db
             ->select('SUM(total_requests) as total_requests, SUM(success_count) as success_count, SUM(error_count) as error_count, SUM(avg_response_time * total_requests) / NULLIF(SUM(total_requests), 0) as avg_response_time', false)
             ->where('stat_date >=', $startDate)
+            ->where('uri', Analytics_model::API_LOGS_TOTAL_KEY)
             ->get('api_logs_daily')
             ->row_array();
 
@@ -678,6 +727,7 @@ class Dashboard_model extends CI_Model {
         $topEndpoints = $this->db
             ->select('uri, method, SUM(total_requests) as total_requests, SUM(success_count) as success_count, SUM(error_count) as error_count, SUM(avg_response_time * total_requests) / NULLIF(SUM(total_requests), 0) as avg_response_time', false)
             ->where('stat_date >=', $startDate)
+            ->where('uri !=', Analytics_model::API_LOGS_TOTAL_KEY)
             ->group_by(['uri', 'method'])
             ->order_by('total_requests', 'DESC')
             ->limit(5)
@@ -736,6 +786,7 @@ class Dashboard_model extends CI_Model {
         return [
             'available' => true,
             'has_data' => $totalRequests > 0,
+            'not_summarised' => $totalRequests === 0 && $this->has_api_logs_since($startDate),
             'days' => $days,
             'start_date' => $startDate,
             'totals' => [
@@ -748,6 +799,19 @@ class Dashboard_model extends CI_Model {
             'top_endpoints' => $topEndpoints,
             'top_users' => $topUsers
         ];
+    }
+
+    /**
+     * Whether the newest logged API request is from this date or later
+     */
+    private function has_api_logs_since($date)
+    {
+        if (!$this->db->table_exists('api_logs')) {
+            return false;
+        }
+        $query = $this->db->query('SELECT time FROM api_logs ORDER BY id DESC LIMIT 1');
+        $row = $query ? $query->row_array() : null;
+        return $row && (int)$row['time'] >= strtotime($date);
     }
 
     private function resolve_api_log_user_display($userId, $username, $apiKey)
@@ -816,8 +880,7 @@ class Dashboard_model extends CI_Model {
 
         $response = $this->datautils->status();
 
-
-        if ($response['status'] == 'ok') {
+        if (isset($response['status']) && $response['status'] == 'ok') {
             $result['status'] = 'online';
             $result['label'] = 'Online';
             $result['color'] = 'success';

@@ -63,8 +63,8 @@
             <div class="dash-kpi-body">
                 <div class="dash-kpi-value">{{ stats.users.active }}</div>
                 <div class="dash-kpi-label"><?php echo html_escape(t('Active Users')); ?></div>
-                <div class="dash-kpi-sub is-success" v-if="stats.users.this_month > 0">
-                    +{{ stats.users.this_month }} <?php echo html_escape(t('new users')); ?>
+                <div class="dash-kpi-sub is-success" v-if="stats.users.recent_30_days > 0">
+                    +{{ stats.users.recent_30_days }} <?php echo html_escape(t('new users')); ?>
                 </div>
             </div>
         </v-card>
@@ -241,6 +241,10 @@
                     </div>
                 </div>
             </div>
+            <div v-else-if="apiLogs.not_summarised" class="dash-empty">
+                <?php echo html_escape(t('API requests are logged, but not summarised yet.')); ?>
+                <router-link to="/api-log-aggregates"><?php echo html_escape(t('API Log Aggregates')); ?></router-link>
+            </div>
             <div v-else class="dash-empty"><?php echo html_escape(t('No API log data available for the selected period.')); ?></div>
         </v-card>
 
@@ -325,8 +329,11 @@
                             {{ item.type === 'project' ? 'mdi-folder-outline' : 'mdi-history' }}
                         </v-icon>
                         <div style="min-width: 0;">
-                            <div class="dash-activity-title">{{ item.project_title || item.description }}</div>
-                            <div class="dash-activity-sub">{{ formatTimeUnix(item.timestamp) }} &middot; {{ item.user }}</div>
+                            <div class="dash-activity-title">
+                                <a v-if="item.project_id" :href="'<?php echo html_escape(site_url('editor/edit')); ?>/' + item.project_id">{{ item.description }}</a>
+                                <template v-else>{{ item.description }}</template>
+                            </div>
+                            <div class="dash-activity-sub">{{ formatTimeUnix(item.timestamp) }} &middot; {{ item.user || '-' }}</div>
                         </div>
                     </div>
                 </template>
@@ -360,7 +367,7 @@
                             <v-icon small color="info">mdi-account-plus-outline</v-icon>
                             <?php echo html_escape(t('New users (30 days)')); ?>
                         </span>
-                        <span class="dash-stat-row-val">{{ formatNumber(users.this_month) }}</span>
+                        <span class="dash-stat-row-val">{{ formatNumber(users.recent_30_days) }}</span>
                     </div>
                     <div class="dash-stat-row">
                         <span class="dash-stat-row-left">
@@ -554,6 +561,29 @@
     </div>
 </script>
 
+<script type="text/x-template" id="attention-section-template">
+    <v-card v-if="items.length > 0" class="page-card schemas-section" style="margin-bottom: 16px;">
+        <div class="page-card-head">
+            <h2 class="page-card-title"><?php echo html_escape(t('Needs attention')); ?></h2>
+        </div>
+        <div class="dash-card-body">
+            <div class="dash-stat-list">
+                <div v-for="item in items" :key="item.id" class="dash-stat-row">
+                    <span class="dash-stat-row-left">
+                        <v-icon small :color="itemColor(item)" :aria-label="item.level">{{ itemIcon(item) }}</v-icon>
+                        <span><strong>{{ item.title }}</strong><span v-if="item.message" class="dash-text-muted"> &middot; {{ item.message }}</span></span>
+                    </span>
+                    <a v-if="item.link && isAdmin" class="auth-link" style="font-size: 12.5px; white-space: nowrap;" :href="itemUrl(item)"><?php echo html_escape(t('Open')); ?></a>
+                </div>
+            </div>
+        </div>
+    </v-card>
+    <div v-else-if="!otherProblem" class="schemas-note is-success" role="status">
+        <v-icon small>mdi-check-circle-outline</v-icon>
+        <div><?php echo html_escape(t('No problems found.')); ?></div>
+    </div>
+</script>
+
 <script type="text/x-template" id="project-storage-section-template">
     <div class="dash-grid-2">
         <v-card class="page-card schemas-section">
@@ -651,7 +681,18 @@
             </div>
         </div>
 
-        <catalog-key-alert></catalog-key-alert>
+        <div v-if="loadError" class="schemas-note is-error" role="alert">
+            <v-icon small>mdi-alert-circle-outline</v-icon>
+            <div><?php echo html_escape(t('The dashboard could not be loaded. The numbers below may be missing or out of date.')); ?></div>
+        </div>
+
+        <catalog-key-alert @checked="keyProblem = $event"></catalog-key-alert>
+
+        <attention-section
+            v-if="stats.attention"
+            :items="stats.attention"
+            :other-problem="keyProblem || loadError"
+        ></attention-section>
 
         <dashboard-overview :stats="stats"></dashboard-overview>
 
@@ -662,20 +703,20 @@
                 :top-pages="analyticsTopPages"
             ></analytics-section>
         </template>
-        <div v-else class="schemas-note is-info" role="status">
+        <div v-else-if="!loading" class="schemas-note is-info" role="status">
             <v-icon small>mdi-information-outline</v-icon>
             <div><?php echo html_escape(t('Analytics data is not available. Please ensure tracking is configured.')); ?></div>
         </div>
-
-        <activity-section
-            :activity="stats.activity"
-            :users="stats.users"
-        ></activity-section>
 
         <project-storage-section
             v-if="stats.storage.available"
             :storage="stats.storage"
         ></project-storage-section>
+
+        <activity-section
+            :activity="stats.activity"
+            :users="stats.users"
+        ></activity-section>
 
         <system-status-section
             :system="safeSystem"
@@ -1067,17 +1108,14 @@ const AnalyticsSection = {
                 this.trafficChart = null;
             }
             const chartData = Array.isArray(this.analytics && this.analytics.traffic_chart) ? this.analytics.traffic_chart : [];
-            const today = new Date();
             const labels = [];
             const values = [];
-            for (let i = 29; i >= 0; i--) {
-                const date = new Date(today);
-                date.setDate(date.getDate() - i);
-                const isoDate = date.toISOString().split('T')[0];
-                const found = chartData.find(item => item.date === isoDate);
-                labels.push(date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
-                values.push(found ? parseInt(found.views, 10) : 0);
-            }
+            // The server sends all 30 days; using the browser's date could shift them by a day
+            chartData.forEach(item => {
+                const parts = item.date.split('-').map(Number);
+                labels.push(new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+                values.push(parseInt(item.views, 10) || 0);
+            });
             const ctx = canvas.getContext('2d');
             this.trafficChart = new ChartLib(ctx, {
                 type: 'line',
@@ -1356,6 +1394,36 @@ const SystemStatusSection = {
     }
 };
 
+const AttentionSection = {
+    template: '#attention-section-template',
+    props: {
+        items: {
+            type: Array,
+            required: true
+        },
+        otherProblem: {
+            type: Boolean,
+            default: false
+        }
+    },
+    computed: {
+        isAdmin() {
+            return !!(CI.user_info && CI.user_info.is_admin);
+        }
+    },
+    methods: {
+        itemColor(item) {
+            return { error: 'error', warning: 'warning' }[item.level] || 'info';
+        },
+        itemIcon(item) {
+            return { error: 'mdi-alert-circle-outline', warning: 'mdi-alert-outline' }[item.level] || 'mdi-information-outline';
+        },
+        itemUrl(item) {
+            return '<?php echo site_url(); ?>'.replace(/\/+$/, '') + '/' + item.link;
+        }
+    }
+};
+
 const ProjectStorageSection = {
     template: '#project-storage-section-template',
     mixins: [formattingMixin],
@@ -1384,6 +1452,7 @@ Vue.component('api-logs-section', ApiLogsSection);
 Vue.component('activity-section', ActivitySection);
 Vue.component('system-status-section', SystemStatusSection);
 Vue.component('project-storage-section', ProjectStorageSection);
+Vue.component('attention-section', AttentionSection);
 
 const CatalogKeyAlert = {
     template: '#catalog-key-alert-template',
@@ -1412,6 +1481,7 @@ const CatalogKeyAlert = {
                 this.canCreate = false;
                 this.keyMissing = false;
             }
+            this.$emit('checked', this.warnings.length > 0);
         },
         async createKey() {
             this.creating = true;
@@ -1436,6 +1506,8 @@ const DashboardHome = {
         return {
             loading: true,
             refreshing: false,
+            loadError: false,
+            keyProblem: false,
             lastUpdated: null,
             liveRefreshInterval: null,
             liveRefreshEnabled: true,
@@ -1454,6 +1526,7 @@ const DashboardHome = {
                     total: 0,
                     active: 0,
                     this_month: 0,
+                    recent_30_days: 0,
                     by_status: [],
                     top_active: [],
                     no_projects: 0 // Added for users without projects
@@ -1479,6 +1552,7 @@ const DashboardHome = {
                     storage_path: '',
                     available: false
                 },
+                attention: null,
                 activity: [],
                 analytics: null,
                 api_logs: null,
@@ -1655,11 +1729,14 @@ const DashboardHome = {
                 if (response.data.success) {
                     const incoming = response.data.data || {};
                     this.stats = Object.assign({}, this.stats, incoming);
+                    this.loadError = false;
                     this.updateLastUpdatedTime();
                 } else {
+                    this.loadError = true;
                     console.error('Failed to load dashboard stats:', response.data.error);
                 }
             } catch (error) {
+                this.loadError = true;
                 console.error('Error loading dashboard stats:', error);
             }
             await this.loadStorageStats(refresh);
