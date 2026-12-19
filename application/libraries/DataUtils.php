@@ -573,7 +573,12 @@ class DataUtils
 		return $response['csv_normalization'];
 	}
 
-	public function export_datafile_queue($sid,$file_id,$format,$export_options=null)
+	/**
+	 * Queue a data file export. The file is written to the shared export folder (Export_storage).
+	 *
+	 * @param string|null $output_folder Folder from Export_storage::get_write_folder(); null = get it here
+	 */
+	public function export_datafile_queue($sid,$file_id,$format,$export_options=null,$output_folder=null)
 	{
 		$this->ci->load->library("Datafile_export");
 
@@ -583,6 +588,17 @@ class DataUtils
 
 		$options=is_array($export_options) ? array('export_options'=>$export_options) : array();
 		$request_body=$this->ci->datafile_export->get_export_params($sid,$file_id,$format,$options);
+
+		// Every variable in the project has a name label
+		$names=isset($request_body['name_labels']) ? array_keys($request_body['name_labels']) : array();
+		$version=isset($request_body['export_options']['version']) ? $request_body['export_options']['version'] : null;
+		$this->ci->datafile_export->check_variable_names($names,$format,$version);
+
+		if ($output_folder===null){
+			$this->ci->load->library("Export_storage");
+			$output_folder=$this->ci->export_storage->get_write_folder($sid);
+		}
+		$request_body['output_folder']=$output_folder;
 
 		$api_response = $client->request('POST', '', [
 			'json' =>

@@ -92,7 +92,8 @@ class ProjectPackage
 		}
 
 		$basename = $this->package_basename($project);
-		$zip_path = $project_folder . '/' . $basename . '.zip';
+		$this->ci->load->library('Export_storage');
+		$zip_path = $this->ci->export_storage->get_write_folder($sid) . '/' . $basename . '.zip';
 		$zip_tmp_path = $zip_path . '.part';
 
 		if (file_exists($zip_tmp_path)) {

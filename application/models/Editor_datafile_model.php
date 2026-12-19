@@ -644,20 +644,19 @@ class Editor_datafile_model extends CI_Model {
 		}
 
 		$filename=$this->filename_part($filename).'.'.$type;
-		$project_folder_path=$this->Editor_model->get_project_folder($sid).'/data/tmp/';
+		$this->load->library('Export_storage');
+		$filepath=$this->export_storage->find_file($sid,$filename);
 
-		if (!file_exists(realpath($project_folder_path.$filename))){
-			$dirpath = $this->Editor_model->get_project_dirpath($sid);
-			$path_for_message = ($dirpath !== false && $dirpath !== '') ? $dirpath.'/data/tmp/'.$filename : $filename;
-			throw new Exception("Data file not found: ".$path_for_message);
+		if (!$filepath){
+			throw new Exception("Exported file not found: ".$filename);
 		}
 
 		return [
 			'filename'=>$filename,
-			'filepath'=>$project_folder_path.$filename,				
-			'file_info'=>pathinfo($project_folder_path.$filename),
-			'file_size'=>format_bytes(filesize($project_folder_path.$filename)),
-		];		
+			'filepath'=>$filepath,
+			'file_info'=>pathinfo($filepath),
+			'file_size'=>format_bytes(filesize($filepath)),
+		];
 	}
 
 

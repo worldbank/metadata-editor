@@ -168,6 +168,72 @@ class Datafile_export
     }
 
     /**
+     * Stop an export that would fail because of its variable names.
+     *
+     * @param string[] $names Variable names in the exported file
+     * @param string $format Export format
+     * @param int|null $version Stata version (8-15)
+     * @throws Exception naming the variables to rename
+     */
+    function check_variable_names(array $names, $format, $version = null)
+    {
+        $formats = array('dta' => 'Stata', 'stata' => 'Stata', 'sav' => 'SPSS', 'spss' => 'SPSS', 'xpt' => 'SAS', 'sas' => 'SAS');
+        if (!isset($formats[$format])) {
+            return;
+        }
+        $label = $formats[$format];
+        $version = $version ? (int) $version : 12; // the data service's default
+
+        $invalid = array();
+        foreach ($names as $name) {
+            if (!$this->is_valid_export_name((string) $name, $label, $version)) {
+                $invalid[] = "'" . $name . "'";
+            }
+        }
+        if (!$invalid) {
+            return;
+        }
+
+        $count = count($invalid);
+        $list = implode(', ', array_slice($invalid, 0, 10)) . ($count > 10 ? ' and ' . ($count - 10) . ' more' : '');
+        $characters = $label === 'SPSS' ? 'letters, numbers, underscores, dots, @, # and $' : 'letters, numbers and underscores';
+        if ($label === 'SAS' || ($label === 'Stata' && $version < 14)) {
+            $characters .= ' (no accented letters)';
+        }
+
+        throw new Exception(
+            ($count === 1 ? 'This variable name is' : 'These ' . $count . ' variable names are') . " not allowed in {$label} files: {$list}. "
+            . "Names must start with a letter, contain only {$characters}, and not be too long or a word reserved by {$label}. "
+            . ($count === 1 ? 'Rename the variable' : 'Rename the variables') . ' or export to another format.'
+        );
+    }
+
+    /**
+     * Same rules as the library that writes the files (pyreadstat), so only names that would fail are refused.
+     */
+    private function is_valid_export_name($name, $label, $version)
+    {
+        // Longest name in bytes
+        $max_length = array('Stata' => $version >= 14 ? 129 : 33, 'SPSS' => 64, 'SAS' => 32);
+        if (strlen($name) > $max_length[$label]) {
+            return false;
+        }
+
+        if ($label === 'SPSS') {
+            $reserved = array('ALL', 'AND', 'BY', 'EQ', 'GE', 'GT', 'LE', 'LT', 'NE', 'NOT', 'OR', 'TO', 'WITH');
+            return preg_match('/^\p{L}[A-Za-z0-9_.@#$\x{80}-\x{10FFFF}]*\z/u', $name) === 1 && !in_array($name, $reserved, true);
+        }
+
+        if ($label === 'Stata') {
+            $pattern = $version >= 14 ? '/^\p{L}[A-Za-z0-9_\x{80}-\x{10FFFF}]*\z/u' : '/^[A-Za-z][A-Za-z0-9_]*\z/';
+            return preg_match($pattern, $name) === 1
+                && preg_match('/^(byte|int|long|float|double|if|in|using|with|strL|str[0-9].*)\z/', $name) !== 1;
+        }
+
+        return preg_match('/^[A-Za-z][A-Za-z0-9_]*\z/', $name) === 1;
+    }
+
+    /**
      * Comprehensive validation for export formats - checks both user_missings and value_labels
      * 
      * @param int $sid - project ID

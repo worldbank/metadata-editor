@@ -1237,6 +1237,7 @@
                     let body = { filenames: options.filenames || [] };
                     if (options.zip_filename) body.zip_filename = options.zip_filename;
                     if (options.stata_version != null) body.stata_version = options.stata_version;
+                    if (options.remove_files) body.remove_files = true;
                     let resp = await axios.post(url, body);
                     return resp;
                 },

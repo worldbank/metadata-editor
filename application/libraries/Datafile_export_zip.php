@@ -1,7 +1,7 @@
 <?php  if ( ! defined('BASEPATH')) exit('No direct script access allowed');
 
 /**
- * Zip exported data files in project data/tmp and compute NADA-friendly archive names.
+ * Zip exported data files and compute NADA-friendly archive names.
  */
 class Datafile_export_zip
 {
@@ -90,7 +90,7 @@ class Datafile_export_zip
 	}
 
 	/**
-	 * @param string $tmp_folder_real Absolute path to data/tmp
+	 * @param string $tmp_folder_real Absolute path to the export folder
 	 * @param array $files_to_add
 	 * @param string $zip_filename Basename only
 	 * @return string Absolute path to created zip
@@ -128,30 +128,6 @@ class Datafile_export_zip
 		}
 
 		return $zip_path_full;
-	}
-
-	/**
-	 * @param int $sid
-	 * @return string Absolute path to data/tmp (created if missing)
-	 */
-	public function ensure_tmp_folder($sid)
-	{
-		$project_folder = $this->ci->Editor_model->get_project_folder($sid);
-		if (!$project_folder) {
-			throw new Exception('Project folder not found');
-		}
-
-		$tmp_folder = rtrim($project_folder, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR;
-		if (!is_dir($tmp_folder)) {
-			@mkdir($tmp_folder, 0777, true);
-		}
-
-		$real = realpath($tmp_folder);
-		if ($real === false || !is_dir($real)) {
-			throw new Exception('Project tmp folder not found');
-		}
-
-		return $real;
 	}
 
 	/**

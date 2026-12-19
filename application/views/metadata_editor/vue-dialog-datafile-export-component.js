@@ -224,7 +224,7 @@ Vue.component('dialog-datafile-export', {
             const base = this.filenamePart(this.file_physical_name);
             if (!base) return;
             const filename = outputFilename || (base + '.' + format);
-            const payload = { filenames: [filename] };
+            const payload = { filenames: [filename], remove_files: this.remove_after_zip };
             if (format === 'dta' && this.selected_stata_version != null) {
                 payload.stata_version = this.selected_stata_version;
             }
@@ -232,13 +232,10 @@ Vue.component('dialog-datafile-export', {
             this.zip_error = null;
             try {
                 const resp = await this.$store.dispatch('createBatchExportZip', payload);
-                const zip_path = resp.data && resp.data.zip_path ? resp.data.zip_path : null;
-                if (zip_path) {
-                    this.zip_download_url = CI.base_url + '/api/files/download/' + this.ProjectID + '?file=' + encodeURIComponent(zip_path);
-                    if (this.remove_after_zip) {
-                        await this.removeIndividualExports([filename]);
-                        this.individual_file_removed = true;
-                    }
+                const zip_filename = resp.data && resp.data.zip_filename ? resp.data.zip_filename : null;
+                if (zip_filename) {
+                    this.zip_download_url = CI.base_url + '/api/datafiles/export_file/' + this.ProjectID + '?filename=' + encodeURIComponent(zip_filename);
+                    this.individual_file_removed = this.remove_after_zip;
                 } else {
                     this.zip_error = this.$t('batch_export_zip_failed') || 'Could not create zip';
                 }
@@ -246,19 +243,6 @@ Vue.component('dialog-datafile-export', {
                 this.zip_error = (e.response && e.response.data && e.response.data.message) ? e.response.data.message : (e.message || 'Could not create zip');
             }
             this.zip_creating = false;
-        },
-        async removeIndividualExports(filenames) {
-            const url = CI.base_url + '/api/files/delete/' + this.ProjectID;
-            for (const name of filenames) {
-                const relativePath = 'data/tmp/' + name;
-                try {
-                    const formData = new FormData();
-                    formData.append('file', relativePath);
-                    await axios.post(url, formData);
-                } catch (e) {
-                    console.warn('Could not remove tmp file:', name, e);
-                }
-            }
         },
         confirmValidationWarning: function() {
             // User confirmed, proceed with export
@@ -392,7 +376,7 @@ Vue.component('dialog-datafile-export', {
                                 <v-btn v-else-if="zip_download_url" color="primary" small depressed class="page-btn page-btn-primary" :href="zip_download_url" target="_blank" download>
                                     <v-icon left small>mdi-folder-zip-outline</v-icon>{{ $t('single_export_download_zip') || 'Download (ZIP)' }}
                                 </v-btn>
-                                <v-alert v-else-if="zip_error" type="error" dense text class="mt-2 mb-0 text-left">{{ zip_error }}</v-alert>
+                                <div v-else-if="zip_error" class="schemas-note is-error mt-2 mb-0 text-left" role="alert"><v-icon small>mdi-alert-circle-outline</v-icon><div>{{ zip_error }}</div></div>
                             </div>
                             <!-- Direct file download when ZIP is not selected -->
                             <div v-if="(export_dialog.download_links || []).length && !individual_file_removed" class="d-flex flex-column" style="gap: 8px;">
@@ -413,9 +397,10 @@ Vue.component('dialog-datafile-export', {
                             </div>
                         </div>
 
-                        <v-alert v-if="export_dialog.message_error" type="error" dense text class="mb-0" style="white-space: pre-wrap;">
-                            {{export_dialog.message_error}}
-                        </v-alert>
+                        <div v-if="export_dialog.message_error" class="schemas-note is-error mb-0" role="alert">
+                            <v-icon small>mdi-alert-circle-outline</v-icon>
+                            <div style="white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0;">{{export_dialog.message_error}}</div>
+                        </div>
                     </div>
 
                     <div class="page-dialog-actions">

@@ -104,7 +104,7 @@ Vue.component('dialog-batch-export', {
                 }
             }
             if (filenames.length === 0) return;
-            const payload = { filenames: filenames };
+            const payload = { filenames: filenames, remove_files: this.remove_after_zip };
             if (this.selected_formats.indexOf('dta') !== -1 && this.selected_stata_version != null) {
                 payload.stata_version = this.selected_stata_version;
             }
@@ -112,13 +112,10 @@ Vue.component('dialog-batch-export', {
             this.zip_error = null;
             try {
                 const resp = await this.$store.dispatch('createBatchExportZip', payload);
-                const zip_path = resp.data && resp.data.zip_path ? resp.data.zip_path : null;
-                if (zip_path) {
-                    this.zip_download_url = CI.base_url + '/api/files/download/' + this.projectId + '?file=' + encodeURIComponent(zip_path);
-                    if (this.remove_after_zip) {
-                        await this.removeIndividualExports(filenames);
-                        this.individual_files_removed = true;
-                    }
+                const zip_filename = resp.data && resp.data.zip_filename ? resp.data.zip_filename : null;
+                if (zip_filename) {
+                    this.zip_download_url = CI.base_url + '/api/datafiles/export_file/' + this.projectId + '?filename=' + encodeURIComponent(zip_filename);
+                    this.individual_files_removed = this.remove_after_zip;
                 } else {
                     this.zip_error = this.$t('batch_export_zip_failed') || 'Could not create zip';
                 }
@@ -126,20 +123,6 @@ Vue.component('dialog-batch-export', {
                 this.zip_error = (e.response && e.response.data && e.response.data.message) ? e.response.data.message : (e.message || 'Could not create zip');
             }
             this.zip_creating = false;
-        },
-        /** Delete individual tmp files in data/tmp after successful zip. */
-        async removeIndividualExports(filenames) {
-            const url = CI.base_url + '/api/files/delete/' + this.projectId;
-            for (const name of filenames) {
-                const relativePath = 'data/tmp/' + name;
-                try {
-                    const formData = new FormData();
-                    formData.append('file', relativePath);
-                    await axios.post(url, formData);
-                } catch (e) {
-                    console.warn('Could not remove tmp file:', name, e);
-                }
-            }
         },
         closeDialog() {
             this.dialog = false;
@@ -184,7 +167,15 @@ Vue.component('dialog-batch-export', {
                     if (t.format === 'dta' && this.selected_stata_version != null) {
                         payload.export_options = { version: this.selected_stata_version };
                     }
-                    const resp = await this.$store.dispatch('exportDatafileQueue', payload);
+                    let resp;
+                    try {
+                        resp = await this.$store.dispatch('exportDatafileQueue', payload);
+                    } catch (e) {
+                        // One file that cannot be exported does not stop the others
+                        this.results[i].status = 'failed';
+                        this.results[i].error = e.response && e.response.data && e.response.data.message ? e.response.data.message : (e.message || 'Export failed');
+                        continue;
+                    }
                     const job_id = resp.data && resp.data.job_id ? resp.data.job_id : null;
                     if (job_id) {
                         this.results[i].job_id = job_id;
@@ -362,16 +353,18 @@ Vue.component('dialog-batch-export', {
                                 <v-btn v-else-if="zip_download_url" color="primary" small depressed class="page-btn page-btn-primary" :href="zip_download_url" target="_blank" download>
                                     <v-icon left small>mdi-folder-zip-outline</v-icon>{{ $t('batch_export_download_zip') || 'Download all (ZIP)' }}
                                 </v-btn>
-                                <v-alert v-else-if="zip_error" type="error" dense text class="mb-0">{{ zip_error }}</v-alert>
+                                <div v-else-if="zip_error" class="schemas-note is-error mb-0" role="alert"><v-icon small>mdi-alert-circle-outline</v-icon><div>{{ zip_error }}</div></div>
                             </div>
                             <div class="dfi-report-item" style="max-height: 240px; overflow-y: auto;">
                                 <div v-for="(r, idx) in results" :key="idx" class="d-flex align-center px-3 py-2" :style="idx > 0 ? 'border-top: 1px solid #eef0f5;' : ''">
-                                    <span class="text-body-2 flex-grow-1">{{ r.file_name }} <span class="schemas-code ml-1">{{ r.format.toUpperCase() }}</span></span>
+                                    <div class="text-body-2 flex-grow-1" style="min-width: 0; overflow-wrap: anywhere;">
+                                        {{ r.file_name }} <span class="schemas-code ml-1">{{ r.format.toUpperCase() }}</span>
+                                        <div v-if="r.status !== 'done'" class="text-caption error--text">{{ r.error || $t('failed') }}</div>
+                                    </div>
                                     <v-btn v-if="r.status === 'done' && !individual_files_removed" outlined small class="page-btn" :href="r.download_url" target="_blank" download>
                                         <v-icon small left>mdi-download</v-icon>{{ $t('download') }}
                                     </v-btn>
                                     <span v-else-if="r.status === 'done' && individual_files_removed" class="text-caption text--secondary">{{ $t('batch_export_removed') || 'Removed' }}</span>
-                                    <span v-else class="text-caption error--text">{{ r.error || $t('failed') }}</span>
                                 </div>
                             </div>
                         </template>

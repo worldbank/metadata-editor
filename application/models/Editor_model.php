@@ -2335,6 +2335,10 @@ class Editor_model extends CI_Model {
 		if ($storage_root !== $project_folder && file_exists($project_folder)) {
 			remove_folder($project_folder);
 		}
+
+		// Exported files and packages
+		$this->load->library('Export_storage');
+		$this->export_storage->delete_project_exports($sid);
 		
 		// Delete from all related tables
 		$this->db->where('id', $sid);
