@@ -3,8 +3,6 @@ Vue.component('variable-edit', {
     props:['variable','index_key','multi_key'],
     data: function () {    
         return {
-            drawer: true,       
-            drawer_mini: true,
             form_local:{},
             sum_stats_options:
             {
