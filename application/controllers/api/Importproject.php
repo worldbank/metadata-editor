@@ -247,6 +247,14 @@ class ImportProject extends MY_REST_Controller
 				if ($import_report) {
 					$output['import_report'] = $this->summarize_import_report_for_response($import_report);
 				}
+				if (($file_ext == 'json' || $file_ext == 'jsonl') && isset($this->importjsonmetadata)) {
+					$stats = $this->importjsonmetadata->get_import_stats();
+					if (!empty($stats['variable_warnings'])) {
+						$output['variable_warnings'] = $stats['variable_warnings'];
+					}
+				} elseif ($file_ext == 'xml' && is_array($result) && !empty($result['variable_warnings'])) {
+					$output['variable_warnings'] = $result['variable_warnings'];
+				}
 
 				if ($file_ctx['cleanup_upload']) {
 					$this->cleanup_resumable_upload($file_ctx['upload_id']);
@@ -296,6 +304,9 @@ class ImportProject extends MY_REST_Controller
 			$output=array(
 				'status'=>'success'
 			);
+			if (is_array($result) && !empty($result['variable_warnings'])) {
+				$output['variable_warnings'] = $result['variable_warnings'];
+			}
 
 			$this->set_response($output, REST_Controller::HTTP_OK);			
 		}

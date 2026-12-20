@@ -274,9 +274,11 @@ class Datafiles extends MY_REST_Controller
 
 			$options=$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
-			$options['created_by']=$user_id;
+			$pk_id=isset($options['id']) ? (int)$options['id'] : 0;
+			$options=$this->Editor_datafile_model->strip_internal_fields((array)$options);
+			$options=$this->Editor_datafile_model->trim_text_fields($options);
 			$options['changed_by']=$user_id;
-			$options['sid']=$sid;			
+			$options['sid']=$sid;
 
 			/*$required_fields=array("file_id","file_name");
 
@@ -292,39 +294,53 @@ class Datafiles extends MY_REST_Controller
 				$options['file_name']=trim((string)$options['file_name']);
 				$options['file_name']=$this->Editor_datafile_model->data_file_filename_part($options['file_name']);
 
-				if (isset($options['id'])){
-					$data_file=$this->Editor_datafile_model->data_file_by_pk_id($options['id'],$sid);
+				$save=array(
+					'file_name'=>$options['file_name'],
+					'changed_by'=>$user_id,
+				);
+				foreach (array('description', 'producer', 'data_checks', 'missing_data', 'version', 'notes') as $field) {
+					if (array_key_exists($field, $options)) {
+						$save[$field]=$options[$field];
+					}
+				}
+
+				if ($pk_id > 0){
+					$data_file=$this->Editor_datafile_model->data_file_by_pk_id($pk_id,$sid);
 
 					if (!$data_file){
 						throw new Exception("Data file not found");
 					}
 
-					$pk_id=(int)$data_file['id'];
+					// file_id is the variable join key; keep the stored value.
+					$save['file_id']=$data_file['file_id'];
 
-					if ($data_file['file_name'] !== $options['file_name']){
-						$data_file_by_name=$this->Editor_datafile_model->data_file_by_name($sid,$options['file_name']);
+					if ($data_file['file_name'] !== $save['file_name']){
+						$data_file_by_name=$this->Editor_datafile_model->data_file_by_name($sid,$save['file_name']);
 
 						if($data_file_by_name && (int)$data_file_by_name['id'] !== $pk_id){
 							throw new Exception("Data file name already exists");
 						}
 					}
 
-					$this->Editor_datafile_model->data_file_update($pk_id,$options);
+					$this->Editor_datafile_model->data_file_update($pk_id,$save);
 				}else{
 
 					//check if file name exists
-					$data_file=$this->Editor_datafile_model->data_file_by_name($sid,$options['file_name']);
+					$data_file=$this->Editor_datafile_model->data_file_by_name($sid,$save['file_name']);
 
 					if ($data_file){
 						throw new Exception("Data file name already exists");
 					}
 
-					$this->Editor_datafile_model->data_file_insert($sid,$options);					
+					$save['file_id']=$options['file_id'];
+					$save['created_by']=$user_id;
+					$this->Editor_datafile_model->assert_file_id_available($sid, $save['file_id']);
+					$this->Editor_datafile_model->data_file_insert($sid,$save);					
 				}
 				
 				$response=array(
 					'status'=>'success',
-					'datafile'=>$options
+					'datafile'=>$save
 				);
 
 				$this->set_response($response, REST_Controller::HTTP_OK);
@@ -532,11 +548,15 @@ class Datafiles extends MY_REST_Controller
 			$user_id = $this->get_api_user_id();
 			$result = $this->importjsonmetadata->replace_datafile_metadata($sid, $file_id, $payload, $validate = true, $user_id);
 
-			$this->set_response(array(
+			$output = array(
 				'status' => 'success',
 				'datafile' => $result['datafile'],
 				'variables_count' => $result['variables_count']
-			), REST_Controller::HTTP_OK);
+			);
+			if (!empty($result['variable_warnings'])) {
+				$output['variable_warnings'] = $result['variable_warnings'];
+			}
+			$this->set_response($output, REST_Controller::HTTP_OK);
 		} catch (ValidationException $e) {
 			$this->set_response(array(
 				'status' => 'failed',

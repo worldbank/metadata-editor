@@ -146,6 +146,16 @@ class Variable_groups extends MY_REST_Controller
 			}
 
 			$variable['fid']=$variable['file_id'];
+			if (!isset($variable['name']) || trim((string) $variable['name']) === '') {
+				throw new Exception('`name` is required');
+			}
+			$variable['name'] = trim((string) $variable['name']);
+			$valid_name = $this->Editor_variable_model->validate_variable_name_for_rename($variable['name']);
+			if (empty($valid_name['valid'])) {
+				throw new Exception(isset($valid_name['message']) ? $valid_name['message'] : 'Invalid variable name');
+			}
+			$this->load->library('Variable_service');
+			$this->variable_service->assert_name_available($sid, $variable['fid'], $variable['name']);
 			$this->Editor_model->validate_variable($variable);
 			
 			$variable['metadata']=$variable;

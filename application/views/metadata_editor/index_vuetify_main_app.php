@@ -686,7 +686,7 @@
                 project_is_locked:false,
                 project_needs_data_upgrade:false,
                 project_data_version:null,
-                project_data_version_required:2,
+                project_data_version_required:3,
                 project_version_info:null,
                 template_structure_valid: false,
                 template_isloading: false,
@@ -999,7 +999,7 @@
                                 store.state.project_data_version = (p.data_version === null || p.data_version === undefined)
                                     ? null
                                     : parseInt(p.data_version, 10);
-                                store.state.project_data_version_required = parseInt(p.project_data_version_required, 10) || 2;
+                                store.state.project_data_version_required = parseInt(p.project_data_version_required, 10) || 3;
 
                                 store.state.project_version_info={
                                     pid:response.data.project.pid,

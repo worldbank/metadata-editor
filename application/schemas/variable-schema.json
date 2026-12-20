@@ -167,6 +167,10 @@
 						"type": "string",
 						"title": "Label"
 					},
+					"txt": {
+						"type": "string",
+						"title": "Category description"
+					},
 					"stats": {
 						"type": "array",
 						"title": "Category statistics",

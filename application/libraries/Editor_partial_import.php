@@ -59,6 +59,7 @@ class Editor_partial_import
 		$this->ci->load->library('Metadata_parser', $parser_params);
 
 		$parser=$this->ci->metadata_parser->get_reader();
+		$this->ci->Editor_model->assert_ddi_import_unique($ddi_path);
 		$project_json=$this->ci->ddi2_import->transform_ddi_fields($parser->get_metadata_array());
 
 		$project_db=$this->ci->Editor_model->get_row($sid);
@@ -114,13 +115,21 @@ class Editor_partial_import
 			if(trim($file['id'])=='' && trim($file['file_id'])!='' ){
 				$file['id']=$file['file_id'];
 			}
+			if (isset($data_files[$file['id']])) {
+				throw new Exception('Duplicate file_id in DDI: ' . $file['id']);
+			}
 			$data_files[$file['id']]=array(
 				'file_id'       =>$file['id'],
 				'file_name'     =>str_replace(".NSDstat","",$file['filename']),
 				'file_type'		=>$file['filetype'],
 				'description'   =>$file['fileCont'],
 				'case_count'    =>$file['caseQnty'],
-				'var_count'     =>$file['varQnty']
+				'var_count'     =>$file['varQnty'],
+				'producer'      =>isset($file['filePlac']) ? $file['filePlac'] : null,
+				'data_checks'   =>isset($file['dataChck']) ? $file['dataChck'] : null,
+				'missing_data'  =>isset($file['dataMsng']) ? $file['dataMsng'] : null,
+				'version'       =>isset($file['version']) ? $file['version'] : null,
+				'notes'         =>isset($file['notes']) ? $file['notes'] : null
 			);
 		}
 
@@ -140,9 +149,14 @@ class Editor_partial_import
 				$existing_file = $this->ci->Editor_datafile_model->data_file_by_name($sid, $data_file['file_name']);
 				
 				if ($existing_file) {
-					// Update only description field for existing files
+					// Update documentation fields for existing files
 					$update_options = array(
 						'description' => $data_file['description'],
+						'producer' => $data_file['producer'],
+						'data_checks' => $data_file['data_checks'],
+						'missing_data' => $data_file['missing_data'],
+						'version' => $data_file['version'],
+						'notes' => $data_file['notes'],
 					);
 					try {
 						$this->ci->Editor_datafile_model->update_by_filename($sid, $data_file['file_name'], $update_options);
@@ -161,6 +175,11 @@ class Editor_partial_import
 							'description' => $data_file['description'],
 							'case_count' => $data_file['case_count'],
 							'var_count' => $data_file['var_count'],
+							'producer' => $data_file['producer'],
+							'data_checks' => $data_file['data_checks'],
+							'missing_data' => $data_file['missing_data'],
+							'version' => $data_file['version'],
+							'notes' => $data_file['notes'],
 							'created_by' => isset($options['changed_by']) ? $options['changed_by'] : null,
 							'changed_by' => isset($options['changed_by']) ? $options['changed_by'] : null,
 						);
@@ -361,6 +380,12 @@ class Editor_partial_import
 
 		$this->ci->Editor_variable_model->ensure_unique_vids($sid);
 
+		$this->ci->load->library('Variable_service');
+		$weight_warnings = $this->ci->variable_service->sanitize_imported_weights($sid);
+		if ($weight_warnings) {
+			$variable_warnings = array_merge($variable_warnings, $weight_warnings);
+		}
+
 		$result=array();
 		if (!empty($variable_warnings)){
 			$result['variable_warnings']=$variable_warnings;
@@ -440,7 +465,7 @@ class Editor_partial_import
 		}
 
 		if ($patch) {
-			$this->ci->variable_service->update_documentation($sid, $uid, $patch);
+			$this->ci->variable_service->update_documentation($sid, $uid, $patch, true);
 		}
 
 		if (in_array("variable_categories", $import_options)) {
@@ -554,10 +579,14 @@ class Editor_partial_import
 			if ($labl===''){
 				continue;
 			}
-			$var_catgry_labels[]=array(
+			$row=array(
 				'value'=>$catgry['value'],
 				'labl'=>$catgry['labl']
 			);
+			if (isset($catgry['txt']) && trim((string) $catgry['txt']) !== '') {
+				$row['txt']=$catgry['txt'];
+			}
+			$var_catgry_labels[]=$row;
 		}
 
 		return $var_catgry_labels;

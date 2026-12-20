@@ -452,6 +452,11 @@ class Variables extends MY_REST_Controller
 			throw new Exception('`name` is required');
 		}
 		$variable['name'] = trim((string) $variable['name']);
+		$valid_name = $this->Editor_variable_model->validate_variable_name_for_rename($variable['name']);
+		if (empty($valid_name['valid'])) {
+			throw new Exception(isset($valid_name['message']) ? $valid_name['message'] : 'Invalid variable name');
+		}
+		$this->variable_service->assert_name_available($sid, $fid, $variable['name']);
 
 		// Locked before validation, so a locked project says so instead of a schema error.
 		$this->Editor_model->check_project_editable($sid);
@@ -649,7 +654,7 @@ class Variables extends MY_REST_Controller
 
 			// Prefer per-file reorder when fid is supplied (avoids project-wide renumber bugs).
 			if (!empty($options['fid'])) {
-				$this->Editor_variable_model->apply_sort_order_to_uids($sid, $options['fid'], $options['sorted_uid']);
+				$this->Editor_variable_model->reorder_file($sid, $options['fid'], $options['sorted_uid']);
 				$result = $options['sorted_uid'];
 			} else {
 				$result=$this->Editor_variable_model->set_sort_order($sid,$options['sorted_uid']);

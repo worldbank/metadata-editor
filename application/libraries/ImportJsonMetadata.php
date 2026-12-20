@@ -43,6 +43,13 @@ class ImportJsonMetadata
      */
     private $import_vid_uid = array();
 
+    /**
+     * Document names and VIDs already accepted in this JSON import, across batches.
+     * "fid|name" => true, and trimmed vid => true.
+     */
+    private $import_seen_var_names = array();
+    private $import_seen_var_vids = array();
+
 	/**
 	 * Constructor
 	 */
@@ -64,6 +71,8 @@ class ImportJsonMetadata
         $this->reset_import_stats();
         $this->pending_weight_refs = array();
         $this->import_vid_uid = array();
+        $this->import_seen_var_names = array();
+        $this->import_seen_var_vids = array();
 	}
 
     public function reset_import_stats()
@@ -78,6 +87,7 @@ class ImportJsonMetadata
             'variables_skipped' => 0,
             'variables_skipped_detail' => array(),
             'variable_groups' => false,
+            'variable_warnings' => array(),
             'geospatial' => null,
             'indicator' => null,
         );
@@ -103,6 +113,152 @@ class ImportJsonMetadata
         }
         if (count($this->import_stats[$detail_key]) < self::SKIP_DETAIL_LIMIT) {
             $this->import_stats[$detail_key][] = $detail;
+        }
+    }
+
+    /**
+     * Fail a JSON import before any write when data-file IDs, variable names,
+     * or variable IDs are duplicated.
+     */
+    private function assert_json_import_unique($json_file_path)
+    {
+        require_once(APPPATH.'../vendor/autoload.php');
+
+        $known_file_ids = array();
+        try {
+            $items = Items::fromFile($json_file_path, array(
+                'decoder' => new ExtJsonDecoder(true),
+                'pointer' => '/data_files',
+            ));
+            foreach ($items as $datafile) {
+                $this->note_json_file_id($datafile, $known_file_ids);
+            }
+        } catch (Exception $e) {
+            if (strpos($e->getMessage(), 'Duplicate file_id') !== false) {
+                throw $e;
+            }
+            log_message('debug', 'No data_files array found or error reading: ' . $e->getMessage());
+        }
+
+        $seen_names = array();
+        $seen_vids = array();
+        try {
+            $items = Items::fromFile($json_file_path, array(
+                'decoder' => new ExtJsonDecoder(true),
+                'pointer' => '/variables',
+            ));
+            foreach ($items as $variable) {
+                $this->note_json_variable_ids($variable, $known_file_ids, $seen_names, $seen_vids);
+            }
+        } catch (Exception $e) {
+            if (strpos($e->getMessage(), 'Duplicate variable') !== false) {
+                throw $e;
+            }
+            log_message('debug', 'No variables array found or error reading: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Fail a JSONL import before any write when IDs or names are duplicated.
+     */
+    private function assert_jsonl_import_unique($jsonl_file_path)
+    {
+        $handle = fopen($jsonl_file_path, 'r');
+        if ($handle === false) {
+            throw new Exception("Failed to open JSONL file: " . $jsonl_file_path);
+        }
+
+        $datafiles = array();
+        $variables = array();
+        $first_line = true;
+        try {
+            while (($line = fgets($handle)) !== false) {
+                $line = trim($line);
+                if ($line === '') {
+                    continue;
+                }
+                $json_data = json_decode($line, true);
+                if (!is_array($json_data)) {
+                    continue;
+                }
+                if ($first_line) {
+                    $first_line = false;
+                    if (isset($json_data['data_files']) && is_array($json_data['data_files'])) {
+                        $datafiles = $json_data['data_files'];
+                    }
+                    if (isset($json_data['variables']) && is_array($json_data['variables'])) {
+                        $variables = $json_data['variables'];
+                    }
+                    continue;
+                }
+                $schema_type = isset($json_data['schema_type']) ? $json_data['schema_type'] : (isset($json_data['type']) ? $json_data['type'] : null);
+                if ($schema_type === 'variable') {
+                    $variables[] = $json_data;
+                }
+            }
+        } finally {
+            fclose($handle);
+        }
+
+        $this->assert_microdata_arrays_unique($datafiles, $variables);
+    }
+
+    /**
+     * @param array $datafiles
+     * @param array $variables
+     */
+    private function assert_microdata_arrays_unique($datafiles, $variables)
+    {
+        $known_file_ids = array();
+        foreach ($datafiles as $datafile) {
+            $this->note_json_file_id($datafile, $known_file_ids);
+        }
+
+        $seen_names = array();
+        $seen_vids = array();
+        foreach ($variables as $variable) {
+            $this->note_json_variable_ids($variable, $known_file_ids, $seen_names, $seen_vids);
+        }
+    }
+
+    private function note_json_file_id($datafile, array &$known_file_ids)
+    {
+        if (!is_array($datafile) || !isset($datafile['file_id'])) {
+            return;
+        }
+        $file_id = (string) $datafile['file_id'];
+        if ($file_id === '') {
+            return;
+        }
+        if (isset($known_file_ids[$file_id])) {
+            throw new Exception('Duplicate file_id in JSON import: ' . $file_id);
+        }
+        $known_file_ids[$file_id] = true;
+    }
+
+    private function note_json_variable_ids($variable, array $known_file_ids, array &$seen_names, array &$seen_vids)
+    {
+        if (!is_array($variable) || !isset($variable['fid'])) {
+            return;
+        }
+        $fid = (string) $variable['fid'];
+        if ($fid === '' || !isset($known_file_ids[$fid])) {
+            return;
+        }
+        $name = isset($variable['name']) ? trim((string) $variable['name']) : '';
+        if ($name !== '') {
+            $name_key = $fid . '|' . $name;
+            if (isset($seen_names[$name_key])) {
+                throw new Exception('Duplicate variable name in JSON import: ' . $name);
+            }
+            $seen_names[$name_key] = true;
+        }
+        $vid = isset($variable['vid']) && is_scalar($variable['vid']) ? trim((string) $variable['vid']) : '';
+        if ($vid !== '') {
+            if (isset($seen_vids[$vid])) {
+                throw new Exception('Duplicate variable ID in JSON import: ' . $vid);
+            }
+            $seen_vids[$vid] = true;
         }
     }
     
@@ -375,6 +531,9 @@ class ImportJsonMetadata
             }
         }
         
+        // Duplicate file IDs / names / VIDs must fail before any project write.
+        $this->assert_json_import_unique($json_file_path);
+
         // Import project metadata first
         $this->import_project_metadata($type, $sid, $json_data, $validate);
         unset($json_data);
@@ -392,6 +551,7 @@ class ImportJsonMetadata
         $this->stream_process_variable_groups($sid, $json_file_path);
 
         $this->ci->Editor_variable_model->ensure_unique_vids($sid);
+        $this->finish_imported_weights($sid);
         
         return true;
     }
@@ -606,6 +766,8 @@ class ImportJsonMetadata
         if (isset($options['type'])) {
             $canonical_options_type = $this->ci->Editor_model->resolve_canonical_type($options['type']) ?: $options['type'];
         }
+
+        $this->assert_jsonl_import_unique($jsonl_file_path);
         
         // Read file line by line
         $handle = fopen($jsonl_file_path, 'r');
@@ -767,6 +929,7 @@ class ImportJsonMetadata
 
         if ($is_microdata_project) {
             $this->ci->Editor_variable_model->ensure_unique_vids($sid);
+            $this->finish_imported_weights($sid);
         }
 
         // For non-survey/microdata projects, process project metadata
@@ -893,6 +1056,8 @@ class ImportJsonMetadata
             unset($json_data['variable_groups']);
         }
 
+        $this->assert_microdata_arrays_unique($datafiles, $variables);
+
         $this->import_project_metadata($type, $sid,$json_data, $validate);
 
         //import data file metadata
@@ -907,6 +1072,7 @@ class ImportJsonMetadata
         }
 
         $this->ci->Editor_variable_model->ensure_unique_vids($sid);
+        $this->finish_imported_weights($sid);
     }
     
     /**
@@ -958,6 +1124,7 @@ class ImportJsonMetadata
         }
 
         $this->ci->Editor_variable_model->ensure_unique_vids($sid);
+        $this->finish_imported_weights($sid);
     }
 
     /**
@@ -1023,7 +1190,13 @@ class ImportJsonMetadata
                 'decoder' => new ExtJsonDecoder(true),
                 'pointer' => '/variables',
             ));
-            
+        } catch (Exception $e) {
+            // If variables array doesn't exist, that's okay (some projects may not have variables)
+            log_message('debug', 'No variables array found or error reading: ' . $e->getMessage());
+            return;
+        }
+
+        try {
             foreach ($items as $variable) {
                 $variable_batch[] = $variable;
                 $batch_count++;
@@ -1063,10 +1236,8 @@ class ImportJsonMetadata
                 $total_variables,
                 $sid
             ));
-            
         } catch (Exception $e) {
-            // If variables array doesn't exist, that's okay (some projects may not have variables)
-            log_message('debug', 'No variables array found or error reading: ' . $e->getMessage());
+            throw $e;
         }
     }
 
@@ -1165,6 +1336,17 @@ class ImportJsonMetadata
      */
     function import_project_metadata($type,$sid,$json_data,$validate=true)
     {
+        if (is_array($json_data)) {
+            foreach (array(
+                'id', 'sid', 'pid', 'dirpath', 'created', 'changed',
+                'created_by', 'changed_by', 'created_utc', 'changed_utc',
+                'status', 'is_shared', 'is_locked', 'varcount', 'data_version',
+                'metafile', 'thumbnail', 'version_number', 'version_created',
+                'version_created_by', 'version_notes',
+            ) as $field) {
+                unset($json_data[$field]);
+            }
+        }
         $this->ci->Editor_model->update_project($type,$sid,$json_data,$validate);
     }
     
@@ -1328,10 +1510,12 @@ class ImportJsonMetadata
     function import_datafile_metadata($sid,$datafiles,$validate=true)
     {
         $file_id_mapping=[];//need these to map file_id in variables
+        $seen_file_ids=array();
 
         foreach($datafiles as $df_idx => $datafile)
         {
             $this->import_stats['data_files_seen']++;
+            $datafile=$this->ci->Editor_datafile_model->strip_internal_fields($datafile);
 
             // Validate required fields
             if (!isset($datafile['file_name'])){
@@ -1346,11 +1530,17 @@ class ImportJsonMetadata
                 continue;
             }
 
+            $incoming_file_id=(string)$datafile['file_id'];
+            if (isset($seen_file_ids[$incoming_file_id])){
+                throw new Exception('Duplicate file_id in JSON import: ' . $incoming_file_id);
+            }
+            $seen_file_ids[$incoming_file_id]=true;
+
             //check if file exists
             $file_info=$this->ci->Editor_datafile_model->data_file_by_name($sid,$datafile['file_name']);
 
             if ($file_info){
-                $file_id_mapping[$datafile['file_id']]=$file_info['file_id'];
+                $file_id_mapping[$incoming_file_id]=$file_info['file_id'];
                 $datafile['file_id']=$file_info['file_id'];
 
                 if ($validate){
@@ -1361,8 +1551,11 @@ class ImportJsonMetadata
                 $this->import_stats['data_files_imported']++;
             }
             else{
-                $file_id=$this->ci->Editor_datafile_model->generate_fileid($sid);
-                $file_id_mapping[$datafile['file_id']]=$file_id;
+                $file_id=$incoming_file_id;
+                if ($file_id === '' || $this->ci->Editor_datafile_model->data_file_by_id($sid, $file_id)){
+                    $file_id=$this->ci->Editor_datafile_model->generate_fileid($sid);
+                }
+                $file_id_mapping[$incoming_file_id]=$file_id;
                 $datafile['file_id']=$file_id;
 
                 //keep the input order of data files
@@ -1401,10 +1594,22 @@ class ImportJsonMetadata
         foreach($variables as $variable) {
             if (isset($variable['fid']) && isset($file_id_mappings[$variable['fid']])) {
                 $fid = $file_id_mappings[$variable['fid']];
-                $name = isset($variable['name']) ? $variable['name'] : null;
-                if ($name) {
+                $name = isset($variable['name']) ? trim((string) $variable['name']) : '';
+                if ($name !== '') {
+                    $var_key = $fid . '|' . $name;
+                    if (isset($this->import_seen_var_names[$var_key]) || isset($batch_var_map[$var_key])) {
+                        throw new Exception('Duplicate variable name in JSON import: ' . $name);
+                    }
+                    $this->import_seen_var_names[$var_key] = true;
                     $batch_fids[$fid] = true;
-                    $batch_var_map[$fid . '|' . $name] = true;
+                    $batch_var_map[$var_key] = true;
+                }
+                $vid = isset($variable['vid']) && is_scalar($variable['vid']) ? trim((string) $variable['vid']) : '';
+                if ($vid !== '') {
+                    if (isset($this->import_seen_var_vids[$vid])) {
+                        throw new Exception('Duplicate variable ID in JSON import: ' . $vid);
+                    }
+                    $this->import_seen_var_vids[$vid] = true;
                 }
             }
         }
@@ -1637,6 +1842,23 @@ class ImportJsonMetadata
     }
 
     /**
+     * After every variable and weight reference is in place, drop references the
+     * editor will not keep and record a warning for each one.
+     */
+    private function finish_imported_weights($sid)
+    {
+        $this->ci->load->library('Variable_service');
+        $warnings = $this->ci->variable_service->sanitize_imported_weights($sid);
+        if (!$warnings) {
+            return;
+        }
+        if (!isset($this->import_stats['variable_warnings']) || !is_array($this->import_stats['variable_warnings'])) {
+            $this->import_stats['variable_warnings'] = array();
+        }
+        $this->import_stats['variable_warnings'] = array_merge($this->import_stats['variable_warnings'], $warnings);
+    }
+
+    /**
      * Replace metadata for an existing data file and its variables.
      * Updates the data file row from payload, deletes existing variables, then imports variables from payload.
      * Payload format (same as export): { "datafile": {...}, "variables": [...] }
@@ -1651,6 +1873,7 @@ class ImportJsonMetadata
     public function replace_datafile_metadata($sid, $file_id, $payload, $validate = true, $user_id = null)
     {
         $this->ci->Editor_model->check_project_editable($sid);
+        $this->import_stats['variable_warnings'] = array();
 
         if (!isset($payload['datafile']) || !is_array($payload['datafile'])) {
             throw new Exception("Payload must contain 'datafile' object.");
@@ -1663,6 +1886,19 @@ class ImportJsonMetadata
         if (!$existing) {
             throw new Exception("Data file not found: " . $file_id);
         }
+
+        $source_file_id = isset($payload['datafile']['file_id']) ? $payload['datafile']['file_id'] : $file_id;
+        $replace_variables = array();
+        foreach ($payload['variables'] as $variable) {
+            if (is_array($variable)) {
+                $variable['fid'] = $source_file_id;
+            }
+            $replace_variables[] = $variable;
+        }
+        $this->assert_microdata_arrays_unique(
+            array(array('file_id' => $source_file_id, 'file_name' => isset($payload['datafile']['file_name']) ? $payload['datafile']['file_name'] : $file_id)),
+            $replace_variables
+        );
 
         $datafile = $payload['datafile'];
         $variables = $payload['variables'];
@@ -1709,6 +1945,7 @@ class ImportJsonMetadata
         $file_id_mapping = array($source_file_id => $file_id);
         $this->import_variable_metadata($sid, $variables, $file_id_mapping, $validate);
         $this->ci->Editor_variable_model->ensure_unique_vids($sid);
+        $this->finish_imported_weights($sid);
 
         $vid_to_uid = $this->ci->Editor_variable_model->vid_uid_list($sid);
         foreach ($old_uid_to_vid as $old_uid => $vid) {
@@ -1720,10 +1957,14 @@ class ImportJsonMetadata
         $this->ci->Editor_variable_groups_model->remap_variable_uids($sid, $uid_map);
 
         $updated = $this->ci->Editor_datafile_model->data_file_by_id($sid, $file_id);
-        return array(
+        $result = array(
             'datafile' => $updated,
             'variables_count' => count($variables)
         );
+        if (!empty($this->import_stats['variable_warnings'])) {
+            $result['variable_warnings'] = $this->import_stats['variable_warnings'];
+        }
+        return $result;
     }
 
     /**
@@ -1903,10 +2144,14 @@ class ImportJsonMetadata
                 if ($labl===''){
                     continue;
                 }
-                $labels[]=array(
+                $row=array(
                     'value'=>$category['value'],
                     'labl'=>$category['labl']
                 );
+                if (isset($category['txt']) && trim((string) $category['txt']) !== '') {
+                    $row['txt']=$category['txt'];
+                }
+                $labels[]=$row;
             }
         }
 

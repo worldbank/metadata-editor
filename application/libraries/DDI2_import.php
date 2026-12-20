@@ -299,6 +299,11 @@ class DDI2_Import{
                 if(isset($metadata[$xpath])){
                     $element_value=$metadata[$xpath];
 
+                    // The first study IDNo is the study id. Later IDNo values are other identifiers.
+                    if ($xpath === 'codeBook/stdyDscr/citation/titlStmt/IDNo' && is_array($element_value)) {
+                        $element_value = isset($element_value[0]) ? $element_value[0] : '';
+                    }
+
                     //complex type?
                     if(isset($ddi_mappings[$value]['type']) &&  $ddi_mappings[$value]['type']=='array'){
                         $this->array_nested_path($output, $value, $element_value, $glue = '/');
@@ -319,6 +324,42 @@ class DDI2_Import{
                                   
                 }
             }    
+        }
+
+        $idno_rows_key = 'codeBook/stdyDscr/citation/titlStmt/IDNoRows';
+        if (isset($metadata[$idno_rows_key]) && is_array($metadata[$idno_rows_key]) && count($metadata[$idno_rows_key]) > 1) {
+            $identifiers = array();
+            foreach (array_slice($metadata[$idno_rows_key], 1) as $row) {
+                if (!is_array($row) || !isset($row['identifier']) || trim((string) $row['identifier']) === '') {
+                    continue;
+                }
+                $item = array('identifier' => trim((string) $row['identifier']));
+                if (isset($row['type']) && trim((string) $row['type']) !== '') {
+                    $item['type'] = trim((string) $row['type']);
+                }
+                $identifiers[] = $item;
+            }
+            if ($identifiers) {
+                $this->array_nested_path($output, 'study_desc/title_statement/identifiers', $identifiers, $glue = '/');
+            }
+        }
+
+        // DDI stores grant numbers as prodStmt/grantNo. The study schema keeps
+        // the grant on each funding agency, in the same order as fundAg.
+        $grant_xpath = 'codeBook/stdyDscr/citation/prodStmt/grantNo';
+        if (isset($metadata[$grant_xpath]) && isset($output['study_desc']['production_statement']['funding_agencies']) && is_array($output['study_desc']['production_statement']['funding_agencies'])) {
+            $grants = $metadata[$grant_xpath];
+            if (!is_array($grants)) {
+                $grants = array($grants);
+            }
+            foreach ($output['study_desc']['production_statement']['funding_agencies'] as $idx => $agency) {
+                if (!is_array($agency) || !isset($grants[$idx]) || trim((string) $grants[$idx]) === '') {
+                    continue;
+                }
+                if (!isset($agency['grant']) || trim((string) $agency['grant']) === '') {
+                    $output['study_desc']['production_statement']['funding_agencies'][$idx]['grant'] = trim((string) $grants[$idx]);
+                }
+            }
         }
 
         return $output;

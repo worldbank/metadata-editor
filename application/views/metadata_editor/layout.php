@@ -172,6 +172,28 @@
                     </div>
                 </v-alert>
 
+                <!-- Variables need the data-layout upgrade (409 PROJECT_NEEDS_DATA_UPGRADE).
+                     Reloading lands on the upgrade page, which has the Update now button. -->
+                <v-alert
+                    v-if="ProjectNeedsDataUpgrade"
+                    border="left"
+                    colored-border
+                    color="deep-orange"
+                    elevation="2"
+                    class="ma-3"
+                    icon="mdi-database-alert"
+                    prominent
+                    type="warning"
+                >
+                    <div v-cloak class="ml-2 d-flex align-center flex-wrap">
+                        <div class="mr-4">
+                            <strong>{{$t('project_data_upgrade_blocked_title')}}</strong><br>
+                            {{$t('project_data_upgrade_needed_in_editor')}}
+                        </div>
+                        <v-btn small color="primary" class="mt-2" @click="reloadPage">{{$t('reload_page')}}</v-btn>
+                    </div>
+                </v-alert>
+
                 <section class="content-main-container mt-3">
 
                     <div class="container-fluid-x">

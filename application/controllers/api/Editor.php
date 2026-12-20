@@ -939,7 +939,7 @@ class Editor extends MY_REST_Controller
 			}else{
 				$this->load->library('ImportJsonMetadata');
 
-				$result=$this->importjsonmetadata->import($sid,$uploaded_filepath);
+				$result=$this->importjsonmetadata->import($sid,$uploaded_filepath,$validate=true,$options);
 
 				/*
 				$json_data=json_decode(file_get_contents($uploaded_filepath),true);
@@ -956,6 +956,19 @@ class Editor extends MY_REST_Controller
 				'status'=>'success',
 				'result'=>$result
 			);
+
+			$weight_warnings = array();
+			if (is_array($result) && !empty($result['variable_warnings'])) {
+				$weight_warnings = $result['variable_warnings'];
+			} elseif ($file_ext !== 'xml') {
+				$stats = $this->importjsonmetadata->get_import_stats();
+				if (!empty($stats['variable_warnings'])) {
+					$weight_warnings = $stats['variable_warnings'];
+				}
+			}
+			if ($weight_warnings) {
+				$output['variable_warnings'] = $weight_warnings;
+			}
 
 			$this->set_response($output, REST_Controller::HTTP_OK);			
 		}

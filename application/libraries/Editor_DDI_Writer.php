@@ -77,30 +77,69 @@ class Editor_DDI_Writer
 
     function el($path)
     {
-        echo htmlspecialchars($this->get_el($path), ENT_QUOTES | ENT_XML1, 'UTF-8');
+        echo $this->escape_text($this->get_el($path));
     }
 
     function el_cdata($path)
     {
-        echo (string)$this->get_el($path);
+        echo $this->cdata_text($this->get_el($path));
     }
 
     function escape_text($value)
     {
-        return htmlspecialchars($value, ENT_QUOTES | ENT_XML1, 'UTF-8'); 
+        return htmlspecialchars($this->xml_scalar($value), ENT_QUOTES | ENT_XML1, 'UTF-8');
+    }
+
+    /**
+     * Text placed inside an existing CDATA section. A raw "]]>" would end the section.
+     */
+    function cdata_text($value)
+    {
+        return str_replace(']]>', ']]]]><![CDATA[>', $this->xml_scalar($value));
+    }
+
+    /**
+     * Scalar XML text. Arrays and objects are omitted so a bad value cannot
+     * raise "Array to string conversion" into the export.
+     */
+    function xml_scalar($value)
+    {
+        if ($value === null || is_array($value) || is_object($value)) {
+            return '';
+        }
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+        return (string) $value;
     }
 
     function el_val($data, $el){
-        if (isset($data[$el])){
-            return htmlspecialchars($data[$el], ENT_QUOTES | ENT_XML1, 'UTF-8');
+        if (is_array($data) && array_key_exists($el, $data)){
+            return $this->escape_text($data[$el]);
         }
+        return '';
     }
 
     function attr_val($data, $attr)
     {
-        if (isset($data[$attr])){
-            return htmlspecialchars($data[$attr], ENT_QUOTES | ENT_XML1, 'UTF-8');
+        if (is_array($data) && array_key_exists($attr, $data)){
+            return $this->escape_text($data[$attr]);
         }
+        return '';
+    }
+
+    /**
+     * First non-empty attribute, used when imported metadata still uses older keys.
+     */
+    function attr_any($data, $attrs)
+    {
+        foreach ((array) $attrs as $attr) {
+            $value = $this->attr_val($data, $attr);
+            if ($value !== '') {
+                return $value;
+            }
+        }
+        return '';
     }
 
     function attr_value()
@@ -115,26 +154,26 @@ class Editor_DDI_Writer
 
     function array_get_by_key(&$array, $xpath) 
     {
-        $paths=explode("/",$xpath);        
-        $result=null;
-        
+        if (!is_array($array)) {
+            return NULL;
+        }
+        $paths=explode("/",$xpath);
+        $result=$array;
+
         foreach($paths as $path)
-        {            
-            if(!$result){
-                if(empty($array[$path])){
-                    return NULL;
-                }
-                $result=$array[$path];
+        {
+            if (!is_array($result) || !array_key_exists($path, $result)) {
+                return NULL;
             }
-            else{
-                if(empty($result[$path])){
-                    return NULL;
-                }
-                $result=$result[$path];
-            }
+            $result=$result[$path];
         }
 
-        return $result;    
+        // Keep 0 and false. Drop only missing, empty string, null, and empty array.
+        if ($result === NULL || $result === '' || $result === array()) {
+            return NULL;
+        }
+
+        return $result;
     }
 
 
@@ -501,6 +540,7 @@ class Editor_DDI_Writer
                 }
                 $this->write_xml_text_element($writer, 'catValu', $cat['value'] ?? '');
                 $this->write_xml_text_element($writer, 'labl', $cat['labl'] ?? '');
+                $this->write_xml_text_element($writer, 'txt', $cat['txt'] ?? '');
 
                 if (isset($cat['stats']) && is_array($cat['stats'])) {
                     foreach ($cat['stats'] as $stat) {
@@ -541,8 +581,22 @@ class Editor_DDI_Writer
             $writer->endElement();
         }
 
-        if (isset($var['var_concept']) && is_scalar($var['var_concept']) && $var['var_concept'] !== '') {
-            $this->write_xml_text_element($writer, 'concept', $var['var_concept']);
+        // Repeatable rows of title / vocab / uri; older data may hold plain text.
+        $concepts = $var['var_concept'] ?? array();
+        foreach (is_array($concepts) ? $concepts : array($concepts) as $concept) {
+            $concept = is_array($concept) ? $concept : array('title' => $concept);
+            if (!isset($concept['title']) || trim((string)$concept['title']) === '') {
+                continue;
+            }
+            $this->write_xml_attribute_element(
+                $writer,
+                'concept',
+                array(
+                    'vocab' => $concept['vocab'] ?? '',
+                    'vocabURI' => $concept['uri'] ?? '',
+                ),
+                $concept['title']
+            );
         }
 
         $derivation = $var['var_derivation'] ?? '';
@@ -683,7 +737,15 @@ class Editor_DDI_Writer
         
         $stdy_desc->preserveWhiteSpace = false;
         $stdy_desc->formatOutput = true;
-        $stdy_desc->loadXML($xml_str);
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $stdy_desc->loadXML($xml_str);
+        $errors = libxml_get_errors();
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (!$loaded) {
+            $detail = $errors ? trim($errors[0]->message) : 'invalid XML';
+            throw new Exception('DDI study description is not valid XML: ' . $detail);
+        }
         
         //remove empty elements
         $stdy_desc=$this->remove_empty_xml($stdy_desc);
@@ -724,7 +786,8 @@ class Editor_DDI_Writer
         $output->set([
             'fileTxt.fileCont'=>$file['description'],
             'fileTxt.dimensns.caseQnty'=>$file['case_count'],
-            'fileTxt.dimensns.varQnty'=>$file['var_count'],            
+            'fileTxt.dimensns.varQnty'=>$file['var_count'],
+            'fileTxt.filePlac'=>$file['producer'],
             'fileTxt.dataChck'=>$file['data_checks'],
             'fileTxt.dataMsng'=>$file['missing_data'],
             'fileTxt.verStmt.version'=>$file['version'],
@@ -752,7 +815,7 @@ class Editor_DDI_Writer
                 $arr[$key] = $this->remove_empty($arr[$key]);
             }
     
-            if (empty($arr[$key])) {
+            if ($arr[$key] === null || $arr[$key] === '' || $arr[$key] === array()) {
                 unset($arr[$key]);
             }
         }
@@ -899,7 +962,7 @@ class Editor_DDI_Writer
      * 
      * Variable stdCatgry
      * 
-     * If array, use the first row only and convert to object
+     * Stored as a one-row array; Project_json_writer may already have reduced it to the row
      * 
      * @std_catgry - array or object
      * 
@@ -908,9 +971,8 @@ class Editor_DDI_Writer
      */
     function transform_std_catgry($std_catgry)
     {
-        if (is_array($std_catgry) && count($std_catgry)>0){
-            $std_catgry=$std_catgry[0];
-            return $std_catgry;
+        if (is_array($std_catgry) && isset($std_catgry[0])){
+            return $std_catgry[0];
         }
 
         return $std_catgry;

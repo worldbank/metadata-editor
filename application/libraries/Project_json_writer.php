@@ -429,6 +429,19 @@ class Project_json_writer
 		return $n;
 	}
 
+	/**
+	 * Category description from the assembled category, then from the label row.
+	 */
+	private function category_txt(array $cat, array $fallback = array())
+	{
+		foreach (array($cat, $fallback) as $row) {
+			if (isset($row['txt']) && trim((string) $row['txt']) !== '') {
+				return (string) $row['txt'];
+			}
+		}
+		return '';
+	}
+
 
 	function transform_variable($variable, $options=array())
 	{		
@@ -493,12 +506,20 @@ class Project_json_writer
 				if (isset($catgry_by_value[$value_str]['stats']) && is_array($catgry_by_value[$value_str]['stats'])) {
 					$stats = $catgry_by_value[$value_str]['stats'];
 				}
-				$export_catgry[] = array(
+				$row = array(
 					'value' => $value_str,
 					'labl' => $label,
 					'is_missing' => $is_missing,
 					'stats' => $stats
 				);
+				$txt = $this->category_txt(
+					isset($catgry_by_value[$value_str]) ? $catgry_by_value[$value_str] : array(),
+					$label_item
+				);
+				if ($txt !== '') {
+					$row['txt'] = $txt;
+				}
+				$export_catgry[] = $row;
 			}
 			$exported_value_keys = array();
 			foreach ($export_catgry as $row) {
@@ -513,12 +534,17 @@ class Project_json_writer
 				$label_extra = isset($cat['labl']) ? $cat['labl'] : '';
 				$is_missing_extra = in_array($value_key, $missing_values, true) ? '1' : '0';
 				$stats_extra = isset($cat['stats']) && is_array($cat['stats']) ? $cat['stats'] : array();
-				$export_catgry[] = array(
+				$row = array(
 					'value' => $value_key,
 					'labl' => $label_extra,
 					'is_missing' => $is_missing_extra,
 					'stats' => $stats_extra
 				);
+				$txt = $this->category_txt($cat);
+				if ($txt !== '') {
+					$row['txt'] = $txt;
+				}
+				$export_catgry[] = $row;
 			}
 			$variable['metadata']['var_catgry'] = $export_catgry;
 		} elseif (count($catgry_by_value) > 0) {
@@ -527,12 +553,17 @@ class Project_json_writer
 				$label_extra = isset($cat['labl']) ? $cat['labl'] : '';
 				$is_missing_extra = in_array($value_key, $missing_values, true) ? '1' : '0';
 				$stats_extra = isset($cat['stats']) && is_array($cat['stats']) ? $cat['stats'] : array();
-				$export_catgry[] = array(
+				$row = array(
 					'value' => $value_key,
 					'labl' => $label_extra,
 					'is_missing' => $is_missing_extra,
 					'stats' => $stats_extra
 				);
+				$txt = $this->category_txt($cat);
+				if ($txt !== '') {
+					$row['txt'] = $txt;
+				}
+				$export_catgry[] = $row;
 			}
 			$variable['metadata']['var_catgry'] = $export_catgry;
 		} else {
@@ -632,7 +663,8 @@ class Project_json_writer
 					foreach($variable['metadata']['var_catgry'] as $idx=>$cat){
 						if (isset($cat['stats']) && is_array($cat['stats']) ){
 							foreach($cat['stats'] as $stat_idx=>$stat){
-								if ($stat['type']=='freq'){
+								// percent is derived from freq, so it goes too
+								if (in_array($stat['type'], array('freq', 'percent'), true)){
 									unset($variable['metadata']['var_catgry'][$idx]['stats'][$stat_idx]);
 								}
 							}

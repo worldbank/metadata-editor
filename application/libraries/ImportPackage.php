@@ -1130,6 +1130,7 @@ class ImportPackage
                 'variables_imported' => isset($metadata_stats['variables_imported']) ? (int) $metadata_stats['variables_imported'] : 0,
                 'variables_skipped' => isset($metadata_stats['variables_skipped']) ? (int) $metadata_stats['variables_skipped'] : 0,
                 'variables_skipped_detail' => isset($metadata_stats['variables_skipped_detail']) ? $metadata_stats['variables_skipped_detail'] : array(),
+                'variable_warnings' => isset($metadata_stats['variable_warnings']) ? $metadata_stats['variable_warnings'] : array(),
                 'variable_groups' => !empty($metadata_stats['variable_groups']),
                 'linked' => isset($link_result['linked']) ? (int) $link_result['linked'] : 0,
                 'unmatched' => isset($link_result['unmatched']) ? (int) $link_result['unmatched'] : 0,

@@ -39,7 +39,11 @@ class DDI2Reader
                 'fileTxt/dimensns/varQnty' => 'varQnty',
                 'fileTxt/fileType' => 'filetype',
                 'fileTxt/fileCont' => 'fileCont',
-                'fileTxt/filePlac' => 'filePlac'
+                'fileTxt/filePlac' => 'filePlac',
+                'fileTxt/dataChck' => 'dataChck',
+                'fileTxt/dataMsng' => 'dataMsng',
+                'fileTxt/verStmt/version' => 'version',
+                'notes' => 'notes'
             )
         );
 
@@ -225,8 +229,8 @@ class DDI2Reader
             'cols' => array(
                 '.' => 'txt',
                 '@required' => 'required',
-                '@formNo' => 'form_no',
-                '@URI' => 'form_uri'
+                '@formNo' => 'form_id',
+                '@URI' => 'form_url'
             )
         );
 
@@ -246,8 +250,8 @@ class DDI2Reader
             'cols' => array(
                 '.' => 'txt',
                 '@required' => 'required',
-                '@formNo' => 'form_no',
-                '@URI' => 'form_uri'
+                '@formNo' => 'form_id',
+                '@URI' => 'form_url'
             )
         );
 
@@ -267,18 +271,6 @@ class DDI2Reader
         
         
 
-        $xpath_group["codeBook/stdyDscr/dataAccs/useStmt/specPerm"] = array(
-            'label' => 'Special permissions',
-            'type' => 'table',
-            'cols' => array(
-                '.' => 'txt',
-                '@required' => 'required',
-                '@formNo' => 'form_no',
-                '@URI' => 'uri'
-            )
-        );
-
-        
 
         $xpath_group['codeBook/stdyDscr/stdyInfo/subject/topcClas'] = array(
             'label' => 'Topics',
@@ -1079,6 +1071,15 @@ class DDI2Reader
         } else {
             if (trim((string)$xml_obj) != "") {
                 $elements_array[$parent_path][] = trim((string)$xml_obj);
+            }
+            // Keep each study IDNo with its agency. Repeated IDNo values are
+            // otherwise joined into one study id on import.
+            if ($parent_path === 'codeBook/stdyDscr/citation/titlStmt/IDNo') {
+                $agency = $this->get_attribute_value($xml_obj, 'agency');
+                $elements_array['codeBook/stdyDscr/citation/titlStmt/IDNoRows'][] = array(
+                    'identifier' => trim((string) $xml_obj),
+                    'type' => $agency === null ? '' : trim((string) $agency),
+                );
             }
         }
 

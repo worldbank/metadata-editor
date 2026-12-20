@@ -744,7 +744,7 @@ class Editor_model extends CI_Model {
 			throw new Exception(
 				"PROJECT_NEEDS_DATA_UPGRADE: Project $sid stores its variables in data layout version $have; "
 				. "version {$ctx['project_data_version_required']} is required. Upgrade the project "
-				. "(open it in the editor, or run cli/migrate_variables/project/$sid) before exporting, "
+				. "(open it in the editor and click Update now, or run cli/migrate_variables/project/$sid) before exporting, "
 				. "publishing or editing variables."
 			);
 		}
@@ -871,6 +871,43 @@ class Editor_model extends CI_Model {
 		return $cache[$sid];
 	}
 
+	/**
+	 * Authenticated user for project audit fields.
+	 * Client metadata and import files must not choose created_by or changed_by.
+	 *
+	 * @return int|null
+	 */
+	private function current_editor_user_id()
+	{
+		if (isset($this->session)) {
+			$session_user = $this->session->userdata('user_id');
+			if ($session_user) {
+				return (int) $session_user;
+			}
+		}
+
+		$this->load->library('ion_auth');
+		$api_user = $this->ion_auth->get_api_user_id();
+		return $api_user ? (int) $api_user : null;
+	}
+
+	/**
+	 * Audit columns for a project metadata write.
+	 * The timestamp is always the server time. changed_by is the current user
+	 * when one can be resolved.
+	 *
+	 * @return array
+	 */
+	private function project_audit_update()
+	{
+		$update = array('changed' => date('U'));
+		$user_id = $this->current_editor_user_id();
+		if ($user_id) {
+			$update['changed_by'] = $user_id;
+		}
+		return $update;
+	}
+
 	function update_project($type,$id,$options=array(),$validate=false)
 	{
 		$type = $this->resolve_canonical_type($type);
@@ -927,9 +964,9 @@ class Editor_model extends CI_Model {
 			}
 		}
 
+		$audit = $this->project_audit_update();
 		$db_options=array(
-			'changed'=>isset($options['changed']) ? $options['changed'] : date("U"),
-			'changed_by'=>isset($options['changed_by']) ? $options['changed_by'] : '',			
+			'changed'=>$audit['changed'],
 			'study_idno'=>$this->get_project_metadata_field($type,'idno',$options),
 			'title'=>$this->get_project_metadata_field($type,'title',$options),
 			'nation'=>$this->get_project_metadata_field($type,'country',$options),
@@ -945,6 +982,10 @@ class Editor_model extends CI_Model {
 			$metadata_only = $this->metadata_helper->normalize_geospatial_metadata_for_schema($metadata_only);
 		}
 		$db_options['metadata'] = $this->encode_metadata($metadata_only);
+
+		if (isset($audit['changed_by'])) {
+			$db_options['changed_by'] = $audit['changed_by'];
+		}
 
 		$options = $db_options;
 
@@ -965,7 +1006,7 @@ class Editor_model extends CI_Model {
 			$metadata_before,
 			$metadata_only,
 			'update',
-			isset($original_options['changed_by']) ? $original_options['changed_by'] : null
+			isset($audit['changed_by']) ? $audit['changed_by'] : null
 		);
 	}
 
@@ -1087,9 +1128,9 @@ class Editor_model extends CI_Model {
 		// Filter out table-level fields from metadata before encoding
 		$metadata_only = $this->filter_metadata_fields($metadata);
 		
+		$audit = $this->project_audit_update();
 		$db_options=array(
-			'changed'=>isset($options['changed']) ? $options['changed'] : date("U"),
-			'changed_by'=>isset($options['changed_by']) ? $options['changed_by'] : '',			
+			'changed'=>$audit['changed'],
 			'study_idno'=>$this->get_project_metadata_field($type,'idno',$metadata),
 			'title'=>$this->get_project_metadata_field($type,'title',$metadata),
 			'nation'=>$this->get_project_metadata_field($type,'country',$metadata),
@@ -1098,6 +1139,9 @@ class Editor_model extends CI_Model {
 			'attributes'=>$this->get_project_metadata_field($type,'attributes',$metadata),
 			'metadata'=>$this->encode_metadata($metadata_only)
 		);
+		if (isset($audit['changed_by'])) {
+			$db_options['changed_by'] = $audit['changed_by'];
+		}
 
 		$this->db->where('id',$id);
 		$this->db->update('editor_projects',$db_options);
@@ -1107,7 +1151,7 @@ class Editor_model extends CI_Model {
 			$metadata_before,
 			$metadata_only,
 			'patch',
-			isset($options['changed_by']) ? $options['changed_by'] : null
+			isset($audit['changed_by']) ? $audit['changed_by'] : null
 		);
 	}
 
@@ -1982,7 +2026,9 @@ class Editor_model extends CI_Model {
 
 		$this->load->library('DDI2_import');
 		$this->load->library('Metadata_parser', $parser_params);
-		$parser=$this->metadata_parser->get_reader();		
+		$parser=$this->metadata_parser->get_reader();
+		// Duplicate file IDs / names / VIDs must fail before any project write.
+		$this->assert_ddi_import_unique($ddi_file_path);
 		$output=$this->ddi2_import->transform_ddi_fields($parser->get_metadata_array());
 
 		$output=array_merge($output,$options);
@@ -1991,7 +2037,6 @@ class Editor_model extends CI_Model {
 		if (!$parseOnly){
 			$this->update_project($type='survey',$sid,$output,$validate=true);
 		}
-				
 		//get list of data files
         $files=(array)$parser->get_data_files();
 
@@ -2015,13 +2060,21 @@ class Editor_model extends CI_Model {
             if(trim($file['id'])=='' && trim($file['file_id'])!='' ){
                 $file['id']=$file['file_id'];
             }
+            if (isset($known_file_ids[$file['id']])) {
+                throw new Exception('Duplicate file_id in DDI: ' . $file['id']);
+            }
             $data_file=array(
                 'file_id'       =>$file['id'],
                 'file_name'     =>str_replace(".NSDstat","",$file['filename']),
 				'file_type'		=>$file['filetype'],
                 'description'   =>$file['fileCont'],
                 'case_count'    =>$file['caseQnty'],
-                'var_count'     =>$file['varQnty']
+                'var_count'     =>$file['varQnty'],
+                'producer'      =>isset($file['filePlac']) ? $file['filePlac'] : null,
+                'data_checks'   =>isset($file['dataChck']) ? $file['dataChck'] : null,
+                'missing_data'  =>isset($file['dataMsng']) ? $file['dataMsng'] : null,
+                'version'       =>isset($file['version']) ? $file['version'] : null,
+                'notes'         =>isset($file['notes']) ? $file['notes'] : null
             );
 			$data_files[]=$data_file;
 			$known_file_ids[$file['id']]=true;
@@ -2032,7 +2085,6 @@ class Editor_model extends CI_Model {
 			}
         }
         unset($files);
-
 		$output['data_files']=$data_files;
 
         //import variables
@@ -2136,6 +2188,13 @@ class Editor_model extends CI_Model {
 			}
 		}
 
+		if (!$parseOnly) {
+			$weight_warnings = $this->variable_service->sanitize_imported_weights($sid);
+			if ($weight_warnings) {
+				$variable_warnings = array_merge($variable_warnings, $weight_warnings);
+			}
+		}
+
 		if (!empty($variable_warnings)){
 			$output['variable_warnings']=$variable_warnings;
 		}
@@ -2155,6 +2214,88 @@ class Editor_model extends CI_Model {
 		
 	}
 
+	/**
+	 * Fail a DDI import before any write when file IDs, same-file variable
+	 * names, or same-file variable IDs are duplicated. A VID reused in another
+	 * file is still allowed; import remints that clash.
+	 *
+	 * Uses its own parser so the import reader is left unread.
+	 *
+	 * @param string $ddi_file_path
+	 */
+	public function assert_ddi_import_unique($ddi_file_path)
+	{
+		if (!is_string($ddi_file_path) || $ddi_file_path === '' || !file_exists($ddi_file_path)) {
+			throw new Exception("DDI file not found");
+		}
+
+		$this->load->library('DDI_Utils');
+		$xml = new XMLReader();
+		if (!$xml->open($ddi_file_path, null, LIBXML_NOERROR | LIBXML_NOWARNING)) {
+			throw new Exception("DDI file not found");
+		}
+
+		$known_file_ids = array();
+		while ($xml->read()) {
+			if ($xml->nodeType !== XMLReader::ELEMENT || $xml->localName !== 'fileDscr') {
+				continue;
+			}
+			$file_id = trim((string) $xml->getAttribute('ID'));
+			if ($file_id === '') {
+				$file_id = trim((string) $xml->getAttribute('id'));
+			}
+			if ($file_id === '') {
+				continue;
+			}
+			if (isset($known_file_ids[$file_id])) {
+				$xml->close();
+				throw new Exception('Duplicate file_id in DDI: ' . $file_id);
+			}
+			$known_file_ids[$file_id] = true;
+		}
+		$xml->close();
+
+		$xml = new XMLReader();
+		if (!$xml->open($ddi_file_path, null, LIBXML_NOERROR | LIBXML_NOWARNING)) {
+			throw new Exception("DDI file not found");
+		}
+		$seen_names = array();
+		$seen_vids = array();
+		while ($xml->read()) {
+			if ($xml->nodeType !== XMLReader::ELEMENT || $xml->localName !== 'var') {
+				continue;
+			}
+			$name = trim((string) $xml->getAttribute('name'));
+			$vid = trim((string) $xml->getAttribute('ID'));
+			if ($vid === '') {
+				$vid = trim((string) $xml->getAttribute('id'));
+			}
+			$tokens = array_unique(DDI_Utils::split_file_ids($xml->getAttribute('files')));
+			foreach ($tokens as $fid_token) {
+				if (!isset($known_file_ids[$fid_token])) {
+					continue;
+				}
+				if ($name !== '') {
+					$name_key = $fid_token . '|' . $name;
+					if (isset($seen_names[$name_key])) {
+						$xml->close();
+						throw new Exception('Duplicate variable name in DDI: ' . $name);
+					}
+					$seen_names[$name_key] = true;
+				}
+				if ($vid !== '') {
+					$vid_key = $fid_token . '|' . $vid;
+					if (isset($seen_vids[$vid_key])) {
+						$xml->close();
+						throw new Exception('Duplicate variable ID in DDI: ' . $vid);
+					}
+					$seen_vids[$vid_key] = true;
+				}
+			}
+		}
+		$xml->close();
+	}
+
 	/** 
 	 * 
 	 * return variable category value/labels 
@@ -2169,10 +2310,14 @@ class Editor_model extends CI_Model {
 
 		foreach($variable['var_catgry'] as $catgry)
 		{
-			$var_catgry_labels[]=array(
+			$row=array(
 				'value'=>$catgry['value'],
-				'labl'=>$catgry['labl']
+				'labl'=>isset($catgry['labl']) ? $catgry['labl'] : ''
 			);
+			if (isset($catgry['txt']) && trim((string) $catgry['txt']) !== '') {
+				$row['txt']=$catgry['txt'];
+			}
+			$var_catgry_labels[]=$row;
 		}
 
 		return $var_catgry_labels;

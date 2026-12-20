@@ -9,6 +9,11 @@ $ddi=$this->editor_ddi_writer;
         <altTitl><?php $ddi->el('study_desc/title_statement/alternate_title');?></altTitl>
         <parTitl><?php $ddi->el('study_desc/title_statement/translated_title');?></parTitl>
         <IDNo><?php $ddi->el('study_desc/title_statement/idno');?></IDNo>
+        <?php $identifiers=(array)$ddi->get_el('study_desc/title_statement/identifiers');?>
+        <?php foreach($identifiers as $identifier):?>
+        <?php if (!is_array($identifier)) { continue; } ?>
+        <IDNo<?php if ($ddi->attr_val($identifier,'type')): ?> agency="<?php echo $ddi->attr_val($identifier,'type');?>"<?php endif; ?>><?php echo $ddi->el_val($identifier,'identifier');?></IDNo>
+        <?php endforeach;?>
       </titlStmt>      
       <rspStmt>
         <?php $authoring_entities=(array)$ddi->get_el('study_desc/authoring_entity');?>
@@ -42,6 +47,7 @@ $ddi=$this->editor_ddi_writer;
 					<fundAg abbr="<?php echo $ddi->attr_val($fundag,'abbr');?>" role="<?php echo $ddi->attr_val($fundag,'role');?>"><?php echo $ddi->el_val($fundag,'name');?></fundAg>
         <?php endforeach;?>
         <?php foreach($fundags as $fundag):?>
+        <?php if (!is_array($fundag) || $ddi->el_val($fundag,'grant') === '') { continue; } ?>
           <grantNo><?php echo $ddi->el_val($fundag,'grant');?></grantNo>
         <?php endforeach;?>
       </prodStmt>
@@ -80,7 +86,7 @@ $ddi=$this->editor_ddi_writer;
         <notes><![CDATA[<?php $ddi->el_cdata('study_desc/version_statement/version_notes');?>]]></notes>
      </verStmt>
      
-     <biblCit format="<?php $ddi->el('study_desc/bib_citation_format');?>"><![CDATA[<?php $ddi->el('study_desc/bib_citation');?>]]></biblCit>
+     <biblCit format="<?php $ddi->el('study_desc/bib_citation_format');?>"><![CDATA[<?php $ddi->el_cdata('study_desc/bib_citation');?>]]></biblCit>
 
       <?php //holdings ?>
       <?php $holdings=(array)$ddi->get_el('study_desc/holdings');?>
@@ -171,27 +177,20 @@ $ddi=$this->editor_ddi_writer;
         </geoBndBox>
         <?php endforeach;?>
 
-        <?php /*
-        <!-- 
-        boundPoly - not supported
-        -->
+        <?php $bound_poly=(array)$ddi->get_el('study_desc/study_info/bound_poly');?>
+        <?php if ($bound_poly): ?>
         <boundPoly>
             <polygon>
-                <point><gringLat>42.002207</gringLat><gringLon>-120.005729004</gringLon></point>
-                <point><gringLat>42.002207</gringLat><gringLon>-114.039663</gringLon></point>
-                <point><gringLat>35.9</gringLat><gringLon>-114.039663</gringLon></point>
-                <point><gringLat>36.080</gringLat><gringLon>-114.544</gringLon></point>
-                <point><gringLat>35.133</gringLat><gringLon>-114.542</gringLon></point>
-                <point><gringLat>35.00208499998</gringLat><gringLon>-114.63288</gringLon></point>
-                <point><gringLat>35.00208499998</gringLat><gringLon>-114.63323</gringLon></point>
-                <point><gringLat>38.999</gringLat><gringLon>-120.005729004</gringLon></point>
-                <point><gringLat>42.002207</gringLat><gringLon>-120.005729004</gringLon></point>
+                <?php foreach($bound_poly as $point):?>
+                <?php if (!is_array($point)) { continue; } ?>
+                <point><gringLat><?php echo $ddi->el_val($point,'lat');?></gringLat><gringLon><?php echo $ddi->el_val($point,'lon');?></gringLon></point>
+                <?php endforeach;?>
             </polygon>
         </boundPoly>
-        */ ?>  
+        <?php endif; ?>
 
-        <anlyUnit><![CDATA[<?php $ddi->el('study_desc/study_info/analysis_unit');?>]]></anlyUnit>
-        <universe><![CDATA[<?php $ddi->el('study_desc/study_info/universe');?>]]></universe>
+        <anlyUnit><![CDATA[<?php $ddi->el_cdata('study_desc/study_info/analysis_unit');?>]]></anlyUnit>
+        <universe><![CDATA[<?php $ddi->el_cdata('study_desc/study_info/universe');?>]]></universe>
         <dataKind><?php $ddi->el('study_desc/study_info/data_kind');?></dataKind>
      </sumDscr>
      <?php /*
@@ -344,7 +343,8 @@ $ddi=$this->editor_ddi_writer;
         <deviat><?php $ddi->el('study_desc/method/data_collection/sampling_deviation');?></deviat>
         <?php $coll_mode_arr=(array)$ddi->get_el('study_desc/method/data_collection/coll_mode');?>
         <?php foreach($coll_mode_arr as $coll_mode):?>
-        <collMode><?php echo $coll_mode;?></collMode>
+        <?php if (!is_scalar($coll_mode) || (string)$coll_mode === '') { continue; } ?>
+        <collMode><?php echo $ddi->escape_text($coll_mode);?></collMode>
         <?php endforeach;?>
         <resInstru><![CDATA[<?php $ddi->el_cdata('study_desc/method/data_collection/research_instrument');?>]]></resInstru>
 
@@ -393,7 +393,14 @@ $ddi=$this->editor_ddi_writer;
         <EstSmpErr><![CDATA[<?php $ddi->el_cdata('study_desc/method/analysis_info/sampling_error_estimates');?>]]></EstSmpErr>
         <dataAppr><![CDATA[<?php $ddi->el_cdata('study_desc/method/analysis_info/data_appraisal');?>]]></dataAppr>
      </anlyInfo>
-     <stdyClas><![CDATA[<?php $ddi->el_cdata('study_desc/method/study_class');?>]]></stdyClas>
+     <?php
+        $study_class=$ddi->get_el('study_desc/method/study_class');
+        $study_classes=is_array($study_class) ? $study_class : array($study_class);
+     ?>
+     <?php foreach($study_classes as $study_class_item):?>
+     <?php if (!is_scalar($study_class_item) || (string)$study_class_item === '') { continue; } ?>
+     <stdyClas><?php echo $ddi->escape_text($study_class_item);?></stdyClas>
+     <?php endforeach;?>
 
      <?php $dataprocess_arr=(array)$ddi->get_el('study_desc/method/data_processing');?>
      <?php foreach($dataprocess_arr as $dp):?>
@@ -434,12 +441,12 @@ $ddi=$this->editor_ddi_writer;
         <?php //confdec -- TODO - schema is missing the attributes ?>  
         <?php $confdec_arr=(array)$ddi->get_el('study_desc/data_access/dataset_use/conf_dec');?>
         <?php foreach($confdec_arr as $conf):?>
-        <confDec required="<?php echo $ddi->attr_val($conf,'required');?>" formNo="<?php echo $ddi->attr_val($conf,'form_id');?>" URI="<?php echo $ddi->attr_val($conf,'form_url');?>"><?php echo $ddi->el_val($conf,'txt');?></confDec>
+        <confDec required="<?php echo $ddi->attr_val($conf,'required');?>" formNo="<?php echo $ddi->attr_any($conf, array('form_id','form_no'));?>" URI="<?php echo $ddi->attr_any($conf, array('form_url','form_uri','uri'));?>"><?php echo $ddi->el_val($conf,'txt');?></confDec>
         <?php endforeach;?>
 
         <?php $spec_perms=(array)$ddi->get_el('study_desc/data_access/dataset_use/spec_perm');?>
         <?php foreach($spec_perms as $perm):?>
-        <specPerm required="<?php echo $ddi->attr_val($perm,'required');?>" formNo="<?php echo $ddi->attr_val($perm,'form_id');?>" URI="<?php echo $ddi->attr_val($perm,'form_url');?>"><?php echo $ddi->el_val($perm,'txt');?></specPerm>
+        <specPerm required="<?php echo $ddi->attr_val($perm,'required');?>" formNo="<?php echo $ddi->attr_any($perm, array('form_id','form_no'));?>" URI="<?php echo $ddi->attr_any($perm, array('form_url','form_uri','uri'));?>"><?php echo $ddi->el_val($perm,'txt');?></specPerm>
         <?php endforeach;?>
         
         <restrctn><?php $ddi->el('study_desc/data_access/dataset_use/restrictions');?></restrctn>

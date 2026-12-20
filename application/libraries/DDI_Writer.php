@@ -239,7 +239,8 @@ class DDI_Writer
             'fileTxt.fileName'=>$file['file_name'],
             'fileTxt.fileCont'=>$file['description'],
             'fileTxt.dimensns.caseQnty'=>$file['case_count'],
-            'fileTxt.dimensns.varQnty'=>$file['var_count'],            
+            'fileTxt.dimensns.varQnty'=>$file['var_count'],
+            'fileTxt.filePlac'=>$file['producer'],
             'fileTxt.dataChck'=>$file['data_checks'],
             'fileTxt.dataMsng'=>$file['missing_data'],
             'fileTxt.verStmt.version'=>$file['version'],
@@ -387,6 +388,11 @@ class DDI_Writer
                 'catgry.'.$idx.'.catValu'=> $categories["{$idx}.value"],
                 'catgry.'.$idx.'.labl'=> $categories["{$idx}.labl"],
             ]);
+            if (isset($categories["{$idx}.txt"]) && trim((string) $categories["{$idx}.txt"]) !== '') {
+                $output->set([
+                    'catgry.'.$idx.'.txt'=> $categories["{$idx}.txt"],
+                ]);
+            }
             foreach ($cat_stats->all() as $stat_idx => $_) {
                 $stat_value = $cat_stats["{$stat_idx}.value"] ?? null;
                 if ($stat_value === null || $stat_value === '' || $stat_value === 'None') {

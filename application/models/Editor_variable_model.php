@@ -1488,7 +1488,7 @@ class Editor_variable_model extends ci_model {
 			$this->db->where('sid', $sid);
 			$this->db->where('fid', $fid);
 			$this->db->where('name', $old_name);
-			$this->db->update('editor_variables', array('name' => $new_name));
+			$this->db->update('editor_variables', array('name' => $new_name) + $this->edit_stamp());
 			if ($this->db->affected_rows() > 0) {
 				$applied[] = array('old_name' => $old_name, 'new_name' => $new_name);
 				$rename_map[$old_name] = $new_name;
@@ -1559,6 +1559,19 @@ class Editor_variable_model extends ci_model {
             $options['name'] = trim($options['name']);
         }
 
+        $fid = isset($options['fid']) ? $options['fid'] : null;
+        if (($fid === null || $fid === '') && isset($options['metadata']) && is_array($options['metadata'])) {
+            $fid = isset($options['metadata']['fid']) ? $options['metadata']['fid'] : (isset($options['metadata']['file_id']) ? $options['metadata']['file_id'] : null);
+        }
+        $name = isset($options['name']) ? $options['name'] : '';
+        if ($name === '' && isset($options['metadata']['name'])) {
+            $name = $options['metadata']['name'];
+        }
+        if ($fid !== null && $fid !== '' && trim((string) $name) !== '') {
+            $this->load->library('Variable_service');
+            $this->variable_service->assert_name_available($sid, $fid, $name);
+        }
+
         $options['sid']=$sid;
 
         //metadata
@@ -1598,6 +1611,7 @@ class Editor_variable_model extends ci_model {
                 : $vid;
         }
 
+        $options = array_merge($options, $this->edit_stamp());
         $this->db->insert("editor_variables",$options);
         $insert_id=$this->db->insert_id();
 
@@ -1658,9 +1672,11 @@ class Editor_variable_model extends ci_model {
                 $payload['vid'] = $options['vid'];
             }
             $this->variable_service->persist($sid, (int) $uid, $payload);
+            $this->touch($sid, $uid);
             return $uid;
         }
 
+        $options = array_merge($options, $this->edit_stamp());
         $this->db->where('sid',$sid);
         $this->db->where('uid',$uid);
         $this->db->update("editor_variables",$options);
@@ -1859,7 +1875,21 @@ class Editor_variable_model extends ci_model {
             array_splice($uids, $insert_at, 0, array($moved_uid));
         }
         $this->apply_sort_order_to_uids($sid, $fid, $uids);
+        // Only the moved variable was edited; the others just shifted.
+        $this->touch($sid, $moved_uid);
         return $uids;
+    }
+
+    /**
+     * Set the order of variables in one file. Variables whose position changes are marked
+     * as edited. Positions are compared, not sort_order: imported rows can all hold 0.
+     */
+    function reorder_file($sid, $fid, array $uids)
+    {
+        $uids = array_map('intval', $uids);
+        $before = $this->list_uids_ordered_for_file($sid, $fid);
+        $this->apply_sort_order_to_uids($sid, $fid, $uids);
+        $this->touch($sid, array_values(array_diff_assoc($this->list_uids_ordered_for_file($sid, $fid), $before)));
     }
 
     /**
@@ -1909,9 +1939,18 @@ class Editor_variable_model extends ci_model {
         //insert into a temp table
         $this->insert_sort_tmp($sid,$values);
 
+        //variables that keep their position are not marked as edited; a separate query
+        //because MySQL does not order the assignments of a multi-table update
+        $stamp = $this->edit_stamp();
+        $this->db->query('update editor_variables v
+                                inner join editor_variables_sort_tmp tmp on tmp.var_uid=v.uid
+                                set v.changed=?, v.changed_by=?
+                                where v.sid=? and not (v.sort_order <=> tmp.sort_order)',
+            array($stamp['changed'], $stamp['changed_by'], (int) $sid));
+
         //update sort order
-        $this->db->query('update editor_variables v                             
-                                inner join editor_variables_sort_tmp tmp on tmp.var_uid=v.uid  
+        $this->db->query('update editor_variables v
+                                inner join editor_variables_sort_tmp tmp on tmp.var_uid=v.uid
                                 set v.sort_order=tmp.sort_order
                                 where v.sid='.(int)$sid);
 
@@ -2293,6 +2332,46 @@ class Editor_variable_model extends ci_model {
         $options = $this->encode_row($options);
         $this->db->insert('editor_variables', $options);
         return (int) $this->db->insert_id();
+    }
+
+    /**
+     * Who edited a variable and when. changed_by is NULL when there is no user (CLI, workers).
+     * Use for user edits only: recomputing statistics and project upgrades are not edits.
+     *
+     * @return array{changed: int, changed_by: int|null}
+     */
+    public function edit_stamp()
+    {
+        $user_id = null;
+        if (!is_cli()) {
+            $ci = &get_instance();
+            if (method_exists($ci, 'get_api_user_id')) {
+                $user_id = $ci->get_api_user_id();
+            } elseif (isset($ci->session)) {
+                $user_id = $ci->session->userdata('user_id');
+            }
+        }
+        return array(
+            'changed' => (int) date('U'),
+            'changed_by' => $user_id ? (int) $user_id : null,
+        );
+    }
+
+    /**
+     * Mark variables as edited when the edit itself is stored elsewhere.
+     *
+     * @param int $sid
+     * @param int|int[] $uids
+     */
+    public function touch($sid, $uids)
+    {
+        $uids = array_map('intval', (array) $uids);
+        if (!$uids) {
+            return;
+        }
+        $this->db->where('sid', (int) $sid);
+        $this->db->where_in('uid', $uids);
+        $this->db->update('editor_variables', $this->edit_stamp());
     }
 
     function update_row($sid, $uid, array $options)

@@ -249,8 +249,20 @@
             return resp;
           },
           function(error) {
-            if (error.response.status==401){
+            if (error.response && error.response.status==401){
               vm.login_dialog=true;
+            }
+            // Variables still in the old storage layout (raised after the editor opened,
+            // e.g. PROJECT_DATA_VERSION was bumped mid-session): show the upgrade banner.
+            if (error.response && error.response.status==409){
+              var data = error.response.data;
+              var text = '';
+              try { text = typeof data === 'string' ? data : JSON.stringify(data || ''); } catch (e) {}
+              if (text.indexOf('PROJECT_NEEDS_DATA_UPGRADE') !== -1
+                  || text.indexOf('VARIABLES_MIGRATION_REQUIRED') !== -1
+                  || text.indexOf('VARIABLES_NOT_MIGRATED') !== -1){
+                vm.$store.state.project_needs_data_upgrade = true;
+              }
             }
             return Promise.reject(error);
           }
@@ -281,6 +293,9 @@
         },
         ProjectIsLocked(){
           return this.$store.state.project_is_locked;
+        },
+        ProjectNeedsDataUpgrade(){
+          return this.$store.state.project_needs_data_upgrade;
         },
         IsIndicatorVersion(){
           return this.$store.getters.getIsIndicatorVersion;
@@ -621,6 +636,9 @@
         }
       },
       methods:{
+        reloadPage: function(){
+          window.location.reload();
+        },
         projectEditorTemplateRoot: function() {
           if (typeof EditorProjectModulesUtil === 'undefined') {
             return null;

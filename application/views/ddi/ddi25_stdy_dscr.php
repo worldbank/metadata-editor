@@ -304,7 +304,7 @@ $ddi=$this->ddi_writer;
         <deviat><?php $ddi->el('study_desc/method/data_collection/sampling_deviation');?></deviat>
         <?php $coll_mode_arr=(array)$ddi->get_el('study_desc/method/data_collection/coll_mode');?>
         <?php foreach($coll_mode_arr as $coll_mode):?>
-        <collMode><?php echo $coll_mode;?></collMode>
+        <collMode><?php echo htmlspecialchars((string)$coll_mode, ENT_QUOTES | ENT_XML1, 'UTF-8');?></collMode>
         <?php endforeach;?>
         <resInstru><![CDATA[<?php $ddi->el('study_desc/method/data_collection/research_instrument');?>]]></resInstru>
 
@@ -343,7 +343,14 @@ $ddi=$this->ddi_writer;
         <EstSmpErr><![CDATA[<?php $ddi->el('study_desc/method/analysis_info/sampling_error_estimates');?>]]></EstSmpErr>
         <dataAppr><![CDATA[<?php $ddi->el('study_desc/method/analysis_info/data_appraisal');?>]]></dataAppr>
      </anlyInfo>
-     <stdyClas><![CDATA[<?php $ddi->el('study_desc/method/study_class');?>]]></stdyClas>
+     <?php
+        $study_class=$ddi->get_el('study_desc/method/study_class');
+        $study_classes=is_array($study_class) ? $study_class : array($study_class);
+     ?>
+     <?php foreach($study_classes as $study_class_item):?>
+     <?php if (!is_scalar($study_class_item) || (string)$study_class_item === '') { continue; } ?>
+     <stdyClas><?php echo htmlspecialchars((string)$study_class_item, ENT_QUOTES | ENT_XML1, 'UTF-8');?></stdyClas>
+     <?php endforeach;?>
 
      <dataProcessing type="<?php $ddi->el('study_desc/method/data_processing_type');?>"><?php $ddi->el('study_desc/method/data_processing');?></dataProcessing>
 

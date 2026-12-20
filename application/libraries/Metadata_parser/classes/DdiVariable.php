@@ -198,6 +198,10 @@ class DdiVariable
                 'labl'=>$this->get_element_text($this->get_simple_element('labl',$item)),
                 'stats'=>$category_stats
             );
+            $cat_txt = $this->get_element_text($this->get_simple_element('txt',$item));
+            if ($cat_txt !== null && trim((string) $cat_txt) !== '') {
+                $row['txt'] = $cat_txt;
+            }
             if ($this->ddi_catgry_marked_missing($missing_attr)) {
                 $row['is_missing'] = ($missing_attr === 'Y' || $missing_attr === 'y' || $missing_attr === '1' || $missing_attr === 1) ? 'Y' : (string)$missing_attr;
             }
@@ -388,8 +392,8 @@ class DdiVariable
         if (is_array($text)){
             $text=implode("\n",array_filter($text,'strlen'));
         }
-        if ($text!==null && $text!==''){
-            return $text;
+        if ($text!==null && trim((string)$text)!==''){
+            return trim((string)$text);
         }
 
         return $this->get_attribute_value($this->get_simple_element($name,$question),'qstn');
@@ -411,7 +415,7 @@ class DdiVariable
             $value=is_array($value) ? $value : array($value);
             foreach($value as $v){
                 if ($v!==null && trim($v)!==''){
-                    $parts[]=$v;
+                    $parts[]=trim($v);
                 }
             }
         }

@@ -1469,6 +1469,7 @@ class Editor_datafile_model extends CI_Model {
 				$data[$key]=$value;
 			}
 		}
+		$data=$this->trim_text_fields($data);
 
 		if(!isset($data['created'])){
 			$data['created']=date("U");
@@ -1483,7 +1484,10 @@ class Editor_datafile_model extends CI_Model {
 			$data['file_name']=$this->filename_part($data['file_name']);
 		}
 
-		$data['sid']=$sid;		
+		$data['sid']=$sid;
+		if (!empty($data['file_id'])) {
+			$this->assert_file_id_available($sid, $data['file_id']);
+		}
 		$result=$this->db->insert('editor_data_files', $data);
 
 		if ($result===false){
@@ -1500,8 +1504,67 @@ class Editor_datafile_model extends CI_Model {
 	 */
 	function filename_part($filename)
 	{
-		$info=pathinfo($filename);
-		return $info['filename'];
+		$filename = (string) $filename;
+		$ext = strtolower((string) pathinfo($filename, PATHINFO_EXTENSION));
+		// Strip only known data-file extensions. A documentation name such as
+		// "wave.1.household" or "file.v1" must keep its dots.
+		$known = array('csv', 'dta', 'sav', 'zip', 'txt', 'dat', 'nsdstat');
+		if ($ext !== '' && in_array($ext, $known, true)) {
+			return pathinfo($filename, PATHINFO_FILENAME);
+		}
+		return $filename;
+	}
+
+	/**
+	 * file_id must be unique inside a project.
+	 *
+	 * @param int $sid
+	 * @param string $file_id
+	 * @param int|null $except_pk Existing row allowed to keep this id
+	 */
+	function assert_file_id_available($sid, $file_id, $except_pk = null)
+	{
+		$file_id = trim((string) $file_id);
+		if ($file_id === '') {
+			throw new Exception('FILE_ID is required');
+		}
+		$existing = $this->data_file_by_id($sid, $file_id);
+		if ($existing && ($except_pk === null || (int) $existing['id'] !== (int) $except_pk)) {
+			throw new Exception('FILE_ID already exists. The FILE_ID should be unique.');
+		}
+	}
+
+	/**
+	 * Drop storage / audit columns that clients must not write.
+	 *
+	 * @param array $options
+	 * @return array
+	 */
+	function strip_internal_fields(array $options)
+	{
+		foreach (array(
+			'id', 'sid', 'created', 'changed', 'created_by', 'changed_by',
+			'data_changed', 'source_attached_at', 'source_attached_by',
+		) as $key) {
+			unset($options[$key]);
+		}
+		return $options;
+	}
+
+	/**
+	 * Remove leading and trailing whitespace from documentation text.
+	 *
+	 * @param array $data
+	 * @return array
+	 */
+	function trim_text_fields(array $data)
+	{
+		foreach (array('file_name', 'description', 'producer', 'data_checks', 'missing_data', 'version', 'notes') as $field) {
+			if (isset($data[$field]) && is_string($data[$field])) {
+				$data[$field] = trim($data[$field]);
+			}
+		}
+		return $data;
 	}
 	
 	
@@ -1560,12 +1623,18 @@ class Editor_datafile_model extends CI_Model {
 				$data[$key]=$value;
 			}
 		}
+		$data=$this->trim_text_fields($data);
 
 		$data['changed']=date("U");
+		unset($data['sid'], $data['created'], $data['created_by']);
 
 		//filename
 		if (isset($data['file_name'])){
 			$data['file_name']=$this->filename_part($data['file_name']);
+		}
+
+		if (isset($data['file_id'])) {
+			$this->assert_file_id_available($data_file['sid'], $data['file_id'], $id);
 		}
 		
 		$this->db->where('id',$id);
@@ -1603,6 +1672,7 @@ class Editor_datafile_model extends CI_Model {
 				unset($options[$key]);
 			}
 		}
+		$options=$this->trim_text_fields($options);
 
 		$options['changed']=date("U");
 		
@@ -1869,9 +1939,11 @@ class Editor_datafile_model extends CI_Model {
 		if($is_new){				
 			#$this->form_validation->set_rules('surveyid', 'IDNO', 'xss_clean|trim|max_length[255]|required');
 			//$this->form_validation->set_rules('file_id', 'File ID', 'required|xss_clean|trim|max_length[50]');	
-			$this->form_validation->set_rules('file_name', 'File name', 'required|xss_clean|trim|max_length[200]');	
+			$this->form_validation->set_rules('file_name', 'File name', 'required|trim|max_length[200]');	
 			$this->form_validation->set_rules('case_count', 'Case count', 'xss_clean|trim|max_length[10]');	
 			$this->form_validation->set_rules('var_count', 'Variable count', 'xss_clean|trim|max_length[10]');	
+			$this->form_validation->set_rules('producer', 'Producer', 'trim|max_length[255]');
+			$this->form_validation->set_rules('version', 'Version', 'trim|max_length[255]');
 
 			
 			//file id
@@ -2017,6 +2089,7 @@ class Editor_datafile_model extends CI_Model {
 				$data[$key]=$value;
 			}
 		}
+		$data=$this->trim_text_fields($data);
 
 		//filename
 		if ($data['file_name']){
@@ -2028,7 +2101,10 @@ class Editor_datafile_model extends CI_Model {
 			}
 		}
 
-		$data['sid']=$sid;		
+		$data['sid']=$sid;
+		if (!empty($data['file_id'])) {
+			$this->assert_file_id_available($sid, $data['file_id']);
+		}
 		$result=$this->db->insert('editor_data_files', $data);
 
 		if ($result===false){
@@ -2040,8 +2116,7 @@ class Editor_datafile_model extends CI_Model {
 
 	function data_file_filename_part($filename)
 	{
-		$info=pathinfo($filename);
-		return $info['filename'];
+		return $this->filename_part($filename);
 	}
 
 	function data_file_update($id,$options)
@@ -2070,12 +2145,18 @@ class Editor_datafile_model extends CI_Model {
 				$data[$key]=$value;
 			}
 		}
+		$data=$this->trim_text_fields($data);
 
 		$data['changed']=date("U");
+		unset($data['sid'], $data['created'], $data['created_by']);
 
 		if (isset($data['file_physical_name'])) {
 			validate_filename($data['file_physical_name'], 200);
 			$data['file_physical_name'] = basename($data['file_physical_name']);
+		}
+
+		if (isset($data['file_id'])) {
+			$this->assert_file_id_available($data_file['sid'], $data['file_id'], $id);
 		}
 
 		// Handle file name change - rename physical files
@@ -2265,9 +2346,12 @@ class Editor_datafile_model extends CI_Model {
 		if($is_new){				
 			#$this->form_validation->set_rules('surveyid', 'IDNO', 'xss_clean|trim|max_length[255]|required');
 			//$this->form_validation->set_rules('file_id', 'File ID', 'required|xss_clean|trim|max_length[50]');	
-			$this->form_validation->set_rules('file_name', 'File name', 'required|xss_clean|trim|max_length[200]|validate_file_name');	
+			// file_name is checked by validate_file_name; xss_clean treats File(v1) as a function call.
+			$this->form_validation->set_rules('file_name', 'File name', 'required|trim|max_length[200]|validate_file_name');	
 			$this->form_validation->set_rules('case_count', 'Case count', 'xss_clean|trim|max_length[10]');	
 			$this->form_validation->set_rules('var_count', 'Variable count', 'xss_clean|trim|max_length[10]');	
+			$this->form_validation->set_rules('producer', 'Producer', 'trim|max_length[255]');
+			$this->form_validation->set_rules('version', 'Version', 'trim|max_length[255]');
 			
 			//file id
 			$this->form_validation->set_rules(

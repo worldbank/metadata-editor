@@ -668,6 +668,13 @@ class Variable_service
 		if (!isset($payload['name']) || trim((string) $payload['name']) === '') {
 			throw new Exception('Variable name is required');
 		}
+		$payload['name'] = trim((string) $payload['name']);
+		if (isset($payload['labl'])) {
+			$payload['labl'] = trim((string) $payload['labl']);
+		}
+		if (isset($payload['labl']) && strlen((string) $payload['labl']) > 300) {
+			throw new Exception('Variable label cannot be longer than 300 characters.');
+		}
 
 		$stats_payload = $this->payload_to_stats($payload);
 		$freq_rows = $this->payload_to_frequencies($payload);
@@ -685,7 +692,7 @@ class Variable_service
 
 		$show_freq = $this->resolve_show_freq($payload, count($freq_rows), $stats_payload);
 		$row = $this->payload_to_row($sid, $fid, $payload, $show_freq);
-		$this->assert_weight_same_file($sid, $fid, $row);
+		$this->assert_weight_same_file($sid, $fid, $row, $uid ? (int) $uid : null);
 
 		// Everything that can be refused is worked out before the first write.
 		$is_update = (bool) $uid;
@@ -694,6 +701,7 @@ class Variable_service
 			$existing_row = $this->require_variable_row($sid, (int) $uid);
 			$old_wgt = !empty($existing_row['var_wgt_id']) ? (int) $existing_row['var_wgt_id'] : 0;
 		}
+		$this->assert_name_available($sid, $fid, $payload['name'], $is_update ? (int) $uid : null);
 		if ($is_update && is_array($stats_payload) && isset($stats_payload['sum_stats']) && is_array($stats_payload['sum_stats'])) {
 			$stats_payload['sum_stats'] = $this->keep_hidden_sum_stats((int) $uid, $payload, $stats_payload['sum_stats']);
 		}
@@ -933,7 +941,6 @@ class Variable_service
 		$show_freq = $this->resolve_show_freq($current, count($freq_rows), $stats_payload);
 		$update = array(
 			'show_freq' => $show_freq,
-			'changed' => (int) date('U'),
 		);
 		// A variable documented before its data was attached (DDI / JSON import) may have no
 		// type or measurement level yet: fill those from the data, never overwrite them.
@@ -1312,9 +1319,11 @@ class Variable_service
 	 * @param int $sid
 	 * @param int $uid
 	 * @param array $patch
+	 * @param bool $import JSON/DDI import writes the incoming weight fields and
+	 *   leaves invalid references for sanitize_imported_weights() to drop.
 	 * @return array assembled variable
 	 */
-	public function update_documentation($sid, $uid, array $patch)
+	public function update_documentation($sid, $uid, array $patch, $import = false)
 	{
 		$this->assert_editable($sid);
 		$sid = (int) $sid;
@@ -1329,6 +1338,8 @@ class Variable_service
 			'var_catgry', 'var_catgry_labels', 'var_sumstat', 'var_valrng',
 			'categories_source', 'update_required', 'is_stale', 'category_count',
 			'sort_order', 'user_missings', 'var_wgt_id_vid',
+			'created', 'changed', 'created_by', 'changed_by',
+			'created_utc', 'changed_utc',
 		);
 		foreach ($ignore as $key) {
 			unset($patch[$key]);
@@ -1362,7 +1373,7 @@ class Variable_service
 			$update['name'] = $name;
 		}
 		if (array_key_exists('labl', $patch)) {
-			$labl = is_string($patch['labl']) ? $patch['labl'] : (string) $patch['labl'];
+			$labl = trim(is_string($patch['labl']) ? $patch['labl'] : (string) $patch['labl']);
 			if (strlen($labl) > 300) {
 				throw new Exception('Variable label cannot be longer than 300 characters.');
 			}
@@ -1373,6 +1384,9 @@ class Variable_service
 		}
 		if (array_key_exists('var_wgt', $patch)) {
 			$update['is_weight'] = !empty($patch['var_wgt']) ? 1 : 0;
+			if (!$import && empty($update['is_weight']) && !empty($row['is_weight'])) {
+				$this->assert_weight_flag_clearable($sid, $uid);
+			}
 		}
 		if (array_key_exists('var_intrvl', $patch) || array_key_exists('interval_type', $patch)) {
 			$interval = array_key_exists('var_intrvl', $patch) ? $patch['var_intrvl'] : $patch['interval_type'];
@@ -1405,10 +1419,10 @@ class Variable_service
 				$update['var_wgt_id'] = (is_numeric($raw) && (int) $raw > 0) ? (int) $raw : 0;
 			}
 		}
-		if (isset($update['var_wgt_id']) && (int) $update['var_wgt_id'] > 0) {
+		if (!$import && isset($update['var_wgt_id']) && (int) $update['var_wgt_id'] > 0) {
 			$check = $row;
 			$check['var_wgt_id'] = $update['var_wgt_id'];
-			$this->assert_weight_same_file($sid, $row['fid'], $check);
+			$this->assert_weight_same_file($sid, $row['fid'], $check, $uid);
 		}
 
 		if (isset($patch['sum_stats_options']) && is_array($patch['sum_stats_options'])) {
@@ -1446,10 +1460,8 @@ class Variable_service
 			$update['doc'] = $doc;
 		}
 
-		$update['changed'] = (int) date('U');
-		if ($update) {
-			$this->ci->Editor_variable_model->update_row($sid, $uid, $update);
-		}
+		$update = array_merge($update, $this->ci->Editor_variable_model->edit_stamp());
+		$this->ci->Editor_variable_model->update_row($sid, $uid, $update);
 
 		if ($missing_rows !== null) {
 			$this->replace_missing($sid, $uid, $missing_rows);
@@ -1588,7 +1600,11 @@ class Variable_service
 			}
 			if (!empty($payload['var_wgt_id'])) {
 				$w = (int) $payload['var_wgt_id'];
-				if (!array_key_exists($w, $file_of) || (string) $file_of[$w] !== (string) $payload['fid']) {
+				if ($w === (int) $uid) {
+					$warnings[] = array('uid' => $uid, 'warning' => 'weight_dropped', 'value' => $w,
+						'detail' => 'variable cannot be weighted by itself');
+					$payload['var_wgt_id'] = 0;
+				} elseif (!array_key_exists($w, $file_of) || (string) $file_of[$w] !== (string) $payload['fid']) {
 					$warnings[] = array('uid' => $uid, 'warning' => 'weight_dropped', 'value' => $w,
 						'detail' => array_key_exists($w, $file_of) ? 'weight is in another data file' : 'weight variable not in this project');
 					$payload['var_wgt_id'] = 0;
@@ -2298,8 +2314,12 @@ class Variable_service
 		}
 
 		if (!empty($row['doc']) && is_array($row['doc'])) {
+			$internal = array(
+				'uid', 'sid', 'fid', 'file_id', 'vid', 'created', 'changed',
+				'created_by', 'changed_by', 'created_utc', 'changed_utc', 'sort_order',
+			);
 			foreach ($row['doc'] as $k => $v) {
-				if ($k === 'var_format') {
+				if ($k === 'var_format' || in_array($k, $internal, true)) {
 					continue;
 				}
 				if (!array_key_exists($k, $out)) {
@@ -2385,7 +2405,7 @@ class Variable_service
 			'fid' => $fid,
 			'vid' => isset($payload['vid']) ? $payload['vid'] : '',
 			'name' => trim((string) $payload['name']),
-			'labl' => isset($payload['labl']) ? $payload['labl'] : '',
+			'labl' => isset($payload['labl']) ? trim((string) $payload['labl']) : '',
 			'sort_order' => isset($payload['sort_order']) ? (int) $payload['sort_order'] : 0,
 			'is_weight' => !empty($payload['var_wgt']) ? 1 : 0,
 			'is_key' => !empty($payload['is_key']) ? 1 : 0,
@@ -2411,6 +2431,11 @@ class Variable_service
 			'var_sumstat', 'var_valrng', 'var_invalrng', 'var_catgry', 'var_catgry_labels',
 			'categories_source', 'metadata', 'update_required', 'user_missings',
 			'is_weight', 'var_wgt_id_vid',
+			'created', 'changed', 'created_by', 'changed_by',
+			'created_utc', 'changed_utc',
+			'show_wgt', 'show_freq', 'show_missing', 'show_vald', 'show_invd',
+			'show_min', 'show_max', 'show_mean', 'show_mean_wgt', 'show_stdev', 'show_stdev_wgt',
+			'missing_codes', 'doc', 'name_auto', 'labl_auto',
 			// Computed by assemble(); stored in variable_stats, not documentation (P2-8).
 			'frequencies_skipped_reason', 'distinct_value_count', 'labelled_value_count',
 			'sysmiss_count', 'category_count', 'is_stale',
@@ -2420,16 +2445,35 @@ class Variable_service
 			if (in_array($k, $skip, true)) {
 				continue;
 			}
-			$doc[$k] = $v;
+			$doc[$k] = $this->trim_text_value($v);
 		}
 		if (isset($payload['var_format']) && is_array($payload['var_format'])) {
 			$extra = $payload['var_format'];
 			unset($extra['type'], $extra['name']);
 			if ($extra) {
-				$doc['var_format'] = $extra;
+				$doc['var_format'] = $this->trim_text_value($extra);
 			}
 		}
 		return $doc ? $doc : null;
+	}
+
+	/**
+	 * Trim leading and trailing whitespace on text, including nested documentation.
+	 *
+	 * @param mixed $value
+	 * @return mixed
+	 */
+	private function trim_text_value($value)
+	{
+		if (is_string($value)) {
+			return trim($value);
+		}
+		if (is_array($value)) {
+			foreach ($value as $k => $item) {
+				$value[$k] = $this->trim_text_value($item);
+			}
+		}
+		return $value;
 	}
 
 	private function payload_to_stats(array $payload)
@@ -2484,6 +2528,19 @@ class Variable_service
 			$source = $payload['var_catgry'];
 		}
 		$dtype = self::payload_dtype($payload);
+		// Labels rebuilt on import often omit txt; the description stays on var_catgry.
+		$txt_by_key = array();
+		if (isset($payload['var_catgry']) && is_array($payload['var_catgry'])) {
+			foreach ($payload['var_catgry'] as $cat) {
+				if (!isset($cat['value']) || !isset($cat['txt']) || trim((string) $cat['txt']) === '') {
+					continue;
+				}
+				$key = self::canonical_code($cat['value'], $dtype);
+				if ($key !== null) {
+					$txt_by_key[$key] = $cat['txt'];
+				}
+			}
+		}
 		$rows = array();
 		$seen = array(); // value key => index in $rows
 		$order = 0;
@@ -2496,10 +2553,18 @@ class Variable_service
 				continue;
 			}
 			// Missing flags are not stored on categories; see payload_to_missing().
+			$cat_labl = isset($cat['labl']) ? trim((string) $cat['labl']) : '';
+			if (strlen($cat_labl) > 300) {
+				throw new Exception('Category label cannot be longer than 300 characters.');
+			}
+			$txt = isset($cat['txt']) ? $cat['txt'] : null;
+			if (($txt === null || trim((string) $txt) === '') && isset($txt_by_key[$key])) {
+				$txt = $txt_by_key[$key];
+			}
 			$row = array(
 				'value' => $key,
-				'labl' => isset($cat['labl']) ? $cat['labl'] : '',
-				'txt' => isset($cat['txt']) ? $cat['txt'] : null,
+				'labl' => $cat_labl,
+				'txt' => $txt,
 				'sort_order' => $order,
 			);
 			// Exchange formats merge labels and frequencies into one var_catgry list. Only the
@@ -2650,18 +2715,114 @@ class Variable_service
 		return false;
 	}
 
-	private function assert_weight_same_file($sid, $fid, array $row)
+	private function assert_weight_same_file($sid, $fid, array $row, $uid = null)
 	{
 		if (empty($row['var_wgt_id'])) {
 			return;
 		}
-		$weight = $this->ci->Editor_variable_model->get_by_uid((int) $row['var_wgt_id']);
+		$weight_uid = (int) $row['var_wgt_id'];
+		if ($uid && $weight_uid === (int) $uid) {
+			throw new Exception('A variable cannot be weighted by itself');
+		}
+		$weight = $this->ci->Editor_variable_model->get_by_uid($weight_uid);
 		if (!$weight || (int) $weight['sid'] !== (int) $sid) {
 			throw new Exception('Weight variable not found in this project');
 		}
 		if ((string) $weight['fid'] !== (string) $fid) {
 			throw new Exception('Weight variable must be in the same data file');
 		}
+	}
+
+	/**
+	 * A weight flag cannot be cleared while another variable still points at it.
+	 */
+	private function assert_weight_flag_clearable($sid, $uid)
+	{
+		$users = $this->weight_variable_users($sid, $uid);
+		if (!$users) {
+			return;
+		}
+		throw new Exception('Cannot clear the weight flag while other variables use this weight: ' . implode(', ', $users));
+	}
+
+	/**
+	 * Names of variables whose var_wgt_id is $uid.
+	 *
+	 * @return string[]
+	 */
+	private function weight_variable_users($sid, $uid)
+	{
+		$this->ci->db->select('name');
+		$this->ci->db->where('sid', (int) $sid);
+		$this->ci->db->where('var_wgt_id', (int) $uid);
+		$this->ci->db->order_by('name', 'asc');
+		$names = array();
+		foreach ($this->ci->db->get('editor_variables')->result_array() as $row) {
+			$name = isset($row['name']) ? trim((string) $row['name']) : '';
+			if ($name !== '') {
+				$names[] = $name;
+			}
+		}
+		return $names;
+	}
+
+	/**
+	 * Drop weight references that JSON/DDI import must not keep, and return warnings.
+	 *
+	 * Dropped: a character variable, a variable weighted by itself, a missing or
+	 * other-file weight, and a reference to a variable that is not marked as a weight.
+	 *
+	 * @param int $sid
+	 * @return array[] each {vid, name, files, message}
+	 */
+	public function sanitize_imported_weights($sid)
+	{
+		$sid = (int) $sid;
+		$rows = $this->ci->db->select('uid, fid, vid, name, field_dtype, is_weight, var_wgt_id')
+			->where('sid', $sid)
+			->get('editor_variables')
+			->result_array();
+		$by_uid = array();
+		foreach ($rows as $row) {
+			$by_uid[(int) $row['uid']] = $row;
+		}
+
+		$warnings = array();
+		foreach ($rows as $row) {
+			$uid = (int) $row['uid'];
+			$weight_uid = !empty($row['var_wgt_id']) ? (int) $row['var_wgt_id'] : 0;
+			if ($weight_uid < 1) {
+				continue;
+			}
+
+			$reason = null;
+			if (isset($row['field_dtype']) && $row['field_dtype'] === 'character') {
+				$reason = 'a character variable cannot use a weight';
+			} elseif ($weight_uid === $uid) {
+				$reason = 'a variable cannot be weighted by itself';
+			} elseif (!isset($by_uid[$weight_uid])) {
+				$reason = 'the weight variable is not in this project';
+			} elseif ((string) $by_uid[$weight_uid]['fid'] !== (string) $row['fid']) {
+				$reason = 'the weight variable is in another data file';
+			} elseif (empty($by_uid[$weight_uid]['is_weight'])) {
+				$reason = 'the referenced variable is not marked as a weight';
+			}
+
+			if ($reason === null) {
+				continue;
+			}
+
+			$this->ci->Editor_variable_model->update_row($sid, $uid, array('var_wgt_id' => 0));
+			$this->ci->Editor_variable_stats_model->mark_stale($uid, $sid);
+			$warnings[] = array(
+				'vid' => isset($row['vid']) ? $row['vid'] : '',
+				'name' => isset($row['name']) ? $row['name'] : '',
+				'files' => isset($row['fid']) ? $row['fid'] : '',
+				'message' => 'Weight dropped: ' . $reason . '.',
+			);
+		}
+
+		return $warnings;
 	}
 
 	/**
@@ -2851,6 +3012,12 @@ class Variable_service
 					unset($row['is_missing']);
 				}
 				$row['value'] = $key;
+				if (isset($row['labl'])) {
+					$row['labl'] = trim((string) $row['labl']);
+				}
+				if (isset($row['labl']) && strlen((string) $row['labl']) > 300) {
+					throw new Exception('Category label cannot be longer than 300 characters.');
+				}
 				$rows[] = $row;
 			}
 			$upserted = $this->ci->Editor_variable_category_model->upsert_categories($uid, $sid, $rows);
@@ -2900,6 +3067,10 @@ class Variable_service
 			$this->replace_missing($sid, $uid, $rows);
 		}
 
+		if ($upserted || $deleted || $declare || $undeclare) {
+			$this->ci->Editor_variable_model->touch($sid, $uid);
+		}
+
 		return array(
 			'upserted' => $upserted,
 			'deleted' => $deleted,
@@ -2921,6 +3092,9 @@ class Variable_service
 		$this->assert_editable($sid);
 		$this->require_variable_row($sid, $uid);
 		$inserted = $this->ci->Editor_variable_category_model->insert_categories_from_frequencies($uid, $sid);
+		if ($inserted) {
+			$this->ci->Editor_variable_model->touch($sid, $uid);
+		}
 		return array(
 			'inserted' => $inserted,
 			'total' => $this->ci->Editor_variable_category_model->category_count($uid),
@@ -2957,6 +3131,9 @@ class Variable_service
 		$uid = (int) $uid;
 		$sid = (int) $sid;
 		$inserted = $this->ci->Editor_variable_category_model->insert_categories_from_source($uid, $sid);
+		if ($inserted) {
+			$this->ci->Editor_variable_model->touch($sid, $uid);
+		}
 		return array(
 			'inserted' => $inserted,
 			'total' => $this->ci->Editor_variable_category_model->category_count($uid),
@@ -3242,6 +3419,7 @@ class Variable_service
 				$this->ci->Editor_variable_category_model->replace_categories($uid, $sid, $rows);
 				$this->replace_missing($sid, $uid, $source_missing);
 			}
+			$this->ci->Editor_variable_model->touch($sid, $uid);
 			$updated[] = $uid;
 		}
 
@@ -3530,6 +3708,26 @@ class Variable_service
 			throw new Exception('Variable not found for the given uid.');
 		}
 		return $row;
+	}
+
+	/**
+	 * Variable names are unique inside a data file.
+	 *
+	 * @param int $sid
+	 * @param string $fid
+	 * @param string $name
+	 * @param int|null $except_uid Existing row allowed to keep this name
+	 */
+	public function assert_name_available($sid, $fid, $name, $except_uid = null)
+	{
+		$name = trim((string) $name);
+		if ($name === '') {
+			throw new Exception('Variable name is required');
+		}
+		$other = $this->ci->Editor_variable_model->variable_by_name($sid, $fid, $name, false);
+		if ($other && ($except_uid === null || (int) $other['uid'] !== (int) $except_uid)) {
+			throw new Exception('Another variable already has this name.');
+		}
 	}
 
 	private function dual_write_blob_categories($sid, $uid)

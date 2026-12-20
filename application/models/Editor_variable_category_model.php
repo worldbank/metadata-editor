@@ -52,6 +52,12 @@ class Editor_variable_category_model extends CI_Model {
 			if (!isset($row['value']) || !self::has_authored_content($row)) {
 				continue;
 			}
+			if (isset($row['labl'])) {
+				$row['labl'] = trim((string) $row['labl']);
+			}
+			if (isset($row['labl']) && strlen((string) $row['labl']) > 300) {
+				throw new Exception('Category label cannot be longer than 300 characters.');
+			}
 			$batch[] = array(
 				'variable_uid' => $variable_uid,
 				'sid' => $sid,
@@ -225,6 +231,12 @@ class Editor_variable_category_model extends CI_Model {
 				continue;
 			}
 			$value = $row['value'];
+			if (array_key_exists('labl', $row)) {
+				$row['labl'] = trim((string) $row['labl']);
+			}
+			if (array_key_exists('labl', $row) && strlen((string) $row['labl']) > 300) {
+				throw new Exception('Category label cannot be longer than 300 characters.');
+			}
 			$existing = $this->db->where('variable_uid', $variable_uid)->where('value', $value)->get($this->table_categories)->row_array();
 			$data = array(
 				'variable_uid' => $variable_uid,
