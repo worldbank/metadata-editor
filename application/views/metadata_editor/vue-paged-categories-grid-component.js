@@ -551,9 +551,9 @@ Vue.component('paged-categories-grid', {
         }
     },
     template: `
-        <div class="paged-categories-grid">
-            <div class="categories-grid-shell border">
-                <div class="categories-grid-toolbar thead-light d-flex align-items-center px-2">
+        <div class="paged-categories-grid variable-categories-grid">
+            <div class="categories-grid-shell">
+                <div class="categories-grid-toolbar d-flex align-items-center px-2">
                     <div class="categories-grid-search-wrap">
                         <div class="variables-header-search categories-grid-search" :title="$t('search_value_or_label')">
                             <v-icon small class="variables-header-search-icon" aria-hidden="true">mdi-magnify</v-icon>
@@ -561,6 +561,7 @@ Vue.component('paged-categories-grid', {
                                 v-model="searchQuery"
                                 autocomplete="off"
                                 :aria-label="$t('search_value_or_label')"
+                                :placeholder="$t('search_value_or_label')"
                                 @input="onFilterInput"
                                 @keydown.esc="clearSearch"
                             />
@@ -570,58 +571,52 @@ Vue.component('paged-categories-grid', {
                             </button>
                         </div>
                     </div>
-                    <span v-if="viewSorted" class="text-secondary ml-2 text-nowrap" style="font-size:11px;">{{$t('view_sorted_hint') || 'View sorted — drag disabled'}}</span>
+                    <span v-if="viewSorted" class="categories-grid-sort-hint ml-2 text-nowrap">{{$t('view_sorted_hint') || 'View sorted — drag disabled'}}</span>
                     <v-btn v-if="listSort!=='sort_order' || viewSorted" x-small text color="primary" class="ml-1" @click="resetCodebookOrder">{{$t('codebook_order') || 'Codebook order'}}</v-btn>
-                    <div class="ml-auto d-flex align-items-center categories-grid-nav">
-                        <v-btn icon x-small :disabled="!hasFirstPage" :title="$t('first') || 'First'" @click="goFirstPage"><v-icon small>mdi-page-first</v-icon></v-btn>
-                        <v-btn icon x-small :disabled="!hasPrevPage" :title="$t('previous') || 'Previous'" @click="goPrevPage"><v-icon small>mdi-chevron-left</v-icon></v-btn>
-                        <v-btn icon x-small :disabled="!hasNextPage" :title="$t('next') || 'Next'" @click="goNextPage"><v-icon small>mdi-chevron-right</v-icon></v-btn>
-                        <v-btn icon x-small :disabled="!hasLastPage" :title="$t('last') || 'Last'" @click="goLastPage"><v-icon small>mdi-page-last</v-icon></v-btn>
-                    </div>
                 </div>
 
-                <div v-if="loading && !rows.length && !hasFilters" class="p-3 text-center text-secondary">{{$t('loading')}}...</div>
+                <div v-if="loading && !rows.length && !hasFilters" class="p-3 text-center categories-grid-status">{{$t('loading')}}...</div>
                 <div v-else ref="scroll" class="categories-grid-scroll">
-                <table class="table table-striped table-sm mb-0">
-                    <thead class="thead-light">
+                <table class="table table-sm mb-0">
+                    <thead>
                         <tr>
-                            <th style="width:24px"></th>
-                            <th role="button" style="cursor:pointer;user-select:none" @click="sortByValueHeader">{{$t('value')}}<v-icon v-if="valueSortIcon" x-small class="ml-1">{{valueSortIcon}}</v-icon></th>
-                            <th role="button" style="cursor:pointer;user-select:none" @click="sortByLabelHeader">{{$t('label')}}</th>
-                            <th style="width:32px"></th>
+                            <th class="cat-handle-col"></th>
+                            <th class="cat-value-col" role="button" @click="sortByValueHeader">{{$t('value')}}<v-icon v-if="valueSortIcon" x-small class="ml-1">{{valueSortIcon}}</v-icon></th>
+                            <th class="cat-label-col" role="button" @click="sortByLabelHeader">{{$t('label')}}</th>
+                            <th class="cat-actions-col"></th>
                         </tr>
                     </thead>
                     <tbody is="draggable" :list="rows" tag="tbody" handle=".handle" :disabled="!allowDrag" @end="onDragEnd">
                         <tr v-for="(row, index) in rows" :key="'cat-'+row._cid">
-                            <td>
+                            <td class="cat-handle-col">
                                 <span v-if="allowDrag" class="move-row handle"><i class="fas fa-grip-vertical"></i></span>
                             </td>
-                            <td>
-                                <input type="text" class="form-control form-control-sm"
+                            <td class="cat-value-col">
+                                <input type="text" class="form-control form-control-sm cat-cell-input"
                                     v-model="row.value"
                                     @input="onCellInput"
                                 />
                             </td>
-                            <td>
-                                <input type="text" class="form-control form-control-sm"
+                            <td class="cat-label-col">
+                                <input type="text" class="form-control form-control-sm cat-cell-input"
                                     v-model="row.labl"
                                     @input="onCellInput"
                                 />
                             </td>
-                            <td>
-                                <v-icon class="v-delete-icon" @click="removeRow(index)">mdi-trash-can-outline</v-icon>
+                            <td class="cat-actions-col">
+                                <v-icon class="v-delete-icon cat-delete-icon" :title="$t('remove')" @click="removeRow(index)">mdi-trash-can-outline</v-icon>
                             </td>
                         </tr>
                     </tbody>
                 </table>
                 </div>
-                <div v-if="hasFilters && !loading && !rows.length" class="p-3 text-center text-secondary categories-grid-no-match">
+                <div v-if="hasFilters && !loading && !rows.length" class="p-3 text-center categories-grid-no-match">
                     {{$t('no_categories_match', { q: searchQuery.trim() })}}
                     <v-btn x-small text color="primary" @click="clearSearch">{{$t('clear_search')}}</v-btn>
                 </div>
 
-                <div class="categories-grid-footer thead-light d-flex align-items-center px-2">
-                    <span class="text-secondary text-nowrap" style="font-size:11px;">
+                <div class="categories-grid-footer d-flex align-items-center px-2">
+                    <span class="categories-grid-footer-range text-nowrap">
                         {{$t('showing_n_of_m', { from: pageStartDisplay, to: pageEndDisplay, total: total })}}
                     </span>
                     <div class="ml-auto d-flex align-items-center categories-grid-nav">
@@ -632,8 +627,8 @@ Vue.component('paged-categories-grid', {
                     </div>
                 </div>
             </div>
-            <div class="d-flex justify-content-center">
-                <v-btn @click="addRow" class="m-2" text small><v-icon>mdi-plus</v-icon>{{$t('add_row')}}</v-btn>
+            <div class="categories-grid-add-row">
+                <v-btn @click="addRow" text small><v-icon small>mdi-plus</v-icon>{{$t('add_row')}}</v-btn>
             </div>
         </div>
     `

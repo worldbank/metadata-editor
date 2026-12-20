@@ -1133,6 +1133,7 @@ $lang['filter_weighted'] = 'Weighted?';
 $lang['filter_is_weight'] = 'Weight variable?';
 $lang['filter_is_key'] = 'Key variable?';
 $lang['filter_no_label'] = 'Missing label?';
+$lang['no_label'] = 'No label';
 $lang['filter_has_warnings'] = 'Has warnings?';
 $lang['filter_has_warnings_help'] = 'Stats need update, frequencies not computed, or an empty, invalid or duplicate name';
 $lang['filter_stats_update'] = 'Stats need update?';

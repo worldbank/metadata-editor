@@ -91,12 +91,12 @@ Vue.component('variable-info', {
         }
     },
     template: `
-        <div class="variable-info-edit-component" v-if="variable">
-            <!--var-format-->
-            <div style="font-size:small;" class="mb-2" >
-                <div class="section-title var-pane-header"><strong class="mb-0">{{$t("variable_information")}}</strong></div>
-
-                <div class="p-2" v-if="variable">
+        <div class="variable-info-edit-component var-section-card" v-if="variable">
+            <div class="section-title var-pane-header var-section-card-head">
+                <v-icon small class="var-section-card-icon" aria-hidden="true">mdi-information-outline</v-icon>
+                <strong class="mb-0">{{$t("variable_information")}}</strong>
+            </div>
+            <div class="var-section-card-body">
 
                 <div class="form-group form-field switch-field">
                     <v-switch class="ma-0 pa-0"
@@ -170,12 +170,8 @@ Vue.component('variable-info', {
                     </div>    
                 </div>
 
-                </div>
-
             </div>
-            <!--var-format-end-->
-            
-        </div>          
+        </div>
         `
 });
 

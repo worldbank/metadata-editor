@@ -223,11 +223,12 @@ Vue.component('variable-categories', {
         }
     },
     template: `
-        <div class="variable-categories-edit-component section-list-container bg-white" >
-            <div style="font-size:small;" class="pb-2" v-if="variable">
-                <div class="section-title section-list-header var-pane-header">
+        <div class="variable-categories-edit-component" >
+            <div v-if="variable" class="var-section-card">
+                <div class="section-title section-list-header var-pane-header var-section-card-head">
                     <div class="row no-gutters align-items-center">
                         <div class="col d-flex align-items-center min-width-0">
+                            <v-icon small class="var-section-card-icon" aria-hidden="true">mdi-format-list-numbered</v-icon>
                             <strong>{{GetFieldTitle('variable.var_catgry',$t("categories"))}}</strong>
                             <span v-if="categoriesCount>0" class="ml-1"><span class="badge badge-light">{{categoriesCount}}</span></span>
                         </div>
@@ -237,24 +238,21 @@ Vue.component('variable-categories', {
                         </div>
                     </div>
                 </div>
-                <div class="section-list-body">
-                    <div class="section-rows">
-                        <div class="m-2">
-                            <paged-categories-grid
-                                ref="catGrid"
-                                :sid="ProjectID"
-                                :uid="variable.uid"
-                                @total="onGridTotal"
-                                @saved="onGridSaved"
-                            />
-                        </div>
-                    </div>
+                <div class="var-section-card-body">
+                    <paged-categories-grid
+                        ref="catGrid"
+                        :sid="ProjectID"
+                        :uid="variable.uid"
+                        @total="onGridTotal"
+                        @saved="onGridSaved"
+                    />
                 </div>
-                <variable-missing-values
-                    :value="variable"
-                    @documentation-changed="$emit('documentation-changed')"
-                />
             </div>
+            <variable-missing-values
+                v-if="variable"
+                :value="variable"
+                @documentation-changed="$emit('documentation-changed')"
+            />
             <v-dialog v-model="fillDialog" max-width="520" scrollable>
                 <v-card>
                     <v-card-title>{{$t('add_categories')}}</v-card-title>
@@ -283,6 +281,6 @@ Vue.component('variable-categories', {
                     </v-card-actions>
                 </v-card>
             </v-dialog>
-            </div>
+        </div>
         `
 });

@@ -317,7 +317,7 @@ Vue.component('paged-frequencies-grid', {
     },
     template: `
         <div class="paged-frequencies-grid mb-3">
-            <div class="categories-grid-shell border">
+            <div class="categories-grid-shell">
                 <div v-if="loading && !rows.length" class="p-3 text-center text-secondary">{{$t('loading')}}...</div>
                 <table v-else class="table table-sm variable-frequencies variable-freq-table mb-0">
                     <thead class="thead-light">

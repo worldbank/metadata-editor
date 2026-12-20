@@ -2425,8 +2425,18 @@ Vue.component('variables', {
                                                 @keydown="onVariableKeydown($event, index, 'var_name')"
                                             />
                                         </td>
-                                        <td>
-                                            <div><input @keydown="onVariableKeydown($event,index,'var_labl')" class="var-labl-edit" type="text" v-model="variable.labl" ref="var_labl" @blur="onVariableLablBlur(index)"/></div>
+                                        <td class="var-labl-cell">
+                                            <div>
+                                                <input
+                                                    class="var-labl-edit"
+                                                    type="text"
+                                                    v-model="variable.labl"
+                                                    ref="var_labl"
+                                                    :placeholder="$t('no_label')"
+                                                    @keydown="onVariableKeydown($event,index,'var_labl')"
+                                                    @blur="onVariableLablBlur(index)"
+                                                />
+                                            </div>
                                         </td>
                                         <td>
                                             <span v-if="(variable.var_format && variable.var_format.type) || variable.field_dtype">

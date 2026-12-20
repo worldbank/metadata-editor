@@ -22,6 +22,13 @@ Vue.component('variable-missing-values', {
         codes: function() {
             return this.invalrng && Array.isArray(this.invalrng.values) ? this.invalrng.values : [];
         },
+        // Empty declared list still shows one blank row so a code can be typed in place.
+        codeRows: function() {
+            return this.codes.length ? this.codes : [''];
+        },
+        isPlaceholderCodeRow: function() {
+            return this.codes.length === 0;
+        },
         ranges: function() {
             return this.invalrng && Array.isArray(this.invalrng.ranges) ? this.invalrng.ranges : [];
         },
@@ -52,10 +59,18 @@ Vue.component('variable-missing-values', {
         },
         onCodeInput: function(idx, event) {
             var code = String(event && event.target ? event.target.value : '').trim();
-            Vue.set(this.variable.var_invalrng.values, idx, code);
+            this.ensureInvalrng();
+            if (idx >= this.variable.var_invalrng.values.length) {
+                this.variable.var_invalrng.values.push(code);
+            } else {
+                Vue.set(this.variable.var_invalrng.values, idx, code);
+            }
             this.changed();
         },
         removeCode: function(idx) {
+            if (!this.invalrng || !Array.isArray(this.variable.var_invalrng.values)) {
+                return;
+            }
             var was = String(this.variable.var_invalrng.values[idx] || '').trim();
             this.variable.var_invalrng.values.splice(idx, 1);
             if (was !== '') {
@@ -87,13 +102,14 @@ Vue.component('variable-missing-values', {
         }
     },
     template: `
-        <div class="variable-missing-values" v-if="variable">
-            <div class="section-title var-pane-header">
+        <div class="variable-missing-values var-section-card" v-if="variable">
+            <div class="section-title var-pane-header var-section-card-head">
+                <v-icon small class="var-section-card-icon" aria-hidden="true">mdi-alert-circle-outline</v-icon>
                 <strong>{{$t('missing_values')}}</strong>
                 <span v-if="declaredCount > 0" class="ml-1"><span class="badge badge-light">{{declaredCount}}</span></span>
             </div>
-            <div class="m-2" style="font-size:small;">
-                <table class="table table-striped table-sm mb-0 border missing-values-table">
+            <div class="var-section-card-body">
+                <table class="table table-sm mb-0 missing-values-table">
                     <thead class="thead-light">
                         <tr>
                             <th>{{$t('missing_codes')}}</th>
@@ -101,14 +117,14 @@ Vue.component('variable-missing-values', {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="(code, idx) in codes" :key="'mc-' + idx">
+                        <tr v-for="(code, idx) in codeRows" :key="'mc-' + idx">
                             <td>
                                 <input type="text" class="form-control form-control-sm"
                                     :value="code" :placeholder="$t('missing_code_placeholder')" :aria-label="$t('missing_codes')"
                                     @change="onCodeInput(idx, $event)" />
                             </td>
                             <td class="align-middle">
-                                <v-icon class="v-delete-icon" :title="$t('remove')" @click="removeCode(idx)">mdi-trash-can-outline</v-icon>
+                                <v-icon v-if="!isPlaceholderCodeRow" class="v-delete-icon" :title="$t('remove')" @click="removeCode(idx)">mdi-trash-can-outline</v-icon>
                             </td>
                         </tr>
                     </tbody>
@@ -117,7 +133,7 @@ Vue.component('variable-missing-values', {
                     <v-btn @click="addCodeRow" class="m-1" text small><v-icon>mdi-plus</v-icon>{{$t('add_row')}}</v-btn>
                 </div>
 
-                <table class="table table-striped table-sm mb-0 border missing-values-table">
+                <table class="table table-sm mb-0 missing-values-table">
                     <thead class="thead-light">
                         <tr>
                             <th>{{$t('missing_ranges')}}: {{$t('min')}}</th>

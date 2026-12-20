@@ -282,20 +282,22 @@ html {
 
  /* Categories grid: toolbar + table + footer as one unit */
  .categories-grid-shell {
-     background: #fff;
+     background: var(--me-surface, #ffffff);
      overflow: hidden;
+     border: 1px solid var(--me-border, #e2e6f0);
+     border-radius: 9px;
  }
  .categories-grid-toolbar,
  .categories-grid-footer {
      min-height: 28px;
-     background-color: #e9ecef;
+     background-color: var(--me-surface-2, #f2f4fa);
      gap: 4px;
  }
  .categories-grid-toolbar {
-     border-bottom: 1px solid #dee2e6;
+     border-bottom: 1px solid var(--me-border, #e2e6f0);
  }
  .categories-grid-footer {
-     border-top: 1px solid #dee2e6;
+     border-top: 1px solid var(--me-border, #e2e6f0);
  }
  /* Same look as the variables list search (.variables-header-search), sized for the toolbar. */
  .categories-grid-search-wrap {
@@ -311,11 +313,22 @@ html {
  .categories-grid-search .variables-header-search-icon {
      font-size: 16px !important;
  }
- .categories-grid-no-match {
+ .categories-grid-no-match,
+ .categories-grid-status {
      font-size: 12px;
+     color: var(--me-muted, #5b6278);
+ }
+ .categories-grid-sort-hint {
+     font-size: 11.5px;
+     color: var(--me-faint, #8a91a8);
+ }
+ .categories-grid-footer-range {
+     font-size: 11.5px;
+     color: var(--me-faint, #8a91a8);
  }
  .categories-grid-nav .v-btn {
      margin: 0 !important;
+     color: var(--me-muted, #5b6278) !important;
  }
  .categories-grid-table.table-grid-component,
  .categories-grid-shell .table-grid-component {
@@ -328,6 +341,7 @@ html {
  .paged-categories-grid .categories-grid-scroll > .table {
      margin-bottom: 0;
      border: 0;
+     background: var(--me-surface, #ffffff);
  }
  .categories-grid-shell .table-grid-component > .table thead th,
  .paged-categories-grid .categories-grid-scroll > .table thead th {
@@ -345,13 +359,36 @@ html {
      position: sticky;
      top: 0;
      z-index: 2;
-     background-color: #e9ecef;
-     box-shadow: inset 0 -1px 0 #dee2e6;
+     background-color: var(--me-surface-2, #f2f4fa);
+     box-shadow: inset 0 -1px 0 var(--me-border, #e2e6f0);
+     color: var(--me-muted, #5b6278);
+     font-size: 11.5px;
+     font-weight: 600;
+     cursor: pointer;
+     user-select: none;
+     white-space: nowrap;
+ }
+ .paged-categories-grid .categories-grid-scroll > .table thead th.cat-handle-col,
+ .paged-categories-grid .categories-grid-scroll > .table thead th.cat-actions-col {
+     cursor: default;
+ }
+ .variable-right-column .categories-grid-shell {
+     background: var(--me-surface, #ffffff);
+     border: 1px solid var(--me-border, #e2e6f0);
+ }
+ .variable-right-column .categories-grid-toolbar,
+ .variable-right-column .categories-grid-footer {
+     background-color: var(--me-surface-2, #f2f4fa);
+     border-color: var(--me-border, #e2e6f0);
+ }
+ .variable-right-column .paged-categories-grid .categories-grid-scroll > .table thead th {
+     background-color: var(--me-surface-2, #f2f4fa);
+     box-shadow: inset 0 -1px 0 var(--me-border, #e2e6f0);
  }
  .paged-categories-grid .form-control-sm {
-     height: 26px;
-     padding: 2px 6px;
-     font-size: 12px;
+     height: 28px;
+     padding: 0 8px;
+     font-size: 12.5px;
  }
 
 
@@ -711,7 +748,7 @@ html {
  }
 
  .bg-variable {
-     background: #526cc742;
+     background: #eef1fb;
  }
 
  /* Variables workspace pane headers */
@@ -722,9 +759,9 @@ html {
      min-height: 32px;
      box-sizing: border-box;
      padding: 4px 8px !important;
-     background-color: #dee2e6;
-     border-bottom: 1px solid #adb5bd;
-     color: #343a40;
+     background-color: #ffffff;
+     border-bottom: 1px solid #e2e6f0;
+     color: #1b2033;
      font-size: 12px;
      font-weight: 600;
      line-height: 1.25;
@@ -752,7 +789,7 @@ html {
  }
 
  .var-icon:hover {
-     background-color: rgb(208, 205, 205);
+     background-color: #eef1fb;
      cursor: pointer;
  }
 
@@ -763,14 +800,16 @@ html {
      flex-flow: column nowrap;
  }
 
- /* Variable editor right column: one scrolling section (value labels, missing values,
-    variable information) instead of split panes. Sections take their natural height;
-    their headers stay visible while scrolling. */
+ /* Variable editor right column: one flush white pane (same language as the
+    list / documentation panes). Left gutter is on the split pane, not here. */
  .variable-right-column {
      height: 100%;
      overflow-y: auto;
      overflow-x: hidden;
-     background-color: #fff;
+     padding: 0;
+     margin: 0;
+     background: none !important;
+     box-sizing: border-box;
  }
  .variable-right-column .section-list-container,
  .variable-right-column .section-list-container .section-list-body {
@@ -779,13 +818,59 @@ html {
  .variable-right-column .section-list-container .section-list-body .section-rows {
      overflow-y: visible;
  }
- .variable-right-column .var-pane-header {
+ /* sections stack inside the pane — no floating rounded cards */
+ .variable-right-column .var-section-card {
+     background: var(--me-surface, #ffffff);
+     border: 0;
+     border-radius: 0;
+     margin: 0;
+     overflow: visible;
+     box-shadow: none;
+ }
+ .variable-right-column .var-section-card + .var-section-card,
+ .variable-right-column .variable-categories-edit-component + .var-section-card,
+ .variable-right-column .variable-categories-edit-component + .variable-info-edit-component {
+     border-top: 1px solid var(--me-border, #e2e6f0);
+ }
+ /* missing values sits apart from categories above and information below */
+ .variable-right-column .variable-missing-values {
+     margin-top: 12px;
+     margin-bottom: 12px;
+     border-top: 1px solid var(--me-border, #e2e6f0);
+     border-bottom: 1px solid var(--me-border, #e2e6f0);
+ }
+ .variable-right-column .var-section-card-head.var-pane-header {
      position: sticky;
      top: 0;
      z-index: 3;
+     min-height: 32px;
+     padding: 4px 8px !important;
+     background: var(--me-surface, #ffffff);
+     border-bottom: 1px solid var(--me-border, #e2e6f0);
+     font-size: 12px;
+     font-weight: 600;
+     color: var(--me-text, #1b2033);
+     gap: 6px;
  }
- .variable-right-column .missing-codes-table td {
-     padding: 1px 4px;
+ .variable-right-column .var-section-card-icon {
+     margin-right: 4px;
+     color: var(--me-muted, #5b6278) !important;
+ }
+ .variable-right-column .var-section-card-head .badge-light {
+     background: var(--me-surface-3, #e9ecf6);
+     color: var(--me-muted, #5b6278);
+     font-size: 11px;
+     font-weight: 600;
+     border-radius: 10px;
+     padding: 1px 6px;
+ }
+ .variable-right-column .var-section-card-body {
+     padding: 8px 10px 12px;
+     font-size: 13px;
+ }
+ .variable-right-column .missing-codes-table td,
+ .variable-right-column .missing-values-table td {
+     padding: 2px 4px;
      vertical-align: middle;
  }
 
@@ -832,8 +917,9 @@ html {
      padding-top: 0 !important;
      padding-bottom: 0 !important;
      gap: 2px;
-     background-color: rgba(82, 108, 199, 0.10) !important;
-     border-top: 1px solid #dee2e6;
+     background-color: var(--me-surface, #ffffff) !important;
+     border-top: 1px solid var(--me-border, #e2e6f0);
+     color: var(--me-faint, #8a91a8);
  }
  .variables-grid-footer-range {
      font-size: 10px;
@@ -1118,7 +1204,7 @@ html {
 
  .variable-documentation-container {
      font-size: small;
-     border-right:1px solid;
+     border-right: 1px solid var(--me-border, #e2e6f0);
  }
 
  .switch-field label {
@@ -1174,14 +1260,14 @@ html {
  }
  .var-row-select-toggle:focus-visible {
      opacity: 1;
-     outline: 2px solid #526cc7;
+     outline: 2px solid var(--me-primary, #526bc7);
      outline-offset: 1px;
  }
  #variables-table tbody tr:hover .var-row-select-toggle {
      opacity: 0.85;
  }
  #variables-table tbody tr:hover .var-row-select-toggle-on,
- .activeRow .var-row-select-toggle {
+ .variable-list-component .table-variables tr.activeRow .var-row-select-toggle {
      opacity: 1;
  }
  .var-vid-drag.handle {
@@ -1252,86 +1338,166 @@ html {
     box-shadow: 0 0 1px rgba(255, 255, 255, .5);
   }
 */
- .variable-list-component {
-     height: 100vh;
-     overflow: auto;
-     padding: 10px;
-     background:white;
- }
+/* variables page: design tokens (from modern mockup shared.css) */
+.variable-list-component {
+    --me-bg: #f3f5fb; /* same as page / #app background */
+    --me-surface: #ffffff;
+    --me-surface-2: #f2f4fa;
+    --me-surface-3: #e9ecf6;
+    --me-border: #e2e6f0;
+    --me-border-strong: #cfd5e6;
+    --me-text: #1b2033;
+    --me-muted: #5b6278;
+    --me-faint: #8a91a8;
+    --me-primary: #526bc7;
+    --me-primary-hover: #4359b3;
+    --me-primary-ink: #2f45a0;
+    --me-primary-soft: #eef1fb;
+    --me-danger: #b3261e;
+    --me-danger-soft: #fdecea;
+    --me-warn: #8a5300;
+    --me-warn-soft: #fff3dc;
+    --me-ok: #1d6b47;
+    --me-radius: 10px;
+    --me-radius-lg: 14px;
+    height: 100vh;
+    overflow: auto;
+    padding: 10px;
+    background: none;
+    color: var(--me-text);
+}
 
-/* same side spacing and card frame as the other pages (container-fluid + page-card) */
+/* left / middle / right content panes share a white surface */
+.variable-list-component .section-list-container,
+.variable-list-component .variable-documentation-container {
+    background: var(--me-surface);
+}
+
+/* same side spacing as other pages; no workspace fill so #app page bg shows */
 #app .variable-list-component {
     margin-left: 15px;
     margin-right: 15px;
     padding: 0;
-    border: 1px solid #e3e6ef;
-    border-radius: 12px;
+    border: 0;
+    border-radius: 0;
     overflow: hidden;
+    background: none;
 }
 
-/* variables page: panel headers */
-/* variables page: resize bars between the panels, with a grip in the middle */
-.variable-list-component .splitpanes--vertical > .splitpanes__splitter {
+/* clear splitpanes default #f2f2f2 — page bg shows in gutters between panes */
+.variable-list-component.splitpanes.default-theme .splitpanes__pane,
+.variable-list-component .splitpanes.default-theme .splitpanes__pane {
+    background: none !important;
+}
+
+/* right split pane: flush to the splitter (no left gutter) */
+.variable-list-component > .splitpanes > .splitpanes__pane:last-child {
+    background: none !important;
+    background-color: transparent !important;
+    padding-left: 0 !important;
+    box-sizing: border-box !important;
+}
+#app .variable-list-component .variable-right-column {
+    background: none !important;
+}
+
+/* variables page: panel headers — shared surface strip across all panes */
+.variable-list-component .var-pane-header {
+    background-color: var(--me-surface);
+    border-bottom: 1px solid var(--me-border);
+    color: var(--me-text);
+}
+
+.variable-list-component .var-pane-header .text-muted,
+.variable-list-component .var-pane-header .faint {
+    color: var(--me-muted);
+}
+
+/* variables page: resize bars — stronger contrast on the page background
+   (beats the global default-theme 10px white border) */
+.variable-list-component .splitpanes--vertical > .splitpanes__splitter,
+.variable-list-component.default-theme.splitpanes--vertical > .splitpanes__splitter,
+.variable-list-component .default-theme.splitpanes--vertical > .splitpanes__splitter {
     width: 8px !important;
+    min-width: 8px !important;
     margin: 0 !important;
+    margin-left: 0 !important;
     border: 0 !important;
-    border-left: 1px solid #e2e6f0 !important;
-    border-right: 1px solid #e2e6f0 !important;
-    background: #f2f2f2 !important;
+    border-left: 1px solid var(--me-border-strong) !important;
+    border-right: 1px solid var(--me-border-strong) !important;
+    background: var(--me-surface-3) !important;
     cursor: col-resize;
 }
 
-.variable-list-component .splitpanes--horizontal > .splitpanes__splitter {
+.variable-list-component .splitpanes--horizontal > .splitpanes__splitter,
+.variable-list-component .default-theme.splitpanes--horizontal > .splitpanes__splitter {
     height: 8px !important;
+    min-height: 8px !important;
     margin: 0 !important;
+    margin-top: 0 !important;
     border: 0 !important;
-    border-top: 1px solid #e2e6f0 !important;
-    border-bottom: 1px solid #e2e6f0 !important;
-    background: #f2f2f2 !important;
+    border-top: 1px solid var(--me-border-strong) !important;
+    border-bottom: 1px solid var(--me-border-strong) !important;
+    background: var(--me-surface-3) !important;
     cursor: row-resize;
 }
 
 .variable-list-component .splitpanes__splitter:before,
 .variable-list-component .splitpanes__splitter:after {
-    background-color: #a9b2c8 !important;
+    background-color: var(--me-muted) !important;
+    opacity: 1 !important;
+}
+
+.variable-list-component .splitpanes--vertical > .splitpanes__splitter:before,
+.variable-list-component .splitpanes--vertical > .splitpanes__splitter:after {
+    width: 2px !important;
+    height: 28px !important;
+    margin-left: 0 !important;
+    transform: translate(-50%, -50%) !important;
 }
 
 .variable-list-component .splitpanes--vertical > .splitpanes__splitter:before {
-    margin-left: -2px !important;
-    height: 24px !important;
+    left: calc(50% - 2px) !important;
 }
 
 .variable-list-component .splitpanes--vertical > .splitpanes__splitter:after {
-    margin-left: 1px !important;
-    height: 24px !important;
+    left: calc(50% + 2px) !important;
+}
+
+.variable-list-component .splitpanes--horizontal > .splitpanes__splitter:before,
+.variable-list-component .splitpanes--horizontal > .splitpanes__splitter:after {
+    width: 28px !important;
+    height: 2px !important;
+    margin-top: 0 !important;
+    transform: translate(-50%, -50%) !important;
 }
 
 .variable-list-component .splitpanes--horizontal > .splitpanes__splitter:before {
-    margin-top: -2px !important;
-    width: 24px !important;
+    top: calc(50% - 2px) !important;
 }
 
 .variable-list-component .splitpanes--horizontal > .splitpanes__splitter:after {
-    margin-top: 1px !important;
-    width: 24px !important;
+    top: calc(50% + 2px) !important;
 }
 
 .variable-list-component .splitpanes__splitter:hover,
 .variable-list-component .splitpanes--dragging > .splitpanes__splitter {
-    background: #eef1fb !important;
+    background: var(--me-primary-soft) !important;
+    border-color: var(--me-primary) !important;
 }
 
 .variable-list-component .splitpanes__splitter:hover:before,
 .variable-list-component .splitpanes__splitter:hover:after,
 .variable-list-component .splitpanes--dragging > .splitpanes__splitter:before,
 .variable-list-component .splitpanes--dragging > .splitpanes__splitter:after {
-    background-color: #526bc7 !important;
+    background-color: var(--me-primary) !important;
 }
 
 /* variables page: editor tabs (statistics, weights, ...) */
 #app .variable-list-component .v-tabs-bar {
     height: 34px;
-    border-bottom: 1px solid #e2e6f0;
+    background: var(--me-surface);
+    border-bottom: 1px solid var(--me-border);
 }
 
 #app .variable-list-component .v-tab {
@@ -1341,11 +1507,11 @@ html {
     font-weight: 500;
     letter-spacing: normal;
     text-transform: none;
-    color: #5b6278 !important;
+    color: var(--me-muted) !important;
 }
 
 #app .variable-list-component .v-tab--active {
-    color: #2f45a0 !important;
+    color: var(--me-primary-ink) !important;
     font-weight: 600;
 }
 
@@ -1363,57 +1529,188 @@ html {
     padding: 16px;
     text-align: center;
     font-size: 12.5px;
-    color: #8a91a8;
+    color: var(--me-faint);
 }
 
-/* categories panel: the shared table grid, in the list table style */
+/* categories panel: paged grid in the list-table language */
+.variable-list-component .paged-categories-grid,
 .variable-list-component .variable-categories-grid {
-    margin: 8px;
+    margin: 0;
 }
 
-.variable-list-component .variable-categories-grid table {
+.variable-list-component .paged-categories-grid .categories-grid-scroll > .table,
+.variable-right-column .missing-values-table {
     margin-bottom: 0;
-    border: 1px solid #e2e6f0 !important;
-    border-radius: 8px;
+    border: 0 !important;
     border-collapse: separate;
     border-spacing: 0;
-    overflow: hidden;
-    font-size: 12px;
+    font-size: 13px;
+    background: var(--me-surface);
 }
 
-.variable-list-component .variable-categories-grid thead th {
-    background: #f7f8fa !important;
+.variable-list-component .paged-categories-grid .categories-grid-scroll > .table thead th,
+.variable-right-column .missing-values-table thead th {
+    background: var(--me-surface-2) !important;
     border: 0 !important;
-    border-bottom: 1px solid #e2e6f0 !important;
-    font-size: 11px;
+    border-bottom: 1px solid var(--me-border) !important;
+    font-size: 11.5px;
     font-weight: 600;
-    color: #5b6278;
+    color: var(--me-muted);
+    padding: 7px 10px;
 }
 
-.variable-list-component .variable-categories-grid tbody tr:nth-of-type(odd) {
-    background: transparent;
+.variable-list-component .paged-categories-grid .categories-grid-scroll > .table tbody tr,
+.variable-list-component .paged-categories-grid .categories-grid-scroll > .table tbody tr:nth-of-type(odd) {
+    background: var(--me-surface);
 }
 
-.variable-list-component .variable-categories-grid tbody td {
-    border-top: 0;
-    border-bottom: 1px solid #e2e6f0;
+.variable-list-component .paged-categories-grid .categories-grid-scroll > .table tbody tr:hover {
+    background: var(--me-surface-2);
+}
+
+.variable-list-component .paged-categories-grid .categories-grid-scroll > .table tbody td,
+.variable-right-column .missing-values-table tbody td {
+    border-top: 0 !important;
+    border-bottom: 1px solid var(--me-border);
     vertical-align: middle;
+    padding: 2px 6px;
 }
 
-.variable-list-component .variable-categories-grid tbody tr:last-child td {
+.variable-list-component .paged-categories-grid .categories-grid-scroll > .table tbody tr:last-child td,
+.variable-right-column .missing-values-table tbody tr:last-child td {
     border-bottom: 0;
 }
 
-.variable-list-component .variable-categories-grid tbody td,
-.variable-list-component .variable-categories-grid tbody .form-control,
-.variable-list-component .variable-categories-grid tbody input,
-.variable-list-component .variable-categories-grid tbody textarea {
-    font-size: 12px !important;
+.variable-list-component .paged-categories-grid .cat-handle-col {
+    width: 22px;
+    padding-left: 6px;
+    padding-right: 0;
 }
 
-.variable-list-component .variable-categories-grid tbody input.form-control {
-    height: 26px;
-    padding: 2px 6px;
+.variable-list-component .paged-categories-grid .cat-actions-col {
+    width: 32px;
+    text-align: center;
+    padding-right: 6px;
+}
+
+.variable-list-component .paged-categories-grid .move-row,
+.variable-list-component .paged-categories-grid .move-row i {
+    color: var(--me-faint);
+    font-size: 12px;
+    padding-top: 0;
+}
+
+.variable-list-component .paged-categories-grid tbody tr:hover .move-row,
+.variable-list-component .paged-categories-grid tbody tr:hover .move-row i {
+    color: var(--me-muted);
+}
+
+.variable-list-component .paged-categories-grid .cat-delete-icon,
+.variable-list-component .paged-categories-grid .v-delete-icon {
+    color: var(--me-faint) !important;
+    font-size: 16px !important;
+}
+
+.variable-list-component .paged-categories-grid .cat-delete-icon:hover,
+.variable-list-component .paged-categories-grid .v-delete-icon:hover {
+    color: var(--me-danger) !important;
+}
+
+.variable-list-component .paged-categories-grid tbody td,
+.variable-list-component .paged-categories-grid tbody .form-control,
+.variable-list-component .paged-categories-grid tbody input {
+    font-size: 12.5px !important;
+}
+
+.variable-list-component .paged-categories-grid tbody input.form-control,
+.variable-list-component .paged-categories-grid tbody input.cat-cell-input {
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--me-border-strong);
+    border-radius: 0;
+    background: var(--me-surface);
+    box-shadow: none;
+    width: 100%;
+}
+
+.variable-list-component .paged-categories-grid tbody input.form-control:hover,
+.variable-list-component .paged-categories-grid tbody input.cat-cell-input:hover {
+    border-color: var(--me-muted);
+    background: var(--me-surface);
+}
+
+.variable-list-component .paged-categories-grid tbody input.form-control:focus,
+.variable-list-component .paged-categories-grid tbody input.cat-cell-input:focus {
+    border-color: var(--me-primary);
+    background: var(--me-surface);
+    box-shadow: 0 0 0 3px var(--me-primary-soft);
+    outline: none;
+}
+
+.variable-right-column .missing-values-table .form-control {
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--me-border-strong);
+    border-radius: 0;
+    background: var(--me-surface);
+    box-shadow: none;
+    width: 100%;
+}
+
+.variable-right-column .missing-values-table .form-control:hover {
+    border-color: var(--me-muted);
+}
+
+.variable-right-column .missing-values-table .form-control:focus {
+    border-color: var(--me-primary);
+    background: var(--me-surface);
+    box-shadow: 0 0 0 3px var(--me-primary-soft);
+    outline: none;
+}
+
+.variable-list-component .paged-categories-grid .cat-value-col input {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-weight: 600;
+    font-size: 12.5px !important;
+    color: var(--me-text);
+}
+
+.variable-list-component .paged-categories-grid .cat-label-col input {
+    font-weight: 400;
+    color: var(--me-muted);
+}
+
+.variable-list-component .paged-categories-grid .cat-label-col input:focus {
+    color: var(--me-text);
+}
+
+.variable-list-component .paged-categories-grid .categories-grid-add-row {
+    display: flex;
+    justify-content: flex-start;
+    margin-top: 4px;
+}
+
+.variable-list-component .paged-categories-grid .categories-grid-add-row .v-btn {
+    padding-left: 4px !important;
+    color: var(--me-muted) !important;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.variable-right-column .missing-values-table {
+    border: 1px solid var(--me-border) !important;
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+.variable-right-column .missing-values-table + .d-flex {
+    margin-top: 4px;
+    margin-bottom: 10px;
+}
+
+.variable-right-column .var-section-card-body > .text-secondary {
+    color: var(--me-faint) !important;
+    font-size: 12px !important;
 }
 
 /* variable information panel: form fields */
@@ -1422,36 +1719,37 @@ html {
 }
 
 .variable-list-component .variable-info-edit-component label {
-    margin-bottom: 4px;
-    font-size: 11.5px;
+    margin-bottom: 5px;
+    font-size: 13px;
     font-weight: 600;
-    color: #5b6278;
+    color: var(--me-text);
 }
 
 .variable-list-component .variable-info-edit-component .form-control {
-    height: 28px !important;
-    padding: 0 8px !important;
-    border: 1px solid #cfd5e6;
-    border-radius: 6px;
-    font-size: 12.5px !important;
-    color: #1b2033;
+    height: 34px !important;
+    padding: 0 10px !important;
+    border: 1px solid var(--me-border-strong);
+    border-radius: 8px;
+    font-size: 13px !important;
+    color: var(--me-text);
+    background: var(--me-surface);
     box-shadow: none;
 }
 
 .variable-list-component .variable-info-edit-component .form-control:focus {
-    border-color: #526bc7;
-    box-shadow: 0 0 0 3px #eef1fb;
+    border-color: var(--me-primary);
+    box-shadow: 0 0 0 3px var(--me-primary-soft);
 }
 
 .variable-list-component .variable-info-edit-component .switch-field {
-    margin-bottom: 6px;
+    margin-bottom: 8px;
 }
 
 .variable-list-component .variable-info-edit-component .switch-field label,
 .variable-list-component .variable-info-edit-component .v-input--switch .v-label {
-    font-size: 12.5px !important;
+    font-size: 13px !important;
     font-weight: 500;
-    color: #1b2033;
+    color: var(--me-text);
 }
 
 /* statistics tab */
@@ -1706,23 +2004,17 @@ html {
     border: 0 !important;
 }
 
+/* variables list header: layout-only overrides on the shared surface strip */
 .variable-list-component .bg-variable {
-    background: #fff;
-    border-bottom: 1px solid #e2e6f0;
-    color: #1b2033;
     font-size: 13px;
     min-height: 38px;
+    display: flex;
+    align-items: center;
+    padding: 4px 8px 4px 12px !important;
 }
 
 .variable-list-component .bg-variable strong {
     font-weight: 600;
-}
-
-/* headings sit centred in the header strip, clear of the panel top */
-.variable-list-component .bg-variable {
-    display: flex;
-    align-items: center;
-    padding: 4px 8px 4px 12px !important;
 }
 
 .variable-list-component .bg-variable > .row {
@@ -1741,8 +2033,8 @@ html {
     margin-left: 4px;
     padding: 1px 7px;
     border-radius: 10px;
-    background: #e9ecf6;
-    color: #5b6278;
+    background: var(--me-surface-3);
+    color: var(--me-muted);
     font-size: 11.5px;
     font-weight: 600;
     line-height: 1.5;
@@ -1755,12 +2047,12 @@ html {
     padding: 0;
     border-radius: 6px;
     font-size: 20px;
-    color: #5b6278;
+    color: var(--me-muted);
 }
 
 .variable-list-component .section-title .var-icon:hover {
-    background-color: #eef1fb;
-    color: #2f45a0;
+    background-color: var(--me-primary-soft);
+    color: var(--me-primary-ink);
 }
 
 .variable-list-component .bg-variable .float-right {
@@ -1773,7 +2065,7 @@ html {
     width: 28px;
     height: 28px;
     border-radius: 6px;
-    color: #5b6278;
+    color: var(--me-muted);
 }
 
 #app .variable-list-component .v-btn.variables-menu-btn .v-icon {
@@ -1781,7 +2073,7 @@ html {
 }
 
 #app .variable-list-component .v-btn.variables-menu-btn:hover {
-    color: #2f45a0;
+    color: var(--me-primary-ink);
 }
 
 #app .variable-list-component .v-btn.variables-menu-btn::before {
@@ -1844,8 +2136,8 @@ html {
     margin-bottom: 0;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: 12px;
-    color: #1b2033;
+    font-size: 13px;
+    color: var(--me-text);
 }
 
 .variable-list-component .table-variables thead th {
@@ -1853,110 +2145,146 @@ html {
     top: 0;
     z-index: 1;
     padding: 7px 10px;
-    background: #f7f8fa;
+    background: var(--me-surface-2);
     border: 0;
-    border-bottom: 1px solid #e2e6f0;
-    font-size: 11px;
+    border-bottom: 1px solid var(--me-border);
+    font-size: 11.5px;
     font-weight: 600;
-    color: #5b6278;
+    color: var(--me-muted);
     white-space: nowrap;
 }
 
 .variable-list-component .table-variables td {
-    height: 30px;
-    padding: 0 8px;
+    height: 34px;
+    padding: 0 10px;
     border: 0;
-    border-bottom: 1px solid #e2e6f0;
+    border-bottom: 1px solid var(--me-border);
     vertical-align: middle;
     background: transparent;
 }
 
 .variable-list-component .table-variables tbody tr:nth-child(odd) {
-    background: #fff;
+    background: var(--me-surface);
 }
 
 .variable-list-component .table-variables tbody tr:nth-child(even) {
-    background: #f5f6fa;
+    background: var(--me-surface-2);
 }
 
 .variable-list-component .table-variables tr:hover td {
-    background: #f7f8fa;
+    background: var(--me-surface-2);
 }
 
 .variable-list-component .var-vid-td {
-    color: #8a91a8;
+    color: var(--me-faint);
     font-size: 11px;
     cursor: grab;
 }
 
 .variable-list-component .table-variables .vdar-icon {
     font-size: 15px;
-    color: #8a91a8;
+    color: var(--me-faint);
 }
 
 .variable-list-component .table-variables .vdar-icon.text-danger {
-    color: #b3261e !important;
+    color: var(--me-danger) !important;
 }
 
 /* name and label are edited in place: borderless until hovered or focused */
 .variable-list-component .var-labl-edit {
-    height: 24px;
+    height: 28px;
     padding: 0 6px;
     border: 1px solid transparent;
-    border-radius: 0;
+    border-radius: 6px;
     background: transparent;
     color: inherit;
     font: inherit;
 }
 
 .variable-list-component .var-labl-edit:hover {
-    border-color: #cfd5e6;
-    background: #fff;
+    border-color: var(--me-border-strong);
+    background: var(--me-surface);
 }
 
 .variable-list-component .var-labl-edit:focus {
-    border-color: #526bc7;
-    background: #fff;
-    box-shadow: 0 0 0 3px #eef1fb;
+    border-color: var(--me-primary);
+    background: var(--me-surface);
+    box-shadow: 0 0 0 3px var(--me-primary-soft);
+    outline: none;
 }
 
+/* name: mono / semibold; label: muted body text */
 .variable-list-component .var-name-edit .var-labl-edit {
     font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 600;
+    color: var(--me-text);
+}
+
+.variable-list-component .var-labl-cell .var-labl-edit {
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--me-muted);
+}
+
+.variable-list-component .var-labl-cell .var-labl-edit:placeholder-shown {
+    color: var(--me-danger);
+    font-style: italic;
+}
+
+.variable-list-component .var-labl-cell .var-labl-edit:placeholder-shown:focus {
+    color: var(--me-text);
+    font-style: normal;
 }
 
 .variable-list-component .table-variables tr.variable-name-duplicate td,
 .variable-list-component .table-variables tr.variable-name-empty td {
-    background: #fff3dc;
+    background: var(--me-warn-soft);
 }
 
-/* selected rows are tinted; the row being edited is also outlined */
-.variable-list-component .table-variables tr.activeRow td {
-    background: #e4e9fa;
-    color: #1b2033;
+/* selected rows: primary-soft; current row also gets primary inset bars
+   (overrides the global dark .activeRow styles used elsewhere) */
+.variable-list-component .table-variables tr.activeRow td,
+.variable-list-component .table-variables tr.activeRow:hover td,
+.variable-list-component .table-variables tr.activeRow a,
+.variable-list-component .table-variables tr.activeRow .text-link {
+    background: var(--me-primary-soft);
+    color: var(--me-text);
 }
 
 .variable-list-component .table-variables tr.activeRow.currentRow td {
-    box-shadow: inset 0 1px 0 #526bc7, inset 0 -1px 0 #526bc7;
+    box-shadow: inset 0 1px 0 var(--me-primary), inset 0 -1px 0 var(--me-primary);
 }
 
 .variable-list-component .table-variables tr.activeRow.currentRow td:first-child {
-    box-shadow: inset 3px 0 0 #526bc7, inset 0 1px 0 #526bc7, inset 0 -1px 0 #526bc7;
+    box-shadow: inset 3px 0 0 var(--me-primary), inset 0 1px 0 var(--me-primary), inset 0 -1px 0 var(--me-primary);
 }
 
 .variable-list-component .table-variables tr.activeRow .var-vid-td {
-    color: #2f45a0;
+    color: var(--me-primary-ink);
     font-weight: 600;
 }
 
-.variable-list-component .table-variables tr.activeRow .var-labl-edit {
-    color: #1b2033;
+.variable-list-component .table-variables tr.activeRow .var-name-edit .var-labl-edit {
+    color: var(--me-text);
+}
+
+.variable-list-component .table-variables tr.activeRow .var-labl-cell .var-labl-edit {
+    color: var(--me-muted);
+}
+
+.variable-list-component .table-variables tr.activeRow .var-labl-cell .var-labl-edit:placeholder-shown {
+    color: var(--me-danger);
+    font-style: italic;
 }
 
 .variable-list-component .table-variables tr.activeRow .mdi,
 .variable-list-component .table-variables tr.activeRow .vdar-icon {
-    color: #2f45a0;
+    color: var(--me-primary-ink);
+}
+
+.variable-list-component .table-variables tr.activeRow .vdar-icon.text-danger {
+    color: var(--me-danger) !important;
 }
 
  .variable-frequencies .progress-text {
