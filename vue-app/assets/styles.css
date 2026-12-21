@@ -445,6 +445,30 @@ html {
      display: block;
  }
 
+ /* Data file name in the sidebar tree, a step smaller than other nodes. */
+ .tree-datafile-label {
+     font-size: 0.8125rem;
+ }
+
+ /* Data file ID badge, shown in place of the icon in the sidebar tree. */
+ .tree-file-badge {
+     display: inline-block;
+     min-width: 24px;
+     max-width: 56px;
+     padding: 1px 5px;
+     border-radius: 4px;
+     background: var(--me-primary-soft, #eef1fb);
+     color: var(--me-primary-ink, #2f45a0);
+     font-size: 0.75rem;
+     font-weight: 600;
+     line-height: 1.4;
+     text-align: center;
+     white-space: nowrap;
+     overflow: hidden;
+     text-overflow: ellipsis;
+     vertical-align: middle;
+ }
+
  .capitalize {
      text-transform: capitalize;
  }

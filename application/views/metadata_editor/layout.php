@@ -91,7 +91,7 @@
                         item-children="items">
 
                         <template #label="{ item }">
-                            <span @click="treeClick(item)" :title="item.title" class="tree-item-label">
+                            <span @click="treeClick(item)" :title="item.title" class="tree-item-label" :class="{'tree-datafile-label': item.type=='datafile'}">
                                 <span v-if="item.type=='resource'">{{item.title}}</span>
                                 <span v-else>
                                     <span v-if="item.is_required">{{item.title}}<span class="tree-required" :title="$t('required')"> *</span></span>
@@ -101,7 +101,8 @@
                         </template>
 
                         <template v-slot:prepend="{ item, open }">
-                            <v-icon v-if="item.type=='section_container'">
+                            <span v-if="item.type=='datafile'" class="tree-file-badge" :title="item.file_id">{{item.file_id}}</span>
+                            <v-icon v-else-if="item.type=='section_container'">
                                 {{ open ? 'mdi-dresser' : 'mdi-dresser' }}
                             </v-icon>
                             <v-icon v-else-if="item.type=='section' || item.type=='resource-dctype-group'">

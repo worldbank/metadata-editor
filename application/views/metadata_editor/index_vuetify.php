@@ -422,7 +422,8 @@
           for (let file of this.DataFiles) {
             datafiles_nodes.push(
               {
-                title: file.file_name,
+                title: file.file_name || file.file_id,
+                file_id: file.file_id,
                 type:'datafile',
                 index:i,
                 key:'datafile/'+file.file_id,
@@ -440,13 +441,12 @@
                     type: 'variable_data',
                     file: 'table',
                     datafile: file,
-                    key:'d'+i
+                    key:'data-explorer/'+file.file_id
                 }]
               }
             );
             i++;
           }
-          console.log("data file nodes:",datafiles_nodes);
           return datafiles_nodes;
         },
         VariableGroupsTreeNodes(){
@@ -787,21 +787,38 @@
             return;
           }
 
-          this.tree_active_items.push(path);
+          // Data file routes: tree keys have no leading slash and do not always
+          // mirror the route name, so map each route to its node key.
+          const fileRouteKeys = {
+            'datafile': 'datafile/',
+            'variables': 'variables/',
+            'variables-validation': 'variables/',
+            'data-explorer': 'data-explorer/'
+          };
+          if (path_arr.length > 2 && fileRouteKeys[path_arr[1]] && path_arr[2]) {
+            const file_id = path_arr[2];
+            if (path_arr[1] === 'data-explorer' && (this.dataset_type=='indicator' || this.dataset_type=='timeseries')) {
+              this.tree_active_items = ['data-preview'];
+              return;
+            }
+            this.tree_active_items = [fileRouteKeys[path_arr[1]] + file_id];
+            if (!this.initiallyOpen.includes('datafiles')) {
+              this.initiallyOpen.push('datafiles');
+            }
+            if (!this.initiallyOpen.includes('datafile/' + file_id)) {
+              this.initiallyOpen.push('datafile/' + file_id);
+            }
+            return;
+          }
 
-          //expand datafile
-          if(path.startsWith("/datafile/")){
-            this.initiallyOpen.push("datafiles");
-            this.initiallyOpen.push("datafile/"+path_arr[2]); // path_arr[2] is the file_id
+          if (path.startsWith('/datafiles')) {
+            this.tree_active_items = ['datafiles'];
+            return;
           }
-          else if(path.startsWith("/variables/")){
-            this.initiallyOpen.push("datafiles");
-            this.initiallyOpen.push("datafile/"+path_arr[2]); // path_arr[2] is the file_id
-          }
-          else if(path.startsWith("/data-explorer/")){
-            this.initiallyOpen.push("datafiles");
-            this.initiallyOpen.push("datafile/"+path_arr[2]); // path_arr[2] is the file_id
-          }
+
+          // Other routes: the node key is the path without its leading slash.
+          const node_key = path.replace(/^\/+/, '');
+          this.tree_active_items.push(node_key);
           
           // Handle geospatial features
           if (path.startsWith("/geospatial-features")) {
@@ -859,10 +876,10 @@
             return;
           }
 
-          if (path==""){
-            this.tree_active_items.push("home");
+          if (node_key==""){
+            this.tree_active_items = ["home"];
           }else{
-            this.initiallyOpen.push(path);
+            this.initiallyOpen.push(node_key);
           }          
         },
         filter_tree_items: function(items)
