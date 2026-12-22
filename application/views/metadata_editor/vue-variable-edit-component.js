@@ -157,9 +157,10 @@ Vue.component('variable-edit', {
             return this.variable.frequencies_skipped_reason || null;
         },
         /**
-         * `not_labelled` is the ordinary case of a variable that carries no value labels
-         * at all, which is unremarkable and would otherwise put a notice on most of the
-         * file. The reasons named here each describe a decision the user can overturn.
+         * `not_labelled` (no value labels at all) and `labels_did_not_cover` (a few
+         * labelled codes, typically missing values, on an otherwise continuous variable)
+         * are ordinary and would otherwise put a notice on much of the file. The reasons
+         * named here each describe a decision the user can overturn.
          */
         frequenciesSkippedMessageKey: function() {
             var freqOn = !!(this.Variable.sum_stats_options && this.Variable.sum_stats_options.freq);
@@ -167,10 +168,7 @@ Vue.component('variable-edit', {
                 over_auto_limit: freqOn
                     ? 'frequencies_over_auto_limit_regenerate_message'
                     : 'frequencies_over_auto_limit_message',
-                over_max_limit: 'frequencies_over_max_limit_message',
-                labels_did_not_cover: freqOn
-                    ? 'frequencies_not_computed_regenerate_message'
-                    : 'frequencies_not_computed_message'
+                over_max_limit: 'frequencies_over_max_limit_message'
             };
             return known[this.frequenciesSkippedReason] || null;
         },
@@ -186,7 +184,10 @@ Vue.component('variable-edit', {
          * The limit that was exceeded is named, so the number is not a mystery.
          */
         frequenciesSkippedMessage: function() {
-            var key = this.frequenciesSkippedMessageKey || 'frequencies_not_computed_message';
+            var key = this.frequenciesSkippedMessageKey;
+            if (!key) {
+                return '';
+            }
             return this.$t(key, {
                 auto_limit: this.frequencyLimits.auto,
                 max_limit: this.frequencyLimits.max

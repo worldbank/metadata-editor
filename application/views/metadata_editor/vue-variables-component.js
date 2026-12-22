@@ -1999,16 +1999,17 @@ Vue.component('variables', {
             var value = Math.round((n / unit) * 10) / 10;
             return String(value).replace(/\.0$/, '') + suffix;
         },
-        /**
-         * Actionable frequency skips only — not_labelled is the ordinary case and would
-         * mark most of the file.
-         */
         variableMissingLabel: function(variable) {
             if (!variable) {
                 return false;
             }
             return variable.labl == null || String(variable.labl).trim() === '';
         },
+        /**
+         * Actionable frequency skips only. not_labelled (no value labels) and
+         * labels_did_not_cover (a few labelled codes, e.g. missing values, on an otherwise
+         * continuous variable) are ordinary and need nothing from the user.
+         */
         hasFrequencyIssue: function(variable) {
             var reason = variable && variable.frequencies_skipped_reason;
             var labelled = variable && variable.labelled_value_count;
@@ -2016,8 +2017,7 @@ Vue.component('variables', {
                 return false;
             }
             return reason === 'over_auto_limit'
-                || reason === 'over_max_limit'
-                || reason === 'labels_did_not_cover';
+                || reason === 'over_max_limit';
         },
         frequencyIssueTitle: function(variable) {
             if (!this.hasFrequencyIssue(variable)) {
@@ -2029,10 +2029,7 @@ Vue.component('variables', {
                 over_auto_limit: freqOn
                     ? 'frequencies_over_auto_limit_regenerate_message'
                     : 'frequencies_over_auto_limit_message',
-                over_max_limit: 'frequencies_over_max_limit_message',
-                labels_did_not_cover: freqOn
-                    ? 'frequencies_not_computed_regenerate_message'
-                    : 'frequencies_not_computed_message'
+                over_max_limit: 'frequencies_over_max_limit_message'
             };
             return this.$t(known[variable.frequencies_skipped_reason], {
                 auto_limit: limits.frequency_auto_limit || 0,

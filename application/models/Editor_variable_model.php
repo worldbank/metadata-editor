@@ -2303,7 +2303,7 @@ class Editor_variable_model extends ci_model {
             // Same rule as hasFrequencyIssue() in vue-variables-component.js.
             $exists($f, "SELECT 1 FROM variable_stats fi WHERE fi.variable_uid = v.uid"
                 . " AND fi.labelled_value_count > 0"
-                . " AND fi.frequencies_skipped_reason IN ('over_auto_limit','over_max_limit','labels_did_not_cover')");
+                . " AND fi.frequencies_skipped_reason IN ('over_auto_limit','over_max_limit')");
         }
         if (($f = $flag('has_warnings')) !== null) {
             // Anything the grid or header flags: stale stats, a frequency issue, or a name
@@ -2316,7 +2316,7 @@ class Editor_variable_model extends ci_model {
                 . "EXISTS (SELECT 1 FROM variable_stats ws WHERE ws.variable_uid = v.uid AND ws.is_stale = 1)"
                 . " OR EXISTS (SELECT 1 FROM variable_stats wf WHERE wf.variable_uid = v.uid"
                 . " AND wf.labelled_value_count > 0"
-                . " AND wf.frequencies_skipped_reason IN ('over_auto_limit','over_max_limit','labels_did_not_cover'))"
+                . " AND wf.frequencies_skipped_reason IN ('over_auto_limit','over_max_limit'))"
                 . " OR v.name IS NULL"
                 . " OR CHAR_LENGTH(TRIM(v.name)) > 32"
                 . " OR TRIM(v.name) NOT REGEXP '^[A-Za-z][A-Za-z0-9_]*$'"
