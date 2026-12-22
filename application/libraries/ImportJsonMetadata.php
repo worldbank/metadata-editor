@@ -45,7 +45,7 @@ class ImportJsonMetadata
 
     /**
      * Document names and VIDs already accepted in this JSON import, across batches.
-     * "fid|name" => true, and trimmed vid => true.
+     * "fid|name" => true, and "fid|vid" => true.
      */
     private $import_seen_var_names = array();
     private $import_seen_var_vids = array();
@@ -88,6 +88,8 @@ class ImportJsonMetadata
             'variables_skipped_detail' => array(),
             'variable_groups' => false,
             'variable_warnings' => array(),
+            'data_relationships' => null,
+            'data_relationship_warnings' => array(),
             'geospatial' => null,
             'indicator' => null,
         );
@@ -253,12 +255,15 @@ class ImportJsonMetadata
             }
             $seen_names[$name_key] = true;
         }
+        // Per file, like DDI import: a VID reused in another file (older projects number
+        // every file from V1) is allowed; the import renames that clash (V1 -> F2_V1).
         $vid = isset($variable['vid']) && is_scalar($variable['vid']) ? trim((string) $variable['vid']) : '';
         if ($vid !== '') {
-            if (isset($seen_vids[$vid])) {
+            $vid_key = $fid . '|' . $vid;
+            if (isset($seen_vids[$vid_key])) {
                 throw new Exception('Duplicate variable ID in JSON import: ' . $vid);
             }
-            $seen_vids[$vid] = true;
+            $seen_vids[$vid_key] = true;
         }
     }
     
@@ -494,6 +499,7 @@ class ImportJsonMetadata
                 'variables',
                 'data_files',
                 'variable_groups',
+                'data_relationships',
             ));
         } catch (Exception $e) {
             log_message('error', 'Failed to extract metadata using json-machine: ' . $e->getMessage());
@@ -552,7 +558,9 @@ class ImportJsonMetadata
 
         $this->ci->Editor_variable_model->ensure_unique_vids($sid);
         $this->finish_imported_weights($sid);
-        
+
+        $this->stream_process_data_relationships($sid, $json_file_path, $file_id_mappings);
+
         return true;
     }
     
@@ -787,6 +795,8 @@ class ImportJsonMetadata
         $project_type = null;
         $canonical_project_type = null;
         $pending_variable_groups = null;
+        $pending_relationships = null;
+        $has_pending_relationships = false;
 
         try {
             while (($line = fgets($handle)) !== false) {
@@ -860,9 +870,14 @@ class ImportJsonMetadata
                             if (array_key_exists('variable_groups', $project_data_merged)) {
                                 $pending_variable_groups = $project_data_merged['variable_groups'];
                             }
+                            if (array_key_exists('data_relationships', $project_data_merged)) {
+                                $pending_relationships = $project_data_merged['data_relationships'];
+                                $has_pending_relationships = true;
+                            }
                             unset($project_data_for_import['data_files']);
                             unset($project_data_for_import['variables']);
                             unset($project_data_for_import['variable_groups']);
+                            unset($project_data_for_import['data_relationships']);
                             
                             $this->import_project_metadata($schema_type, $sid, $project_data_for_import, $validate);
                             
@@ -930,6 +945,10 @@ class ImportJsonMetadata
         if ($is_microdata_project) {
             $this->ci->Editor_variable_model->ensure_unique_vids($sid);
             $this->finish_imported_weights($sid);
+        }
+
+        if ($is_microdata_project && $has_pending_relationships) {
+            $this->import_data_relationships($sid, $pending_relationships, $file_id_mappings);
         }
 
         // For non-survey/microdata projects, process project metadata
@@ -1056,6 +1075,11 @@ class ImportJsonMetadata
             unset($json_data['variable_groups']);
         }
 
+        // Links have their own table; never stored in project metadata.
+        $has_relationships=array_key_exists('data_relationships',$json_data);
+        $relationships=$has_relationships ? $json_data['data_relationships'] : null;
+        unset($json_data['data_relationships']);
+
         $this->assert_microdata_arrays_unique($datafiles, $variables);
 
         $this->import_project_metadata($type, $sid,$json_data, $validate);
@@ -1073,6 +1097,10 @@ class ImportJsonMetadata
 
         $this->ci->Editor_variable_model->ensure_unique_vids($sid);
         $this->finish_imported_weights($sid);
+
+        if ($has_relationships){
+            $this->import_data_relationships($sid, $relationships, $file_id_mappings);
+        }
     }
     
     /**
@@ -1270,7 +1298,108 @@ class ImportJsonMetadata
     }
     
     /**
-     * 
+     * Stream data_relationships from JSON after variables are imported.
+     * Missing key leaves existing links unchanged; an empty array removes them.
+     */
+    private function stream_process_data_relationships($sid, $json_file_path, $file_id_mappings)
+    {
+        require_once(APPPATH.'../vendor/autoload.php');
+
+        $links = array();
+
+        try {
+            $items = Items::fromFile($json_file_path, array(
+                'decoder' => new ExtJsonDecoder(true),
+                'pointer' => '/data_relationships',
+            ));
+
+            foreach ($items as $link) {
+                $links[] = $link;
+            }
+        } catch (Exception $e) {
+            log_message('debug', 'No data_relationships array found or error reading: ' . $e->getMessage());
+            return;
+        }
+
+        $this->import_data_relationships($sid, $links, $file_id_mappings);
+    }
+
+    /**
+     * Replace the project's links with the document's. File IDs go through the
+     * data file mapping and vids through the import map (the import may rename a
+     * clashing vid), so links follow the variables they were written for.
+     *
+     * @param int $sid
+     * @param mixed $links document data_relationships
+     * @param array $file_id_mappings document file_id => project file_id
+     */
+    private function import_data_relationships($sid, $links, $file_id_mappings)
+    {
+        $this->ci->load->model('Editor_data_relationships_model');
+        if (!$this->ci->Editor_data_relationships_model->table_ready()) {
+            $this->import_stats['data_relationship_warnings'][] =
+                'data_relationships not imported: run the database migration (editor_data_relationships).';
+            return;
+        }
+        if (!is_array($links)) {
+            $this->import_stats['data_relationship_warnings'][] = 'data_relationships is not a list; not imported.';
+            return;
+        }
+
+        $uid_vid = $this->ci->Editor_variable_model->uid_vid_list($sid);
+        $file_id_mappings = is_array($file_id_mappings) ? $file_id_mappings : array();
+        $map_file = function ($file_id) use ($file_id_mappings) {
+            $file_id = is_scalar($file_id) ? trim((string) $file_id) : '';
+            return isset($file_id_mappings[$file_id]) ? $file_id_mappings[$file_id] : $file_id;
+        };
+        $map_vid = function ($file_id, $vid) use ($sid, $uid_vid) {
+            $vid = is_scalar($vid) ? trim((string) $vid) : '';
+            $key = $sid . '|' . $file_id;
+            $upper = strtoupper($vid);
+            if ($vid !== '' && isset($this->import_vid_uid[$key][$upper])) {
+                $uid = $this->import_vid_uid[$key][$upper];
+                if (isset($uid_vid[$uid])) {
+                    return $uid_vid[$uid];
+                }
+            }
+            return $vid;
+        };
+
+        $mapped = array();
+        foreach ($links as $link) {
+            if (!is_array($link)) {
+                $mapped[] = $link;
+                continue;
+            }
+            $from_file = $map_file(isset($link['from_file_id']) ? $link['from_file_id'] : '');
+            $to_file = $map_file(isset($link['to_file_id']) ? $link['to_file_id'] : '');
+            $link['from_file_id'] = $from_file;
+            $link['to_file_id'] = $to_file;
+            if (isset($link['columns']) && is_array($link['columns'])) {
+                foreach ($link['columns'] as &$pair) {
+                    if (!is_array($pair)) {
+                        continue;
+                    }
+                    $pair['from_vid'] = $map_vid($from_file, isset($pair['from_vid']) ? $pair['from_vid'] : '');
+                    $pair['to_vid'] = $map_vid($to_file, isset($pair['to_vid']) ? $pair['to_vid'] : '');
+                }
+                unset($pair);
+            }
+            $mapped[] = $link;
+        }
+
+        $result = $this->ci->Editor_data_relationships_model->replace_all($sid, $mapped, null);
+        $this->import_stats['data_relationships'] = $result['imported'];
+        if ($result['warnings']) {
+            $this->import_stats['data_relationship_warnings'] = array_merge(
+                $this->import_stats['data_relationship_warnings'],
+                $result['warnings']
+            );
+        }
+    }
+
+    /**
+     *
      * Stream process feature catalogue from JSON file
      * 
      * @param int $sid - Project ID
@@ -1604,12 +1733,14 @@ class ImportJsonMetadata
                     $batch_fids[$fid] = true;
                     $batch_var_map[$var_key] = true;
                 }
+                // Per file (see note_json_variable_ids): clashes across files are renamed below.
                 $vid = isset($variable['vid']) && is_scalar($variable['vid']) ? trim((string) $variable['vid']) : '';
                 if ($vid !== '') {
-                    if (isset($this->import_seen_var_vids[$vid])) {
+                    $vid_key = $fid . '|' . $vid;
+                    if (isset($this->import_seen_var_vids[$vid_key])) {
                         throw new Exception('Duplicate variable ID in JSON import: ' . $vid);
                     }
-                    $this->import_seen_var_vids[$vid] = true;
+                    $this->import_seen_var_vids[$vid_key] = true;
                 }
             }
         }
@@ -1955,6 +2086,10 @@ class ImportJsonMetadata
         }
         $this->ci->load->model('Editor_variable_groups_model');
         $this->ci->Editor_variable_groups_model->remap_variable_uids($sid, $uid_map);
+
+        // Links keep their vids across the recreate; drop those whose variable is gone.
+        $this->ci->load->model('Editor_data_relationships_model');
+        $this->ci->Editor_data_relationships_model->prune_dangling($sid);
 
         $updated = $this->ci->Editor_datafile_model->data_file_by_id($sid, $file_id);
         $result = array(

@@ -375,6 +375,7 @@
             echo $this->load->view("metadata_editor/vue-form-section-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-generate-pdf-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-variable-groups-component.js",null,true);
+            echo $this->load->view("metadata_editor/vue-data-relationships-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-dialog-variable-selection-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-dialog-weight-variable-selection-component.js",null,true);
             echo $this->load->view("metadata_editor/vue-dialog-component.js",null,true);
@@ -560,6 +561,7 @@
             { path: '/variables/:file_id', component: Variables, props: true },
             { path: '/variables-validation/:file_id', component: { props: ['file_id'], template: '<div><variables-validation></variables-validation></div>' }, props: true, name: 'variables-validation' },
             { path: '/variable-groups', component: VariableGroups},
+            { path: '/data-relationships', component: { template: '<div><data-relationships/></div>' }, name: 'data-relationships' },
             { path: '/external-resources', component: ResourcesComp, props: true, name: 'external-resources'},
             { path: '/external-resources/create', component: ResourcesCreateComp, props: true, name: 'external-resources-create'},
             { path: '/external-resources/import', component: ResourcesImport},

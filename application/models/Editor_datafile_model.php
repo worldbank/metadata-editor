@@ -633,6 +633,9 @@ class Editor_datafile_model extends CI_Model {
 		$remove_uids = array_column($plan['remove'], 'uid');
 
 		$this->db->trans_start();
+		// Before the rows go: links are found by the variables' vids.
+		$this->load->model('Editor_data_relationships_model');
+		$this->Editor_data_relationships_model->remove_for_variable_uids($sid, $remove_uids);
 		$this->db->where('sid', $sid);
 		$this->db->where('fid', $file_id);
 		$this->db->where_in('uid', $remove_uids);
@@ -1419,6 +1422,10 @@ class Editor_datafile_model extends CI_Model {
         $this->db->where("file_id",$file_id);
         $this->db->delete("editor_data_files");
 		$this->delete_variables($sid,$file_id);
+
+		// Links to or from this file no longer resolve.
+		$this->load->model('Editor_data_relationships_model');
+		$this->Editor_data_relationships_model->remove_for_files($sid, array($file_id));
 	}
 
 	/**

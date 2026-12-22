@@ -251,11 +251,14 @@ class Editor_DDI_Writer
         $writer->writeRaw("\n");
         
         if (!empty($files)){
-            foreach($files as $file){
-                //get key variables for file
-                $key_vars=$this->ci->Editor_variable_model->get_key_variable_names($id,$file_id=$file['file_id'], $use_vid=true);
+            // Record group per file: own key (recidvar), link columns (keyvar), nested files (recGrp).
+            $this->ci->load->library('Data_relationships_ddi');
+            $structures = $this->ci->data_relationships_ddi->export_structures($id);
 
-                $writer->writeRaw($this->get_file_desc_xml($file, $key_vars));
+            foreach($files as $file){
+                $structure = isset($structures[$file['file_id']]) ? $structures[$file['file_id']] : null;
+
+                $writer->writeRaw($this->get_file_desc_xml($file, $structure));
                 $writer->writeRaw("\n");
                 $this->flush_xml_writer($writer);
             }
@@ -754,37 +757,58 @@ class Editor_DDI_Writer
     }
 
     
-    function get_file_desc_xml($data, $key_vars=null)
+    /**
+     * @param array $data data file row
+     * @param array|null $structure Data_relationships_ddi::export_structures() entry for the file:
+     *        id (recGrp ID), recidvar (own key vids), keyvar (link column vids),
+     *        children (recGrp IDs of nested files). A plain list of key vids is still
+     *        accepted, as recidvar.
+     */
+    function get_file_desc_xml($data, $structure=null)
     {
         $file = new \Adbar\Dot($data);
         $output = new \Adbar\Dot();
 
         /*
         <fileStrc type="relational">
-            <recGrp keyvar="V2 V3"/>
+            <recGrp ID="RG_F4" recidvar="V2 V3" keyvar="V7" recGrp="RG_F1"/>
         </fileStrc>
         */
-        
 
-        //document description
+        if (is_array($structure) && !isset($structure['keyvar']) && !isset($structure['recidvar']) && !isset($structure['children'])) {
+            $structure = array('id' => null, 'recidvar' => array_values($structure), 'keyvar' => array(), 'children' => array());
+        }
+
+        //document description; fileTxt children follow the DDI 2.5 sequence (fileCont before fileStrc)
         $output->set([
             '_attributes'=>['ID'=>$file['file_id']],
             'fileTxt.fileName'=>$file['file_name'],
+            'fileTxt.fileCont'=>$file['description'],
         ]);
 
-        if ($key_vars){
+        if (!empty($structure) && (!empty($structure['recidvar']) || !empty($structure['keyvar']) || !empty($structure['children']) || !empty($structure['id']))){
+            $rg_attributes = array();
+            if (!empty($structure['id'])) {
+                $rg_attributes['ID'] = $structure['id'];
+            }
+            if (!empty($structure['children'])) {
+                $rg_attributes['recGrp'] = implode(" ", $structure['children']);
+            }
+            if (!empty($structure['keyvar'])) {
+                $rg_attributes['keyvar'] = implode(" ", $structure['keyvar']);
+            }
+            if (!empty($structure['recidvar'])) {
+                $rg_attributes['recidvar'] = implode(" ", $structure['recidvar']);
+            }
             $output->set([
                 'fileTxt.fileStrc._attributes'=>[
                     'type'=>'relational'
                 ],
-                'fileTxt.fileStrc.recGrp._attributes'=>[
-                    'keyvar'=> implode(" ", $key_vars)
-                ]
+                'fileTxt.fileStrc.recGrp._attributes'=>$rg_attributes
             ]);
         }
 
         $output->set([
-            'fileTxt.fileCont'=>$file['description'],
             'fileTxt.dimensns.caseQnty'=>$file['case_count'],
             'fileTxt.dimensns.varQnty'=>$file['var_count'],
             'fileTxt.filePlac'=>$file['producer'],

@@ -307,8 +307,14 @@ class ImportProject extends MY_REST_Controller
 			if (is_array($result) && !empty($result['variable_warnings'])) {
 				$output['variable_warnings'] = $result['variable_warnings'];
 			}
+			if (is_array($result) && isset($result['data_relationships'])) {
+				$output['data_relationships'] = $result['data_relationships'];
+			}
+			if (is_array($result) && !empty($result['data_relationship_warnings'])) {
+				$output['data_relationship_warnings'] = $result['data_relationship_warnings'];
+			}
 
-			$this->set_response($output, REST_Controller::HTTP_OK);			
+			$this->set_response($output, REST_Controller::HTTP_OK);
 		}
 		catch(Exception $e){
 			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);

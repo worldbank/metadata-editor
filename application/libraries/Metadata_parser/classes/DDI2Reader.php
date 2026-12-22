@@ -882,6 +882,77 @@ class DDI2Reader
     }
 
     /**
+     * Record groups of every data file (fileDscr/fileTxt/fileStrc/recGrp): the file's
+     * own key (@recidvar), its link columns (@keyvar; older files put the own key here)
+     * and the record groups nested under each one (@recGrp).
+     * Uses its own reader so the shared reader is left untouched.
+     *
+     * @return array file ID => array(
+     *     'type' => fileStrc/@type,
+     *     'record_groups' => list of array('id' => recGrp/@ID, 'recidvar' => IDs,
+     *         'keyvar' => IDs in document order, repeats kept, 'children' => recGrp IDs)
+     * ); files without fileStrc are left out
+     */
+    public function read_file_structures()
+    {
+        $reader = new XMLReader();
+        if (!$reader->open($this->xml_file, null, LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return array();
+        }
+
+        $split = function ($value) {
+            $value = trim((string) $value);
+            return $value === '' ? array() : array_values(array_unique(preg_split('/\s+/', $value)));
+        };
+        // keyvar lists one group of columns per parent; a column shared by two links repeats.
+        $split_all = function ($value) {
+            $value = trim((string) $value);
+            return $value === '' ? array() : preg_split('/\s+/', $value);
+        };
+
+        $out = array();
+        while ($reader->read()) {
+            // fileDscr can follow dataDscr in some files, so read the whole document.
+            if ($reader->nodeType !== XMLReader::ELEMENT || $reader->localName !== 'fileDscr') {
+                continue;
+            }
+            $xml_obj = simplexml_load_string($reader->readOuterXML());
+            if (!$xml_obj) {
+                continue;
+            }
+            $file_id = trim(self::xml_attr($xml_obj, 'ID'));
+            if ($file_id === '') {
+                $names = $xml_obj->xpath('*[local-name()="fileTxt"]/*[local-name()="fileName"]');
+                if ($names) {
+                    $file_id = trim(self::xml_attr($names[0], 'ID'));
+                }
+            }
+            if ($file_id === '') {
+                continue;
+            }
+            $strc = $xml_obj->xpath('*[local-name()="fileTxt"]/*[local-name()="fileStrc"]');
+            if (!$strc) {
+                continue;
+            }
+            $groups = array();
+            foreach ($strc[0]->xpath('*[local-name()="recGrp"]') as $rg) {
+                $groups[] = array(
+                    'id' => trim(self::xml_attr($rg, 'ID')),
+                    'recidvar' => $split(self::xml_attr($rg, 'recidvar')),
+                    'keyvar' => $split_all(self::xml_attr($rg, 'keyvar')),
+                    'children' => $split(self::xml_attr($rg, 'recGrp')),
+                );
+            }
+            $out[$file_id] = array(
+                'type' => trim(self::xml_attr($strc[0], 'type')),
+                'record_groups' => $groups,
+            );
+        }
+        $reader->close();
+        return $out;
+    }
+
+    /**
      * Repeating varGrp/concept children. Flattened table cols cannot hold these.
      *
      * @param SimpleXMLElement $xml_obj

@@ -205,6 +205,10 @@ class Editor_variable_model extends ci_model {
             }
         }
 
+        // Before the rows go: links are found by the variables' vids.
+        $this->load->model('Editor_data_relationships_model');
+        $this->Editor_data_relationships_model->remove_for_variable_uids($sid, $uid_list);
+
         $this->db->where('sid',$sid);
         $this->db->where_in('uid',$uid_list);
         $this->db->delete('editor_variables');

@@ -14715,3 +14715,430 @@ label.users-role-option input[type="checkbox"] {
 .pub-result-msg + .pub-result-msg {
     margin-top: 6px;
 }
+
+/* ------------------------------------------------------------------
+   Data file relationships page (vue-data-relationships-component.js)
+   ------------------------------------------------------------------ */
+.data-relationships-component .drel-section-title,
+.drel-dialog .drel-section-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+    color: #5c6378;
+}
+
+.data-relationships-component .drel-muted,
+.drel-dialog .drel-muted {
+    font-size: 12.5px;
+    color: #8a91a6;
+}
+
+.data-relationships-component .drel-small,
+.drel-dialog .drel-small {
+    margin: 2px 0 6px;
+}
+
+/* page header filter: the compact dialog field style (.page-field), as tall as the buttons */
+#app .data-relationships-component .page-field {
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+}
+
+#app .data-relationships-component .drel-filter {
+    flex: none;
+    width: 240px;
+    max-width: 240px;
+}
+
+#app .data-relationships-component .page-field.v-text-field--outlined fieldset {
+    top: 0;
+    border-color: #cfd5e3;
+    border-radius: 8px;
+}
+
+#app .data-relationships-component .page-field.v-text-field--outlined fieldset legend {
+    display: none;
+}
+
+#app .data-relationships-component .page-field.v-text-field--outlined.v-input--is-focused fieldset {
+    border-width: 1px;
+    border-color: #526bc7;
+}
+
+#app .data-relationships-component .page-field > .v-input__control > .v-input__slot {
+    min-height: 32px !important;
+    padding: 0 8px 0 10px;
+}
+
+#app .data-relationships-component .page-field .v-select__selections {
+    min-height: 30px;
+    padding: 0 !important;
+}
+
+#app .data-relationships-component .page-field .v-input__append-inner {
+    align-self: center;
+    margin-top: 0 !important;
+}
+
+#app .data-relationships-component .page-field .v-input__icon .v-icon {
+    font-size: 18px;
+    color: #8a91a6;
+}
+
+.data-relationships-component .drel-table td {
+    vertical-align: top;
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+}
+
+.data-relationships-component .drel-col-id {
+    width: 56px;
+    color: #5c6378;
+}
+
+.data-relationships-component .drel-arrow {
+    width: 24px;
+    color: #8a91a6;
+}
+
+.data-relationships-component .drel-col-actions {
+    width: 84px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.data-relationships-component .drel-pair {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+}
+
+.data-relationships-component .drel-columns-cell {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.data-relationships-component .drel-columns-list {
+    min-width: 0;
+}
+
+.data-relationships-component .drel-hint-icon {
+    margin-top: 1px;
+    cursor: help;
+}
+
+/* tooltip is attached outside the page */
+.drel-hint-line + .drel-hint-line {
+    margin-top: 4px;
+}
+
+.data-relationships-component .drel-notes {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Data file: ID badge + name, the name cut with an ellipsis (long file names). */
+.drel-file {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-width: 0;
+    vertical-align: middle;
+}
+
+.drel-file-id {
+    flex: none;
+    display: inline-block;
+    min-width: 24px;
+    max-width: 64px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--me-primary-soft, #eef1fb);
+    color: var(--me-primary-ink, #2f45a0);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.drel-file-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A name inside a sentence (cardinality, warnings): bold, cut when long. */
+.drel-name-inline {
+    display: inline-block;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+    font-weight: 600;
+}
+
+/* Selects that show a data file: keep the selection on one line. */
+#app .drel-file-select .v-select__selections {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow: hidden;
+}
+
+#app .drel-file-select .v-select__selections input {
+    min-width: 0;
+    width: 0;
+    padding: 0;
+}
+
+.data-relationships-component .drel-col-file {
+    max-width: 240px;
+}
+
+.data-relationships-component .drel-nowrap {
+    white-space: nowrap;
+}
+
+/* ---- add / edit dialog ---- */
+.drel-dialog .drel-id-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: #f1f3f8;
+    color: #5c6378;
+    font-size: 12px;
+    font-weight: 600;
+    vertical-align: 1px;
+}
+
+.drel-dialog .drel-files {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+}
+
+.drel-dialog .drel-files-col {
+    min-width: 0;
+}
+
+.drel-dialog .drel-swap {
+    margin-top: 26px;
+}
+
+.drel-dialog .drel-key-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 12px;
+}
+
+.drel-dialog .drel-key-status-label {
+    color: #8a91a6;
+}
+
+.drel-dialog .drel-key-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    max-width: 160px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: #f1f3f8;
+    color: #3d4560;
+    line-height: 20px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.drel-dialog .drel-key-chip.is-empty {
+    background: #fff3dc;
+    color: #8a5300;
+}
+
+.drel-dialog .drel-cardinality {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+#app .drel-dialog .drel-cardinality-select {
+    flex: none;
+    width: 160px;
+}
+
+.drel-dialog .drel-cardinality-sentence {
+    min-width: 0;
+    font-size: 13px;
+    color: #5c6378;
+}
+
+.drel-dialog .drel-pairs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.drel-dialog .drel-pairs {
+    border: 1px solid #eef0f5;
+    border-radius: 8px;
+    padding: 6px 8px 8px;
+}
+
+.drel-dialog .drel-pairs-cols,
+.drel-dialog .drel-pair-row {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) 20px minmax(0, 1fr) 76px;
+    align-items: center;
+    gap: 8px;
+}
+
+.drel-dialog .drel-pairs-cols {
+    padding: 2px 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5c6378;
+}
+
+.drel-dialog .drel-pairs-col-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.drel-dialog .drel-pair-row {
+    padding: 3px 0;
+}
+
+.drel-dialog .drel-pair-num {
+    font-size: 12px;
+    color: #8a91a6;
+    text-align: right;
+}
+
+.drel-dialog .drel-pair-arrow {
+    color: #8a91a6 !important;
+}
+
+.drel-dialog .drel-pair-actions {
+    display: flex;
+    justify-content: flex-end;
+    opacity: .45;
+    transition: opacity .15s;
+}
+
+.drel-dialog .drel-pair-row:hover .drel-pair-actions,
+.drel-dialog .drel-pair-row:focus-within .drel-pair-actions {
+    opacity: 1;
+}
+
+.drel-dialog .drel-pair-error {
+    margin: 0 84px 4px 28px;
+    font-size: 12px;
+    color: #b3261e;
+}
+
+#app .drel-dialog .drel-field-error.v-text-field--outlined fieldset {
+    border-color: #e0807a;
+}
+
+.drel-dialog .drel-add-pair {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    margin-top: 6px;
+    padding: 6px;
+    border: 1px dashed #cfd5e3;
+    border-radius: 8px;
+    background: transparent;
+    color: #5c6378;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.drel-dialog .drel-add-pair:hover:not(:disabled) {
+    border-color: var(--me-primary-ink, #2f45a0);
+    color: var(--me-primary-ink, #2f45a0);
+}
+
+.drel-dialog .drel-add-pair:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.drel-dialog .drel-add-pair .v-icon {
+    color: inherit;
+}
+
+.drel-dialog .drel-key-note .drel-key-check {
+    margin-top: 6px;
+}
+
+.drel-dialog .drel-key-note .v-label {
+    color: inherit !important;
+}
+
+.drel-dialog .drel-hint-note .v-icon,
+.drel-dialog .page-dialog-note .v-icon {
+    color: inherit;
+}
+
+.drel-dialog .drel-link {
+    font-size: 13px;
+    text-decoration: none;
+}
+
+/* Variable picker: name, then the label greyed, on one line. */
+.drel-var-selection {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.drel-var-selection .drel-var-name {
+    flex: none;
+    font-weight: 500;
+}
+
+.drel-var-selection .drel-var-labl {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #8a91a6;
+    font-size: 12px;
+}
+
+#app .drel-var-picker .v-select__selections {
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+.drel-var-vid {
+    margin-left: 6px;
+    font-size: 11px;
+    color: #8a91a6;
+}

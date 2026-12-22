@@ -356,6 +356,9 @@ class Project_versions
 			$output['data_files'] = $this->copy_project_data_files($source_sid, $target_sid);
 			$output['variables'] = $this->copy_project_variables($source_sid, $target_sid);
 			$output['variable_groups'] = $this->copy_project_variable_groups($source_sid, $target_sid);
+			// Variables and data files keep their vid and file_id, so links copy as is.
+			$this->ci->load->model('Editor_data_relationships_model');
+			$output['data_relationships'] = $this->ci->Editor_data_relationships_model->copy_all($source_sid, $target_sid);
 		}
 		$output['external_resources'] = $this->copy_external_resources($source_sid, $target_sid, $include_data);
 		$output['files'] = $this->copy_project_files($source_sid, $target_sid, $include_data);
@@ -510,6 +513,9 @@ class Project_versions
 
 			$this->ci->db->where('sid', $sid);
 			$this->ci->db->delete('editor_variable_groups');
+
+			$this->ci->load->model('Editor_data_relationships_model');
+			$this->ci->Editor_data_relationships_model->delete_all($sid);
 
 			$this->ci->db->where('sid', $sid);
 			$this->ci->db->delete('editor_resources');

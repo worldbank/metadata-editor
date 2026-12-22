@@ -200,6 +200,7 @@
             variable:'mdi-file-table-outline',
             resource: 'mdi-folder-text',
             'file-manager':'mdi-folder-network',
+            relationships:'mdi-relation-many-to-one',
             chart: 'mdi-chart-box'
           },
         tree: [],
@@ -1061,6 +1062,14 @@
               items:this.DataFilesTreeNodes
             });
 
+            // Links between data files; key matches the route so the node highlights.
+            tree_data.push({
+              title: this.$t('data_relationships'),
+              type:'data-relationships',
+              file: 'relationships',
+              key: 'data-relationships'
+            });
+
             tree_data.push({
               title: this.$t('variable-groups'),
               type:'variable-groups',
@@ -1068,6 +1077,7 @@
               key: 'variable-groups',
               items:this.VariableGroupsTreeNodes
             });
+
           }
 
           if (this.dataset_type=='geospatial'){
@@ -1295,6 +1305,11 @@
 
           if (node.type=='variable-groups'){
             router.push('/variable-groups');
+            return;
+          }
+
+          if (node.type=='data-relationships'){
+            router.push('/data-relationships');
             return;
           }
 

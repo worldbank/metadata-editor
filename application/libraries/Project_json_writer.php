@@ -340,6 +340,14 @@ class Project_json_writer
 			$this->ci->load->library('Variable_groups_tree');
 			$tree = $this->ci->Editor_variable_groups_model->select_all($sid);
 			$output['variable_groups'] = Variable_groups_tree::flatten_for_export($tree, $this->uid_vid_cache);
+
+			// Links between data files (own table). Never from stored project metadata.
+			unset($output['data_relationships']);
+			$this->ci->load->model('Editor_data_relationships_model');
+			$relationships = $this->ci->Editor_data_relationships_model->get_all_resolved($sid);
+			if ($relationships) {
+				$output['data_relationships'] = $relationships;
+			}
 		}
 		
 		if($project['type']=='geospatial'){

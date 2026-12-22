@@ -2207,6 +2207,18 @@ class Editor_model extends CI_Model {
 		$groups=$parser->get_variable_groups();
 		$this->Editor_variable_groups_model->import_from_interchange($sid, is_array($groups) ? $groups : array());
 
+		// File keys (recGrp/@keyvar) and links between files (keyvar into another file, recGrp nesting).
+		$this->load->model('Editor_data_relationships_model');
+		if (method_exists($parser, 'get_file_structures') && $this->Editor_data_relationships_model->table_ready()) {
+			$this->load->library('Data_relationships_ddi');
+			$structures = $parser->get_file_structures();
+			$rel = $this->data_relationships_ddi->import_structures($sid, is_array($structures) ? $structures : array(), $vid_to_uid);
+			$output['data_relationships'] = array('keys' => $rel['keys'], 'links' => $rel['links']);
+			if ($rel['warnings']) {
+				$output['data_relationship_warnings'] = $rel['warnings'];
+			}
+		}
+
 		// VIDs were resolved at insert; export must not rewrite.
 		$this->variable_service->assert_vids_unique($sid);
 	
@@ -2607,6 +2619,10 @@ class Editor_model extends CI_Model {
 		// Delete variable groups
 		$this->db->where('sid', $sid);
 		$this->db->delete("editor_variable_groups");
+
+		// Links between data files
+		$this->load->model('Editor_data_relationships_model');
+		$this->Editor_data_relationships_model->delete_all($sid);
 
 		// Delete admin metadata projects
 		$this->db->where('sid', $sid);

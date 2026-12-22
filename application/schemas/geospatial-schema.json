@@ -445,11 +445,11 @@
 					"type": "string",
 					"_xpath": "gmd:MD_Format/gmd:fileDecompressionTechnique/gco:CharacterString"
 				},
-				"FormatDistributor": {
+				"formatDistributor": {
 					"title": "Distributor",
 					"description": "Responsible party in charge of the format distribution",
 					"type": "object",
-					"_xpath": "gmd:MD_Format/gmd:FormatDistributor/gmd:MD_Distributor/gmd:distributorContact",
+					"_xpath": "gmd:MD_Format/gmd:formatDistributor/gmd:MD_Distributor/gmd:distributorContact",
 					"$ref": "#/definitions/responsibleParty"
 				}
 			}
