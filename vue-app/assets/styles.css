@@ -1056,38 +1056,49 @@ html {
      outline: 2px solid #526cc7;
      outline-offset: 1px;
  }
- .variables-header-issues-link {
+ .variables-header-issue-icons {
      flex: none;
      display: inline-flex;
      align-items: center;
-     gap: 4px;
-     margin: 0 8px 0 auto;
-     padding: 2px 6px;
-     border: none;
+     gap: 8px;
+ }
+ .variables-header-issue {
+     display: inline-flex;
+     align-items: center;
+     gap: 3px;
+     margin: 0;
+     padding: 2px 5px;
+     border: 1px solid transparent;
+     border-radius: 999px;
      background: transparent;
-     color: #b45309;
      font-size: 11px;
      font-weight: 600;
-     line-height: 1.2;
+     line-height: 1;
      white-space: nowrap;
  }
- .variables-header-issues-icon {
-     color: #d97706 !important;
+ .variables-header-issue .v-icon {
      font-size: 18px !important;
+     color: inherit !important;
  }
- .variables-header-issues-link--clickable {
+ .variables-header-issue--danger {
+     color: #b3261e;
+ }
+ .variables-header-issue--warning {
+     color: #b45309;
+ }
+ .variables-header-issue--clickable {
      cursor: pointer;
  }
- .variables-header-issues-link--clickable:hover {
-     color: #92400e;
-     text-decoration: underline;
- }
- .variables-header-issues-link--clickable:focus {
-     color: #92400e;
-     text-decoration: underline;
+ .variables-header-issue--clickable:hover,
+ .variables-header-issue--clickable:focus {
+     background: #f7f8fc;
      outline: none;
  }
- .variables-header-issues-link--clickable:focus-visible {
+ .variables-header-issue--on {
+     border-color: currentColor;
+     background: #f7f8fc;
+ }
+ .variables-header-issue--clickable:focus-visible {
      outline: 2px solid #526cc7;
      outline-offset: 2px;
  }
@@ -1165,7 +1176,8 @@ html {
  .variables-filter-menu {
      background: #fff;
      padding: 6px 0 2px;
-     min-width: 300px;
+     min-width: 320px;
+     max-width: 380px;
      font-size: 12.5px;
  }
  .variables-filter-menu-title {
@@ -1173,23 +1185,50 @@ html {
      font-weight: 600;
      color: #343a40;
  }
- .variables-filter-row {
+ .variables-filter-group {
+     padding: 4px 12px 8px;
+ }
+ .variables-filter-group-title {
+     margin-bottom: 6px;
+     font-size: 11px;
+     font-weight: 600;
+     letter-spacing: .04em;
+     text-transform: uppercase;
+     color: #8a91a8;
+ }
+ .variables-filter-chips {
      display: flex;
-     align-items: center;
-     justify-content: space-between;
-     gap: 12px;
-     padding: 2px 12px;
+     flex-wrap: wrap;
+     gap: 6px;
  }
- .variables-filter-row:hover {
-     background: rgba(0, 0, 0, 0.03);
- }
- .variables-filter-label {
+ .variables-filter-chip {
      display: inline-flex;
      align-items: center;
-     gap: 6px;
-     min-width: 0;
-     white-space: nowrap;
-     color: #343a40;
+     gap: 4px;
+     height: 26px;
+     padding: 0 8px;
+     border: 1px solid #d6dbe1;
+     border-radius: 999px;
+     background: #fff;
+     color: #3d4560;
+     font-size: 12px;
+     line-height: 1;
+     cursor: pointer;
+ }
+ .variables-filter-chip .v-icon {
+     color: inherit !important;
+     font-size: 15px !important;
+ }
+ .variables-filter-chip:hover,
+ .variables-filter-chip:focus {
+     border-color: #526cc7;
+     outline: none;
+ }
+ .variables-filter-chip--on {
+     border-color: #526cc7;
+     background: #eef1fb;
+     color: #3b52a8;
+     font-weight: 600;
  }
  .variables-filter-toggle.v-btn-toggle {
      flex: none;
@@ -2246,6 +2285,20 @@ html {
     color: var(--me-faint);
 }
 
+.variable-list-component .table-variables .var-value-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    white-space: nowrap;
+}
+
+.variable-list-component .table-variables .var-value-count-num {
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--me-muted);
+}
+
 .variable-list-component .table-variables .vdar-icon.text-danger {
     color: var(--me-danger) !important;
 }
@@ -2255,7 +2308,7 @@ html {
     height: 28px;
     padding: 0 6px;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: 0;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -2292,23 +2345,42 @@ html {
     font-style: italic;
 }
 
+.variable-list-component .var-labl-cell .var-labl-edit::placeholder {
+    color: #8a91a8;
+    opacity: 1;
+}
+
+.variable-list-component .variable-missing-label .var-labl-cell .var-labl-edit::placeholder,
+.variable-list-component .table-variables tr.variable-missing-label .var-labl-cell .var-labl-edit::placeholder {
+    color: var(--me-danger);
+    font-style: italic;
+}
+
 .variable-list-component .var-labl-cell .var-labl-edit:placeholder-shown:focus {
     color: var(--me-text);
     font-style: normal;
 }
+
+.variable-list-component .table-variables tr.variable-missing-label .var-name-edit .var-labl-edit,
+.variable-list-component .table-variables tr.variable-missing-label .var-labl-cell .var-labl-edit,
+.variable-list-component .table-variables tr.activeRow.variable-missing-label .var-name-edit .var-labl-edit,
+.variable-list-component .table-variables tr.activeRow.variable-missing-label .var-labl-cell .var-labl-edit {
+    color: var(--me-danger);
+}
+
 
 .variable-list-component .table-variables tr.variable-name-duplicate td,
 .variable-list-component .table-variables tr.variable-name-empty td {
     background: var(--me-warn-soft);
 }
 
-/* selected rows: primary-soft; current row also gets primary inset bars
-   (overrides the global dark .activeRow styles used elsewhere) */
+/* selected rows: a stronger primary tint than --me-primary-soft; current row
+   also gets primary inset bars (overrides the global dark .activeRow styles) */
 .variable-list-component .table-variables tr.activeRow td,
 .variable-list-component .table-variables tr.activeRow:hover td,
 .variable-list-component .table-variables tr.activeRow a,
 .variable-list-component .table-variables tr.activeRow .text-link {
-    background: var(--me-primary-soft);
+    background: #d4def5;
     color: var(--me-text);
 }
 
@@ -2336,6 +2408,15 @@ html {
 .variable-list-component .table-variables tr.activeRow .var-labl-cell .var-labl-edit:placeholder-shown {
     color: var(--me-danger);
     font-style: italic;
+}
+
+.variable-list-component .table-variables tr.variable-missing-label .var-name-edit .var-labl-edit:focus,
+.variable-list-component .table-variables tr.variable-missing-label .var-labl-cell .var-labl-edit:focus,
+.variable-list-component .table-variables tr.activeRow.variable-missing-label .var-name-edit .var-labl-edit:focus,
+.variable-list-component .table-variables tr.activeRow.variable-missing-label .var-labl-cell .var-labl-edit:focus,
+.variable-list-component .table-variables tr.activeRow .var-labl-cell .var-labl-edit:placeholder-shown:focus {
+    color: var(--me-text);
+    font-style: normal;
 }
 
 .variable-list-component .table-variables tr.activeRow .mdi,

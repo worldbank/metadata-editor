@@ -143,12 +143,14 @@ Vue.component('variables', {
                 is_weight: null,
                 is_key: null,
                 stale: null,
+                frequency_issue: null,
                 has_warnings: null,
                 empty_label: null
             },
             filter_menu: false,
             list_load_error: '',
-            duplicateNamesApi: { count: 0, names: {} }
+            duplicateNamesApi: { count: 0, names: {} },
+            issueCounts: { empty_label: 0, stale: 0, frequency_issue: 0 }
         }
     }, 
     created: async function(){
@@ -206,6 +208,7 @@ Vue.component('variables', {
                 this.page_action = 'list';
                 // Filters belong to one file; ensureVariablesLoaded below loads unfiltered.
                 this.list_filters = this.emptyListFilters();
+                this.issueCounts = { empty_label: 0, stale: 0, frequency_issue: 0 };
                 this.ensureVariablesLoaded();
             }
         },
@@ -472,7 +475,36 @@ Vue.component('variables', {
                 })
                 .then(function() {
                     vm.fetchColumnsDiff();
+                    vm.fetchIssueCounts();
                 });
+        },
+        fetchIssueCounts: function() {
+            var vm = this;
+            if (!vm.fid || !vm.ProjectID) {
+                return Promise.resolve();
+            }
+            var token = (vm.issueCountsToken || 0) + 1;
+            vm.issueCountsToken = token;
+            var url = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + encodeURIComponent(vm.fid);
+            return Promise.all([
+                axios.get(url, { params: { empty_label: 1, limit: 1, offset: 0 } }),
+                axios.get(url, { params: { stale: 1, limit: 1, offset: 0 } }),
+                axios.get(url, { params: { frequency_issue: 1, limit: 1, offset: 0 } })
+            ]).then(function(responses) {
+                if (token !== vm.issueCountsToken) {
+                    return;
+                }
+                vm.issueCounts = {
+                    empty_label: responses[0].data && responses[0].data.total ? Number(responses[0].data.total) : 0,
+                    stale: responses[1].data && responses[1].data.total ? Number(responses[1].data.total) : 0,
+                    frequency_issue: responses[2].data && responses[2].data.total ? Number(responses[2].data.total) : 0
+                };
+            }).catch(function() {
+                if (token !== vm.issueCountsToken) {
+                    return;
+                }
+                vm.issueCounts = { empty_label: 0, stale: 0, frequency_issue: 0 };
+            });
         },
         fetchColumnsDiff: function() {
             var vm = this;
@@ -510,17 +542,15 @@ Vue.component('variables', {
         clearVariableSearch: function(){
             this.variable_search='';
         },
-        /** Toggle value shown in the filter menu (null, so no button is lit, when the filter is off). */
-        filterToggleValue: function(key) {
-            var v = this.list_filters[key];
-            return (v === null || v === undefined) ? null : String(v);
-        },
-        /** From the menu's toggle: clicking the lit button again clears, '1'/'0' set a flag, type keeps its name. */
-        onFilterToggle: function(key, value) {
-            var next = null;
-            if (value !== undefined && value !== null && value !== '') {
-                next = (key === 'type') ? value : Number(value);
+        isListFilterOn: function(key, value) {
+            var current = this.list_filters[key];
+            if (current === null || current === undefined) {
+                return false;
             }
+            return String(current) === String(value);
+        },
+        toggleListFilter: function(key, value) {
+            var next = this.isListFilterOn(key, value) ? null : value;
             this.setListFilters(Object.assign({}, this.list_filters, { [key]: next }));
         },
         clearListFilters: function() {
@@ -551,11 +581,15 @@ Vue.component('variables', {
             }
             this.$router.push('/variables-validation/' + this.fid);
         },
-        onVariablesHeaderAlertClick: function() {
-            if (this.variablesHeaderAlertCount <= 0) {
+        onHeaderIssueClick: function(issue) {
+            if (!issue) {
                 return;
             }
-            if (this.validationIssueCount > 0) {
+            if (issue.filterKey) {
+                this.toggleListFilter(issue.filterKey, 1);
+                return;
+            }
+            if (issue.action === 'validation') {
                 this.goToVariablesValidation();
             }
         },
@@ -703,6 +737,7 @@ Vue.component('variables', {
                         vm.patchListRow(variable.uid, { name: newName });
                     }
                     vm.fetchDuplicateNames();
+                    vm.fetchIssueCounts();
                 })
                 .catch(function (error) {
                     var msg = (error.response && error.response.data && error.response.data.message)
@@ -1009,6 +1044,8 @@ Vue.component('variables', {
                             vm.scrollToVariableBottom();
                         }
                         return vm.fetchDuplicateNames();
+                    }).then(function() {
+                        vm.fetchIssueCounts();
                     });
                 });
             };
@@ -1265,6 +1302,7 @@ Vue.component('variables', {
                         return;
                     }
                     EventBus.$emit('onSuccess', vm.$t('variables_saved'));
+                    vm.fetchIssueCounts();
                 })
                 .catch(function (error) {
                     console.log(error);
@@ -1371,6 +1409,7 @@ Vue.component('variables', {
                         vm.patchListRow(data.uid, data);
                     }
                 }
+                vm.fetchIssueCounts();
             })
             .catch(function (error) {
                 console.log(error);
@@ -1491,6 +1530,8 @@ Vue.component('variables', {
                 vm.edit_items = [];
                 vm.loadListPage(vm.listOffset).then(function() {
                     vm.fetchDuplicateNames();
+                    vm.fetchIssueCounts();
+                    vm.fetchColumnsDiff();
                     if (!vm.variables.length) {
                         return;
                     }
@@ -1644,6 +1685,11 @@ Vue.component('variables', {
 
             if (variable_name.trim()==''){
                 classes.push('variable-name-empty');
+            }
+
+            var row = this.listRows[idx];
+            if (this.variableMissingLabel(row)) {
+                classes.push('variable-missing-label');
             }
 
             if (this.isVariableSelected(idx)){
@@ -1806,6 +1852,7 @@ Vue.component('variables', {
             await this.loadListPage(this.listOffset);
             await this.fetchDuplicateNames();
             this.fetchColumnsDiff();
+            this.fetchIssueCounts();
             return this.listRows;
         },
         sleep: function(ms) {
@@ -1942,10 +1989,26 @@ Vue.component('variables', {
         isLargeValueList: function(count) {
             return Number(count) > 200;
         },
+        showCompactValueCount: function(count) {
+            return Number(count) > 1000;
+        },
+        formatCompactValueCount: function(count) {
+            var n = Number(count) || 0;
+            var unit = n >= 1000000 ? 1000000 : 1000;
+            var suffix = n >= 1000000 ? 'M' : 'K';
+            var value = Math.round((n / unit) * 10) / 10;
+            return String(value).replace(/\.0$/, '') + suffix;
+        },
         /**
          * Actionable frequency skips only — not_labelled is the ordinary case and would
          * mark most of the file.
          */
+        variableMissingLabel: function(variable) {
+            if (!variable) {
+                return false;
+            }
+            return variable.labl == null || String(variable.labl).trim() === '';
+        },
         hasFrequencyIssue: function(variable) {
             var reason = variable && variable.frequencies_skipped_reason;
             var labelled = variable && variable.labelled_value_count;
@@ -2061,27 +2124,38 @@ Vue.component('variables', {
             return this.listTotal;
         },
         /**
-         * Filter menu rows: same icons as the grid's last column. Rows are questions with
-         * Yes/No; no button lit means the filter is off.
+         * Filter menu chips grouped by data type, issues, and properties.
+         * A chip is on only when selected; clicking it again clears that filter.
          */
-        listFilterDefs: function() {
-            var yesNo = [
-                { value: '1', text: this.$t('yes') },
-                { value: '0', text: this.$t('no') }
-            ];
+        listFilterGroups: function() {
             return [
-                { key: 'type', icon: 'mdi-alpha-a-box-outline', label: this.$t('data_type'), options: [
-                    { value: 'numeric', text: this.$t('numeric') },
-                    { value: 'character', text: this.$t('character') }
-                ] },
-                { key: 'has_frequencies', icon: 'mdi-chart-bar', label: this.$t('filter_has_frequencies'), options: yesNo },
-                { key: 'has_categories', icon: 'mdi-format-list-numbered', label: this.$t('filter_has_categories'), options: yesNo },
-                { key: 'weighted', icon: 'mdi-scale-balance', label: this.$t('filter_weighted'), options: yesNo },
-                { key: 'is_weight', icon: 'mdi-alpha-w', label: this.$t('filter_is_weight'), options: yesNo },
-                { key: 'is_key', icon: 'mdi-key-outline', label: this.$t('filter_is_key'), options: yesNo },
-                { key: 'stale', icon: 'mdi-sync-alert', iconClass: 'text-danger', label: this.$t('filter_stats_update'), options: yesNo },
-                { key: 'has_warnings', icon: 'mdi-alert-outline', iconClass: 'text-warning', label: this.$t('filter_has_warnings'), title: this.$t('filter_has_warnings_help'), options: yesNo },
-                { key: 'empty_label', icon: 'mdi-label-off-outline', label: this.$t('filter_no_label'), options: yesNo }
+                {
+                    title: this.$t('data_type'),
+                    chips: [
+                        { key: 'type', value: 'numeric', icon: 'mdi-numeric-1-box-outline', label: this.$t('numeric') },
+                        { key: 'type', value: 'character', icon: 'mdi-alpha-a-box-outline', label: this.$t('character') }
+                    ]
+                },
+                {
+                    title: this.$t('issues') || 'Issues',
+                    chips: [
+                        { key: 'empty_label', value: 1, icon: 'mdi-label-off-outline', iconClass: 'text-danger', label: this.$t('filter_missing_label') },
+                        { key: 'has_warnings', value: 1, icon: 'mdi-alert-outline', iconClass: 'text-warning', label: this.$t('filter_warnings'), title: this.$t('filter_has_warnings_help') },
+                        { key: 'stale', value: 1, icon: 'mdi-sync-alert', iconClass: 'text-danger', label: this.$t('filter_stats_need_update') }
+                    ]
+                },
+                {
+                    title: this.$t('filter_properties'),
+                    chips: [
+                        { key: 'is_key', value: 1, icon: 'mdi-key-outline', label: this.$t('filter_key_variable') },
+                        { key: 'is_weight', value: 1, icon: 'mdi-alpha-w', label: this.$t('filter_weight_variable') },
+                        { key: 'weighted', value: 1, icon: 'mdi-scale-balance', label: this.$t('filter_weighted_variable') },
+                        { key: 'has_categories', value: 1, icon: 'mdi-format-list-numbered', label: this.$t('filter_with_categories') },
+                        { key: 'has_categories', value: 0, icon: 'mdi-format-list-numbered', label: this.$t('filter_without_categories') },
+                        { key: 'has_frequencies', value: 1, icon: 'mdi-chart-bar', label: this.$t('filter_with_frequencies') },
+                        { key: 'has_frequencies', value: 0, icon: 'mdi-chart-bar', label: this.$t('filter_without_frequencies') }
+                    ]
+                }
             ];
         },
         activeFilterCount: function() {
@@ -2146,35 +2220,70 @@ Vue.component('variables', {
             }
             return 'Toggle selection';
         },
-        variablesHeaderAlertCount: function() {
-            var n = 0;
+        headerIssueIcons: function() {
+            var icons = [];
+            var missingLabelOn = this.isListFilterOn('empty_label', 1);
+            var staleOn = this.isListFilterOn('stale', 1);
+            var frequencyOn = this.isListFilterOn('frequency_issue', 1);
+            var warningsOn = this.isListFilterOn('has_warnings', 1);
+            if (this.issueCounts.empty_label > 0 || missingLabelOn) {
+                icons.push({
+                    key: 'empty_label',
+                    icon: 'mdi-label-off-outline',
+                    count: this.issueCounts.empty_label,
+                    title: this.$t('filter_missing_label') + ' (' + this.issueCounts.empty_label + ')',
+                    tone: 'danger',
+                    filterKey: 'empty_label',
+                    active: missingLabelOn
+                });
+            }
+            if (this.issueCounts.stale > 0 || staleOn) {
+                icons.push({
+                    key: 'stale',
+                    icon: 'mdi-sync-alert',
+                    count: this.issueCounts.stale,
+                    title: this.$t('filter_stats_need_update') + ' (' + this.issueCounts.stale + ')',
+                    tone: 'danger',
+                    filterKey: 'stale',
+                    active: staleOn
+                });
+            }
+            if (this.issueCounts.frequency_issue > 0 || frequencyOn) {
+                icons.push({
+                    key: 'frequency_issue',
+                    icon: 'mdi-alert-outline',
+                    count: this.issueCounts.frequency_issue,
+                    title: this.$t('frequency_issues') + ' (' + this.issueCounts.frequency_issue + ')',
+                    tone: 'warning',
+                    filterKey: 'frequency_issue',
+                    active: frequencyOn
+                });
+            }
             if (this.duplicateVariableNamesCount > 0) {
-                n += this.duplicateVariableNamesCount;
+                icons.push({
+                    key: 'duplicates',
+                    icon: 'mdi-alert-box-outline',
+                    count: this.duplicateVariableNamesCount,
+                    title: this.$t('duplicate_variables_count', { count: this.duplicateVariableNamesCount }),
+                    tone: 'danger',
+                    filterKey: 'has_warnings',
+                    active: warningsOn
+                });
             }
             if (this.validationIssueCount > 0) {
-                n += this.validationIssueCount;
+                var canFilterNames = Array.isArray(this.invalid_names) && this.invalid_names.length > 0;
+                icons.push({
+                    key: 'validation',
+                    icon: 'mdi-alert-box',
+                    count: this.validationIssueCount,
+                    title: this.validationTooltip,
+                    tone: 'danger',
+                    filterKey: canFilterNames ? 'has_warnings' : null,
+                    action: canFilterNames ? null : 'validation',
+                    active: canFilterNames && warningsOn
+                });
             }
-            return n;
-        },
-        variablesHeaderAlertTitle: function() {
-            if (this.variablesHeaderAlertCount <= 0) {
-                return this.$t('actions') || 'Actions';
-            }
-            var parts = [];
-            if (this.validationTooltip) {
-                parts.push(this.validationTooltip);
-            }
-            if (this.duplicateVariableNamesCount > 0) {
-                parts.push(this.$t('duplicate_variables_count', { count: this.duplicateVariableNamesCount }));
-            }
-            return parts.join('; ');
-        },
-        variablesHeaderIssuesLabel: function() {
-            var n = this.variablesHeaderAlertCount;
-            if (this.$te && this.$te('variables_issues_count')) {
-                return this.$t('variables_issues_count', { count: n });
-            }
-            return n + ' issues';
+            return icons;
         },
         duplicateVariableNamesCount(){
             return this.duplicateNamesApi.count || 0;
@@ -2247,25 +2356,23 @@ Vue.component('variables', {
                                             </template>
                                             <div class="variables-filter-menu">
                                                 <div class="variables-filter-menu-title">{{ $t('filter_variables') }}</div>
-                                                <div v-for="def in listFilterDefs" :key="'vf-' + def.key" class="variables-filter-row">
-                                                    <span class="variables-filter-label" :title="def.title || null">
-                                                        <v-icon small :class="def.iconClass">{{ def.icon }}</v-icon>
-                                                        <span>{{ def.label }}</span>
-                                                    </span>
-                                                    <v-btn-toggle
-                                                        :value="filterToggleValue(def.key)"
-                                                        @change="onFilterToggle(def.key, $event)"
-                                                        dense
-                                                        class="variables-filter-toggle"
-                                                    >
-                                                        <v-btn
-                                                            v-for="opt in def.options"
-                                                            :key="def.key + '-' + opt.value"
-                                                            :value="opt.value"
-                                                            x-small
-                                                            text
-                                                        >{{ opt.text }}</v-btn>
-                                                    </v-btn-toggle>
+                                                <div v-for="group in listFilterGroups" :key="'vg-' + group.title" class="variables-filter-group">
+                                                    <div class="variables-filter-group-title">{{ group.title }}</div>
+                                                    <div class="variables-filter-chips">
+                                                        <button
+                                                            v-for="chip in group.chips"
+                                                            :key="chip.key + '-' + chip.value"
+                                                            type="button"
+                                                            class="variables-filter-chip"
+                                                            :class="{'variables-filter-chip--on': isListFilterOn(chip.key, chip.value)}"
+                                                            :title="chip.title || chip.label"
+                                                            :aria-pressed="isListFilterOn(chip.key, chip.value) ? 'true' : 'false'"
+                                                            @click="toggleListFilter(chip.key, chip.value)"
+                                                        >
+                                                            <v-icon small :class="chip.iconClass">{{ chip.icon }}</v-icon>
+                                                            <span>{{ chip.label }}</span>
+                                                        </button>
+                                                    </div>
                                                 </div>
                                                 <div class="variables-filter-menu-footer">
                                                     <v-btn x-small text :disabled="activeFilterCount === 0" @click="clearListFilters">{{ $t('clear_all') }}</v-btn>
@@ -2273,18 +2380,26 @@ Vue.component('variables', {
                                                 </div>
                                             </div>
                                         </v-menu>
-                                        <button
-                                            v-if="variablesHeaderAlertCount > 0"
-                                            type="button"
-                                            class="variables-header-issues-link"
-                                            :class="{'variables-header-issues-link--clickable': validationIssueCount > 0}"
-                                            :title="variablesHeaderAlertTitle"
-                                            :aria-label="variablesHeaderAlertTitle"
-                                            @click="onVariablesHeaderAlertClick"
+                                        <div
+                                            v-if="headerIssueIcons.length"
+                                            class="variables-header-issue-icons"
+                                            :aria-label="$t('issues') || 'Issues'"
                                         >
-                                            <v-icon small class="variables-header-issues-icon">mdi-alert</v-icon>
-                                            <span>{{ variablesHeaderIssuesLabel }}</span>
-                                        </button>
+                                            <button
+                                                v-for="issue in headerIssueIcons"
+                                                :key="issue.key"
+                                                type="button"
+                                                class="variables-header-issue variables-header-issue--clickable"
+                                                :class="['variables-header-issue--' + issue.tone, {'variables-header-issue--on': issue.active}]"
+                                                :title="issue.title"
+                                                :aria-label="issue.title"
+                                                :aria-pressed="issue.active ? 'true' : 'false'"
+                                                @click="onHeaderIssueClick(issue)"
+                                            >
+                                                <v-icon small>{{ issue.icon }}</v-icon>
+                                                <span>{{ issue.count }}</span>
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -2322,7 +2437,7 @@ Vue.component('variables', {
                                                 <v-divider v-if="(columns_diff_loading || validationIssueCount > 0 || duplicateVariableNamesCount > 0) && (edit_items.length > 0 || variablesListTotal > 0)"></v-divider>
 
                                                 <v-list-item :disabled="edit_items.length < 1" @click="refreshSummaryStats">
-                                                    <v-list-item-icon><v-icon small>mdi-database-sync</v-icon></v-list-item-icon>
+                                                    <v-list-item-icon><v-icon small>mdi-sync-alert</v-icon></v-list-item-icon>
                                                     <v-list-item-title>{{$t('refresh_stats')}}</v-list-item-title>
                                                 </v-list-item>
                                                 <v-list-item :disabled="edit_items.length < 1" @click="changeCaseDialog = true">
@@ -2448,11 +2563,13 @@ Vue.component('variables', {
                                                 </span>                                                
 
                                             </span>
-                                            <span v-if="frequencyCount(variable) > 0" :title="$t('frequencies') + ' (' + frequencyCount(variable) + ')'">
+                                            <span v-if="frequencyCount(variable) > 0" class="var-value-count" :title="$t('frequencies') + ' (' + frequencyCount(variable) + ')'">
                                                 <v-icon aria-hidden="false" class="vdar-icon" :class="{'deep-orange--text': isLargeValueList(frequencyCount(variable))}">mdi-chart-bar</v-icon>
+                                                <span v-if="showCompactValueCount(frequencyCount(variable))" class="var-value-count-num">{{ formatCompactValueCount(frequencyCount(variable)) }}</span>
                                             </span>
-                                            <span v-if="categoryCount(variable) > 0" :title="$t('categories') + ' (' + categoryCount(variable) + ')'">
+                                            <span v-if="categoryCount(variable) > 0" class="var-value-count" :title="$t('categories') + ' (' + categoryCount(variable) + ')'">
                                                 <v-icon aria-hidden="false" class="vdar-icon" :class="{'text-info': isLargeValueList(categoryCount(variable))}">mdi-format-list-numbered</v-icon>
+                                                <span v-if="showCompactValueCount(categoryCount(variable))" class="var-value-count-num">{{ formatCompactValueCount(categoryCount(variable)) }}</span>
                                             </span>
                                             <v-icon :title="$t('weight_variable')" v-if="Number(variable.var_wgt)===1 || Number(variable.is_weight)===1" aria-hidden="false" class="vdar-icon">mdi-alpha-w</v-icon>
                                             <v-icon :title="$t('weighted')" v-if="variable.var_wgt_id != null && variable.var_wgt_id !== '' && Number(variable.var_wgt_id) > 0" aria-hidden="false" class="vdar-icon">mdi-scale-balance</v-icon>
