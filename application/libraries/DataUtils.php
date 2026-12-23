@@ -849,7 +849,8 @@ class DataUtils
         }
 		
 		//get variables: weights/dtypes, plus show_freq from typed columns
-        $this->ci->db->select("name,field_dtype,is_weight,var_wgt_id, interval_type, show_freq");
+        $this->ci->db->select("name,field_dtype,is_weight,var_wgt_id, interval_type, show_freq, "
+            . "JSON_UNQUOTE(JSON_EXTRACT(doc, '$.var_format.category')) AS date_category", false);
         $this->ci->db->where("sid",$sid);
         $this->ci->db->where("fid",$fid);        
         $variables=$this->ci->db->get("editor_variables")->result_array();
@@ -902,8 +903,11 @@ class DataUtils
                 );
             }
 
+            // A date variable is ISO text in the CSV: declared float, every date would turn
+            // into missing. Its letters stay text values, as the other dates do.
+            $is_date = in_array($variable['date_category'], array('date', 'datetime', 'time'), true);
             if ($variable['field_dtype']!=''){
-                if (isset($numeric_with_letters[trim($variable['name'])])){
+                if (isset($numeric_with_letters[trim($variable['name'])]) && !$is_date){
                     $params['dtypes'][$variable['name']]='float';
                 }
                 elseif (isset($dtype_map[$variable['field_dtype']])){

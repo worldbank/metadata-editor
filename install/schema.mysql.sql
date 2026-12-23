@@ -518,6 +518,7 @@ CREATE TABLE `editor_data_files` (
   `source_status` varchar(20) NOT NULL DEFAULT 'unknown' COMMENT 'present|missing|not_applicable|unknown',
   `source_attached_at` int DEFAULT NULL COMMENT 'Unix time when source file was uploaded or attached',
   `source_attached_by` int DEFAULT NULL COMMENT 'User id who uploaded or attached the source file',
+  `import_status` varchar(20) DEFAULT NULL COMMENT 'importing|replacing|NULL: an import still in progress',
   `created` int DEFAULT NULL,
   `changed` int DEFAULT NULL,
   `data_changed` int DEFAULT NULL,

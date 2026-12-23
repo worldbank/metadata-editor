@@ -224,35 +224,21 @@ Vue.component('variable-categories', {
     },
     template: `
         <div class="variable-categories-edit-component" >
-            <div v-if="variable" class="var-section-card">
-                <div class="section-title section-list-header var-pane-header var-section-card-head">
-                    <div class="row no-gutters align-items-center">
-                        <div class="col d-flex align-items-center min-width-0">
-                            <v-icon small class="var-section-card-icon" aria-hidden="true">mdi-format-list-numbered</v-icon>
-                            <strong>{{GetFieldTitle('variable.var_catgry',$t("categories"))}}</strong>
-                            <span v-if="categoriesCount>0" class="ml-1"><span class="badge badge-light">{{categoriesCount}}</span></span>
-                        </div>
-                        <div class="col-auto var-pane-header-actions">
-                            <span v-if="fillAvailable" :title="$t('add_categories')" @click="refreshCategories"><v-icon aria-hidden="false" class="var-icon" :class="{'text-secondary': create_from_freq_status==='saving'}">mdi-update</v-icon></span>
-                            <span :title="$t('clear_all')" @click="clearCategories"><v-icon aria-hidden="false" class="var-icon var-icon-danger">mdi-table-remove</v-icon></span>
-                        </div>
-                    </div>
-                </div>
-                <div class="var-section-card-body">
-                    <paged-categories-grid
-                        ref="catGrid"
-                        :sid="ProjectID"
-                        :uid="variable.uid"
-                        @total="onGridTotal"
-                        @saved="onGridSaved"
-                    />
-                </div>
-            </div>
-            <variable-missing-values
-                v-if="variable"
-                :value="variable"
-                @documentation-changed="$emit('documentation-changed')"
-            />
+            <var-panel-section v-if="variable" id="value_labels"
+                :title="GetFieldTitle('variable.var_catgry',$t('categories'))"
+                :summary="categoriesCount > 0 ? String(categoriesCount) : $t('var_none')">
+                <template v-slot:actions>
+                    <button type="button" v-if="fillAvailable" class="var-panel-action" :title="$t('add_categories')" :aria-label="$t('add_categories')" @click="refreshCategories"><v-icon small :class="{'text-secondary': create_from_freq_status==='saving'}">mdi-update</v-icon></button>
+                    <button type="button" class="var-panel-action var-panel-action-danger" :title="$t('clear_all')" :aria-label="$t('clear_all')" @click="clearCategories"><v-icon small>mdi-table-remove</v-icon></button>
+                </template>
+                <paged-categories-grid
+                    ref="catGrid"
+                    :sid="ProjectID"
+                    :uid="variable.uid"
+                    @total="onGridTotal"
+                    @saved="onGridSaved"
+                />
+            </var-panel-section>
             <v-dialog v-model="fillDialog" max-width="520" scrollable>
                 <v-card>
                     <v-card-title>{{$t('add_categories')}}</v-card-title>

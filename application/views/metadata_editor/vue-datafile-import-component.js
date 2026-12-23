@@ -421,16 +421,16 @@ Vue.component('datafile-import', {
                 return result.data;
             }
         },
-        /** Notes for the import report when FastAPI converted a CSV (delimiter/encoding) or found lost characters. */
+        /** Notes for the import report: a CSV FastAPI converted (delimiter/encoding) or with lost characters, and variables renamed because their names clash. */
         csvNormalizationNotes: function(statsResult, prefix)
         {
             let notes = [];
-            let info = statsResult && statsResult.csv_normalization;
-            if (!info) {
+            if (!statsResult) {
                 return notes;
             }
+            let info = statsResult.csv_normalization;
             let label = prefix ? prefix + ': ' : '';
-            if (info.converted) {
+            if (info && info.converted) {
                 notes.push({
                     type: 'info',
                     text: label + this.$t('csv_import_converted', {

@@ -842,56 +842,6 @@ html {
  .variable-right-column .section-list-container .section-list-body .section-rows {
      overflow-y: visible;
  }
- /* sections stack inside the pane — no floating rounded cards */
- .variable-right-column .var-section-card {
-     background: var(--me-surface, #ffffff);
-     border: 0;
-     border-radius: 0;
-     margin: 0;
-     overflow: visible;
-     box-shadow: none;
- }
- .variable-right-column .var-section-card + .var-section-card,
- .variable-right-column .variable-categories-edit-component + .var-section-card,
- .variable-right-column .variable-categories-edit-component + .variable-info-edit-component {
-     border-top: 1px solid var(--me-border, #e2e6f0);
- }
- /* missing values sits apart from categories above and information below */
- .variable-right-column .variable-missing-values {
-     margin-top: 12px;
-     margin-bottom: 12px;
-     border-top: 1px solid var(--me-border, #e2e6f0);
-     border-bottom: 1px solid var(--me-border, #e2e6f0);
- }
- .variable-right-column .var-section-card-head.var-pane-header {
-     position: sticky;
-     top: 0;
-     z-index: 3;
-     min-height: 32px;
-     padding: 4px 8px !important;
-     background: var(--me-surface, #ffffff);
-     border-bottom: 1px solid var(--me-border, #e2e6f0);
-     font-size: 12px;
-     font-weight: 600;
-     color: var(--me-text, #1b2033);
-     gap: 6px;
- }
- .variable-right-column .var-section-card-icon {
-     margin-right: 4px;
-     color: var(--me-muted, #5b6278) !important;
- }
- .variable-right-column .var-section-card-head .badge-light {
-     background: var(--me-surface-3, #e9ecf6);
-     color: var(--me-muted, #5b6278);
-     font-size: 11px;
-     font-weight: 600;
-     border-radius: 10px;
-     padding: 1px 6px;
- }
- .variable-right-column .var-section-card-body {
-     padding: 8px 10px 12px;
-     font-size: 13px;
- }
  .variable-right-column .missing-codes-table td,
  .variable-right-column .missing-values-table td {
      padding: 2px 4px;
@@ -1771,11 +1721,6 @@ html {
     margin-bottom: 10px;
 }
 
-.variable-right-column .var-section-card-body > .text-secondary {
-    color: var(--me-faint) !important;
-    font-size: 12px !important;
-}
-
 /* variable information panel: form fields */
 .variable-list-component .variable-info-edit-component .form-field {
     margin-bottom: 12px;
@@ -1813,6 +1758,199 @@ html {
     font-size: 13px !important;
     font-weight: 500;
     color: var(--me-text);
+}
+
+.variable-right-column .var-info-toggle {
+    color: var(--me-muted, #5b6278);
+    text-decoration: none;
+}
+.variable-right-column .var-info-toggle:hover {
+    color: var(--me-primary, #3f51b5);
+}
+.variable-right-column .var-info-export-list {
+    margin-top: 4px;
+    padding-left: 14px;
+}
+.variable-right-column .var-info-export-app {
+    display: inline-block;
+    min-width: 42px;
+    color: var(--me-muted, #5b6278);
+}
+
+/* variable panel (right column): collapsible sections */
+.variable-panel .var-panel-section {
+    border-bottom: 1px solid var(--me-border, #e2e6f0);
+    background: var(--me-surface, #ffffff);
+}
+.variable-panel .var-panel-section-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 10px 6px 6px;
+    background: var(--me-surface, #ffffff);
+    cursor: pointer;
+    user-select: none;
+}
+.variable-panel .var-panel-section-head:hover {
+    background: var(--me-surface-2, #f2f4fa);
+}
+.variable-panel .var-panel-section-head:focus-visible {
+    outline: 2px solid var(--me-primary, #3f51b5);
+    outline-offset: -2px;
+}
+.variable-panel .var-panel-section.is-open > .var-panel-section-head {
+    border-bottom: 1px solid var(--me-border, #e2e6f0);
+}
+.variable-panel .var-panel-chevron {
+    color: var(--me-muted, #5b6278) !important;
+}
+.variable-panel .var-panel-section-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--me-text, #1b2033);
+    white-space: nowrap;
+}
+.variable-panel .var-panel-section-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: right;
+    font-size: 12px;
+    color: var(--me-muted, #5b6278);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.variable-panel .var-panel-section-actions {
+    display: inline-flex;
+    gap: 2px;
+    margin-left: 4px;
+}
+.variable-panel .var-panel-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+}
+.variable-panel .var-panel-action:hover {
+    background: var(--me-surface-3, #e9ecf6);
+}
+.variable-panel .var-panel-action-danger:hover .v-icon {
+    color: var(--me-danger, #c62828) !important;
+}
+.variable-panel .var-panel-section-body {
+    padding: 8px 12px 12px;
+    font-size: 13px;
+}
+
+/* property rows: label on the left, control on the right */
+.variable-panel .var-prop-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+}
+.variable-panel .var-prop-row + .var-prop-row {
+    margin-top: 2px;
+}
+.variable-list-component .variable-panel .var-prop-label {
+    flex: 0 0 42%;
+    max-width: 42%;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--me-muted, #5b6278);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.variable-panel .var-prop-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+}
+.variable-panel .var-prop-text {
+    justify-content: flex-end;
+    text-align: right;
+    font-size: 13px;
+    color: var(--me-text, #1b2033);
+}
+.variable-panel .var-prop-muted {
+    font-size: 12px;
+    color: var(--me-muted, #5b6278);
+}
+.variable-panel .var-prop-switch {
+    margin-left: auto;
+}
+.variable-list-component .variable-panel .var-prop-select,
+.variable-list-component .variable-panel .var-prop-number {
+    height: 28px !important;
+    padding: 0 8px !important;
+    border: 1px solid var(--me-border-strong, #cfd5e3);
+    border-radius: 6px;
+    font-size: 13px !important;
+    color: var(--me-text, #1b2033);
+    background-color: var(--me-surface, #ffffff);
+    box-shadow: none;
+}
+.variable-list-component .variable-panel .var-prop-select {
+    width: 100%;
+}
+.variable-list-component .variable-panel .var-prop-number {
+    width: 72px;
+    text-align: right;
+}
+.variable-list-component .variable-panel .var-prop-select:focus,
+.variable-list-component .variable-panel .var-prop-number:focus {
+    border-color: var(--me-primary, #3f51b5);
+    box-shadow: 0 0 0 3px var(--me-primary-soft, rgba(63, 81, 181, .15));
+}
+
+/* date section: one status block under the format */
+.variable-panel .var-date-status {
+    margin: 6px 0 2px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+.variable-panel .var-date-status > div + div {
+    margin-top: 2px;
+}
+.variable-panel .var-date-details {
+    margin-top: 4px;
+    font-size: 12px;
+}
+.variable-panel .var-missing-help {
+    margin-top: 6px;
+}
+
+/* switches: Vuetify makes .v-input grow (flex 1 1 auto), which kept them on the left */
+.variable-panel .var-prop-value > .v-input.var-prop-switch {
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+/* value labels grid: one scrollbar (the panel's); column headers stick under the
+   section header instead of scrolling inside a box of their own */
+.variable-right-column .paged-categories-grid .categories-grid-scroll {
+    max-height: none;
+    overflow: visible;
+}
+/* clip, not hidden: hidden makes the shell the sticky container and the headers stop sticking */
+.variable-right-column .paged-categories-grid .categories-grid-shell {
+    overflow: clip;
+}
+.variable-right-column .paged-categories-grid .categories-grid-scroll > .table thead th {
+    top: 36px;
 }
 
 /* statistics tab */

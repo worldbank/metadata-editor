@@ -64,6 +64,8 @@ Vue.component('project-package', {
             is_processing:false,
             project_export_status:'',
             project_export_error:'',
+            project_export_warnings:[],
+            project_export_ready:false,
             collections:[]
         }
     },
@@ -77,6 +79,8 @@ Vue.component('project-package', {
         async exportProjectMetadata()
         {
             this.project_export_error = '';
+            this.project_export_warnings = [];
+            this.project_export_ready = false;
             this.project_export_status = this.$t('processing_please_wait');
 
             const url = CI.base_url + '/api/packager/generate/' + this.ProjectID;
@@ -91,13 +95,29 @@ Vue.component('project-package', {
                     throw new Error(message);
                 }
 
-                const downloadUrl = CI.base_url + '/api/packager/download_zip/' + this.ProjectID;
-                window.open(downloadUrl, '_blank');
+                this.project_export_warnings = Array.isArray(response.data.warnings) ? response.data.warnings : [];
+                this.project_export_ready = true;
+                this.startDownload();
             } catch (error) {
                 this.project_export_error = this.packageExportErrorMessage(error);
             } finally {
                 this.project_export_status = '';
             }
+        },
+        /**
+         * Download in this page: a new tab opened after the long build is often stopped by
+         * popup blockers without a message. The server sends the zip as an attachment, so
+         * the page stays; the "Download" link stays as a fallback.
+         */
+        startDownload: function()
+        {
+            const link = document.createElement('a');
+            link.href = this.DownloadUrl;
+            link.setAttribute('download', '');
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
         },
         packageExportErrorMessage: function(error)
         {
@@ -137,6 +157,9 @@ Vue.component('project-package', {
         },
         ProjectType(){
             return this.$store.state.project_type;
+        },
+        DownloadUrl(){
+            return CI.base_url + '/api/packager/download_zip/' + this.ProjectID;
         }
     },  
     template: `
@@ -170,6 +193,19 @@ Vue.component('project-package', {
 
                     <v-alert v-if="project_export_error" type="error" dense text class="mt-4 mb-0">
                         {{project_export_error}}
+                    </v-alert>
+
+                    <v-alert v-if="project_export_ready" :type="project_export_warnings.length ? 'warning' : 'success'" dense text class="mt-4 mb-0 project-package-ready">
+                        <div>
+                            {{$t("package_ready")}}
+                            <a :href="DownloadUrl" download class="ml-1">{{$t("package_download_again")}}</a>
+                        </div>
+                        <div v-if="project_export_warnings.length" class="mt-2">
+                            <div>{{$t("package_warnings")}}</div>
+                            <ul class="mb-0 mt-1 project-package-warnings">
+                                <li v-for="(w, i) in project_export_warnings" :key="'pw-' + i">{{w}}</li>
+                            </ul>
+                        </div>
                     </v-alert>
                 </div>
             </v-card>

@@ -426,28 +426,27 @@ class Data extends MY_REST_Controller
 			$job_status = isset($upstream['status']) ? $upstream['status'] : '';
 
 			if ($api_http_status !== REST_Controller::HTTP_OK) {
-				$msg = $this->_fastapi_job_error_message($upstream);
-				$this->set_response(array(
+				$out = $this->_failed_import_response($sid, $file_id, array(
 					'status' => 'failed',
 					'job_status' => 'failed',
-					'message' => $msg,
+					'message' => $this->_fastapi_job_error_message($upstream),
 					'variables_imported' => 0,
-				), $api_http_status >= 400 ? $api_http_status : REST_Controller::HTTP_BAD_GATEWAY);
+				));
+				$this->set_response($out, $api_http_status >= 400 ? $api_http_status : REST_Controller::HTTP_BAD_GATEWAY);
 				return;
 			}
 
 			if ($job_status === 'failed' || $job_status === 'error') {
-				$msg = $this->_fastapi_job_error_message($upstream);
 				$out = array(
 					'status' => 'failed',
 					'job_status' => $job_status,
-					'message' => $msg,
+					'message' => $this->_fastapi_job_error_message($upstream),
 					'variables_imported' => 0,
 				);
 				if (isset($upstream['detail'])) {
 					$out['detail'] = $upstream['detail'];
 				}
-				$this->set_response($out, REST_Controller::HTTP_BAD_REQUEST);
+				$this->set_response($this->_failed_import_response($sid, $file_id, $out), REST_Controller::HTTP_BAD_REQUEST);
 				return;
 			}
 
@@ -465,7 +464,22 @@ class Data extends MY_REST_Controller
 				? $upstream['data']['csv_normalization']
 				: null;
 
-			$variables_imported = $this->_import_summary_stats_dictionary($sid, $file_id, $job_id, $upstream);
+			try {
+				$variables_imported = $this->_import_summary_stats_dictionary($sid, $file_id, $job_id, $upstream);
+			} catch (Exception $e) {
+				$this->set_response($this->_failed_import_response($sid, $file_id, array(
+					'status' => 'failed',
+					'job_status' => 'failed',
+					'message' => $e->getMessage(),
+					'variables_imported' => 0,
+				)), $this->project_write_error_code($e));
+				return;
+			}
+
+			// The variables are in: the import is complete (an overwrite's old files are
+			// dropped; they no longer match the variables). Writing the CSV, when it follows,
+			// is an ordinary step that can be run again.
+			$this->Editor_datafile_model->finish_import($sid, $file_id);
 
 			// Summary stats is the last import step when data is not stored (no CSV export runs),
 			// so purge physical data here for store_data=0 (metadata-only)
@@ -477,11 +491,24 @@ class Data extends MY_REST_Controller
 				'variables_imported' => $variables_imported,
 				'job_status' => 'done',
 			);
+			$warnings = array();
 			if ($csv_normalization) {
 				$output['csv_normalization'] = $csv_normalization;
-				$output['warnings'] = isset($csv_normalization['warnings']) && is_array($csv_normalization['warnings'])
+				$warnings = isset($csv_normalization['warnings']) && is_array($csv_normalization['warnings'])
 					? $csv_normalization['warnings']
 					: array();
+			}
+			// Variables renamed because their names clash ignoring case or accents
+			$this->load->library('Variable_name_resolver');
+			$renames = $this->Editor_variable_model->last_import_renames;
+			foreach ($renames as $rename) {
+				$warnings[] = Variable_name_resolver::message($rename);
+			}
+			if ($csv_normalization || $renames) {
+				$output['warnings'] = $warnings;
+			}
+			if ($renames) {
+				$output['renamed_variables'] = $renames;
 			}
 			$this->set_response($output, REST_Controller::HTTP_OK);
 		}
@@ -760,6 +787,11 @@ class Data extends MY_REST_Controller
 				return;
 			}
 
+			if ($job_status === 'done' || $job_status === 'completed') {
+				// Drops the old files kept for an overwrite; the CSV has the file's column
+				// names, so variables renamed on import are followed here too.
+				$this->Editor_datafile_model->finish_import($sid, $file_id);
+			}
 			$csv_file_path=$this->Editor_datafile_model->check_csv_exists($sid, $file_id);
 			if ($job_status === 'done' || $job_status === 'completed') {
 				$this->Editor_model->storage_changed($sid);
@@ -969,10 +1001,16 @@ class Data extends MY_REST_Controller
 				$this->set_response($out, REST_Controller::HTTP_BAD_REQUEST);
 				return;
 			}
-			$this->set_response([
+			$out = [
 				'status' => 'success',
 				'job_status' => $job_status
-			], REST_Controller::HTTP_OK);
+			];
+			// What the export changed or left out (text cut for Stata, dates that lost
+			// detail, missing codes the format cannot hold), shown with the download.
+			if (isset($upstream['data']['warnings']) && is_array($upstream['data']['warnings'])) {
+				$out['warnings'] = array_values(array_filter($upstream['data']['warnings'], 'is_string'));
+			}
+			$this->set_response($out, REST_Controller::HTTP_OK);
 			return;
 		}
 
@@ -1189,6 +1227,94 @@ class Data extends MY_REST_Controller
 		}	
 	}
 
+	/**
+	 * Whether a variable's stored values are ISO 8601 dates that export can write as dates
+	 * (for text variables marked as dates, e.g. a CSV date column).
+	 *
+	 * GET api/data/date_values_check/{sid}/{file_id}?variable=NAME&category=date|datetime|time
+	 *
+	 * Reads the first rows of the data file's CSV (up to 5000).
+	 * Returns checked (non-empty values read), unreadable (count), examples (up to 5 values
+	 * that are not ISO dates), first_value (the first ISO value, for the editor's example)
+	 * and detail: what the readable values record (day: dates; second: dates with a time;
+	 * time: times only), so the editor can warn when a date pattern drops detail.
+	 */
+	public function date_values_check_get($sid = null, $file_id = null)
+	{
+		try {
+			$sid = $this->get_sid($sid);
+			if (!$this->Editor_model->check_id_exists($sid)) {
+				throw new Exception("Project not found");
+			}
+			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user());
+
+			$variable = (string) $this->input->get('variable');
+			$this->load->library('Date_formats');
+			$category = Date_formats::normalize_category($this->input->get('category'));
+			if ($variable === '' || $category === null) {
+				throw new Exception('variable and category (date, datetime or time) are required');
+			}
+
+			$csv_path = $this->Editor_datafile_model->get_file_csv_path($sid, $file_id);
+			$out = array('status' => 'success', 'csv_exists' => false, 'column_found' => false,
+				'checked' => 0, 'unreadable' => 0, 'examples' => array(), 'first_value' => null, 'detail' => null);
+			$has_date = false;
+			$has_time = false;
+			if (!$csv_path || !file_exists($csv_path)) {
+				$this->set_response($out, REST_Controller::HTTP_OK);
+				return;
+			}
+			$out['csv_exists'] = true;
+
+			$csv = Reader::createFromPath($csv_path, 'r');
+			$csv->setHeaderOffset(0);
+			if (!in_array($variable, $csv->getHeader(), true)) {
+				$this->set_response($out, REST_Controller::HTTP_OK);
+				return;
+			}
+			$out['column_found'] = true;
+			$records = Statement::create()->limit(5000)->process($csv);
+			foreach ($records as $record) {
+				$value = isset($record[$variable]) ? trim((string) $record[$variable]) : '';
+				// Empty values and Stata extended missings (.a-.z stored as letters) are not dates.
+				if ($value === '' || preg_match('/^[a-z]$/', $value)) {
+					continue;
+				}
+				$out['checked']++;
+				// Readable the way export reads it for this category (a time pattern also
+				// reads full date-times and keeps their time of day).
+				if (!Date_formats::iso_readable($value, $category)) {
+					$out['unreadable']++;
+					if (count($out['examples']) < 5 && !in_array($value, $out['examples'], true)) {
+						$out['examples'][] = $value;
+					}
+					continue;
+				}
+				if ($out['first_value'] === null) {
+					$out['first_value'] = $value;
+				}
+				if (preg_match('/^\d{4}-/', $value)) {
+					$has_date = true;
+					// 2020-01-15 00:00:00 is a date written with a time: still only a date.
+					if (preg_match('/[ T](\d{2}):(\d{2})(:(\d{2}(\.\d+)?))?$/', $value, $t)
+						&& ($t[1] !== '00' || $t[2] !== '00' || (isset($t[4]) && (float) $t[4] != 0))) {
+						$has_time = true;
+					}
+				} else {
+					$has_time = true;
+				}
+			}
+			if ($out['checked'] > $out['unreadable']) {
+				$out['detail'] = $has_date ? ($has_time ? 'second' : 'day') : 'time';
+			}
+
+			$this->set_response($out, REST_Controller::HTTP_OK);
+		}
+		catch (Exception $e) {
+			$this->set_response(array('status' => 'failed', 'message' => $e->getMessage()), REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
 	private function getCsvLinesCount($file_path)
 	{
 		$file = new \SplFileObject($file_path, 'r');
@@ -1312,6 +1438,30 @@ class Data extends MY_REST_Controller
 	/**
 	 * Remove physical data (source + CSV) for a datafile marked store_data=0.
 	 */
+	/**
+	 * An import step failed: remove the data file the upload created, or put back the one it
+	 * was overwriting, and say which in the response.
+	 */
+	private function _failed_import_response($sid, $file_id, array $out)
+	{
+		try {
+			$outcome = $this->Editor_datafile_model->fail_import($sid, $file_id);
+		} catch (Exception $e) {
+			log_message('error', 'fail_import ' . $sid . '/' . $file_id . ': ' . $e->getMessage());
+			$outcome = null;
+		}
+		$note = Editor_datafile_model::fail_import_message($outcome);
+		if ($note !== '') {
+			$out['message'] = trim((isset($out['message']) ? rtrim($out['message'], ". \n") . '. ' : '') . $note);
+		}
+		if ($outcome === 'removed') {
+			$out['datafile_removed'] = true;
+		} elseif ($outcome === 'kept') {
+			$out['datafile_kept'] = true;
+		}
+		return $out;
+	}
+
 	private function _cleanup_if_not_stored($sid, $file_id)
 	{
 		$datafile = $this->Editor_datafile_model->data_file_by_id($sid, $file_id);
@@ -1353,6 +1503,10 @@ class Data extends MY_REST_Controller
 		} finally {
 			$this->_summary_stats_import_cache_delete($job_id);
 		}
+
+		// A CSV upload is its own working CSV: rename its columns now. For other formats the
+		// CSV is written next and renamed when that job finishes.
+		$this->Editor_datafile_model->apply_variable_renames($sid, $file_id);
 
 		return $imported;
 	}

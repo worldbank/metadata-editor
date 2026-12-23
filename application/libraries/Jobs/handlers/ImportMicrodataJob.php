@@ -1,6 +1,7 @@
 <?php
 
 require_once APPPATH . 'libraries/Jobs/JobHandlerInterface.php';
+require_once APPPATH . 'libraries/Jobs/JobFailedPermanently.php';
 
 /**
  * Microdata Import Job Handler
@@ -233,6 +234,16 @@ class ImportMicrodataJob implements JobHandlerInterface
 
         // Refresh DB connection after long idle poll (avoids "MySQL server has gone away")
         $this->ci->db_keepalive->ping();
+
+        // FastAPI reports "done" even when a step failed: the file could not be read
+        // (no dictionary) or, for stored data, could not be written as CSV. Running again
+        // will not help; the data file is removed (new upload) or restored (overwrite).
+        $step_error = $this->failed_step_message($fastapi_result, $datafile);
+        if ($step_error !== null) {
+            $outcome = $this->ci->Editor_datafile_model->fail_import($project_id, $file_id);
+            $note = Editor_datafile_model::fail_import_message($outcome);
+            throw new JobFailedPermanently(trim($step_error . ($note !== '' ? ' ' . $note : '')));
+        }
         
         // Step 3: Process FastAPI results - import variables and update case_count
         $variable_import_result = array();
@@ -254,6 +265,17 @@ class ImportMicrodataJob implements JobHandlerInterface
             );
         }
         
+        // Variables renamed because their names clash ignoring case or accents: report
+        // them and rename the CSV columns to match.
+        $rename_warnings = array();
+        $this->ci->load->library('Variable_name_resolver');
+        foreach ($this->ci->Editor_variable_model->last_import_renames as $rename) {
+            $rename_warnings[] = Variable_name_resolver::message($rename);
+        }
+        // Import complete: drops the old files kept for an overwrite and renames CSV
+        // columns for renamed variables.
+        $this->ci->Editor_datafile_model->finish_import($project_id, $file_id);
+
         // Step 4: Confirm working CSV exists; keep source file (do not delete or repoint file_physical_name)
         $csv_file_path = $this->ci->Editor_datafile_model->check_csv_exists($project_id, $file_id);
         $csv_basename = $csv_file_path ? basename($csv_file_path) : null;
@@ -314,7 +336,43 @@ class ImportMicrodataJob implements JobHandlerInterface
                 ? $fastapi_result['data']['csv_generation']['csv_normalization']
                 : null,
             'fastapi_status' => $fastapi_status,
+            'warnings' => $rename_warnings,
             'message' => 'Microdata import completed successfully'
         );
+    }
+
+    /**
+     * Message for a FastAPI step that failed and makes the import useless, or null.
+     */
+    private function failed_step_message($fastapi_result, $datafile)
+    {
+        $data = isset($fastapi_result['data']) && is_array($fastapi_result['data']) ? $fastapi_result['data'] : array();
+        $dict = isset($data['data_dictionary']) && is_array($data['data_dictionary']) ? $data['data_dictionary'] : null;
+        $csv = isset($data['csv_generation']) && is_array($data['csv_generation']) ? $data['csv_generation'] : null;
+
+        $error = function ($step, $fallback) {
+            $msg = isset($step['error']) && is_string($step['error']) && $step['error'] !== '' ? $step['error'] : $fallback;
+            return rtrim(trim(strtok($msg, "\n")), '.') . '.';
+        };
+        if ($dict === null || (isset($dict['status']) && $dict['status'] === 'error')) {
+            return $error($dict, 'The data file could not be read');
+        }
+        $stored = !isset($datafile['store_data']) || (int) $datafile['store_data'] === 1;
+        if ($stored && $csv !== null && isset($csv['status']) && $csv['status'] === 'error') {
+            return $error($csv, 'The data could not be saved as CSV');
+        }
+        return null;
+    }
+
+    /**
+     * Called by the worker when the job has failed for good: remove the data file the
+     * upload created, or put back the one it was overwriting.
+     */
+    public function onFailed($job, $payload, $e)
+    {
+        if (empty($payload['project_id']) || empty($payload['file_id'])) {
+            return;
+        }
+        $this->ci->Editor_datafile_model->fail_import($payload['project_id'], $payload['file_id']);
     }
 }

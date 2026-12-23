@@ -440,6 +440,9 @@ class Editor_variable_model extends ci_model {
     function bulk_upsert_dictionary($sid,$fileid,$variables)
     {
         $ctx = $this->begin_dictionary_import($sid, $fileid);
+        $this->reserve_import_names($ctx, array_map(function ($v) {
+            return isset($v['name']) ? trim((string) $v['name']) : '';
+        }, $variables));
         return $this->upsert_dictionary_chunk($sid, $fileid, $variables, $ctx);
     }
 
@@ -455,13 +458,113 @@ class Editor_variable_model extends ci_model {
             throw new Exception("Invalid `file_id`: valid values are: " . implode(", ", $valid_data_files));
         }
 
+        $existing_by_name = $this->variables_for_file_indexed($sid, $fileid);
+        $this->load->library('Variable_name_resolver');
+        $this->name_key_cache = array();
+        $existing_names = array_map('strval', array_keys($existing_by_name));
+        $this->name_keys($existing_names);
+        $this->last_import_renames = array();
+
         return array(
-            'existing_by_name' => $this->variables_for_file_indexed($sid, $fileid),
+            'existing_by_name' => $existing_by_name,
             'max_variable_id' => $this->get_max_vid($sid),
             'imported_vids' => array(),
             'used_vids' => null,
             'tables_store' => $this->Editor_model->is_microdata_sid($sid),
+            'names_state' => Variable_name_resolver::init_state($existing_names, array($this, 'name_key')),
+            'renames' => array(),
         );
+    }
+
+    /**
+     * Reserve every name the file uses before the first chunk (Variable_name_resolver::reserve).
+     */
+    private function reserve_import_names(array &$ctx, array $names)
+    {
+        $names = array_values(array_filter($names, function ($n) { return $n !== ''; }));
+        $this->name_keys($names);
+        Variable_name_resolver::reserve($names, array($this, 'name_key'), $ctx['names_state']);
+    }
+
+    /** Renames made by the last dictionary import (Variable_name_resolver::resolve). */
+    public $last_import_renames = array();
+
+    /** name => comparison key, for the import in progress. */
+    private $name_key_cache = array();
+
+    /** Character set and collation of editor_variables.name. */
+    private $name_collation = null;
+
+    /**
+     * Comparison key for a variable name: equal keys mean MySQL treats the names as the same
+     * (editor_variables.name ignores case and accents on purpose).
+     */
+    public function name_key($name)
+    {
+        $name = (string) $name;
+        if (!array_key_exists($name, $this->name_key_cache)) {
+            $this->name_keys(array($name));
+        }
+        return $this->name_key_cache[$name];
+    }
+
+    /**
+     * Comparison keys for many names, from the database collation (WEIGHT_STRING), so the
+     * rename rule matches what the unique name check treats as equal.
+     *
+     * @param string[] $names
+     * @return array name => key
+     */
+    public function name_keys(array $names)
+    {
+        $todo = array();
+        foreach ($names as $name) {
+            $name = (string) $name;
+            if (!array_key_exists($name, $this->name_key_cache)) {
+                $todo[$name] = true;
+            }
+        }
+        $todo = array_keys($todo);
+        if ($todo) {
+            if ($this->name_collation === null) {
+                $row = $this->db->query(
+                    "SELECT CHARACTER_SET_NAME AS cs, COLLATION_NAME AS co FROM information_schema.COLUMNS"
+                    . " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'name'",
+                    array($this->db->dbprefix('editor_variables'))
+                )->row_array();
+                $cs = !empty($row['cs']) ? $row['cs'] : 'utf8mb4';
+                $co = !empty($row['co']) ? $row['co'] : 'utf8mb4_0900_ai_ci';
+                if (!preg_match('/^\w+$/', $cs) || !preg_match('/^\w+$/', $co)) {
+                    throw new Exception('Unexpected collation for variable names');
+                }
+                $this->name_collation = array($cs, $co);
+            }
+            list($cs, $co) = $this->name_collation;
+            foreach (array_chunk($todo, 500) as $chunk) {
+                $parts = array();
+                $binds = array();
+                foreach ($chunk as $i => $name) {
+                    $parts[] = 'SELECT ? AS n, ' . (int) $i . ' AS i';
+                    $binds[] = $name;
+                }
+                $sql = 'SELECT t.i, HEX(WEIGHT_STRING(CONVERT(t.n USING ' . $cs . ') COLLATE ' . $co . ')) AS k'
+                    . ' FROM (' . implode(' UNION ALL ', $parts) . ') t';
+                $rows = $this->db->query($sql, $binds)->result_array();
+                foreach ($rows as $row) {
+                    $this->name_key_cache[$chunk[(int) $row['i']]] = (string) $row['k'];
+                }
+                foreach ($chunk as $name) {
+                    if (!array_key_exists($name, $this->name_key_cache)) {
+                        throw new Exception('Could not compare variable name: ' . $name);
+                    }
+                }
+            }
+        }
+        $out = array();
+        foreach ($names as $name) {
+            $out[(string) $name] = $this->name_key_cache[(string) $name];
+        }
+        return $out;
     }
 
     /**
@@ -477,13 +580,39 @@ class Editor_variable_model extends ci_model {
         $tables_store = !empty($ctx['tables_store']);
         $name = null;
 
+        // Names that clash ignoring case and accents get a suffix (Variable_name_resolver);
+        // the file's own name is kept in name_in_file and the CSV column follows later
+        // (Editor_datafile_model::apply_variable_renames).
+        $variables = array_values($variables);
+        $file_names = array();
         foreach ($variables as $variable) {
             if (!isset($variable['name']) || trim((string)$variable['name']) === '') {
                 throw new Exception('Variable name is required');
             }
+            $file_names[] = trim((string)$variable['name']);
+        }
+        if (!isset($ctx['names_state'])) {
+            $this->load->library('Variable_name_resolver');
+            $ctx['names_state'] = Variable_name_resolver::init_state(
+                array_map('strval', array_keys($ctx['existing_by_name'])), array($this, 'name_key'));
+            $ctx['renames'] = array();
+        }
+        $this->name_keys($file_names);
+        $resolved = Variable_name_resolver::resolve($file_names, array($this, 'name_key'), $ctx['names_state']);
+        foreach ($resolved['renames'] as $rename) {
+            $ctx['renames'][] = $rename;
+        }
+        $this->last_import_renames = $ctx['renames'];
 
-            $name = trim((string)$variable['name']);
+        foreach ($variables as $index => $variable) {
+            $name = $resolved['names'][$index];
             $variable['name'] = $name;
+            $name_in_file = $file_names[$index] !== $name ? $file_names[$index] : null;
+            if ($name_in_file !== null) {
+                $variable['name_in_file'] = $name_in_file;
+            } else {
+                unset($variable['name_in_file']);
+            }
             $variable['file_id'] = $fileid;
             $variable['fid'] = $fileid;
 
@@ -510,6 +639,7 @@ class Editor_variable_model extends ci_model {
                 if (is_array($assembled)) {
                     $variable_info['metadata'] = $assembled;
                 }
+                $this->variable_service->set_name_in_file($sid, (int) $variable_info['uid'], $name_in_file);
                 $ctx['existing_by_name'][$name] = $variable_info;
                 $ctx['imported_vids'][] = $variable_info['vid'];
             } elseif (isset($ctx['existing_by_name'][$name])) {
@@ -536,6 +666,11 @@ class Editor_variable_model extends ci_model {
                 if (isset($source_payload['categories_source'])) {
                     $variable_info['metadata']['categories_source'] = $source_payload['categories_source'];
                 }
+                if ($name_in_file !== null) {
+                    $variable_info['metadata']['name_in_file'] = $name_in_file;
+                } else {
+                    unset($variable_info['metadata']['name_in_file']);
+                }
                 $this->update($sid, $variable_info['uid'], $variable_info);
                 $ctx['existing_by_name'][$name] = $variable_info;
                 $ctx['imported_vids'][] = $variable_info['vid'];
@@ -543,6 +678,14 @@ class Editor_variable_model extends ci_model {
                 $this->load->library('Variable_service');
                 $variable['vid'] = $this->variable_service->mint_vid($sid, $ctx['used_vids']);
                 $this->validate($variable);
+                // The file's display format and date category, recorded as the source a
+                // later re-import compares against (Date_formats). var_format_original was
+                // a copy of var_format sent by older stats services.
+                unset($variable['var_format_original']);
+                if (isset($variable['var_format']) && is_array($variable['var_format'])) {
+                    $this->load->library('Date_formats');
+                    $variable['var_format'] = Date_formats::with_source($variable['var_format']);
+                }
                 $variable['metadata'] = $variable;
                 if (!isset($variable['metadata']['sum_stats_options'])) {
                     $variable['metadata']['sum_stats_options'] = $this->parse_sum_stats_options($variable);
@@ -558,21 +701,36 @@ class Editor_variable_model extends ci_model {
         }
 
         if (!empty($insert_rows)) {
-            $this->insert_dictionary_rows_batch($insert_rows);
-            $inserted_names = array_column($insert_rows, 'name');
-            $inserted_rows = $this->variables_rows_by_names($sid, $fileid, $inserted_names);
-            if ($tables_store && $insert_payloads) {
-                $this->load->library('Variable_service');
-                foreach ($inserted_rows as $row) {
-                    $payload = isset($insert_payloads[$row['name']]) ? $insert_payloads[$row['name']] : null;
-                    if (!is_array($payload) || empty($row['uid'])) {
-                        continue;
-                    }
-                    $payload['fid'] = $fileid;
-                    $payload['file_id'] = $fileid;
-                    $this->variable_service->persist($sid, (int) $row['uid'], $payload);
+            // New rows and their documentation are written together or not at all: a
+            // failure part way used to leave bare rows that a retry then took for existing
+            // variables and filled with statistics only. persist() nests its own
+            // transaction inside this one (CodeIgniter counts the depth).
+            $this->db->trans_begin();
+            try {
+                $this->insert_dictionary_rows_batch($insert_rows);
+                if ($this->db->trans_status() === false) {
+                    $error = $this->db->error();
+                    throw new Exception('Variable insert failed: ' . $error['message']);
                 }
+                $inserted_names = array_column($insert_rows, 'name');
                 $inserted_rows = $this->variables_rows_by_names($sid, $fileid, $inserted_names);
+                if ($tables_store && $insert_payloads) {
+                    $this->load->library('Variable_service');
+                    foreach ($inserted_rows as $row) {
+                        $payload = isset($insert_payloads[$row['name']]) ? $insert_payloads[$row['name']] : null;
+                        if (!is_array($payload) || empty($row['uid'])) {
+                            continue;
+                        }
+                        $payload['fid'] = $fileid;
+                        $payload['file_id'] = $fileid;
+                        $this->variable_service->persist($sid, (int) $row['uid'], $payload);
+                    }
+                    $inserted_rows = $this->variables_rows_by_names($sid, $fileid, $inserted_names);
+                }
+                $this->db->trans_commit();
+            } catch (Exception $e) {
+                $this->db->trans_rollback();
+                throw $e;
             }
             foreach ($inserted_rows as $row) {
                 $ctx['existing_by_name'][$row['name']] = $row;
@@ -597,6 +755,21 @@ class Editor_variable_model extends ci_model {
         if ($fp === false) {
             throw new Exception('Failed to open dictionary import file');
         }
+
+        // First pass: the names only, so a rename suffix never takes a later name of the file.
+        $names = array();
+        while (($line = fgets($fp)) !== false) {
+            if (trim($line) === '') {
+                continue;
+            }
+            $entry = json_decode($line, true);
+            if (is_array($entry) && isset($entry['name'])) {
+                $names[] = trim((string) $entry['name']);
+            }
+        }
+        unset($entry);
+        $this->reserve_import_names($ctx, $names);
+        rewind($fp);
 
         $batch = array();
         while (!feof($fp)) {
@@ -2225,7 +2398,9 @@ class Editor_variable_model extends ci_model {
             // each page load.
             . '(SELECT COUNT(*) FROM variable_categories c WHERE c.variable_uid = v.uid) AS category_count, '
             . '(SELECT COUNT(*) FROM variable_frequencies f WHERE f.variable_uid = v.uid) AS frequency_count, '
-            . 's.frequencies_skipped_reason, s.distinct_value_count, s.labelled_value_count',
+            . 's.frequencies_skipped_reason, s.distinct_value_count, s.labelled_value_count, '
+            // Date category for the list icon (Date_formats); JSON null reads as NULL.
+            . "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(v.doc, '$.var_format.category')), 'null') AS date_category",
             false
         );
         $this->db->from('editor_variables v');

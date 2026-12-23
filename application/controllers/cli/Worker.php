@@ -44,6 +44,7 @@ class Worker extends CI_Controller
         // Load job handlers
         require_once APPPATH . 'libraries/Jobs/JobHandlerInterface.php';
         require_once APPPATH . 'libraries/Jobs/JobRegistry.php';
+        require_once APPPATH . 'libraries/Jobs/JobFailedPermanently.php';
         
         // Load required models and config
         $this->load->database();
@@ -113,14 +114,9 @@ class Worker extends CI_Controller
         // Create PID file
         $this->create_pid_file();
         
-        // Maintenance: reset stuck processing jobs and expire ancient pending jobs
-        $maintenance = $this->Job_queue_model->run_job_maintenance();
-        if ($maintenance['reset_stuck'] > 0) {
-            echo "[Worker] Reset {$maintenance['reset_stuck']} stuck job(s)\n";
-        }
-        if ($maintenance['expired_pending'] > 0) {
-            echo "[Worker] Expired {$maintenance['expired_pending']} stale pending job(s)\n";
-        }
+        // Maintenance: reset stuck processing jobs, expire ancient pending jobs, undo
+        // imports that never finished
+        $this->run_job_maintenance();
         
         // Update heartbeat immediately
         $this->update_heartbeat();
@@ -304,6 +300,7 @@ class Worker extends CI_Controller
         self::$current_job_id = $job['id'];
         self::$current_job_completed = false;
         
+        $handler = null;
         try {
             // Get handler for this job type
             $handler = JobRegistry::getHandler($job['job_type']);
@@ -325,10 +322,24 @@ class Worker extends CI_Controller
         } catch (Throwable $e) {
             self::$current_job_id = null;
             $this->db_keepalive->ping();
-            $this->Job_queue_model->mark_failed($job['id'], $e->getMessage());
+            // A permanent failure is not retried; otherwise the job goes back to pending
+            // until it runs out of attempts.
+            $this->Job_queue_model->mark_failed($job['id'], $e->getMessage(), $e instanceof JobFailedPermanently);
             $job_uuid = isset($job['uuid']) ? $job['uuid'] : 'N/A';
             echo "[Worker] Job #{$job['id']} (UUID: {$job_uuid}) failed: " . $e->getMessage() . "\n";
-            throw $e; // Re-throw to be caught by process_queue
+            log_message('error', 'Worker job #' . $job['id'] . ' failed: ' . $e->getMessage());
+
+            // Final failure: let the handler clean up (for example remove a data file
+            // created for an import that will not run again).
+            $after = $this->Job_queue_model->get_by_id($job['id']);
+            if ($handler && $after && $after['status'] === 'failed' && method_exists($handler, 'onFailed')) {
+                try {
+                    $handler->onFailed($job, $payload, $e);
+                } catch (Throwable $cleanup_error) {
+                    log_message('error', 'Worker job #' . $job['id'] . ' onFailed: ' . $cleanup_error->getMessage());
+                    echo "[Worker] Job #{$job['id']} cleanup failed: " . $cleanup_error->getMessage() . "\n";
+                }
+            }
         } finally {
             // The worker keeps running, so don't wait for the script to end
             $this->load->model('Project_storage_model');
@@ -353,6 +364,40 @@ class Worker extends CI_Controller
         } catch (Throwable $e) {
             log_message('error', 'Worker::run_job_maintenance error: ' . $e->getMessage());
             echo "[Worker] Error during job maintenance: " . $e->getMessage() . "\n";
+        }
+        $this->cleanup_stale_imports_report($this->stale_import_hours());
+    }
+
+    /**
+     * Undo data file imports that never finished (see Editor_datafile_model::cleanup_stale_imports).
+     * For servers without a running worker, e.g. from cron:
+     *   php index.php cli/worker/cleanup_imports [hours]
+     */
+    public function cleanup_imports($hours = null)
+    {
+        $this->cleanup_stale_imports_report($hours !== null ? (int) $hours : $this->stale_import_hours());
+    }
+
+    private function stale_import_hours()
+    {
+        $this->load->config('editor');
+        return max(1, (int) ($this->config->item('import_stale_hours', 'editor') ?: 24));
+    }
+
+    private function cleanup_stale_imports_report($hours)
+    {
+        try {
+            $this->db_keepalive->ping();
+            $this->load->model('Editor_datafile_model');
+            $result = $this->Editor_datafile_model->cleanup_stale_imports($hours);
+            echo "[Worker] Unfinished imports (older than {$hours}h): {$result['removed']} data file(s) removed, {$result['kept']} restored\n";
+            foreach ($result['errors'] as $error) {
+                echo "[Worker] Unfinished import not cleaned: {$error}\n";
+                log_message('error', 'cleanup_stale_imports: ' . $error);
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'Worker::cleanup_stale_imports error: ' . $e->getMessage());
+            echo "[Worker] Error cleaning unfinished imports: " . $e->getMessage() . "\n";
         }
     }
     

@@ -2557,7 +2557,10 @@ Vue.component('variables', {
                                                 </span>
                                                 <span v-if="(variable.var_format && variable.var_format.type=='numeric') || variable.field_dtype=='numeric'" :title="$t('numeric')">
                                                     <v-icon aria-hidden="false" class="vdar-icon">mdi-numeric-1-box-outline</v-icon>
-                                                </span>                                                
+                                                </span>
+                                                <span v-if="variable.var_format && variable.var_format.category" class="var-date-category" :title="$t('date_category_' + variable.var_format.category)">
+                                                    <v-icon aria-hidden="false" class="vdar-icon">{{ variable.var_format.category === 'time' ? 'mdi-clock-outline' : (variable.var_format.category === 'datetime' ? 'mdi-calendar-clock' : 'mdi-calendar') }}</v-icon>
+                                                </span>
 
                                             </span>
                                             <span v-if="frequencyCount(variable) > 0" class="var-value-count" :title="$t('frequencies') + ' (' + frequencyCount(variable) + ')'">
@@ -2677,10 +2680,15 @@ Vue.component('variables', {
                 </splitpanes>
             </pane>
             <pane max-size="60" size="30">
-                <!-- One scrolling column: value labels (+ missing values), then variable information -->
-                <div class="variable-right-column border">
-                    <variable-categories v-if="isSingleVariableSelected" :edit_index="SingleVariableIndex"  :value="activeVariable" @documentation-changed="onVariableDocumentationChanged"></variable-categories>
-                    <variable-info v-if="isSingleVariableSelected" :edit_index="SingleVariableIndex"  :value="activeVariable" @documentation-changed="onVariableDocumentationChanged" />
+                <!-- Variable panel: one scrolling column of collapsible sections: value labels,
+                     variable information, date, missing values (the name and label are in the
+                     documentation pane header) -->
+                <div class="variable-right-column variable-panel border">
+                    <template v-if="isSingleVariableSelected && activeVariable">
+                        <variable-categories :edit_index="SingleVariableIndex" :value="activeVariable" @documentation-changed="onVariableDocumentationChanged"></variable-categories>
+                        <variable-info :value="activeVariable" @documentation-changed="onVariableDocumentationChanged" />
+                        <variable-missing-values :value="activeVariable" @documentation-changed="onVariableDocumentationChanged" />
+                    </template>
                 </div>
             </pane>
             </splitpanes>

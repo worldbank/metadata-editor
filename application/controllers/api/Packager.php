@@ -42,7 +42,8 @@ class Packager extends MY_REST_Controller
 
 			$response=array(
 				'status'=>'success',
-				'package'=>$zip_path
+				'package'=>basename($zip_path),
+				'warnings'=>$this->projectpackage->get_warnings()
 			);
 
 			$this->set_response($response, REST_Controller::HTTP_OK);

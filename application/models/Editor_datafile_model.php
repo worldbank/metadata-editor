@@ -37,6 +37,7 @@ class Editor_datafile_model extends CI_Model {
 		'source_status',
 		'source_attached_at',
 		'source_attached_by',
+		'import_status',
 		'created',
 		'changed',
 		'created_by',
@@ -170,12 +171,17 @@ class Editor_datafile_model extends CI_Model {
 				$datafile_info = $this->check_uploaded_file_exists($sid);
 			}
 
+			// A row left by an import that never finished holds nothing: upload over it.
+			if ($datafile_info && $this->import_status($datafile_info) === 'importing') {
+				$overwrite = true;
+			}
+
 			if ($overwrite==false && $datafile_info){
 				throw new Exception("Data file already exists. To overwrite, use the overwrite parameter.");
 			}
 
 			if ($overwrite==true && $datafile_info){
-				$this->delete_physical_file($sid, $datafile_info['file_id']);
+				$this->prepare_overwrite($sid, $datafile_info);
 			}
 		}
 
@@ -230,6 +236,7 @@ class Editor_datafile_model extends CI_Model {
 				'file_name'=>$this->filename_part($uploaded_file_name),
 				'wght'=>$this->max_wght($sid)+1,
 				'store_data'=>$store_data,
+				'import_status'=>'importing',
 				'created_by'=>$user_id,
 				'changed_by'=>$user_id
 			);
@@ -245,6 +252,7 @@ class Editor_datafile_model extends CI_Model {
 				'file_name'=>$this->filename_part($uploaded_file_name),
 				'file_path'=>$uploaded_path,
 				'store_data'=>$store_data,
+				'import_status'=>$this->overwrite_status($datafile_info),
 				'changed_by'=>$user_id
 			);
 			$options = array_merge($options, $source_fields);
@@ -291,7 +299,7 @@ class Editor_datafile_model extends CI_Model {
 
 		foreach ($scan['files'] as $file) {
 			$existing = $this->data_file_by_name($sid, $file['flat_name']);
-			if ($existing && !$overwrite) {
+			if ($existing && !$overwrite && $this->import_status($existing) !== 'importing') {
 				@unlink($zip_path);
 				throw new Exception(
 					"Data file already exists: " . $this->filename_part($file['flat_name']) . ". To overwrite, use the overwrite parameter."
@@ -303,7 +311,7 @@ class Editor_datafile_model extends CI_Model {
 			foreach ($scan['files'] as $file) {
 				$existing = $this->data_file_by_name($sid, $file['flat_name']);
 				if ($existing) {
-					$this->delete_physical_file($sid, $existing['file_id']);
+					$this->prepare_overwrite($sid, $existing);
 				}
 			}
 		}
@@ -339,6 +347,7 @@ class Editor_datafile_model extends CI_Model {
 					'file_name' => $this->filename_part($flat_name),
 					'wght' => $wght,
 					'store_data' => $store_data,
+					'import_status' => 'importing',
 					'created_by' => $user_id,
 					'changed_by' => $user_id,
 				);
@@ -352,6 +361,7 @@ class Editor_datafile_model extends CI_Model {
 					'file_physical_name' => $flat_name,
 					'file_name' => $this->filename_part($flat_name),
 					'store_data' => $store_data,
+					'import_status' => $this->overwrite_status($existing),
 					'changed_by' => $user_id,
 				);
 				$options = array_merge($options, $source_fields);
@@ -384,6 +394,288 @@ class Editor_datafile_model extends CI_Model {
 			'file_ids' => $file_ids,
 			'extracted_from' => $zip_filename,
 		);
+	}
+
+	/** Folder (in the project's data folder) holding the old files while an overwrite imports. */
+	const IMPORT_BACKUP_DIR = '.import-backup';
+
+	/** Row fields put back when a failed overwrite is undone. */
+	private $restore_fields = array(
+		'file_physical_name', 'file_name', 'store_data', 'case_count', 'source_format',
+		'source_format_version', 'source_upload_filename', 'source_status', 'source_attached_at',
+		'source_attached_by', 'description', 'producer', 'data_checks', 'missing_data', 'version', 'notes',
+	);
+
+	/**
+	 * Import in progress for a data file row: importing (created by an upload, not yet
+	 * imported), replacing (an overwrite is importing; the old files are kept aside) or null.
+	 */
+	public function import_status($datafile)
+	{
+		$status = is_array($datafile) && isset($datafile['import_status']) ? $datafile['import_status'] : null;
+		return in_array($status, array('importing', 'replacing'), true) ? $status : null;
+	}
+
+	/** import_status for a row being overwritten. */
+	private function overwrite_status($datafile)
+	{
+		return $this->import_status($datafile) === 'importing' ? 'importing' : 'replacing';
+	}
+
+	private function import_backup_dir($sid, $file_id)
+	{
+		$data_real = $this->get_data_folder_realpath($sid);
+		if ($data_real === false) {
+			throw new Exception('Data folder not found');
+		}
+		if (!preg_match('/^[A-Za-z0-9_-]+$/', (string) $file_id)) {
+			throw new Exception('Invalid file id');
+		}
+		return $data_real . DIRECTORY_SEPARATOR . self::IMPORT_BACKUP_DIR . DIRECTORY_SEPARATOR . $file_id;
+	}
+
+	/**
+	 * Source and CSV files of a data file row that exist on disk (inside the data folder).
+	 *
+	 * @return string[] absolute paths
+	 */
+	private function existing_physical_files($sid, array $datafile)
+	{
+		$data_real = $this->get_data_folder_realpath($sid);
+		if ($data_real === false) {
+			return array();
+		}
+		$candidates = array();
+		if (!empty($datafile['file_physical_name'])) {
+			$candidates[] = $data_real . DIRECTORY_SEPARATOR . basename($datafile['file_physical_name']);
+		}
+		try {
+			$csv = $this->get_file_csv_path($sid, $datafile['file_id']);
+			if ($csv) {
+				$candidates[] = $csv;
+			}
+		} catch (Exception $e) {
+			// no CSV
+		}
+		$out = array();
+		foreach ($candidates as $path) {
+			$real = realpath($path);
+			if ($real !== false && is_file($real) && strpos($real, $data_real . DIRECTORY_SEPARATOR) === 0 && !in_array($real, $out, true)) {
+				$out[] = $real;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Before an upload overwrites a data file: a file whose import never finished is simply
+	 * cleared; a complete one has its source and CSV moved aside (with its row fields), so
+	 * that a failed import of the new file can put them back (fail_import). When an earlier
+	 * overwrite is still pending, its backup (the last good data) is kept and the files of
+	 * that unfinished upload are cleared.
+	 */
+	public function prepare_overwrite($sid, array $datafile)
+	{
+		$status = $this->import_status($datafile);
+		if ($status === 'importing') {
+			$this->delete_physical_file($sid, $datafile['file_id']);
+			return;
+		}
+		$dir = $this->import_backup_dir($sid, $datafile['file_id']);
+		if ($status === 'replacing' && is_file($dir . '/row.json')) {
+			foreach ($this->existing_physical_files($sid, $datafile) as $path) {
+				@unlink($path);
+			}
+			return;
+		}
+		$this->Editor_model->storage_changed($sid);
+		if (is_dir($dir)) {
+			$this->remove_dir($dir);
+		}
+		if (!@mkdir($dir, 0777, true) && !is_dir($dir)) {
+			throw new Exception('Could not keep the existing data file aside for the overwrite.');
+		}
+		$row = array();
+		foreach ($this->restore_fields as $key) {
+			$row[$key] = array_key_exists($key, $datafile) ? $datafile[$key] : null;
+		}
+		$files = array();
+		foreach ($this->existing_physical_files($sid, $datafile) as $path) {
+			$target = $dir . DIRECTORY_SEPARATOR . basename($path);
+			if (!@rename($path, $target)) {
+				// Put back what was moved; nothing has changed yet.
+				foreach ($files as $moved) {
+					@rename($dir . DIRECTORY_SEPARATOR . $moved, dirname($path) . DIRECTORY_SEPARATOR . $moved);
+				}
+				$this->remove_dir($dir);
+				throw new Exception('Could not keep the existing data file aside for the overwrite.');
+			}
+			$files[] = basename($path);
+		}
+		file_put_contents($dir . '/row.json', json_encode(array('row' => $row, 'files' => $files)));
+		$this->update($datafile['id'], array('import_status' => 'replacing'));
+	}
+
+	/**
+	 * The import of a data file succeeded: drop the old files kept for an overwrite, clear
+	 * import_status and rename CSV columns for variables renamed on import.
+	 */
+	public function finish_import($sid, $file_id)
+	{
+		$datafile = $this->data_file_by_id($sid, $file_id);
+		if (!$datafile) {
+			return;
+		}
+		$status = $this->import_status($datafile);
+		if ($status === 'replacing') {
+			$dir = $this->import_backup_dir($sid, $file_id);
+			if (is_dir($dir)) {
+				$this->Editor_model->storage_changed($sid);
+				$this->remove_dir($dir);
+			}
+		}
+		if ($status !== null) {
+			$this->update($datafile['id'], array('import_status' => null));
+		}
+		$this->apply_variable_renames($sid, $file_id);
+	}
+
+	/**
+	 * The import of a data file failed. A file created by the upload is removed with its
+	 * files; an overwrite gets its old source, CSV and row fields back. A file with no
+	 * import in progress is left alone.
+	 *
+	 * @return string|null removed | kept | null
+	 */
+	public function fail_import($sid, $file_id)
+	{
+		$datafile = $this->data_file_by_id($sid, $file_id);
+		if (!$datafile) {
+			return null;
+		}
+		$status = $this->import_status($datafile);
+		if ($status === 'importing') {
+			$this->delete_physical_file($sid, $file_id);
+			$this->delete($sid, $file_id);
+			$this->Editor_model->storage_changed($sid);
+			return 'removed';
+		}
+		if ($status !== 'replacing') {
+			return null;
+		}
+		$this->Editor_model->storage_changed($sid);
+		$dir = $this->import_backup_dir($sid, $file_id);
+		$backup = is_file($dir . '/row.json') ? json_decode(file_get_contents($dir . '/row.json'), true) : null;
+		// The new upload's files go; the old ones come back.
+		foreach ($this->existing_physical_files($sid, $datafile) as $path) {
+			@unlink($path);
+		}
+		$data_real = $this->get_data_folder_realpath($sid);
+		if (is_array($backup)) {
+			foreach ((array) $backup['files'] as $name) {
+				$name = basename($name);
+				if (is_file($dir . DIRECTORY_SEPARATOR . $name)) {
+					@rename($dir . DIRECTORY_SEPARATOR . $name, $data_real . DIRECTORY_SEPARATOR . $name);
+				}
+			}
+			$row = is_array($backup['row']) ? $backup['row'] : array();
+			$row['import_status'] = null;
+			$this->update($datafile['id'], $row);
+		} else {
+			$this->update($datafile['id'], array('import_status' => null));
+		}
+		if (is_dir($dir)) {
+			$this->remove_dir($dir);
+		}
+		return 'kept';
+	}
+
+	/**
+	 * Undo imports that never finished: the upload screen was closed before the variables
+	 * were imported, or the worker stopped. A data file created by the upload is removed;
+	 * an overwrite gets its old files back (fail_import). Only rows unchanged for $hours
+	 * and with no import job still queued or running are touched.
+	 *
+	 * @return array {removed, kept, errors}
+	 */
+	public function cleanup_stale_imports($hours = 24)
+	{
+		$cutoff = time() - max(1, (int) $hours) * 3600;
+		$rows = $this->db->select('sid, file_id')
+			->where_in('import_status', array('importing', 'replacing'))
+			->where('changed <', $cutoff)
+			->get('editor_data_files')->result_array();
+		$out = array('removed' => 0, 'kept' => 0, 'errors' => array());
+		if (!$rows) {
+			return $out;
+		}
+
+		// Imports the worker will still run
+		$active = array();
+		$jobs = $this->db->select('payload')
+			->where('job_type', 'import_microdata')
+			->where_in('status', array('pending', 'processing'))
+			->get('job_queue')->result_array();
+		foreach ($jobs as $job) {
+			$payload = json_decode((string) $job['payload'], true);
+			if (is_array($payload) && isset($payload['project_id'], $payload['file_id'])) {
+				$active[$payload['project_id'] . '/' . $payload['file_id']] = true;
+			}
+		}
+
+		foreach ($rows as $row) {
+			if (isset($active[$row['sid'] . '/' . $row['file_id']])) {
+				continue;
+			}
+			try {
+				$outcome = $this->fail_import($row['sid'], $row['file_id']);
+				if ($outcome === 'removed' || $outcome === 'kept') {
+					$out[$outcome]++;
+					log_message('info', 'cleanup_stale_imports: ' . $row['sid'] . '/' . $row['file_id'] . ' ' . $outcome);
+				}
+			} catch (Exception $e) {
+				// e.g. a locked project: tried again at the next run
+				$out['errors'][] = $row['sid'] . '/' . $row['file_id'] . ': ' . $e->getMessage();
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Sentence added to an import error: what happened to the data file.
+	 */
+	public static function fail_import_message($outcome)
+	{
+		if ($outcome === 'removed') {
+			return 'The data file was not added.';
+		}
+		if ($outcome === 'kept') {
+			return 'The existing data file was kept unchanged.';
+		}
+		return '';
+	}
+
+	private function remove_dir($dir)
+	{
+		if (!is_dir($dir)) {
+			return;
+		}
+		foreach (scandir($dir) as $entry) {
+			if ($entry === '.' || $entry === '..') {
+				continue;
+			}
+			$path = $dir . DIRECTORY_SEPARATOR . $entry;
+			if (is_dir($path) && !is_link($path)) {
+				$this->remove_dir($path);
+			} else {
+				@unlink($path);
+			}
+		}
+		@rmdir($dir);
+		$parent = dirname($dir);
+		if (basename($parent) === self::IMPORT_BACKUP_DIR && count(scandir($parent)) <= 2) {
+			@rmdir($parent);
+		}
 	}
 
 	function check_uploaded_file_exists($sid)
@@ -900,6 +1192,62 @@ class Editor_datafile_model extends CI_Model {
 		}
 
 		return $candidate;
+	}
+
+	/**
+	 * Rename CSV columns to the variable names the import gave them.
+	 *
+	 * A variable renamed on import (Variable_name_resolver: X -> X_1 when x is already there)
+	 * keeps its file name in doc.name_in_file, while the CSV written from the file still
+	 * has the file's column name. A column is renamed only when the header has the file name
+	 * and not yet the variable name (exact, case-sensitive), so calling this again changes
+	 * nothing.
+	 *
+	 * @return array [ old column => new column ] applied
+	 */
+	public function apply_variable_renames($sid, $fid)
+	{
+		$csv_path = $this->get_file_csv_path($sid, $fid);
+		if (!$csv_path || !file_exists($csv_path)) {
+			return array();
+		}
+		$rows = $this->db->query(
+			"SELECT name, JSON_UNQUOTE(JSON_EXTRACT(doc, '$.name_in_file')) AS name_in_file"
+			. " FROM " . $this->db->dbprefix('editor_variables')
+			. " WHERE sid = ? AND fid = ? AND JSON_EXTRACT(doc, '$.name_in_file') IS NOT NULL",
+			array((int) $sid, (string) $fid)
+		)->result_array();
+		if (!$rows) {
+			return array();
+		}
+		$fp = fopen($csv_path, 'r');
+		if ($fp === false) {
+			return array();
+		}
+		$header = fgetcsv($fp);
+		fclose($fp);
+		if (!is_array($header)) {
+			return array();
+		}
+		if (isset($header[0])) {
+			$header[0] = preg_replace('/^\xEF\xBB\xBF/', '', $header[0]);
+		}
+		$columns = array_flip($header);
+		$map = array();
+		foreach ($rows as $row) {
+			$from = (string) $row['name_in_file'];
+			$to = (string) $row['name'];
+			if ($from === '' || $from === 'null' || $from === $to) {
+				continue;
+			}
+			if (isset($columns[$from]) && !isset($columns[$to]) && !isset($map[$from])) {
+				$map[$from] = $to;
+			}
+		}
+		if ($map) {
+			$this->rewrite_csv_header($sid, $fid, $map);
+		}
+		return $map;
 	}
 
 	/**

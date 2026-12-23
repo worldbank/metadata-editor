@@ -40,7 +40,7 @@ class Datafile_export
             $this->ci->load->model('Editor_variable_category_model');
         }
 
-        $this->ci->db->select("uid,name,labl,field_dtype,is_weight,var_wgt_id");
+        $this->ci->db->select("uid,name,labl,field_dtype,field_format,is_weight,var_wgt_id,doc");
         $this->ci->db->where("sid",$sid);
         $this->ci->db->where("fid",$fid);        
         $variables=$this->ci->db->get("editor_variables")->result_array();
@@ -150,6 +150,16 @@ class Datafile_export
 			$params['name_labels'][$variable['name']]=$variable['metadata']['labl'] ?? '';
         }
 
+        // Date variables: the data service writes them as dates of the target format.
+        $date_formats = $this->date_formats_for_export($variables);
+        if ($date_formats) {
+            $params['date_formats'] = $date_formats;
+        }
+
+        // A CSV written before its variables were renamed on import still has the file's
+        // column names (Variable_name_resolver); rename them so the columns match.
+        $this->ci->Editor_datafile_model->apply_variable_renames($sid, $fid);
+
         // Columns in DB but not in CSV
         $sync = $this->ci->Editor_datafile_model->get_columns_out_of_sync($sid, $fid);
         if (!empty($sync['columns_to_remove_from_csv'])) {
@@ -157,6 +167,56 @@ class Datafile_export
         }
 
         return $params;
+    }
+
+    /**
+     * {name: {category, name, source_name}} for variables with a date category
+     * (Date_formats): what the values are, the display format, and the format the data
+     * file had, which tells the data service how the stored values are encoded.
+     * Text variables are left out: their values are written as they are.
+     *
+     * @param array $variables editor_variables rows with field_dtype, field_format and doc
+     * @return array
+     */
+    function date_formats_for_export(array $variables)
+    {
+        $this->ci->load->library('Date_formats');
+        $out = array();
+        foreach ($variables as $variable) {
+            // Text variables count too: a CSV date column is text holding ISO dates.
+            $doc = isset($variable['doc']) ? $variable['doc'] : null;
+            if (is_string($doc)) {
+                $doc = json_decode($doc, true);
+            }
+            $format = is_array($doc) && isset($doc['var_format']) && is_array($doc['var_format']) ? $doc['var_format'] : array();
+            $category = Date_formats::normalize_category(isset($format['category']) ? $format['category'] : null);
+            if ($category === null) {
+                continue;
+            }
+            $entry = array('category' => $category);
+            if (isset($variable['field_format']) && $variable['field_format'] !== '') {
+                $entry['name'] = $variable['field_format'];
+                $format['name'] = $variable['field_format'];
+            }
+            // Precision (unit) and the format to write for each application, from the
+            // variable's neutral date settings (Date_formats::export_formats).
+            $targets = Date_formats::export_formats($format);
+            if ($targets) {
+                $entry['unit'] = $targets['unit'];
+                $entry['target_formats'] = array(
+                    'stata' => $targets['stata'], 'spss' => $targets['spss'], 'sas' => $targets['sas'],
+                );
+            }
+            if (!empty($format['source_name'])) {
+                $entry['source_name'] = $format['source_name'];
+            }
+            // Storage type in the data file (int32, double, ...): Stata export keeps it.
+            if (!empty($format['readstat_type'])) {
+                $entry['readstat_type'] = $format['readstat_type'];
+            }
+            $out[trim($variable['name'])] = $entry;
+        }
+        return $out;
     }
 
     /**

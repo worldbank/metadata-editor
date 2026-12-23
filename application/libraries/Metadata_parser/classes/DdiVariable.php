@@ -11,6 +11,7 @@ class DdiVariable
     public function __construct($xmlObj)
     {   
         require_once dirname(__FILE__).'/JsonSerializer.php';
+        require_once dirname(__FILE__).'/../../Date_formats.php';
         $this->variable= $this->tranform_ddi_variable($xmlObj);
     }
 
@@ -298,6 +299,22 @@ class DdiVariable
             "category" => $this->get_attribute_value($var_format,'category'),
             "name" => $this->get_attribute_value($var_format,'formatname')
         );
+        // DDI category is date | time | currency | other and has no datetime: the format
+        // name decides (date + %tc reads back as datetime), see Date_formats.
+        $ddi_category = $output['var_format']['category'];
+        $date_category = Date_formats::from_ddi($ddi_category, $output['var_format']['name']);
+        // An ISO 8601 pattern (written by the editor for date variables) gives the
+        // category and the date pattern for that detail.
+        $iso = Date_formats::from_ddi_pattern($output['var_format']['name']);
+        if ($iso !== null) {
+            $date_category = $iso['category'];
+            $output['var_format']['pattern'] = $iso['pattern'];
+        }
+        if ($date_category !== null) {
+            $output['var_format']['category'] = $date_category;
+        } elseif (!in_array($ddi_category, array('currency', 'other'), true)) {
+            $output['var_format']['category'] = null;
+        }
 
         $output["var_notes"] = $this->get_text_value($xml_obj,'notes');
 

@@ -303,7 +303,11 @@ class Job_queue_model extends CI_Model {
 	 * @param string $error_message Error message
 	 * @return bool Success
 	 */
-	function mark_failed($job_id, $error_message)
+	/**
+	 * Record a failed run. The job goes back to pending until it reaches max_attempts;
+	 * with $final it is failed at once (retrying cannot help).
+	 */
+	function mark_failed($job_id, $error_message, $final = false)
 	{
 		$this->db_keepalive_ping();
 
@@ -318,7 +322,7 @@ class Job_queue_model extends CI_Model {
 		}
 
 		$attempts = $job['attempts'] + 1;
-		$status = ($attempts >= $job['max_attempts']) ? 'failed' : 'pending';
+		$status = ($final || $attempts >= $job['max_attempts']) ? 'failed' : 'pending';
 
 		$data = array(
 			'status' => $status,

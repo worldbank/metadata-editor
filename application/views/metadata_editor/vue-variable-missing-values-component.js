@@ -35,6 +35,18 @@ Vue.component('variable-missing-values', {
         isStringVariable: function() {
             return !!(this.variable && this.variable.var_format && this.variable.var_format.type === 'character');
         },
+        // Header summary: "2 codes · 1 range", or "None"
+        missingSummary: function() {
+            var filled = this.codes.filter(function(c) { return String(c === null || c === undefined ? '' : c).trim() !== ''; }).length;
+            var parts = [];
+            if (filled > 0) {
+                parts.push(this.$t(filled === 1 ? 'var_missing_code_one' : 'var_missing_codes_n', {count: filled}));
+            }
+            if (this.ranges.length > 0) {
+                parts.push(this.$t(this.ranges.length === 1 ? 'var_missing_range_one' : 'var_missing_ranges_n', {count: this.ranges.length}));
+            }
+            return parts.length ? parts.join(' · ') : this.$t('var_none');
+        },
         declaredCount: function() {
             var filled = this.codes.filter(function(c) { return String(c === null || c === undefined ? '' : c).trim() !== ''; });
             return filled.length + this.ranges.length;
@@ -102,13 +114,9 @@ Vue.component('variable-missing-values', {
         }
     },
     template: `
-        <div class="variable-missing-values var-section-card" v-if="variable">
-            <div class="section-title var-pane-header var-section-card-head">
-                <v-icon small class="var-section-card-icon" aria-hidden="true">mdi-alert-circle-outline</v-icon>
-                <strong>{{$t('missing_values')}}</strong>
-                <span v-if="declaredCount > 0" class="ml-1"><span class="badge badge-light">{{declaredCount}}</span></span>
-            </div>
-            <div class="var-section-card-body">
+        <var-panel-section v-if="variable" id="missing_values" class="variable-missing-values"
+            :title="$t('missing_values')" :summary="missingSummary" :default-open="false">
+            <div>
                 <table class="table table-sm mb-0 missing-values-table">
                     <thead class="thead-light">
                         <tr>
@@ -163,10 +171,10 @@ Vue.component('variable-missing-values', {
                     <v-btn @click="addRangeRow" class="m-1" text small :disabled="isStringVariable"><v-icon>mdi-plus</v-icon>{{$t('add_missing_range')}}</v-btn>
                 </div>
 
-                <div class="text-secondary" style="font-size:11px;">
+                <div class="var-prop-muted var-missing-help">
                     {{ isStringVariable ? $t('missing_ranges_numeric_only') : $t('missing_values_help') }}
                 </div>
             </div>
-        </div>
+        </var-panel-section>
     `
 });

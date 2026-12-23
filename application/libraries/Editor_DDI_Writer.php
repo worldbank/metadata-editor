@@ -19,6 +19,7 @@ class Editor_DDI_Writer
         $this->ci->load->model("Editor_variable_groups_model");
         $this->ci->load->library("project_json_writer");
         $this->ci->load->library("Variable_groups_tree");
+        $this->ci->load->library("Date_formats");
     }
 
 
@@ -424,12 +425,26 @@ class Editor_DDI_Writer
         }
 
         $vf = $this->var_format_array($var);
+        // DDI 2.5 allows category date | time | currency | other and schema SAS | SPSS |
+        // IBM | ANSI | ISO | XML-data | other; datetime is written as date and read back
+        // from formatname (Date_formats).
+        $schema = isset($vf['schema']) && in_array($vf['schema'], array('SAS', 'SPSS', 'IBM', 'ANSI', 'ISO', 'XML-data', 'other'), true)
+            ? $vf['schema'] : '';
+        // A date variable is described in ISO 8601 (YYYY-MM-DD, YYYY-MM, hh:mm:ss, ...), not
+        // in the format of the application its data came from.
+        $iso_pattern = Date_formats::ddi_pattern($vf);
+        if ($iso_pattern !== null) {
+            $vf['name'] = $iso_pattern;
+            $schema = 'ISO';
+        }
         $this->write_xml_attribute_element(
             $writer,
             'varFormat',
             array(
                 'type' => $vf['type'] ?? '',
                 'formatname' => $vf['name'] ?? '',
+                'schema' => $schema,
+                'category' => Date_formats::to_ddi_category($vf['category'] ?? null) ?? '',
             ),
             $vf['value'] ?? ''
         );

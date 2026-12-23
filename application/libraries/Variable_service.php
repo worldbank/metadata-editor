@@ -947,8 +947,21 @@ class Variable_service
 		if (empty($row['field_dtype']) && !empty($computed['var_format']['type'])) {
 			$update['field_dtype'] = $computed['var_format']['type'];
 		}
-		if (empty($row['field_format']) && !empty($computed['var_format']['name'])) {
-			$update['field_format'] = $computed['var_format']['name'];
+		// Display format and date category from the file, unless the user changed them
+		// (Date_formats::refresh_from_file). A CSV recompute carries no format: nothing changes.
+		if (!empty($computed['var_format']) && is_array($computed['var_format'])) {
+			$this->ci->load->library('Date_formats');
+			$doc = is_array($row['doc']) ? $row['doc'] : array();
+			$doc_format = isset($doc['var_format']) && is_array($doc['var_format']) ? $doc['var_format'] : array();
+			$refreshed = Date_formats::refresh_from_file($row['field_format'], $doc_format, $computed['var_format']);
+			if ($refreshed !== null) {
+				if ($refreshed['field_format'] !== $row['field_format']) {
+					$update['field_format'] = $refreshed['field_format'];
+				}
+				$doc['var_format'] = $refreshed['doc_format'];
+				unset($doc['var_format_original']);
+				$update['doc'] = $doc;
+			}
 		}
 		if (empty($row['interval_type']) && isset($computed['var_intrvl'])
 			&& in_array($computed['var_intrvl'], array('discrete', 'contin'), true)) {
@@ -962,6 +975,29 @@ class Variable_service
 		}
 
 		return $this->assemble($uid);
+	}
+
+	/**
+	 * Record the name the variable has in the data file when the import had to rename it
+	 * (Variable_name_resolver), or clear it when the names match again.
+	 *
+	 * @param string|null $name_in_file
+	 */
+	public function set_name_in_file($sid, $uid, $name_in_file)
+	{
+		$row = $this->require_variable_row($sid, $uid);
+		$doc = is_array($row['doc']) ? $row['doc'] : array();
+		$current = isset($doc['name_in_file']) ? (string) $doc['name_in_file'] : null;
+		$name_in_file = ($name_in_file === null || (string) $name_in_file === '') ? null : (string) $name_in_file;
+		if ($current === $name_in_file) {
+			return;
+		}
+		if ($name_in_file === null) {
+			unset($doc['name_in_file']);
+		} else {
+			$doc['name_in_file'] = $name_in_file;
+		}
+		$this->ci->Editor_variable_model->update_row($sid, $uid, array('doc' => $doc ? $doc : null));
 	}
 
 	/**
@@ -1089,6 +1125,7 @@ class Variable_service
 		}
 		$filters = self::normalize_list_filters($filter_input);
 
+		$this->ci->load->library('Date_formats');
 		$page = $this->ci->Editor_variable_model->list_rows($sid, $fid, $offset, $limit, $q, $filters);
 		$variables = array();
 		foreach ($page['rows'] as $row) {
@@ -1128,6 +1165,10 @@ class Variable_service
 			);
 			if ($dtype) {
 				$item['var_format'] = array('type' => $dtype);
+			}
+			$date_category = isset($row['date_category']) ? Date_formats::normalize_category($row['date_category']) : null;
+			if ($date_category !== null) {
+				$item['var_format']['category'] = $date_category;
 			}
 			$variables[] = $item;
 		}
@@ -1455,6 +1496,48 @@ class Variable_service
 		if ($doc_patch) {
 			$doc = is_array($row['doc']) ? $row['doc'] : array();
 			foreach ($doc_patch as $k => $v) {
+				if ($k === 'var_format' && is_array($v)) {
+					// Merge, so a client sending only {type} keeps the stored category and
+					// source; a key sent as null (category: null) is removed.
+					$merged = isset($doc['var_format']) && is_array($doc['var_format']) ? $doc['var_format'] : array();
+					foreach ($v as $fk => $fv) {
+						if ($fv === null) {
+							unset($merged[$fk]);
+						} else {
+							$merged[$fk] = $fv;
+						}
+					}
+					// The date pattern says what the values record, so a new pattern sets the
+					// category. A client that changes only the category (sending the old pattern
+					// back) gets a pattern valid for the new category instead: whichever of the
+					// two changed wins, the pattern when both did. A missing pattern comes from
+					// the format name or the file's format.
+					$this->ci->load->library('Date_formats');
+					$stored_format = isset($doc['var_format']) && is_array($doc['var_format']) ? $doc['var_format'] : array();
+					$stored_pattern = isset($stored_format['pattern']) ? $stored_format['pattern'] : null;
+					$stored_category = isset($stored_format['category']) ? $stored_format['category'] : null;
+					$pattern_changed = isset($v['pattern']) && $v['pattern'] !== $stored_pattern;
+					$category_changed = array_key_exists('category', $v) && $v['category'] !== $stored_category;
+					if (isset($v['pattern']) && Date_formats::pattern_category($v['pattern']) !== null
+						&& ($pattern_changed || !$category_changed)
+						&& Date_formats::normalize_category(isset($merged['category']) ? $merged['category'] : null) !== null) {
+						$merged['category'] = Date_formats::pattern_category($v['pattern']);
+					}
+					if (Date_formats::normalize_category(isset($merged['category']) ? $merged['category'] : null) === null) {
+						unset($merged['pattern']);
+					} else {
+						$with_name = $merged;
+						$with_name['name'] = isset($update['field_format']) ? $update['field_format'] : $row['field_format'];
+						$merged['pattern'] = Date_formats::effective_pattern($with_name);
+					}
+					unset($merged['precision'], $merged['display']);
+					if ($merged) {
+						$doc['var_format'] = $merged;
+					} else {
+						unset($doc['var_format']);
+					}
+					continue;
+				}
 				$doc[$k] = $v;
 			}
 			$update['doc'] = $doc;
@@ -2195,6 +2278,22 @@ class Variable_service
 		if (!empty($row['doc']['var_format']) && is_array($row['doc']['var_format'])) {
 			$var_format = array_merge($row['doc']['var_format'], $var_format);
 		}
+		// Read-only, not stored: the pattern the file's own format stands for, so the editor
+		// can tell when export keeps that format (Date_formats::export_formats).
+		if (!empty($var_format['source_name'])) {
+			$this->ci->load->library('Date_formats');
+			$source_category = !empty($var_format['source_category']) ? $var_format['source_category'] : null;
+			$source_pattern = Date_formats::pattern_from_format($var_format['source_name'], $source_category);
+			if ($source_pattern !== null) {
+				$var_format['source_pattern'] = $source_pattern;
+			}
+		}
+		// Variables stored by earlier versions: show the pattern their settings stand for.
+		if (!empty($var_format['category']) && empty($var_format['pattern'])) {
+			$this->ci->load->library('Date_formats');
+			$var_format['pattern'] = Date_formats::effective_pattern($var_format);
+			unset($var_format['precision'], $var_format['display']);
+		}
 		if ($var_format) {
 			$out['var_format'] = $var_format;
 		}
@@ -2449,7 +2548,8 @@ class Variable_service
 		}
 		if (isset($payload['var_format']) && is_array($payload['var_format'])) {
 			$extra = $payload['var_format'];
-			unset($extra['type'], $extra['name']);
+			// source_pattern is computed on read (assemble), never stored.
+			unset($extra['type'], $extra['name'], $extra['source_pattern']);
 			if ($extra) {
 				$doc['var_format'] = $this->trim_text_value($extra);
 			}
