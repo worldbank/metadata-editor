@@ -26,6 +26,22 @@ class Indicator_dsd extends MY_REST_Controller
 	}
 
 	/**
+	 * Resolve the project id and reject ids with no project in this editor.
+	 * Without this, admins (who pass the access check for any id) could read or change
+	 * DuckDB data left under project_{sid} by a deleted project or another editor instance.
+	 *
+	 * @throws Exception code 404 when the project does not exist
+	 */
+	function get_sid($idno = null)
+	{
+		$sid = parent::get_sid($idno);
+		if (!$sid || !$this->Editor_model->check_id_exists((int) $sid)) {
+			throw new Exception('Project not found', REST_Controller::HTTP_NOT_FOUND);
+		}
+		return (int) $sid;
+	}
+
+	/**
 	 * 
 	 * List all DSD columns for a project
 	 * 

@@ -341,6 +341,7 @@ class Project_issues_model extends CI_Model {
 
         // Filter allowed fields
         $insert_data = $this->_filter_fields($data);
+        $this->_validate_values($insert_data);
 
         // Encode JSON fields
         $insert_data = $this->_encode_json_fields($insert_data);
@@ -356,11 +357,11 @@ class Project_issues_model extends CI_Model {
             $insert_data['created'] = time();
         }
 
-        $this->db->insert('project_issues', $insert_data);
-        $insert_id = $this->db->insert_id();
+        $ok = $this->db->insert('project_issues', $insert_data);
+        $insert_id = $ok ? $this->db->insert_id() : 0;
 
         if (!$insert_id) {
-            throw new Exception('Failed to create issue');
+            throw new Exception($this->_db_failure_message('Failed to create issue'));
         }
 
         return $insert_id;
@@ -408,12 +409,77 @@ class Project_issues_model extends CI_Model {
         if (empty($update_data)) {
             return true;
         }
+        $this->_validate_values($update_data);
 
         // Encode JSON fields
         $update_data = $this->_encode_json_fields($update_data);
 
         $this->db->where('id', $id);
-        return $this->db->update('project_issues', $update_data);
+        if (!$this->db->update('project_issues', $update_data)) {
+            throw new Exception($this->_db_failure_message('Failed to update issue'));
+        }
+        return true;
+    }
+
+    /**
+     * Reject values the project_issues columns cannot hold, with a message naming the field,
+     * instead of letting the insert fail on the server.
+     *
+     * @param array $data Filtered issue fields
+     * @throws Exception
+     */
+    private function _validate_values($data)
+    {
+        $max_lengths = array('title' => 255, 'category' => 100, 'field_path' => 500, 'source' => 50);
+        foreach ($max_lengths as $field => $max) {
+            if (isset($data[$field]) && is_scalar($data[$field]) && mb_strlen((string) $data[$field]) > $max) {
+                throw new Exception($field . ' must be ' . $max . ' characters or fewer');
+            }
+        }
+        foreach (array('title', 'description', 'category', 'field_path', 'source', 'notes', 'severity', 'status') as $field) {
+            if (isset($data[$field]) && !is_scalar($data[$field])) {
+                throw new Exception($field . ' must be a string');
+            }
+        }
+        if (isset($data['severity']) && $data['severity'] !== ''
+            && !in_array($data['severity'], array('low', 'medium', 'high', 'critical'), true)) {
+            throw new Exception('severity must be one of: low, medium, high, critical');
+        }
+        if (isset($data['status'])
+            && !in_array($data['status'], array_merge(self::OPEN_STATUSES, self::CLOSED_STATUSES), true)) {
+            throw new Exception('status must be one of: ' . implode(', ', array_merge(self::OPEN_STATUSES, self::CLOSED_STATUSES)));
+        }
+        if (isset($data['description']) && is_scalar($data['description']) && strlen((string) $data['description']) > 65535) {
+            throw new Exception('description must be 64 KB or less');
+        }
+    }
+
+    /**
+     * Log the last database error and turn it into a message the API caller can act on.
+     * Raw database text is only logged, not returned.
+     *
+     * @param string $prefix e.g. "Failed to create issue"
+     * @return string
+     */
+    private function _db_failure_message($prefix)
+    {
+        $error = $this->db->error();
+        $code = isset($error['code']) ? (int) $error['code'] : 0;
+        $raw = !empty($error['message']) ? $error['message'] : 'unknown database error';
+        log_message('error', 'project_issues: ' . $prefix . ' (' . $code . '): ' . $raw);
+
+        switch ($code) {
+            case 1054: // unknown column
+            case 1146: // table doesn't exist
+                return $prefix . ': the issues table is out of date on this server. An administrator needs to run the database migrations (Admin > Database Migrations, v1.3.0 upgrade).';
+            case 1452: // foreign key: project_id
+                return $prefix . ': project not found';
+            case 1265: // data truncated (enum)
+            case 1406: // data too long
+                return $prefix . ': a field value is too long or not allowed (' . $raw . ')';
+            default:
+                return $prefix . ': database error ' . ($code ?: '') . ' (details in the server log)';
+        }
     }
 
     /**

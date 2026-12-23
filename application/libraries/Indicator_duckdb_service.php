@@ -538,6 +538,50 @@ class Indicator_duckdb_service {
 	}
 
 	/**
+	 * Stream the full timeseries table (all columns, as the archive export writes it) into a local file.
+	 * Written by PHP, so it works when FastAPI cannot write to the editor storage folder.
+	 * Writes to a temp file in the same folder and renames it into place.
+	 *
+	 * @param int $sid
+	 * @param string $output_path
+	 * @return int bytes written
+	 * @throws Exception on HTTP, network or file error
+	 */
+	public function timeseries_export_csv_to_file($sid, $output_path)
+	{
+		$dir = dirname($output_path);
+		if (!is_dir($dir) && !@mkdir($dir, 0777, true)) {
+			throw new Exception('Cannot create folder ' . $dir);
+		}
+		$tmp = $output_path . '.php_export_' . getmypid() . '_' . mt_rand();
+		$url = $this->base_url . 'timeseries/indicators/timeseries/export';
+		$client = new Client(array('timeout' => 1800, 'http_errors' => false));
+		try {
+			$response = $client->request('GET', $url, array(
+				'query' => array('project_id' => (string) (int) $sid),
+				'sink' => $tmp,
+			));
+			$code = (int) $response->getStatusCode();
+			if ($code !== 200) {
+				$raw = is_file($tmp) ? (string) @file_get_contents($tmp, false, null, 0, 4000) : '';
+				$dec = json_decode($raw, true);
+				$msg = is_array($dec) && isset($dec['detail']) ? $dec['detail'] : $raw;
+				throw new Exception($msg !== '' ? $msg : 'Timeseries export HTTP ' . $code);
+			}
+			if (!is_file($tmp) || !@rename($tmp, $output_path)) {
+				throw new Exception('Cannot write ' . $output_path);
+			}
+			return (int) filesize($output_path);
+		} catch (TransferException $e) {
+			throw new Exception('Timeseries export request failed: ' . $e->getMessage());
+		} finally {
+			if (is_file($tmp)) {
+				@unlink($tmp);
+			}
+		}
+	}
+
+	/**
 	 * Queue recomputation of _ts_year / _ts_freq on existing project_{sid}.timeseries.
 	 *
 	 * @param int $sid
@@ -646,7 +690,7 @@ class Indicator_duckdb_service {
 	public function timeseries_drop($sid)
 	{
 		$url = $this->base_url . 'timeseries/indicators/timeseries';
-		$client = new Client(array('timeout' => 60, 'http_errors' => false));
+		$client = new Client(array('timeout' => 60, 'connect_timeout' => 5, 'http_errors' => false));
 
 		try {
 			$response = $client->request('DELETE', $url, array(

@@ -2588,6 +2588,23 @@ class Editor_model extends CI_Model {
 	 */
 	function delete_single_project($sid)
 	{
+		// Indicator data lives in DuckDB under project_{sid}; drop it so a later project
+		// that gets the same id does not show this project's rows. Deletion goes ahead if this fails.
+		$this->db->select('type');
+		$this->db->where('id', $sid);
+		$row = $this->db->get('editor_projects')->row_array();
+		if ($row && in_array($row['type'], array('indicator', 'timeseries'), true)) {
+			try {
+				$this->load->library('indicator_duckdb_service');
+				$drop = $this->indicator_duckdb_service->timeseries_drop($sid);
+				if (is_array($drop) && !empty($drop['error'])) {
+					log_message('error', 'delete_single_project: could not drop DuckDB timeseries for sid=' . $sid . ': ' . (isset($drop['message']) ? $drop['message'] : ''));
+				}
+			} catch (Throwable $e) {
+				log_message('error', 'delete_single_project: could not drop DuckDB timeseries for sid=' . $sid . ': ' . $e->getMessage());
+			}
+		}
+
 		// Delete project folder
 		$project_folder = $this->get_project_folder($sid);
 		$storage_root = $this->get_storage_path();

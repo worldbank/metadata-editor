@@ -357,6 +357,20 @@ class Indicator_csv_import
 			}
 		} else {
 			$export_warning = !empty($data['export_error']) ? $data['export_error'] : 'Archive CSV was not exported';
+			// FastAPI writes the copy directly into the project folder, which fails when its process
+			// cannot write there (e.g. a different OS user). Fall back to writing it from PHP.
+			try {
+				$path = $this->ci->Indicator_dsd_model->resolve_indicator_data_csv_absolute_path($sid);
+				if (!$path) {
+					throw new Exception('Project folder not available');
+				}
+				$this->ci->indicator_duckdb_service->timeseries_export_csv_to_file($sid, $path);
+				$this->ci->Indicator_dsd_model->register_indicator_datafile($sid, $finalize_user);
+				log_message('info', 'Indicator CSV archive written by the editor after FastAPI export failed sid=' . $sid . ': ' . $export_warning);
+				$export_warning = null;
+			} catch (Throwable $e) {
+				$export_warning .= '; the editor could not write the copy either: ' . $e->getMessage();
+			}
 		}
 
 		$notes_report = $this->ci->indicator_data_notes->process_after_import_tuples(
