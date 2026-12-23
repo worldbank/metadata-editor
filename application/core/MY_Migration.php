@@ -9,6 +9,25 @@ class MY_Migration extends CI_Migration {
     {
         parent::__construct();
         $this->prevent_timeouts();
+        $this->forget_cached_tables();
+    }
+
+    /**
+     * Drop CodeIgniter's cached table list so table_exists() reads the database again.
+     *
+     * list_tables() caches table names for the whole request, and tables created with raw SQL
+     * (execute_sql_file, $this->db->query) are never added to that cache. When several migrations
+     * run in one `migrate latest`, a migration would otherwise not see a table created by an
+     * earlier one and fail with "table missing". The runner creates each migration just before
+     * calling up()/down(), so clearing here covers every migration.
+     */
+    protected function forget_cached_tables()
+    {
+        // $this->db comes from CI_Migration::__get(), so isset($this->db) is always false; read it first.
+        $db = $this->db;
+        if (is_object($db) && isset($db->data_cache['table_names'])) {
+            unset($db->data_cache['table_names']);
+        }
     }
     
     /**
@@ -186,7 +205,10 @@ class MY_Migration extends CI_Migration {
         }
         
         $this->print_migration_summary($succeeded, $skipped, $failed);
-        
+
+        // The file may have created tables; let later table_exists() checks see them.
+        $this->forget_cached_tables();
+
         log_message('info', "SQL file execution completed: {$filename} (Success: {$succeeded}, Skipped: {$skipped}, Failed: {$failed})");
     }
     

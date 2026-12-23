@@ -1,10 +1,12 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
+require_once(APPPATH . 'core/MY_Migration.php');
+
 /**
  * Seed editor_templates_default for all core schema types when not already set.
  */
-class Migration_Editor_templates_defaults extends CI_Migration
+class Migration_Editor_templates_defaults extends MY_Migration
 {
 	public function up()
 	{
