@@ -8,6 +8,9 @@ Vue.component('variable-groups', {
             activeItem: null,
             treeActiveItem:[],
             treeItemOpen:[-1],
+            // The tree opens fully once, when the groups first show up; after that
+            // the user's own expand/collapse is kept.
+            expandedOnLoad:false,
             tree:[],
             conceptColumns:{
                 "key": "variable_groups.concepts",
@@ -47,10 +50,14 @@ Vue.component('variable-groups', {
             is_saving:false,
             is_dirty:false,
             savedSnapshot:null,
-            snapshotSource:null,
-            rootOpened:false,
-            variables_loading:false,
-            variables_load_attempted:false
+            // Rows of the active group's member variables, by uid (fetched by uid, never
+            // the whole project).
+            member_rows:{},
+            // uids the server has answered for; one without a row no longer exists.
+            member_checked:{},
+            members_loading:false,
+            members_error:'',
+            snapshotSource:null
         }
     }, 
     mounted: function () {
@@ -60,8 +67,7 @@ Vue.component('variable-groups', {
             }
         });
         this.markSaved();
-        this.openRoot();
-        this.ensureAllVariablesLoaded();
+        this.expandAllOnLoad();
         window.addEventListener('beforeunload', this.handleBeforeUnload);
     },
     beforeDestroy: function () {
@@ -78,10 +84,8 @@ Vue.component('variable-groups', {
             deep: true,
             handler: function () {
                 this.syncDirty();
+                this.expandAllOnLoad();
             }
-        },
-        'VariableGroups.length': function () {
-            this.openRoot();
         },
         treeActiveItem: function (val) {
             if (!val || !val.length){
@@ -89,21 +93,33 @@ Vue.component('variable-groups', {
             }
             this.setActiveByVgid(val[0]);
         },
-        ProjectDataFiles: function () {
-            this.ensureAllVariablesLoaded();
+        ActiveItemVariables: {
+            deep: true,
+            immediate: true,
+            handler: function () {
+                this.fetchMemberRows();
+            }
         }
     }, 
     methods: {
-        /** The treeview ignores open keys for nodes without children, so the root is opened once the groups have loaded. */
-        openRoot: function () {
-            if (this.rootOpened || !this.VariableGroups.length){
+        expandAllOnLoad: function () {
+            if (this.expandedOnLoad || !this.VariableGroups.length){
                 return;
             }
-            this.rootOpened = true;
+            this.expandedOnLoad = true;
+            var open = [-1];
+            var walk = function (items) {
+                (items || []).forEach(function (item) {
+                    if (item.variable_groups && item.variable_groups.length){
+                        open.push(item.vgid);
+                        walk(item.variable_groups);
+                    }
+                });
+            };
+            walk(this.VariableGroups);
+            var vm = this;
             this.$nextTick(function () {
-                if (this.treeItemOpen.indexOf(-1) === -1){
-                    this.treeItemOpen = this.treeItemOpen.concat([-1]);
-                }
+                vm.treeItemOpen = open;
             });
         },
         showUnsavedMessage: function () {
@@ -168,40 +184,49 @@ Vue.component('variable-groups', {
             }
             return false;
         },
-        ensureAllVariablesLoaded: async function () {
+        /**
+         * Load the rows (name, label, file) of the active group's members that are not
+         * cached yet, 500 uids per request.
+         */
+        fetchMemberRows: async function () {
             var vm = this;
-            var dataFiles = vm.$store.state.data_files || [];
-            if (dataFiles.length === 0) {
-                return;
-            }
-            var variables = vm.$store.state.variables || {};
-            var needsLoad = dataFiles.some(function (file) {
-                return !Array.isArray(variables[file.file_id]);
+            var sid = vm.$store.state.project_id;
+            var missing = [];
+            (vm.ActiveItemVariables || []).forEach(function (uid) {
+                var n = parseInt(uid, 10);
+                if (n > 0 && !vm.member_rows[n] && !vm.member_checked[n] && missing.indexOf(n) === -1) {
+                    missing.push(n);
+                }
             });
-            if (!needsLoad || vm.variables_load_attempted || vm.variables_loading) {
+            if (!sid || missing.length === 0) {
                 return;
             }
-            vm.variables_loading = true;
-            vm.variables_load_attempted = true;
+            vm.members_loading = true;
+            vm.members_error = '';
             try {
-                await vm.$store.dispatch('loadAllVariables', { dataset_id: vm.$store.state.project_id });
+                for (var i = 0; i < missing.length; i += 500) {
+                    var chunk = missing.slice(i, i + 500);
+                    var res = await axios.get(CI.base_url + '/api/variables/' + sid, {
+                        params: { uids: chunk.join(','), limit: 500 }
+                    });
+                    var rows = (res.data && res.data.variables) ? res.data.variables : [];
+                    rows.forEach(function (row) {
+                        vm.$set(vm.member_rows, Number(row.uid), row);
+                    });
+                    chunk.forEach(function (uid) {
+                        vm.$set(vm.member_checked, uid, true);
+                    });
+                }
             } catch (e) {
-                console.error('Failed to load variables for variable groups', e);
-                vm.variables_load_attempted = false;
+                console.error('Failed to load group variables', e);
+                vm.members_error = (e && e.response && e.response.data && e.response.data.message)
+                    ? String(e.response.data.message)
+                    : (vm.$t('failed') || 'Could not load variables');
             } finally {
-                vm.variables_loading = false;
+                vm.members_loading = false;
             }
         },
-        openVariableDialog: async function () {
-            var dataFiles = this.$store.state.data_files || [];
-            var variables = this.$store.state.variables || {};
-            var hasAny = dataFiles.some(function (file) {
-                return Array.isArray(variables[file.file_id]) && variables[file.file_id].length > 0;
-            });
-            if (!hasAny) {
-                this.variables_load_attempted = false;
-            }
-            await this.ensureAllVariablesLoaded();
+        openVariableDialog: function () {
             this.showDialog = true;
         },
         treeClick: function(item){
@@ -524,46 +549,38 @@ Vue.component('variable-groups', {
             return [];
         },
         Variables(){
-            var $variablesByFile = this.$store.getters.getVariablesAll;
-            if (!$variablesByFile || typeof $variablesByFile !== 'object'){
-                return [];
-            }
-
-            var ActiveItemVariables = this.ActiveItemVariables;
-            var $variables = [];
-
-            for (var $file in $variablesByFile){
-                if (!Array.isArray($variablesByFile[$file])){
-                    continue;
-                }
-                for (var $i = 0; $i < $variablesByFile[$file].length; $i++){
-                    var $variable = $variablesByFile[$file][$i];
-                    if ($variable && this.uidInList(ActiveItemVariables, $variable.uid)){
-                        $variables.push($variable);
-                    }
-                }
-            }
-            
-            return $variables;
-        },
-        AllVariablesLoaded(){
-            var variables = this.$store.state.variables || {};
-            return !this.variables_loading && this.ProjectDataFiles.every(function (file) {
-                return Array.isArray(variables[file.file_id]);
+            // The active group's members, by data file then variable order (as listed
+            // before); uids with no row (deleted variables, or not loaded yet) are left out.
+            var vm = this;
+            var fileRank = {};
+            (this.$store.state.data_files || []).forEach(function (file, i) {
+                fileRank[file.file_id] = i;
             });
+            var out = [];
+            var seen = {};
+            (this.ActiveItemVariables || []).forEach(function (uid) {
+                var row = vm.member_rows[Number(uid)];
+                if (row && !seen[row.uid]) {
+                    seen[row.uid] = true;
+                    out.push(row);
+                }
+            });
+            out.sort(function (a, b) {
+                var fa = fileRank[a.fid] !== undefined ? fileRank[a.fid] : 1e9;
+                var fb = fileRank[b.fid] !== undefined ? fileRank[b.fid] : 1e9;
+                return (fa - fb) || ((a.sort_order || 0) - (b.sort_order || 0)) || (a.uid - b.uid);
+            });
+            return out;
         },
-        /** uids listed on the group that match no variable in the project's data files */
+        /** uids listed on the group that match no variable in the project (checked by the server) */
         MissingVariableUids(){
-            if (!this.AllVariablesLoaded){
-                return [];
-            }
-            var found = this.Variables.map(function (v) { return v.uid; });
             var vm = this;
             return this.ActiveItemVariables.filter(function (uid) {
-                return !vm.uidInList(found, uid);
+                var n = Number(uid);
+                return vm.member_checked[n] && !vm.member_rows[n];
             });
         },
-        
+
         VariableGroupTemplate(){
                 let key='variable_groups';
                 if (!this.$store.state.formTemplate || !this.$store.state.formTemplate.template){
@@ -625,7 +642,7 @@ Vue.component('variable-groups', {
     },
     template: `
         <div class="variable-groups-component container-fluid pt-5 mt-5">
-            <dialog-variable-selection v-model="showDialog" :selected_items="ActiveItemVariables" :loading="variables_loading" @selected="OnVariableSelection"></dialog-variable-selection>
+            <dialog-variable-selection v-model="showDialog" :selected_items="ActiveItemVariables" @selected="OnVariableSelection"></dialog-variable-selection>
 
             <v-card class="page-card vg-card page-fill-height">
                 <div class="page-card-head">
@@ -717,11 +734,13 @@ Vue.component('variable-groups', {
                                 <div class="vg-section-head">
                                     <span class="vg-section-title">{{$t("variables")}}</span>
                                     <span class="vg-count">{{Variables.length}}</span>
+                                    <v-progress-circular v-if="members_loading" indeterminate color="primary" size="16" width="2" class="ml-2"></v-progress-circular>
                                     <v-spacer></v-spacer>
-                                    <v-btn class="page-btn" outlined small :loading="variables_loading" @click="openVariableDialog">
+                                    <v-btn class="page-btn" outlined small @click="openVariableDialog">
                                         <v-icon small>mdi-plus</v-icon>{{$t("add_variables")}}
                                     </v-btn>
                                 </div>
+                                <div v-if="members_error" class="error--text text-caption mb-1">{{members_error}}</div>
                                 <table class="table page-table vg-variables-table" v-if="Variables.length>0">
                                     <thead>
                                         <tr>
@@ -744,7 +763,7 @@ Vue.component('variable-groups', {
                                         </tr>
                                     </tbody>
                                 </table>
-                                <div v-else-if="MissingVariableUids.length==0" class="vg-empty-note">{{$t("no_variables_selected")}}</div>
+                                <div v-else-if="!members_loading && !members_error && MissingVariableUids.length==0" class="vg-empty-note">{{$t("no_variables_selected")}}</div>
                                 <div v-if="MissingVariableUids.length>0" class="vg-missing-note">
                                     <v-icon small>mdi-alert-outline</v-icon>
                                     <span>{{$tc('variables_not_found_count', MissingVariableUids.length, {count: MissingVariableUids.length})}}</span>

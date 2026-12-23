@@ -44,6 +44,21 @@ $config['metadata_assessment_enabled'] = '0';
 // Site-wide monthly limit for metadata assessments (0 = unlimited, no limit enforced)
 $config['metadata_assessment_monthly_limit'] = '200';
 
+// Frequency distributions are computed per distinct value, so a high-cardinality variable
+// can produce a very large list. A list is never truncated — a partial distribution reads
+// as a real one and is worse than none — so these limits decide whether it is computed at
+// all. Variables skipped here still report distinct_value_count and labelled_value_count.
+// (0 = unlimited)
+
+// Above this many distinct values, frequencies are not computed unless the user asks for
+// them on the variable (Statistics → Frequencies).
+$config['variable_frequency_auto_limit'] = '5000';
+
+// Above this many distinct values, frequencies are refused even when explicitly requested.
+// A category row costs ~95-161 bytes of DDI XML, so this is also what bounds one
+// variable's contribution to published metadata: roughly 1-1.6 MB at the default.
+$config['variable_frequency_max_limit'] = '10000';
+
 // Enabled project schema UIDs for create/import UI (JSON array; empty = all schemas enabled)
 $config['enabled_project_schemas'] = '';
 

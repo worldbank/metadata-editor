@@ -893,7 +893,7 @@
                                             "title": "Nome do termo de VC",
                                             "type": "text",
                                             "help_text": "O nome, em linguagem natural, do termo de um vocabulário controlado.",
-                                            "prop_key": "image_description.iptc.photoVideoMetadataIPTC.personsShown.characteristics.description"
+                                            "prop_key": "image_description.iptc.photoVideoMetadataIPTC.personsShown.characteristics.cvTermName"
                                         },
                                         {
                                             "key": "cvTermId",

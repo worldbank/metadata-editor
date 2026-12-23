@@ -39,7 +39,11 @@ class DDI2Reader
                 'fileTxt/dimensns/varQnty' => 'varQnty',
                 'fileTxt/fileType' => 'filetype',
                 'fileTxt/fileCont' => 'fileCont',
-                'fileTxt/filePlac' => 'filePlac'
+                'fileTxt/filePlac' => 'filePlac',
+                'fileTxt/dataChck' => 'dataChck',
+                'fileTxt/dataMsng' => 'dataMsng',
+                'fileTxt/verStmt/version' => 'version',
+                'notes' => 'notes'
             )
         );
 
@@ -225,8 +229,8 @@ class DDI2Reader
             'cols' => array(
                 '.' => 'txt',
                 '@required' => 'required',
-                '@formNo' => 'form_no',
-                '@URI' => 'form_uri'
+                '@formNo' => 'form_id',
+                '@URI' => 'form_url'
             )
         );
 
@@ -246,8 +250,8 @@ class DDI2Reader
             'cols' => array(
                 '.' => 'txt',
                 '@required' => 'required',
-                '@formNo' => 'form_no',
-                '@URI' => 'form_uri'
+                '@formNo' => 'form_id',
+                '@URI' => 'form_url'
             )
         );
 
@@ -267,18 +271,6 @@ class DDI2Reader
         
         
 
-        $xpath_group["codeBook/stdyDscr/dataAccs/useStmt/specPerm"] = array(
-            'label' => 'Special permissions',
-            'type' => 'table',
-            'cols' => array(
-                '.' => 'txt',
-                '@required' => 'required',
-                '@formNo' => 'form_no',
-                '@URI' => 'uri'
-            )
-        );
-
-        
 
         $xpath_group['codeBook/stdyDscr/stdyInfo/subject/topcClas'] = array(
             'label' => 'Topics',
@@ -890,6 +882,77 @@ class DDI2Reader
     }
 
     /**
+     * Record groups of every data file (fileDscr/fileTxt/fileStrc/recGrp): the file's
+     * own key (@recidvar), its link columns (@keyvar; older files put the own key here)
+     * and the record groups nested under each one (@recGrp).
+     * Uses its own reader so the shared reader is left untouched.
+     *
+     * @return array file ID => array(
+     *     'type' => fileStrc/@type,
+     *     'record_groups' => list of array('id' => recGrp/@ID, 'recidvar' => IDs,
+     *         'keyvar' => IDs in document order, repeats kept, 'children' => recGrp IDs)
+     * ); files without fileStrc are left out
+     */
+    public function read_file_structures()
+    {
+        $reader = new XMLReader();
+        if (!$reader->open($this->xml_file, null, LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return array();
+        }
+
+        $split = function ($value) {
+            $value = trim((string) $value);
+            return $value === '' ? array() : array_values(array_unique(preg_split('/\s+/', $value)));
+        };
+        // keyvar lists one group of columns per parent; a column shared by two links repeats.
+        $split_all = function ($value) {
+            $value = trim((string) $value);
+            return $value === '' ? array() : preg_split('/\s+/', $value);
+        };
+
+        $out = array();
+        while ($reader->read()) {
+            // fileDscr can follow dataDscr in some files, so read the whole document.
+            if ($reader->nodeType !== XMLReader::ELEMENT || $reader->localName !== 'fileDscr') {
+                continue;
+            }
+            $xml_obj = simplexml_load_string($reader->readOuterXML());
+            if (!$xml_obj) {
+                continue;
+            }
+            $file_id = trim(self::xml_attr($xml_obj, 'ID'));
+            if ($file_id === '') {
+                $names = $xml_obj->xpath('*[local-name()="fileTxt"]/*[local-name()="fileName"]');
+                if ($names) {
+                    $file_id = trim(self::xml_attr($names[0], 'ID'));
+                }
+            }
+            if ($file_id === '') {
+                continue;
+            }
+            $strc = $xml_obj->xpath('*[local-name()="fileTxt"]/*[local-name()="fileStrc"]');
+            if (!$strc) {
+                continue;
+            }
+            $groups = array();
+            foreach ($strc[0]->xpath('*[local-name()="recGrp"]') as $rg) {
+                $groups[] = array(
+                    'id' => trim(self::xml_attr($rg, 'ID')),
+                    'recidvar' => $split(self::xml_attr($rg, 'recidvar')),
+                    'keyvar' => $split_all(self::xml_attr($rg, 'keyvar')),
+                    'children' => $split(self::xml_attr($rg, 'recGrp')),
+                );
+            }
+            $out[$file_id] = array(
+                'type' => trim(self::xml_attr($strc[0], 'type')),
+                'record_groups' => $groups,
+            );
+        }
+        $reader->close();
+        return $out;
+    }
+
+    /**
      * Repeating varGrp/concept children. Flattened table cols cannot hold these.
      *
      * @param SimpleXMLElement $xml_obj
@@ -1079,6 +1142,15 @@ class DDI2Reader
         } else {
             if (trim((string)$xml_obj) != "") {
                 $elements_array[$parent_path][] = trim((string)$xml_obj);
+            }
+            // Keep each study IDNo with its agency. Repeated IDNo values are
+            // otherwise joined into one study id on import.
+            if ($parent_path === 'codeBook/stdyDscr/citation/titlStmt/IDNo') {
+                $agency = $this->get_attribute_value($xml_obj, 'agency');
+                $elements_array['codeBook/stdyDscr/citation/titlStmt/IDNoRows'][] = array(
+                    'identifier' => trim((string) $xml_obj),
+                    'type' => $agency === null ? '' : trim((string) $agency),
+                );
             }
         }
 

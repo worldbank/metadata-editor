@@ -185,6 +185,14 @@ class DDIReader implements ReaderInterface {
 	{
 		return $this->variable_groups;
 	}
+
+	/**
+	 * Record groups (keys and nesting) per data file; see DDI2Reader::read_file_structures.
+	 */
+	public function get_file_structures()
+	{
+		return $this->ddi2reader->read_file_structures();
+	}
     
     
     public function get_id(){

@@ -14,6 +14,9 @@ class Datafile_update
 
 	function update($sid,$file_id,$datafile_path,$user_id=null) 
 	{
+		$this->ci->load->model('Editor_model');
+		$this->ci->Editor_model->check_project_editable($sid);
+
 		$file_ext=strtolower(pathinfo($datafile_path,PATHINFO_EXTENSION));
 
 		//file info
@@ -102,6 +105,9 @@ class Datafile_update
 		), $source_update);
 
 		$this->ci->Editor_datafile_model->update($datafile['id'],$update_fields);
+
+		// P2-14: content replaced → bump data_changed and mark file variables stale.
+		$data_changed = $this->ci->Editor_datafile_model->bump_data_changed($sid, $file_id);
 	
 		$output=array(
 			'status'=>'success',
@@ -115,6 +121,7 @@ class Datafile_update
 			'datafile_names'=>$names,
 			'target_filepath'=>$target_filepath,
 			'datafile_path'=>$datafile_path,
+			'data_changed'=>$data_changed,
 		);
 					
 		return $output;

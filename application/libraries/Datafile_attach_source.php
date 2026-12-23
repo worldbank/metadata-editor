@@ -28,6 +28,8 @@ class Datafile_attach_source
 	 */
 	function attach($sid, $file_id, $uploaded_path, $user_id = null, $allow_extra_columns = false, $original_client_name = null)
 	{
+		$this->ci->Editor_model->check_project_editable($sid);
+
 		if (!$uploaded_path || !file_exists($uploaded_path)) {
 			throw new Exception("Uploaded file not found");
 		}

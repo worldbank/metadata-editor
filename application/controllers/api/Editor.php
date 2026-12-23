@@ -200,6 +200,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			array_walk($result, 'unix_date_to_gmt_row',array('created','changed'));
+			$result = array_merge($result, $this->Editor_model->project_data_version_context($sid, $result));
 
 			$response=array(
 				'status'=>'success',
@@ -236,6 +237,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			$result['has_thumbnail'] = (bool) $this->Editor_model->get_thumbnail_file($sid);
+			$result = array_merge($result, $this->Editor_model->project_data_version_context($sid, $result));
 
 			$response=array(
 				'status'=>'success',
@@ -684,11 +686,14 @@ class Editor extends MY_REST_Controller
 			$user_id=$this->get_api_user_id();
 			
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			// v1 projects have empty variable tables; refuse rather than report a false clean bill (F-46).
+			$this->project_data_current_or_throw($sid);
 
 			//validate & update project
 			$this->Editor_model->validate_schema($project['type'],$project['metadata']);
 
 			//validate variables
+			$this->load->model('Editor_variable_model');
 			$this->Editor_variable_model->validate_variables($sid);
 
 			$response=array(
@@ -710,7 +715,7 @@ class Editor extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -788,6 +793,73 @@ class Editor extends MY_REST_Controller
 		}
 	}
 
+	/**
+	 * Upgrade one project to the current data_version (edit access). Same runner, lock and
+	 * log as `php index.php cli/migrate_variables/project/{sid}`.
+	 *
+	 * POST /api/editor/migrate_variables/{sid}
+	 * Optional body: { "dry_run": true, "force": true }
+	 */
+	function migrate_variables_post($sid = null)
+	{
+		try {
+			$sid = $this->get_sid($sid);
+			$user_id = $this->get_api_user_id();
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user());
+
+			$body = (array) $this->raw_json_input();
+			$dry_run = !empty($body['dry_run']);
+			$force = !empty($body['force']);
+			$skip_bad = !empty($body['skip_bad']);
+			// force overwrites table rows from older blobs and skip_bad leaves variables
+			// out of the tables: site administrators only (review P0-14). The CLI is for
+			// operators and is not affected.
+			if (($force || $skip_bad) && !$this->editor_acl->user_is_admin($this->api_user())) {
+				$this->set_response(array(
+					'status' => 'failed',
+					'message' => 'ADMIN_REQUIRED: force and skip_bad need a site administrator',
+				), REST_Controller::HTTP_FORBIDDEN);
+				return;
+			}
+
+			$this->load->library('Project_data_migrator');
+			$report = $this->project_data_migrator->run_project($sid, array(
+				'dry_run' => $dry_run,
+				'force' => $force,
+				'skip_bad' => $skip_bad,
+			));
+
+			$this->audit_log->log_event(
+				$obj_type = 'project',
+				$obj_id = $sid,
+				$action = $dry_run ? 'migrate_variables_dry_run' : 'migrate_variables',
+				$metadata = array(
+					'from_version' => $report['from_version'],
+					'data_version' => $report['data_version'],
+					'status' => $report['status'],
+					'reason' => $report['reason'],
+					'dry_run' => $dry_run ? 1 : 0,
+					'force' => $force ? 1 : 0,
+					'skip_bad' => $skip_bad ? 1 : 0,
+				),
+				$user_id = $user_id
+			);
+
+			$failed = $report['status'] === 'failed';
+			$response = array(
+				'status' => $failed ? 'failed' : 'success',
+				'report' => $report,
+			);
+			$code = $failed ? REST_Controller::HTTP_BAD_REQUEST : REST_Controller::HTTP_OK;
+			$this->set_response($response, $code);
+		} catch (Exception $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), REST_Controller::HTTP_BAD_REQUEST);
+		}
+	}
+
 
 
 	/**
@@ -822,7 +894,7 @@ class Editor extends MY_REST_Controller
 			$this->set_response($output, REST_Controller::HTTP_OK);			
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -867,7 +939,7 @@ class Editor extends MY_REST_Controller
 			}else{
 				$this->load->library('ImportJsonMetadata');
 
-				$result=$this->importjsonmetadata->import($sid,$uploaded_filepath);
+				$result=$this->importjsonmetadata->import($sid,$uploaded_filepath,$validate=true,$options);
 
 				/*
 				$json_data=json_decode(file_get_contents($uploaded_filepath),true);
@@ -885,6 +957,19 @@ class Editor extends MY_REST_Controller
 				'result'=>$result
 			);
 
+			$weight_warnings = array();
+			if (is_array($result) && !empty($result['variable_warnings'])) {
+				$weight_warnings = $result['variable_warnings'];
+			} elseif ($file_ext !== 'xml') {
+				$stats = $this->importjsonmetadata->get_import_stats();
+				if (!empty($stats['variable_warnings'])) {
+					$weight_warnings = $stats['variable_warnings'];
+				}
+			}
+			if ($weight_warnings) {
+				$output['variable_warnings'] = $weight_warnings;
+			}
+
 			$this->set_response($output, REST_Controller::HTTP_OK);			
 		}
 		catch(ValidationException $e){
@@ -895,7 +980,7 @@ class Editor extends MY_REST_Controller
 			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -971,6 +1056,7 @@ class Editor extends MY_REST_Controller
 			);
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view',$this->api_user);			
+			$this->project_data_current_or_throw($sid);
 			$this->project_json_writer->download_project_json($sid,$options);
 			die();
 		}
@@ -979,7 +1065,7 @@ class Editor extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1118,6 +1204,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->project_data_current_or_throw($sid);
 			$this->load->library('ProjectPackage');
 			$this->projectpackage->run_stage($sid, 'json');
 
@@ -1128,7 +1215,7 @@ class Editor extends MY_REST_Controller
 			$this->set_response($output, REST_Controller::HTTP_OK);
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -1150,11 +1237,12 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->project_data_current_or_throw($sid);
 			$this->Editor_model->download_project_ddi($sid);
 			die();
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -1174,6 +1262,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view');
+			$this->project_data_current_or_throw($sid);
 			$this->load->library('ProjectPackage');
 			$this->projectpackage->run_stage($sid, 'ddi');
 
@@ -1184,7 +1273,7 @@ class Editor extends MY_REST_Controller
 			$this->set_response($output, REST_Controller::HTTP_OK);
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -1210,6 +1299,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view',$this->api_user);
+			$this->project_data_current_or_throw($sid);
 			$this->load->library("html_report");
 			$html_options = array(
 				'exclude_private_fields' => $exclude_private_fields,
@@ -1229,7 +1319,7 @@ class Editor extends MY_REST_Controller
 			die();
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	
 	}
@@ -1251,11 +1341,12 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view', $user=$this->api_user());
+			$this->project_data_current_or_throw($sid);
 			$this->Editor_model->download_project_pdf($sid);
 			die();
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -1302,6 +1393,7 @@ class Editor extends MY_REST_Controller
 			}
 
 			$this->editor_acl->user_has_project_access($sid,$permission='view', $user=$this->api_user());
+			$this->project_data_current_or_throw($sid);
 			$result=$this->Editor_model->generate_project_pdf($sid, $pdf_options=array(
 				'include_private_fields'=>$include_private_fields,
 				'template_uid'=>$template_uid,
@@ -1322,7 +1414,7 @@ class Editor extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1387,6 +1479,7 @@ class Editor extends MY_REST_Controller
 		try{
 			$sid=$this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			$this->project_data_current_or_throw($sid);
 
 			$options=$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
@@ -1411,7 +1504,7 @@ class Editor extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1448,7 +1541,7 @@ class Editor extends MY_REST_Controller
 			$this->set_response($output, REST_Controller::HTTP_OK);			
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 
@@ -1511,6 +1604,8 @@ class Editor extends MY_REST_Controller
 		try {
 			$sid = $this->get_sid($sid);
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user());
+			$this->project_editable_or_throw($sid);
+			$this->project_data_current_or_throw($sid);
 
 			$result = $this->Editor_variable_model->populate_categry_labels($sid);
 
@@ -1529,7 +1624,7 @@ class Editor extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage(),
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1896,7 +1991,7 @@ class Editor extends MY_REST_Controller
 			die();
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($e->getMessage(), $this->project_write_error_code($e));
 		}
 	}
 

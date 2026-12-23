@@ -152,7 +152,8 @@ Vue.component('dialog-batch-export', {
                 output_filename: null,
                 status: 'pending',
                 download_url: null,
-                error: null
+                error: null,
+                warnings: []
             }));
 
             this.state = 'running';
@@ -221,6 +222,7 @@ Vue.component('dialog-batch-export', {
                         if (status === 'done') {
                             r.status = 'done';
                             r.download_url = this.buildDownloadUrl(r.file_id, r.format, r.output_filename);
+                            r.warnings = Array.isArray(resp.data.warnings) ? resp.data.warnings : [];
                         } else if (status === 'failed' || status === 'error') {
                             r.status = 'failed';
                             r.error = (resp.data && resp.data.message) ? resp.data.message : (status || 'Job failed');
@@ -360,6 +362,9 @@ Vue.component('dialog-batch-export', {
                                     <div class="text-body-2 flex-grow-1" style="min-width: 0; overflow-wrap: anywhere;">
                                         {{ r.file_name }} <span class="schemas-code ml-1">{{ r.format.toUpperCase() }}</span>
                                         <div v-if="r.status !== 'done'" class="text-caption error--text">{{ r.error || $t('failed') }}</div>
+                                        <div v-else-if="r.warnings && r.warnings.length" class="text-caption warning--text text--darken-2 export-warnings">
+                                            <div v-for="(w, wi) in r.warnings" :key="'bw-' + wi">{{ w }}</div>
+                                        </div>
                                     </div>
                                     <v-btn v-if="r.status === 'done' && !individual_files_removed" outlined small class="page-btn" :href="r.download_url" target="_blank" download>
                                         <v-icon small left>mdi-download</v-icon>{{ $t('download') }}

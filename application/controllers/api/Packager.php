@@ -35,13 +35,15 @@ class Packager extends MY_REST_Controller
 		try{
 			$sid=$this->get_sid($sid);
 			$this->require_package_access($sid);
+			$this->project_data_current_or_throw($sid);
 
 			$this->load->library("ProjectPackage");
 			$zip_path=$this->projectpackage->prepare_package($sid);
 
 			$response=array(
 				'status'=>'success',
-				'package'=>$zip_path
+				'package'=>basename($zip_path),
+				'warnings'=>$this->projectpackage->get_warnings()
 			);
 
 			$this->set_response($response, REST_Controller::HTTP_OK);
@@ -51,7 +53,7 @@ class Packager extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 
 	}
@@ -64,6 +66,7 @@ class Packager extends MY_REST_Controller
 		try{
 			$sid=$this->get_sid($sid);
 			$this->require_package_access($sid);
+			$this->project_data_current_or_throw($sid);
 
 			$this->load->library("ProjectPackage");
 			$this->load->library("Export_storage");
@@ -100,6 +103,7 @@ class Packager extends MY_REST_Controller
 		try{
 			$sid=$this->get_sid($sid);
 			$this->require_package_access($sid);
+			$this->project_data_current_or_throw($sid);
 
 			$this->load->library("ProjectPackage");
 
@@ -117,7 +121,7 @@ class Packager extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 

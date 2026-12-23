@@ -1,13 +1,15 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
+require_once(APPPATH . 'core/MY_Migration.php');
+
 /**
  * Add missing provenance-schema.json to Image and Video schema_files.
  *
  * Both schemas reference provenance-schema.json via $ref but the registry
  * rows omitted that file, which breaks ReDoc preview (Invalid JSON pointer).
  */
-class Migration_Fix_image_video_schema_files extends CI_Migration
+class Migration_Fix_image_video_schema_files extends MY_Migration
 {
 	public function up()
 	{

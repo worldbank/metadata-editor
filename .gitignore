@@ -10,6 +10,28 @@ application/cache/*
 application/config/database.php
 application/config/email.php
 application/config/auth_oidc.php
+application/config/editor.local.php
+application/config/*copy*
+application/config/* copy*
+/application.zip
+.tmp-pytest/
+ddi_test/
+install/__pycache__/
+.claude/
+.translation_cache_*.json
+/check_jobs.php
+/test_jobs2.php
+/test_jobs3.php
+/index.html
+/index.html.1
+logs/*.log
+/package.json
+/package-lock.json
+/pyrightconfig.json
+/.gitmessage_draft
+/git-release-message.md
+install/schema-codelists-drop.sql
+install/schema-prod-upgrade-global-registry.sql
 *.bak
 logs/*.php
 cache
@@ -21,5 +43,17 @@ imports
 files
 sample
 userdata
-docs
+# Ignore local notes under docs/ except the DSD/DuckDB spec
+docs/*
+!docs/dsd-duckdb.md
+!docs/variable-subsystem/
+!docs/variable-subsystem/**
 metadata-backup-service
+metadata-editor-fastapi
+node_modules
+# tests live in a separate repo (metadata-editor-tests)
+/tests/
+scripts/*
+_symlinks/*
+__training/*
+

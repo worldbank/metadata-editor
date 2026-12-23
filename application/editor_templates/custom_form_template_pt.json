@@ -191,10 +191,10 @@
                             ]
                         },
                         {
-                            "key": "description.identification.description",
-                            "title": "Descrição",
+                            "key": "description.identification.abstract",
+                            "title": "Resumo",
                             "type": "string",
-                            "help_text": "Breve descrição que resume o recurso.",
+                            "help_text": "Resumo ou síntese que descreve o recurso.",
                             "display_type": "textarea"
                         },
                         {

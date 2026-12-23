@@ -7,6 +7,9 @@ Vue.component('spread-metadata', {
             //dialog:this.value,
             dialogm1: '',
             variable_matches:[],
+            matches_loading:false,
+            matches_error:'',
+            spreading:false,
             filterFid: '',
             chk_select_all:false,
             options:['info','documentation','question','categories'],
@@ -40,123 +43,109 @@ Vue.component('spread-metadata', {
         }
     },
     created: function(){
-        //this.fid=this.$route.params.file_id;
-        this.spreadMetadataBatchSearch();
+        this.requestToken = 0;
+        this.loadSpreadMatches();
+    },
+    beforeDestroy: function(){
+        this.requestToken++;
     },
     methods:{
-        spreadMetadata: function()//apply metadata to selected variables
-        {
-            this.variable_matches.forEach((match, index) => {
-                console.log(match.selected);
-                if(match.selected==true){
-                    console.log("spreading metadata",match);
-                    this.updateVariable(match.metadata);
+        sourceUids: function() {
+            var uids = [];
+            (this.variables || []).forEach(function(variable) {
+                if (variable && variable.uid) {
+                    uids.push(variable.uid);
                 }
             });
-            this.$emit('input', false);
+            return uids;
         },
-        updateVariable: function(targetVariable){
-
-            //get source variable
-            sourceVariable=this.sourceVariable(targetVariable.name);
-
-            if (!sourceVariable){
-                EventBus.$emit('onFail', this.$t('source_variable_not_found'));
-                return false;
+        loadSpreadMatches: function() {
+            var vm = this;
+            var uids = vm.sourceUids();
+            vm.variable_matches = [];
+            vm.matches_error = '';
+            if (!uids.length || !vm.ProjectID) {
+                return;
             }
-
-            //update target variable fields
-            this.options.forEach((option_, index) => {
-                this.options_fields[option_].forEach((option_field, index_) => {
-                    if(option_field=='var_catgry'){
-                        targetVariable[option_field]=this.getVariableCategories(sourceVariable);
-                    }else{
-                        let value=sourceVariable[option_field];
-                        targetVariable[option_field]=(value && typeof value==='object') ? JSON.parse(JSON.stringify(value)) : value;
-                    }
-                });
-            });
-            
-            this.saveVariable(targetVariable);
-        },
-        getVariableCategories: function(variable){
-            let categories=[];
-            if (variable.var_catgry){
-                variable.var_catgry.forEach((category,index)=>{
-                    categories.push({
-                        'value':category.value,
-                        'labl': category.labl
-                    });
-                });
-            }
-            return categories;
-        },
-        saveVariable: function(data)
-        {
-            console.log("variable saved in db", data);
-            vm=this;
-            let url=CI.base_url + '/api/variables/'+vm.ProjectID;
-            axios.post(url, 
-                data
-                /*headers: {
-                    "xname" : "value"
-                }*/
-            )
-            .then(function (response) {
-                console.log("saveVariable", response);
-            })
-            .catch(function (error) {
-                console.log(error);
-            })
-            .then(function () {
-                console.log("request completed");
-            });
-        },
-        sourceVariable: function(variableName)
-        {
-            if (!variableName) return false;
-            var nameLower = variableName.toLowerCase();
-            for(v=0;v<this.variables.length;v++){
-                if (this.variables[v].name && this.variables[v].name.toLowerCase()===nameLower){
-                    return this.variables[v];
+            var token = ++vm.requestToken;
+            vm.matches_loading = true;
+            axios.post(CI.base_url + '/api/variables/' + vm.ProjectID + '/spread/matches', {
+                source_uids: uids
+            }).then(function(response) {
+                if (token !== vm.requestToken) {
+                    return;
                 }
-            }
-            return false;
-        },
-        spreadMetadataBatchSearch: function()
-        {
-            this.variables.forEach((variable, index) => {
-                this.spreadMetadataSearch(variable);
+                var rows = (response.data && response.data.matches) ? response.data.matches : [];
+                vm.variable_matches = rows.map(function(row) {
+                    row.selected = false;
+                    row.filename = row.file_name || '';
+                    return row;
+                });
+            }).catch(function(error) {
+                if (token !== vm.requestToken) {
+                    return;
+                }
+                var msg = (error.response && error.response.data && error.response.data.message)
+                    ? error.response.data.message
+                    : (vm.$t('failed_to_spread_metadata') || 'Failed to load matches');
+                vm.matches_error = msg;
+                EventBus.$emit('onFail', msg);
+            }).then(function() {
+                if (token !== vm.requestToken) {
+                    return;
+                }
+                vm.matches_loading = false;
             });
         },
-        spreadMetadataSearch: function(selected_variable)
+        spreadMetadata: function()
         {
-            let variables=this.$store.getters.getVariablesAll;
-            if (!variables || typeof variables !== 'object') { return; }
-            let datafile_names=Object.keys(variables);
-
-            datafile_names.forEach((fid, index) => {
-                
-                if (fid==selected_variable.fid){return;}
-                if (!Array.isArray(variables[fid]) || !variables[fid].length){return;}
-
-                variables[fid].forEach((variable, index) => {
-                    if(variable.name && selected_variable.name && variable.name.toLowerCase()===selected_variable.name.toLowerCase()){
-                        console.log("match found",fid,variable.name);
-                        datafilename=this.dataFilesDictionary[variable.fid];
-                        this.variable_matches.push({
-                            'vid':variable.vid,
-                            'name':variable.name,
-                            'fid': variable.fid,
-                            'filename': datafilename,
-                            'var_type':variable.var_type,
-                            'type_match':variable.var_format.type==selected_variable.var_format.type,
-                            'selected':false,
-                            'metadata':variable
-                        });
-                    }
-                });
-           
+            var vm = this;
+            var selected = vm.variable_matches.filter(function(m){ return m.selected === true; });
+            if (!selected.length || vm.spreading) {
+                return;
+            }
+            if (!vm.options.length) {
+                return;
+            }
+            var items = selected.map(function(match) {
+                return { source_uid: match.source_uid, target_uid: match.uid };
+            });
+            var token = ++vm.requestToken;
+            vm.spreading = true;
+            axios.post(CI.base_url + '/api/variables/' + vm.ProjectID + '/spread', {
+                items: items,
+                groups: vm.options
+            }).then(function(response) {
+                if (token !== vm.requestToken) {
+                    return;
+                }
+                var skipped = response.data && response.data.skipped ? response.data.skipped : [];
+                var count = (response.data && response.data.count) || 0;
+                if (skipped.length && !count) {
+                    EventBus.$emit('onFail', vm.$t('failed_to_spread_metadata') || 'Failed to spread metadata');
+                    return;
+                }
+                // Some targets skipped: say so instead of plain success (review P1-5).
+                if (skipped.length) {
+                    EventBus.$emit('onFail', vm.$t('spread_partial', { count: count, skipped: skipped.length }));
+                    vm.$emit('input', false);
+                    return;
+                }
+                EventBus.$emit('onSuccess', vm.$t('spreading_metadata') || 'Metadata spread');
+                vm.$emit('input', false);
+            }).catch(function(error) {
+                if (token !== vm.requestToken) {
+                    return;
+                }
+                var msg = (error.response && error.response.data && error.response.data.message)
+                    ? error.response.data.message
+                    : (vm.$t('failed_to_spread_metadata') || 'Failed to spread metadata');
+                EventBus.$emit('onFail', msg);
+            }).then(function() {
+                if (token !== vm.requestToken) {
+                    return;
+                }
+                vm.spreading = false;
             });
         },
         toggleSelection: function(){
@@ -288,7 +277,9 @@ Vue.component('spread-metadata', {
                                     </v-menu>
                                     <span class="page-dialog-count" v-if="filterFid">{{ filteredVariableMatches.length }} {{ $t('matches') }}</span>
                                 </div>
-                                <div v-if="filteredVariableMatches.length === 0" class="page-dialog-note">
+                                <div v-if="matches_loading" class="page-dialog-note">{{ $t('loading') }}...</div>
+                                <div v-else-if="matches_error" class="page-dialog-note is-error">{{ matches_error }}</div>
+                                <div v-else-if="filteredVariableMatches.length === 0" class="page-dialog-note">
                                     {{ variable_matches.length === 0 ? $t('no_matches_found') : $t('no_matches_for_filter') }}
                                 </div>
                                 <div v-else class="spread-metadata-table-wrap">
@@ -315,9 +306,9 @@ Vue.component('spread-metadata', {
                                         <tr v-for="match in filteredVariableMatches" :key="match.vid + '-' + match.fid">
                                             <td><v-checkbox v-model="match.selected" hide-details dense></v-checkbox></td>
                                             <td>{{ match.fid }}</td>
-                                            <td>{{ match.filename }}</td>
+                                            <td>{{ match.filename || match.file_name }}</td>
                                             <td class="spread-metadata-name">{{ match.name }}</td>
-                                            <td><span v-if="match.metadata && match.metadata.var_format">{{match.metadata.var_format.type}}</span></td>
+                                            <td>{{ match.field_dtype }}</td>
                                             <td>
                                                 <v-icon v-if="match.type_match" small color="success">mdi-check-circle</v-icon>
                                                 <v-icon v-else small color="grey">mdi-close-circle</v-icon>
@@ -330,7 +321,7 @@ Vue.component('spread-metadata', {
                         </div>
                         <div class="page-dialog-actions">
                             <v-btn class="page-btn" outlined small @click="$emit('input', false)">{{ $t('cancel') }}</v-btn>
-                            <v-btn class="page-btn page-btn-primary" color="primary" depressed small @click="spreadMetadata">{{ $t('spread_metadata') }}</v-btn>
+                            <v-btn class="page-btn page-btn-primary" color="primary" depressed small :disabled="spreading || matches_loading" :loading="spreading" @click="spreadMetadata">{{ $t('spread_metadata') }}</v-btn>
                         </div>
                     </v-card>
                 </v-dialog>

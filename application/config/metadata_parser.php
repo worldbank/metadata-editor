@@ -125,7 +125,7 @@ $config['survey']=array(
         'transform_callback'=>'none','type'=>'array'
     ),
     'study_desc/study_info/bound_poly'=>array(
-        'xpath'=>'codeBook/stdyDscr/stdyInfo/sumDscr/boundPoly', 
+        'xpath'=>'codeBook/stdyDscr/stdyInfo/sumDscr/boundPoly/polygon/point', 
         'transform_callback'=>'none','type'=>'array'
     ),
 
@@ -235,7 +235,7 @@ $config['survey']=array(
     'study_desc/method/analysis_info/sampling_error_estimates'=>array('xpath'=>'codeBook/stdyDscr/method/anlyInfo/EstSmpErr', 'transform_callback'=>'none'),
     'study_desc/method/analysis_info/data_appraisal'=>array('xpath'=>'codeBook/stdyDscr/method/anlyInfo/dataAppr', 'transform_callback'=>'none'),
 
-    'study_desc/method/study_class'=>array('xpath'=>'codeBook/stdyDscr/method/stdyClas', 'transform_callback'=>'none'),
+    'study_desc/method/study_class'=>array('xpath'=>'codeBook/stdyDscr/method/stdyClas', 'transform_callback'=>'none', 'type'=>'array'),
     'study_desc/method/data_processing'=>array('xpath'=>'codeBook/stdyDscr/method/dataProcessing', 'transform_callback'=>'none', 'type'=>'array'),
     //'study_desc/method/data_processing_type'=>array('xpath'=>'codeBook/stdyDscr/method/dataProcessing/@type', 'transform_callback'=>'none'),
 
@@ -262,7 +262,7 @@ $config['survey']=array(
     'study_desc/data_access/dataset_availability/status'=>array('xpath'=>'codeBook/stdyDscr/dataAccs/setAvail/avlStatus', 'transform_callback'=>'none'),
     'study_desc/data_access/dataset_availability/coll_size'=>array('xpath'=>'codeBook/stdyDscr/dataAccs/setAvail/collSize', 'transform_callback'=>'none'),
     'study_desc/data_access/dataset_availability/complete'=>array('xpath'=>'codeBook/stdyDscr/dataAccs/setAvail/complete', 'transform_callback'=>'none'),
-    'study_desc/data_access/dataset_availability/file_quantity'=>array('xpath'=>'codeBook/stdyDscr/dataAccs/setAvail/file_quantity', 'transform_callback'=>'none'),
+    'study_desc/data_access/dataset_availability/file_quantity'=>array('xpath'=>'codeBook/stdyDscr/dataAccs/setAvail/fileQnty', 'transform_callback'=>'none'),
     'study_desc/data_access/dataset_availability/notes'=>array('xpath'=>'codeBook/stdyDscr/dataAccs/setAvail/notes', 'transform_callback'=>'none'),
 
     #data access > data use
@@ -294,7 +294,7 @@ $config['survey']=array(
     'study_desc/data_access/dataset_use/conditions'=>array('xpath'=>'codeBook/stdyDscr/dataAccs/useStmt/conditions', 'transform_callback'=>'none'),
     'study_desc/data_access/dataset_use/disclaimer'=>array('xpath'=>'codeBook/stdyDscr/dataAccs/useStmt/disclaimer', 'transform_callback'=>'none'),
 
-    'study_desc/data_access/notes'=>array('xpath'=>'codeBook/stdyDscr/dataAccs/setAvail/notes', 'transform_callback'=>'none'),
+    'study_desc/data_access/notes'=>array('xpath'=>'codeBook/stdyDscr/dataAccs/notes', 'transform_callback'=>'none'),
 );
 
 

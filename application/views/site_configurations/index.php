@@ -224,6 +224,42 @@ $sections = array(
 
           <div class="cfg-row">
             <div class="cfg-row-label">
+              <label for="variable_frequency_auto_limit"><?php echo html_escape(t('variable_frequency_auto_limit')); ?></label>
+            </div>
+            <div class="cfg-row-control">
+              <input
+                type="number"
+                id="variable_frequency_auto_limit"
+                name="variable_frequency_auto_limit"
+                class="profile-input cfg-input-sm"
+                min="0"
+                step="1"
+                value="<?php echo isset($variable_frequency_auto_limit) ? (int) $variable_frequency_auto_limit : 5000; ?>"
+              >
+              <p class="cfg-note"><?php echo html_escape(t('variable_frequency_auto_limit_note')); ?></p>
+            </div>
+          </div>
+
+          <div class="cfg-row">
+            <div class="cfg-row-label">
+              <label for="variable_frequency_max_limit"><?php echo html_escape(t('variable_frequency_max_limit')); ?></label>
+            </div>
+            <div class="cfg-row-control">
+              <input
+                type="number"
+                id="variable_frequency_max_limit"
+                name="variable_frequency_max_limit"
+                class="profile-input cfg-input-sm"
+                min="0"
+                step="1"
+                value="<?php echo isset($variable_frequency_max_limit) ? (int) $variable_frequency_max_limit : 10000; ?>"
+              >
+              <p class="cfg-note"><?php echo html_escape(t('variable_frequency_max_limit_note')); ?></p>
+            </div>
+          </div>
+
+          <div class="cfg-row">
+            <div class="cfg-row-label">
               <label for="notifications_retention_days"><?php echo html_escape(t('notifications_retention_days')); ?></label>
             </div>
             <div class="cfg-row-control">

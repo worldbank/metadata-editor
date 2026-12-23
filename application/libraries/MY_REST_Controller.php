@@ -278,6 +278,57 @@ abstract class MY_REST_Controller extends REST_Controller {
 	}
 
 	/**
+	 * Refuse a write to a locked project (throws PROJECT_IS_LOCKED). Call after the
+	 * access check and before anything is written, files on disk included.
+	 */
+	protected function project_editable_or_throw($sid)
+	{
+		$this->load->model("Editor_model");
+		$this->Editor_model->check_project_editable((int) $sid);
+	}
+
+	/**
+	 * Refuse exports, publishing, reports and variable writes for a microdata project
+	 * whose variables are still in the old layout (PROJECT_NEEDS_DATA_UPGRADE, 409).
+	 */
+	protected function project_data_current_or_throw($sid)
+	{
+		$this->load->model("Editor_model");
+		$this->Editor_model->check_project_data_current((int) $sid);
+	}
+
+	/**
+	 * HTTP status for a failed project write or export: 409 for PROJECT_IS_LOCKED and
+	 * PROJECT_NEEDS_DATA_UPGRADE (not 423: CodeIgniter's set_status_header() has no
+	 * text for 423 and fails), else 400.
+	 *
+	 * @param Throwable $e
+	 * @return int
+	 */
+	protected function project_write_error_code($e)
+	{
+		$msg = $e->getMessage();
+		// 409, not 423: CodeIgniter's set_status_header() has no text for 423 and fails.
+		if (strpos($msg, 'PROJECT_IS_LOCKED') === 0
+			|| strpos($msg, 'PROJECT_NEEDS_DATA_UPGRADE') === 0
+			|| strpos($msg, 'VARIABLES_MIGRATION_REQUIRED') === 0
+			|| strpos($msg, 'VARIABLES_NOT_MIGRATED') === 0) {
+			return REST_Controller::HTTP_CONFLICT;
+		}
+		if (strpos($msg, 'NOT_FOUND') !== false || strpos($msg, 'IDNO-NOT-FOUND') !== false) {
+			return REST_Controller::HTTP_NOT_FOUND;
+		}
+		// Editor_acl access denials (P2-2 / A34).
+		if (stripos($msg, "don't have permission") !== false
+			|| stripos($msg, 'Access denied') === 0
+			|| $msg === 'ACCESS-DENIED'
+			|| strpos($msg, 'ADMIN_REQUIRED') === 0) {
+			return REST_Controller::HTTP_FORBIDDEN;
+		}
+		return REST_Controller::HTTP_BAD_REQUEST;
+	}
+
+	/**
 	 * 
 	 * Disable project sharing
 	 * 

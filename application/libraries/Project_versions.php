@@ -60,6 +60,26 @@ class Project_versions
 			'is_key',
 			'user_missings',
 			'field_dtype',
+			'field_format',
+			'interval_type',
+			'var_dcml',
+			'missing_codes',
+			'show_wgt',
+			'show_freq',
+			'show_missing',
+			'show_vald',
+			'show_invd',
+			'show_min',
+			'show_max',
+			'show_mean',
+			'show_mean_wgt',
+			'show_stdev',
+			'show_stdev_wgt',
+			'doc',
+			'created',
+			'created_by',
+			'changed',
+			'changed_by',
 			'var_wgt_id',
 			'metadata'
 		);
@@ -336,6 +356,9 @@ class Project_versions
 			$output['data_files'] = $this->copy_project_data_files($source_sid, $target_sid);
 			$output['variables'] = $this->copy_project_variables($source_sid, $target_sid);
 			$output['variable_groups'] = $this->copy_project_variable_groups($source_sid, $target_sid);
+			// Variables and data files keep their vid and file_id, so links copy as is.
+			$this->ci->load->model('Editor_data_relationships_model');
+			$output['data_relationships'] = $this->ci->Editor_data_relationships_model->copy_all($source_sid, $target_sid);
 		}
 		$output['external_resources'] = $this->copy_external_resources($source_sid, $target_sid, $include_data);
 		$output['files'] = $this->copy_project_files($source_sid, $target_sid, $include_data);
@@ -491,6 +514,9 @@ class Project_versions
 			$this->ci->db->where('sid', $sid);
 			$this->ci->db->delete('editor_variable_groups');
 
+			$this->ci->load->model('Editor_data_relationships_model');
+			$this->ci->Editor_data_relationships_model->delete_all($sid);
+
 			$this->ci->db->where('sid', $sid);
 			$this->ci->db->delete('editor_resources');
 
@@ -599,8 +625,9 @@ class Project_versions
 	 */
 	function copy_project_variables($source_sid, $target_sid)
 	{
-		$sql = 'INSERT INTO editor_variables (sid,' . implode(",", $this->variable_fields) 
-				. ') SELECT ' . $target_sid . ',' . implode(",", $this->variable_fields) . ' FROM editor_variables WHERE sid=?';
+		$fields = $this->variable_fields_for_copy();
+		$sql = 'INSERT INTO editor_variables (sid,' . implode(",", $fields)
+				. ') SELECT ' . $target_sid . ',' . implode(",", $fields) . ' FROM editor_variables WHERE sid=?';
 
 		$result = $this->ci->db->query($sql, array($source_sid));
 		
@@ -608,8 +635,41 @@ class Project_versions
 			$db_error = $this->ci->db->error();
 			throw new Exception("FAILED_TO_COPY_VARIABLES: " . $db_error['message']);
 		}
+
+		$this->ci->load->library('Variable_service');
+		$uid_map = $this->variable_uid_map($source_sid, $target_sid);
+		$this->ci->variable_service->copy_project_variable_tables($source_sid, $target_sid, $uid_map);
 		
 		return $result;
+	}
+
+	/**
+	 * Columns present on editor_variables excluding PK/sid. Falls back to the
+	 * hard-coded list when the schema has not been upgraded yet.
+	 *
+	 * @return string[]
+	 */
+	function variable_fields_for_copy()
+	{
+		$columns = $this->get_table_columns('editor_variables');
+		$columns = array_values(array_diff($columns, array('uid', 'sid')));
+		if (!$columns) {
+			return $this->variable_fields;
+		}
+		// Keep only columns we know are safe to copy (intersection with preferred list + extras).
+		$preferred = $this->variable_fields;
+		$out = array();
+		foreach ($preferred as $col) {
+			if (in_array($col, $columns, true)) {
+				$out[] = $col;
+			}
+		}
+		foreach ($columns as $col) {
+			if (!in_array($col, $out, true)) {
+				$out[] = $col;
+			}
+		}
+		return $out;
 	}
 
 	/**

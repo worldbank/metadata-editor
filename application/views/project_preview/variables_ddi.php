@@ -78,7 +78,7 @@
         </span>
         <?php endif;?>
 
-        <?php if (isset($variable['var_wgt'])):?>
+        <?php if (!empty($variable['var_wgt'])):?>
         <span style="margin-right:20px;margin-bottom:5px;">
             <span style="color:gray;"><?php echo $html_report->get_template_translation('var_wgt', 'Weight');?>: </span>
             <?php $var_wgt=$variable['var_wgt'];?>

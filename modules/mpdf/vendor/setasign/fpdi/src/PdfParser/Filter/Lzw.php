@@ -4,7 +4,7 @@
  * This file is part of FPDI
  *
  * @package   setasign\Fpdi
- * @copyright Copyright (c) 2023 Setasign GmbH & Co. KG (https://www.setasign.com)
+ * @copyright Copyright (c) 2026 Setasign GmbH & Co. KG (https://www.setasign.com)
  * @license   http://opensource.org/licenses/mit-license The MIT License
  */
 
@@ -15,6 +15,13 @@ namespace setasign\Fpdi\PdfParser\Filter;
  */
 class Lzw implements FilterInterface
 {
+    /**
+     * The maximum size of the decoded data.
+     *
+     * @var int
+     */
+    public static $maxDecodedDataSize = 32 * 1024 * 1024;
+
     /**
      * @var null|string
      */
@@ -91,20 +98,32 @@ class Lzw implements FilterInterface
 
         $uncompData = '';
 
+        $checkSize = static function (int $size) {
+            if ($size > self::$maxDecodedDataSize) {
+                throw new LzwException(
+                    'Uncompressed data length exceeds the maximum value.',
+                    LzwException::DECODED_SIZE_EXCEEDED
+                );
+            }
+        };
+
         while (($code = $this->getNextCode()) !== 257) {
             if ($code === 256) {
                 $this->initsTable();
             } elseif ($prevCode === 256) {
                 $uncompData .= $this->sTable[$code];
+                $checkSize(\strlen($uncompData));
             } elseif ($code < $this->tIdx) {
                 $string = $this->sTable[$code];
                 $uncompData .= $string;
+                $checkSize(\strlen($uncompData));
 
                 $this->addStringToTable($this->sTable[$prevCode], $string[0]);
             } else {
                 $string = $this->sTable[$prevCode];
                 $string .= $string[0];
                 $uncompData .= $string;
+                $checkSize(\strlen($uncompData));
 
                 $this->addStringToTable($string);
             }

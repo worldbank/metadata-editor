@@ -1063,10 +1063,10 @@ paths:
         - Microdata
       summary: List variables
       description: >
-        List variables for a microdata/survey project. Returns `name`, `labl`,
-        `fid`, `vid`, `field_dtype`, and `sort_order` by default. Set
-        `detailed=1` to include the full variable metadata blob. Supports
-        pagination via `limit` and `offset`.
+        List variables for a microdata/survey project. Default response is
+        compact rows (`uid`, `name`, `labl`, counts, staleness). Set
+        `detailed=1` for paged assembled variables (same shape as single).
+        Pagination: `limit` default 200, max 500; response includes `has_more`.
       operationId: listVariables
       parameters:
         - name: id
@@ -1078,9 +1078,8 @@ paths:
         - name: detailed
           in: query
           description: >
-            Set to `1` to return the full variable metadata (all fields).
-            Defaults to `0` (returns only plain-text DB columns: name, labl, fid,
-            vid, field_dtype, sort_order).
+            Set to `1` to return assembled variable metadata for the page.
+            Defaults to `0` (compact list rows).
           required: false
           schema:
             type: integer
@@ -1089,11 +1088,12 @@ paths:
         - name: limit
           in: query
           description: >
-            Maximum number of variables to return. Omit or set to `0` to return
-            all variables (no pagination).
+            Page size. Default 200; maximum 500. Values above 500 are capped.
           required: false
           schema:
             type: integer
+            default: 200
+            maximum: 500
         - name: offset
           in: query
           description: Number of variables to skip before returning results. Used for pagination.
@@ -1103,7 +1103,9 @@ paths:
             default: 0
       responses:
         "200":
-          description: successful operation
+          description: >
+            Successful operation. Body includes `variables`, `total`, `offset`,
+            `limit`, and `has_more` (true when more rows exist past this page).
   "/editor/{id}/variables/{varId}":
     get:
       tags:
@@ -1216,6 +1218,235 @@ paths:
                     example: success
         "400":
           description: Validation failed (missing vgid, DDI strings, duplicate ids)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+        - ApiKeyAuth: []
+  "/data_relationships/{id}":
+    get:
+      tags:
+        - Microdata
+      summary: List links between data files
+      description: >
+        Links between the data files of a microdata project, like foreign keys:
+        each link pairs variables (by vid) in a referencing file with variables
+        in a referenced file. Each file's own key is the variables with
+        `is_key` = 1. Responses add file and variable names for display; project
+        JSON export (`data_relationships`) carries IDs only.
+      operationId: listDataRelationships
+      parameters:
+        - name: id
+          in: path
+          description: Project ID (numeric)
+          required: true
+          schema:
+            type: integer
+        - name: file_id
+          in: query
+          description: Only links that use this data file, on either side
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Links, ordered by relationship_id
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  relationships:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataRelationship"
+                  total:
+                    type: integer
+                  cardinalities:
+                    type: array
+                    items:
+                      type: string
+        "400":
+          description: Bad request (not a microdata project, migration not run)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+        - ApiKeyAuth: []
+    post:
+      tags:
+        - Microdata
+      summary: Create a link between data files
+      description: >
+        Create one link. The server assigns `relationship_id` (next free R{n}).
+        Fails with 400 when a file or variable does not exist, a variable is not
+        in the named file, the cardinality is unknown, or the same link exists.
+      operationId: createDataRelationship
+      parameters:
+        - name: id
+          in: path
+          description: Project ID (numeric)
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataRelationship"
+      responses:
+        "200":
+          description: The saved link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  relationship:
+                    $ref: "#/components/schemas/DataRelationship"
+                  warnings:
+                    type: array
+                    description: Saved anyway; e.g. the link is the reverse of another link.
+                    items:
+                      type: string
+        "400":
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+        - ApiKeyAuth: []
+  "/data_relationships/single/{id}/{relationship_id}":
+    get:
+      tags:
+        - Microdata
+      summary: Get one link between data files
+      operationId: getDataRelationship
+      parameters:
+        - name: id
+          in: path
+          description: Project ID (numeric)
+          required: true
+          schema:
+            type: integer
+        - name: relationship_id
+          in: path
+          required: true
+          schema:
+            type: string
+            example: R1
+      responses:
+        "200":
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  relationship:
+                    $ref: "#/components/schemas/DataRelationship"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+        - ApiKeyAuth: []
+  "/data_relationships/update/{id}/{relationship_id}":
+    post:
+      tags:
+        - Microdata
+      summary: Replace a link between data files
+      description: Replace every field and column pair of one link; relationship_id is kept.
+      operationId: updateDataRelationship
+      parameters:
+        - name: id
+          in: path
+          description: Project ID (numeric)
+          required: true
+          schema:
+            type: integer
+        - name: relationship_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataRelationship"
+      responses:
+        "200":
+          description: The saved link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  relationship:
+                    $ref: "#/components/schemas/DataRelationship"
+                  warnings:
+                    type: array
+                    description: Saved anyway; e.g. the link is the reverse of another link.
+                    items:
+                      type: string
+        "400":
+          description: Validation failed or link not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+        - ApiKeyAuth: []
+  "/data_relationships/delete/{id}/{relationship_id}":
+    post:
+      tags:
+        - Microdata
+      summary: Delete a link between data files
+      operationId: deleteDataRelationship
+      parameters:
+        - name: id
+          in: path
+          description: Project ID (numeric)
+          required: true
+          schema:
+            type: integer
+        - name: relationship_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  relationship_id:
+                    type: string
+        "404":
+          description: Not found
           content:
             application/json:
               schema:
@@ -7885,6 +8116,75 @@ components:
           type: string
           format: uri
           example: https://example.org
+    DataRelationship:
+      type: object
+      description: >
+        One link between data files (table editor_data_relationships). Deleting
+        a variable or data file used by a link removes the whole link. DDI 2.5
+        export (fileStrc/recGrp) writes each file's key as recidvar, nests the
+        "many" side under the "one" side, and writes the link columns as keyvar
+        on the nested file when the link joins to the key of the "one" side;
+        cardinality, notes and links within one file are not kept. Croissant
+        export writes each pair as cr:references.
+      required:
+        - from_file_id
+        - to_file_id
+        - columns
+      properties:
+        relationship_id:
+          type: string
+          readOnly: true
+          example: R1
+        from_file_id:
+          type: string
+          description: Referencing (child) file
+          example: F2
+        to_file_id:
+          type: string
+          description: Referenced (parent) file; may equal from_file_id
+          example: F1
+        cardinality:
+          type: string
+          enum: [one_to_one, many_to_one, one_to_many]
+          default: many_to_one
+        notes:
+          type: string
+        set_parent_key:
+          type: boolean
+          writeOnly: true
+          description: >-
+            On create or update only. When true, the link's columns on the "one" side
+            (the to file, or the from file for one_to_many) become that file's key
+            (is_key = 1) and the flag is cleared on the file's other variables, in the
+            same transaction as the link. DDI export can only keep a link that joins to
+            the key of its "one" side. Not stored on the link.
+        columns:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Ordered variable pairs; more than one makes a composite link
+          items:
+            type: object
+            required: [from_vid, to_vid]
+            properties:
+              from_vid:
+                type: string
+                example: V10
+              to_vid:
+                type: string
+                example: V1
+              from_name:
+                type: string
+                readOnly: true
+              to_name:
+                type: string
+                readOnly: true
+        from_file_name:
+          type: string
+          readOnly: true
+        to_file_name:
+          type: string
+          readOnly: true
     VariableGroupStored:
       type: object
       description: >

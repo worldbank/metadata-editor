@@ -91,7 +91,7 @@
                         item-children="items">
 
                         <template #label="{ item }">
-                            <span @click="treeClick(item)" :title="item.title" class="tree-item-label">
+                            <span @click="treeClick(item)" :title="item.title" class="tree-item-label" :class="{'tree-datafile-label': item.type=='datafile'}">
                                 <span v-if="item.type=='resource'">{{item.title}}</span>
                                 <span v-else>
                                     <span v-if="item.is_required">{{item.title}}<span class="tree-required" :title="$t('required')"> *</span></span>
@@ -101,7 +101,8 @@
                         </template>
 
                         <template v-slot:prepend="{ item, open }">
-                            <v-icon v-if="item.type=='section_container'">
+                            <span v-if="item.type=='datafile'" class="tree-file-badge" :title="item.file_id">{{item.file_id}}</span>
+                            <v-icon v-else-if="item.type=='section_container'">
                                 {{ open ? 'mdi-dresser' : 'mdi-dresser' }}
                             </v-icon>
                             <v-icon v-else-if="item.type=='section' || item.type=='resource-dctype-group'">
@@ -169,6 +170,28 @@
                             <strong>{{$t('project_locked')}}</strong><br>
                             {{$t('project_locked_message')}}
                         </div>
+                    </div>
+                </v-alert>
+
+                <!-- Variables need the data-layout upgrade (409 PROJECT_NEEDS_DATA_UPGRADE).
+                     Reloading lands on the upgrade page, which has the Update now button. -->
+                <v-alert
+                    v-if="ProjectNeedsDataUpgrade"
+                    border="left"
+                    colored-border
+                    color="deep-orange"
+                    elevation="2"
+                    class="ma-3"
+                    icon="mdi-database-alert"
+                    prominent
+                    type="warning"
+                >
+                    <div v-cloak class="ml-2 d-flex align-center flex-wrap">
+                        <div class="mr-4">
+                            <strong>{{$t('project_data_upgrade_blocked_title')}}</strong><br>
+                            {{$t('project_data_upgrade_needed_in_editor')}}
+                        </div>
+                        <v-btn small color="primary" class="mt-2" @click="reloadPage">{{$t('reload_page')}}</v-btn>
                     </div>
                 </v-alert>
 

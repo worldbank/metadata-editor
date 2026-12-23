@@ -37,16 +37,33 @@ class Editor_datafile_model extends CI_Model {
 		'source_status',
 		'source_attached_at',
 		'source_attached_by',
+		'import_status',
 		'created',
 		'changed',
 		'created_by',
 		'changed_by'
 	);
 		
-
 	private $encoded_fields=array(
 		"metadata"
 	);
+
+	/**
+	 * Public data-file row. Omits columns the app does not use yet (e.g. data_changed).
+	 *
+	 * @param array $file
+	 * @return array
+	 */
+	private function public_datafile_row(array $file)
+	{
+		$out = array();
+		foreach ($this->data_file_fields as $key) {
+			if (array_key_exists($key, $file)) {
+				$out[$key] = $file[$key];
+			}
+		}
+		return $out;
+	}
 
  
     public function __construct()
@@ -102,6 +119,8 @@ class Editor_datafile_model extends CI_Model {
 	 */
 	function upload_create($sid,$overwrite=false, $store_data=null,$user_id=null,$upload_id=null,$metadata=null)
 	{
+		$this->Editor_model->check_project_editable($sid);
+
 		$metadata = is_array($metadata) ? $metadata : array();
 		$meta_patch = $this->normalize_datafile_upload_metadata($metadata);
 		$upload_id = ($upload_id !== null && $upload_id !== '') ? trim((string)$upload_id) : '';
@@ -152,12 +171,17 @@ class Editor_datafile_model extends CI_Model {
 				$datafile_info = $this->check_uploaded_file_exists($sid);
 			}
 
+			// A row left by an import that never finished holds nothing: upload over it.
+			if ($datafile_info && $this->import_status($datafile_info) === 'importing') {
+				$overwrite = true;
+			}
+
 			if ($overwrite==false && $datafile_info){
 				throw new Exception("Data file already exists. To overwrite, use the overwrite parameter.");
 			}
 
 			if ($overwrite==true && $datafile_info){
-				$this->delete_physical_file($sid, $datafile_info['file_id']);
+				$this->prepare_overwrite($sid, $datafile_info);
 			}
 		}
 
@@ -212,6 +236,7 @@ class Editor_datafile_model extends CI_Model {
 				'file_name'=>$this->filename_part($uploaded_file_name),
 				'wght'=>$this->max_wght($sid)+1,
 				'store_data'=>$store_data,
+				'import_status'=>'importing',
 				'created_by'=>$user_id,
 				'changed_by'=>$user_id
 			);
@@ -227,6 +252,7 @@ class Editor_datafile_model extends CI_Model {
 				'file_name'=>$this->filename_part($uploaded_file_name),
 				'file_path'=>$uploaded_path,
 				'store_data'=>$store_data,
+				'import_status'=>$this->overwrite_status($datafile_info),
 				'changed_by'=>$user_id
 			);
 			$options = array_merge($options, $source_fields);
@@ -273,7 +299,7 @@ class Editor_datafile_model extends CI_Model {
 
 		foreach ($scan['files'] as $file) {
 			$existing = $this->data_file_by_name($sid, $file['flat_name']);
-			if ($existing && !$overwrite) {
+			if ($existing && !$overwrite && $this->import_status($existing) !== 'importing') {
 				@unlink($zip_path);
 				throw new Exception(
 					"Data file already exists: " . $this->filename_part($file['flat_name']) . ". To overwrite, use the overwrite parameter."
@@ -285,7 +311,7 @@ class Editor_datafile_model extends CI_Model {
 			foreach ($scan['files'] as $file) {
 				$existing = $this->data_file_by_name($sid, $file['flat_name']);
 				if ($existing) {
-					$this->delete_physical_file($sid, $existing['file_id']);
+					$this->prepare_overwrite($sid, $existing);
 				}
 			}
 		}
@@ -321,6 +347,7 @@ class Editor_datafile_model extends CI_Model {
 					'file_name' => $this->filename_part($flat_name),
 					'wght' => $wght,
 					'store_data' => $store_data,
+					'import_status' => 'importing',
 					'created_by' => $user_id,
 					'changed_by' => $user_id,
 				);
@@ -334,6 +361,7 @@ class Editor_datafile_model extends CI_Model {
 					'file_physical_name' => $flat_name,
 					'file_name' => $this->filename_part($flat_name),
 					'store_data' => $store_data,
+					'import_status' => $this->overwrite_status($existing),
 					'changed_by' => $user_id,
 				);
 				$options = array_merge($options, $source_fields);
@@ -366,6 +394,288 @@ class Editor_datafile_model extends CI_Model {
 			'file_ids' => $file_ids,
 			'extracted_from' => $zip_filename,
 		);
+	}
+
+	/** Folder (in the project's data folder) holding the old files while an overwrite imports. */
+	const IMPORT_BACKUP_DIR = '.import-backup';
+
+	/** Row fields put back when a failed overwrite is undone. */
+	private $restore_fields = array(
+		'file_physical_name', 'file_name', 'store_data', 'case_count', 'source_format',
+		'source_format_version', 'source_upload_filename', 'source_status', 'source_attached_at',
+		'source_attached_by', 'description', 'producer', 'data_checks', 'missing_data', 'version', 'notes',
+	);
+
+	/**
+	 * Import in progress for a data file row: importing (created by an upload, not yet
+	 * imported), replacing (an overwrite is importing; the old files are kept aside) or null.
+	 */
+	public function import_status($datafile)
+	{
+		$status = is_array($datafile) && isset($datafile['import_status']) ? $datafile['import_status'] : null;
+		return in_array($status, array('importing', 'replacing'), true) ? $status : null;
+	}
+
+	/** import_status for a row being overwritten. */
+	private function overwrite_status($datafile)
+	{
+		return $this->import_status($datafile) === 'importing' ? 'importing' : 'replacing';
+	}
+
+	private function import_backup_dir($sid, $file_id)
+	{
+		$data_real = $this->get_data_folder_realpath($sid);
+		if ($data_real === false) {
+			throw new Exception('Data folder not found');
+		}
+		if (!preg_match('/^[A-Za-z0-9_-]+$/', (string) $file_id)) {
+			throw new Exception('Invalid file id');
+		}
+		return $data_real . DIRECTORY_SEPARATOR . self::IMPORT_BACKUP_DIR . DIRECTORY_SEPARATOR . $file_id;
+	}
+
+	/**
+	 * Source and CSV files of a data file row that exist on disk (inside the data folder).
+	 *
+	 * @return string[] absolute paths
+	 */
+	private function existing_physical_files($sid, array $datafile)
+	{
+		$data_real = $this->get_data_folder_realpath($sid);
+		if ($data_real === false) {
+			return array();
+		}
+		$candidates = array();
+		if (!empty($datafile['file_physical_name'])) {
+			$candidates[] = $data_real . DIRECTORY_SEPARATOR . basename($datafile['file_physical_name']);
+		}
+		try {
+			$csv = $this->get_file_csv_path($sid, $datafile['file_id']);
+			if ($csv) {
+				$candidates[] = $csv;
+			}
+		} catch (Exception $e) {
+			// no CSV
+		}
+		$out = array();
+		foreach ($candidates as $path) {
+			$real = realpath($path);
+			if ($real !== false && is_file($real) && strpos($real, $data_real . DIRECTORY_SEPARATOR) === 0 && !in_array($real, $out, true)) {
+				$out[] = $real;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Before an upload overwrites a data file: a file whose import never finished is simply
+	 * cleared; a complete one has its source and CSV moved aside (with its row fields), so
+	 * that a failed import of the new file can put them back (fail_import). When an earlier
+	 * overwrite is still pending, its backup (the last good data) is kept and the files of
+	 * that unfinished upload are cleared.
+	 */
+	public function prepare_overwrite($sid, array $datafile)
+	{
+		$status = $this->import_status($datafile);
+		if ($status === 'importing') {
+			$this->delete_physical_file($sid, $datafile['file_id']);
+			return;
+		}
+		$dir = $this->import_backup_dir($sid, $datafile['file_id']);
+		if ($status === 'replacing' && is_file($dir . '/row.json')) {
+			foreach ($this->existing_physical_files($sid, $datafile) as $path) {
+				@unlink($path);
+			}
+			return;
+		}
+		$this->Editor_model->storage_changed($sid);
+		if (is_dir($dir)) {
+			$this->remove_dir($dir);
+		}
+		if (!@mkdir($dir, 0777, true) && !is_dir($dir)) {
+			throw new Exception('Could not keep the existing data file aside for the overwrite.');
+		}
+		$row = array();
+		foreach ($this->restore_fields as $key) {
+			$row[$key] = array_key_exists($key, $datafile) ? $datafile[$key] : null;
+		}
+		$files = array();
+		foreach ($this->existing_physical_files($sid, $datafile) as $path) {
+			$target = $dir . DIRECTORY_SEPARATOR . basename($path);
+			if (!@rename($path, $target)) {
+				// Put back what was moved; nothing has changed yet.
+				foreach ($files as $moved) {
+					@rename($dir . DIRECTORY_SEPARATOR . $moved, dirname($path) . DIRECTORY_SEPARATOR . $moved);
+				}
+				$this->remove_dir($dir);
+				throw new Exception('Could not keep the existing data file aside for the overwrite.');
+			}
+			$files[] = basename($path);
+		}
+		file_put_contents($dir . '/row.json', json_encode(array('row' => $row, 'files' => $files)));
+		$this->update($datafile['id'], array('import_status' => 'replacing'));
+	}
+
+	/**
+	 * The import of a data file succeeded: drop the old files kept for an overwrite, clear
+	 * import_status and rename CSV columns for variables renamed on import.
+	 */
+	public function finish_import($sid, $file_id)
+	{
+		$datafile = $this->data_file_by_id($sid, $file_id);
+		if (!$datafile) {
+			return;
+		}
+		$status = $this->import_status($datafile);
+		if ($status === 'replacing') {
+			$dir = $this->import_backup_dir($sid, $file_id);
+			if (is_dir($dir)) {
+				$this->Editor_model->storage_changed($sid);
+				$this->remove_dir($dir);
+			}
+		}
+		if ($status !== null) {
+			$this->update($datafile['id'], array('import_status' => null));
+		}
+		$this->apply_variable_renames($sid, $file_id);
+	}
+
+	/**
+	 * The import of a data file failed. A file created by the upload is removed with its
+	 * files; an overwrite gets its old source, CSV and row fields back. A file with no
+	 * import in progress is left alone.
+	 *
+	 * @return string|null removed | kept | null
+	 */
+	public function fail_import($sid, $file_id)
+	{
+		$datafile = $this->data_file_by_id($sid, $file_id);
+		if (!$datafile) {
+			return null;
+		}
+		$status = $this->import_status($datafile);
+		if ($status === 'importing') {
+			$this->delete_physical_file($sid, $file_id);
+			$this->delete($sid, $file_id);
+			$this->Editor_model->storage_changed($sid);
+			return 'removed';
+		}
+		if ($status !== 'replacing') {
+			return null;
+		}
+		$this->Editor_model->storage_changed($sid);
+		$dir = $this->import_backup_dir($sid, $file_id);
+		$backup = is_file($dir . '/row.json') ? json_decode(file_get_contents($dir . '/row.json'), true) : null;
+		// The new upload's files go; the old ones come back.
+		foreach ($this->existing_physical_files($sid, $datafile) as $path) {
+			@unlink($path);
+		}
+		$data_real = $this->get_data_folder_realpath($sid);
+		if (is_array($backup)) {
+			foreach ((array) $backup['files'] as $name) {
+				$name = basename($name);
+				if (is_file($dir . DIRECTORY_SEPARATOR . $name)) {
+					@rename($dir . DIRECTORY_SEPARATOR . $name, $data_real . DIRECTORY_SEPARATOR . $name);
+				}
+			}
+			$row = is_array($backup['row']) ? $backup['row'] : array();
+			$row['import_status'] = null;
+			$this->update($datafile['id'], $row);
+		} else {
+			$this->update($datafile['id'], array('import_status' => null));
+		}
+		if (is_dir($dir)) {
+			$this->remove_dir($dir);
+		}
+		return 'kept';
+	}
+
+	/**
+	 * Undo imports that never finished: the upload screen was closed before the variables
+	 * were imported, or the worker stopped. A data file created by the upload is removed;
+	 * an overwrite gets its old files back (fail_import). Only rows unchanged for $hours
+	 * and with no import job still queued or running are touched.
+	 *
+	 * @return array {removed, kept, errors}
+	 */
+	public function cleanup_stale_imports($hours = 24)
+	{
+		$cutoff = time() - max(1, (int) $hours) * 3600;
+		$rows = $this->db->select('sid, file_id')
+			->where_in('import_status', array('importing', 'replacing'))
+			->where('changed <', $cutoff)
+			->get('editor_data_files')->result_array();
+		$out = array('removed' => 0, 'kept' => 0, 'errors' => array());
+		if (!$rows) {
+			return $out;
+		}
+
+		// Imports the worker will still run
+		$active = array();
+		$jobs = $this->db->select('payload')
+			->where('job_type', 'import_microdata')
+			->where_in('status', array('pending', 'processing'))
+			->get('job_queue')->result_array();
+		foreach ($jobs as $job) {
+			$payload = json_decode((string) $job['payload'], true);
+			if (is_array($payload) && isset($payload['project_id'], $payload['file_id'])) {
+				$active[$payload['project_id'] . '/' . $payload['file_id']] = true;
+			}
+		}
+
+		foreach ($rows as $row) {
+			if (isset($active[$row['sid'] . '/' . $row['file_id']])) {
+				continue;
+			}
+			try {
+				$outcome = $this->fail_import($row['sid'], $row['file_id']);
+				if ($outcome === 'removed' || $outcome === 'kept') {
+					$out[$outcome]++;
+					log_message('info', 'cleanup_stale_imports: ' . $row['sid'] . '/' . $row['file_id'] . ' ' . $outcome);
+				}
+			} catch (Exception $e) {
+				// e.g. a locked project: tried again at the next run
+				$out['errors'][] = $row['sid'] . '/' . $row['file_id'] . ': ' . $e->getMessage();
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Sentence added to an import error: what happened to the data file.
+	 */
+	public static function fail_import_message($outcome)
+	{
+		if ($outcome === 'removed') {
+			return 'The data file was not added.';
+		}
+		if ($outcome === 'kept') {
+			return 'The existing data file was kept unchanged.';
+		}
+		return '';
+	}
+
+	private function remove_dir($dir)
+	{
+		if (!is_dir($dir)) {
+			return;
+		}
+		foreach (scandir($dir) as $entry) {
+			if ($entry === '.' || $entry === '..') {
+				continue;
+			}
+			$path = $dir . DIRECTORY_SEPARATOR . $entry;
+			if (is_dir($path) && !is_link($path)) {
+				$this->remove_dir($path);
+			} else {
+				@unlink($path);
+			}
+		}
+		@rmdir($dir);
+		$parent = dirname($dir);
+		if (basename($parent) === self::IMPORT_BACKUP_DIR && count(scandir($parent)) <= 2) {
+			@rmdir($parent);
+		}
 	}
 
 	function check_uploaded_file_exists($sid)
@@ -610,9 +920,14 @@ class Editor_datafile_model extends CI_Model {
 			return $output;
 		}
 
+		$this->Editor_model->check_project_editable($sid);
+
 		$remove_uids = array_column($plan['remove'], 'uid');
 
 		$this->db->trans_start();
+		// Before the rows go: links are found by the variables' vids.
+		$this->load->model('Editor_data_relationships_model');
+		$this->Editor_data_relationships_model->remove_for_variable_uids($sid, $remove_uids);
 		$this->db->where('sid', $sid);
 		$this->db->where('fid', $file_id);
 		$this->db->where_in('uid', $remove_uids);
@@ -880,6 +1195,62 @@ class Editor_datafile_model extends CI_Model {
 	}
 
 	/**
+	 * Rename CSV columns to the variable names the import gave them.
+	 *
+	 * A variable renamed on import (Variable_name_resolver: X -> X_1 when x is already there)
+	 * keeps its file name in doc.name_in_file, while the CSV written from the file still
+	 * has the file's column name. A column is renamed only when the header has the file name
+	 * and not yet the variable name (exact, case-sensitive), so calling this again changes
+	 * nothing.
+	 *
+	 * @return array [ old column => new column ] applied
+	 */
+	public function apply_variable_renames($sid, $fid)
+	{
+		$csv_path = $this->get_file_csv_path($sid, $fid);
+		if (!$csv_path || !file_exists($csv_path)) {
+			return array();
+		}
+		$rows = $this->db->query(
+			"SELECT name, JSON_UNQUOTE(JSON_EXTRACT(doc, '$.name_in_file')) AS name_in_file"
+			. " FROM " . $this->db->dbprefix('editor_variables')
+			. " WHERE sid = ? AND fid = ? AND JSON_EXTRACT(doc, '$.name_in_file') IS NOT NULL",
+			array((int) $sid, (string) $fid)
+		)->result_array();
+		if (!$rows) {
+			return array();
+		}
+		$fp = fopen($csv_path, 'r');
+		if ($fp === false) {
+			return array();
+		}
+		$header = fgetcsv($fp);
+		fclose($fp);
+		if (!is_array($header)) {
+			return array();
+		}
+		if (isset($header[0])) {
+			$header[0] = preg_replace('/^\xEF\xBB\xBF/', '', $header[0]);
+		}
+		$columns = array_flip($header);
+		$map = array();
+		foreach ($rows as $row) {
+			$from = (string) $row['name_in_file'];
+			$to = (string) $row['name'];
+			if ($from === '' || $from === 'null' || $from === $to) {
+				continue;
+			}
+			if (isset($columns[$from]) && !isset($columns[$to]) && !isset($map[$from])) {
+				$map[$from] = $to;
+			}
+		}
+		if ($map) {
+			$this->rewrite_csv_header($sid, $fid, $map);
+		}
+		return $map;
+	}
+
+	/**
 	 * Rewrite CSV header with renamed column names. Reads only the first row, then streams the rest.
 	 *
 	 * @param int $sid Project ID
@@ -957,6 +1328,7 @@ class Editor_datafile_model extends CI_Model {
 		//add file_id as key
 		$output=array();
 		foreach($files as $file){
+			$file=$this->public_datafile_row($file);
 			$output[$file['file_id']]=$file;
 			//add varcounts
 			$output[$file['file_id']]['var_count']=isset($varcounts[$file['file_id']]) ? $varcounts[$file['file_id']] : 0;
@@ -1319,9 +1691,11 @@ class Editor_datafile_model extends CI_Model {
 
 
 	/**
-	 * 
-	 * Delete data file
-	 * 
+	 * Delete the data stored for a file: the uploaded original (.dta / .sav / .csv) and the
+	 * working CSV. The file definition and its variables are kept. A Stata / SPSS file is
+	 * marked source_status = missing, as cleanup() does (FINDINGS F-55).
+	 *
+	 * @return bool true if any file was deleted; false if the file is unknown or nothing was deleted
 	 */
 	function delete_physical_file($sid,$file_id)
 	{
@@ -1377,6 +1751,14 @@ class Editor_datafile_model extends CI_Model {
 			}
 		}
 
+		$fmt = isset($datafile['source_format']) ? strtolower((string) $datafile['source_format']) : '';
+		$ext = !empty($datafile['file_physical_name'])
+			? strtolower((string) $this->get_file_extension($datafile['file_physical_name']))
+			: '';
+		if (!empty($datafile['id']) && (in_array($fmt, array('dta', 'sav'), true) || in_array($ext, array('dta', 'sav'), true))) {
+			$this->update($datafile['id'], array('source_status' => 'missing'));
+		}
+
 		return $deleted_any;
 	}
 
@@ -1388,13 +1770,38 @@ class Editor_datafile_model extends CI_Model {
         $this->db->where("file_id",$file_id);
         $this->db->delete("editor_data_files");
 		$this->delete_variables($sid,$file_id);
+
+		// Links to or from this file no longer resolve.
+		$this->load->model('Editor_data_relationships_model');
+		$this->Editor_data_relationships_model->remove_for_files($sid, array($file_id));
 	}
 
-	function delete_variables($sid,$file_id)
+	/**
+	 * Delete every variable in a data file. By default also drops those UIDs from
+	 * variable groups (F-48 / P2-28). Pass $clean_groups = false when the caller
+	 * will remap memberships by VID after recreating the variables (JSON replace).
+	 *
+	 * @return int[] deleted uids
+	 */
+	function delete_variables($sid, $file_id, $clean_groups = true)
 	{
-		$this->db->where("sid",$sid);
-        $this->db->where("fid",$file_id);
-        return $this->db->delete("editor_variables");
+		$sid = (int) $sid;
+		$this->db->select('uid');
+		$this->db->where('sid', $sid);
+		$this->db->where('fid', $file_id);
+		$rows = $this->db->get('editor_variables')->result_array();
+		$uids = array();
+		foreach ($rows as $row) {
+			$uids[] = (int) $row['uid'];
+		}
+		if ($clean_groups && $uids) {
+			$this->load->model('Editor_variable_groups_model');
+			$this->Editor_variable_groups_model->remove_variable_uids($sid, $uids);
+		}
+		$this->db->where('sid', $sid);
+		$this->db->where('fid', $file_id);
+		$this->db->delete('editor_variables');
+		return $uids;
 	}
 
 
@@ -1417,6 +1824,7 @@ class Editor_datafile_model extends CI_Model {
 				$data[$key]=$value;
 			}
 		}
+		$data=$this->trim_text_fields($data);
 
 		if(!isset($data['created'])){
 			$data['created']=date("U");
@@ -1431,7 +1839,10 @@ class Editor_datafile_model extends CI_Model {
 			$data['file_name']=$this->filename_part($data['file_name']);
 		}
 
-		$data['sid']=$sid;		
+		$data['sid']=$sid;
+		if (!empty($data['file_id'])) {
+			$this->assert_file_id_available($sid, $data['file_id']);
+		}
 		$result=$this->db->insert('editor_data_files', $data);
 
 		if ($result===false){
@@ -1448,8 +1859,67 @@ class Editor_datafile_model extends CI_Model {
 	 */
 	function filename_part($filename)
 	{
-		$info=pathinfo($filename);
-		return $info['filename'];
+		$filename = (string) $filename;
+		$ext = strtolower((string) pathinfo($filename, PATHINFO_EXTENSION));
+		// Strip only known data-file extensions. A documentation name such as
+		// "wave.1.household" or "file.v1" must keep its dots.
+		$known = array('csv', 'dta', 'sav', 'zip', 'txt', 'dat', 'nsdstat');
+		if ($ext !== '' && in_array($ext, $known, true)) {
+			return pathinfo($filename, PATHINFO_FILENAME);
+		}
+		return $filename;
+	}
+
+	/**
+	 * file_id must be unique inside a project.
+	 *
+	 * @param int $sid
+	 * @param string $file_id
+	 * @param int|null $except_pk Existing row allowed to keep this id
+	 */
+	function assert_file_id_available($sid, $file_id, $except_pk = null)
+	{
+		$file_id = trim((string) $file_id);
+		if ($file_id === '') {
+			throw new Exception('FILE_ID is required');
+		}
+		$existing = $this->data_file_by_id($sid, $file_id);
+		if ($existing && ($except_pk === null || (int) $existing['id'] !== (int) $except_pk)) {
+			throw new Exception('FILE_ID already exists. The FILE_ID should be unique.');
+		}
+	}
+
+	/**
+	 * Drop storage / audit columns that clients must not write.
+	 *
+	 * @param array $options
+	 * @return array
+	 */
+	function strip_internal_fields(array $options)
+	{
+		foreach (array(
+			'id', 'sid', 'created', 'changed', 'created_by', 'changed_by',
+			'data_changed', 'source_attached_at', 'source_attached_by',
+		) as $key) {
+			unset($options[$key]);
+		}
+		return $options;
+	}
+
+	/**
+	 * Remove leading and trailing whitespace from documentation text.
+	 *
+	 * @param array $data
+	 * @return array
+	 */
+	function trim_text_fields(array $data)
+	{
+		foreach (array('file_name', 'description', 'producer', 'data_checks', 'missing_data', 'version', 'notes') as $field) {
+			if (isset($data[$field]) && is_string($data[$field])) {
+				$data[$field] = trim($data[$field]);
+			}
+		}
+		return $data;
 	}
 	
 	
@@ -1459,6 +1929,33 @@ class Editor_datafile_model extends CI_Model {
 	*
 	* @options - array()
 	*/
+	/**
+	 * Bump data_changed when CSV/source content changes (not description edits).
+	 * Also marks every variable in the file stale (P2-14).
+	 *
+	 * @param int $sid
+	 * @param string $file_id fid (F1, …)
+	 * @return int unix timestamp written
+	 */
+	function bump_data_changed($sid, $file_id)
+	{
+		$sid = (int) $sid;
+		$file = $this->data_file_by_id($sid, $file_id);
+		if (!$file) {
+			throw new Exception("DATA_FILE_NOT_FOUND: " . $file_id);
+		}
+		$this->Editor_model->check_project_editable($sid);
+		$now = (int) date('U');
+		$this->db->where('id', (int) $file['id']);
+		$this->db->update('editor_data_files', array(
+			'data_changed' => $now,
+			'changed' => $now,
+		));
+		$this->load->model('Editor_variable_stats_model');
+		$this->Editor_variable_stats_model->mark_stale_for_file($sid, $file['file_id']);
+		return $now;
+	}
+
 	function update($id,$options)
 	{
 		$data_file=$this->data_file_by_pk_id($id);
@@ -1481,12 +1978,18 @@ class Editor_datafile_model extends CI_Model {
 				$data[$key]=$value;
 			}
 		}
+		$data=$this->trim_text_fields($data);
 
 		$data['changed']=date("U");
+		unset($data['sid'], $data['created'], $data['created_by']);
 
 		//filename
 		if (isset($data['file_name'])){
 			$data['file_name']=$this->filename_part($data['file_name']);
+		}
+
+		if (isset($data['file_id'])) {
+			$this->assert_file_id_available($data_file['sid'], $data['file_id'], $id);
 		}
 		
 		$this->db->where('id',$id);
@@ -1524,6 +2027,7 @@ class Editor_datafile_model extends CI_Model {
 				unset($options[$key]);
 			}
 		}
+		$options=$this->trim_text_fields($options);
 
 		$options['changed']=date("U");
 		
@@ -1540,9 +2044,13 @@ class Editor_datafile_model extends CI_Model {
 
 
 	/**
-	 * Duplicate a data file: create a new data file, copy the CSV file, and copy all variables.
-	 * New file_id and file_name are generated. Variable vids are reassigned (project-wide unique).
-	 * Weight variable references (var_wgt_id) are remapped to the new variable uids.
+	 * Duplicate a data file: create a new data file, copy its variables with everything
+	 * they own (documentation, value labels, original labels, statistics, frequencies,
+	 * missing-value declarations), then copy the source and CSV files.
+	 * New file_id and file_name are generated. Variable vids are reassigned (project-wide
+	 * unique). Weight references (var_wgt_id, computed_weight_uid) point to the copies.
+	 * All database work is one transaction; any failure, including a failed file copy,
+	 * leaves the project as it was (FINDINGS F-05, review P0-2).
 	 *
 	 * @param int $sid Project ID
 	 * @param string $source_file_id Source data file ID (e.g. F1)
@@ -1552,6 +2060,8 @@ class Editor_datafile_model extends CI_Model {
 	function duplicate_datafile($sid, $source_file_id, $user_id = null)
 	{
 		$this->Editor_model->check_project_editable($sid);
+		// Copies the variable tables, so the project must be on the current layout (F-17).
+		$this->Editor_model->check_project_data_current($sid);
 		$this->Editor_model->storage_changed($sid);
 
 		$source = $this->data_file_by_id($sid, $source_file_id);
@@ -1602,11 +2112,103 @@ class Editor_datafile_model extends CI_Model {
 			'created_by' => $user_id,
 			'changed_by' => $user_id,
 		);
-		$this->db->insert('editor_data_files', $options);
-		$new_pk_id = $this->db->insert_id();
-		if (!$new_pk_id) {
-			throw new Exception("Failed to insert duplicate data file");
+
+		$this->load->library('Variable_service');
+		$copied_files = array();
+		$this->db->trans_begin();
+		try {
+			if (!$this->db->insert('editor_data_files', $options) || !$this->db->insert_id()) {
+				$err = $this->db->error();
+				throw new Exception("Failed to insert duplicate data file: " . $err['message']);
+			}
+
+			$uid_map = $this->duplicate_variable_rows($sid, $source_file_id, $new_file_id, $user_id, $now);
+			$this->variable_service->copy_variable_children($sid, $sid, $uid_map);
+
+			if ($this->db->trans_status() === false) {
+				$err = $this->db->error();
+				throw new Exception("DATAFILE_DUPLICATE_FAILED: " . $err['message']);
+			}
+
+			$copied_files = $this->duplicate_datafile_files($sid, $source_file_id, $data_folder, $new_file_physical_name, $new_csv_name);
+			$this->db->trans_commit();
+		} catch (Exception $e) {
+			$this->db->trans_rollback();
+			foreach ($copied_files as $path) {
+				@unlink($path);
+			}
+			throw $e;
 		}
+
+		return $this->data_file_by_id($sid, $new_file_id);
+	}
+
+	/**
+	 * Copy a data file's editor_variables rows to a new file id: every column except
+	 * uid, new vids, weights pointing to the copies. user_missings is not copied (the
+	 * declarations live in variable_missing). Part of duplicate_datafile's transaction.
+	 *
+	 * @return array old_uid => new_uid
+	 */
+	private function duplicate_variable_rows($sid, $source_file_id, $new_file_id, $user_id, $now)
+	{
+		$this->db->select('*');
+		$this->db->where('sid', $sid);
+		$this->db->where('fid', $source_file_id);
+		$this->db->order_by('sort_order, uid');
+		$variables = $this->db->get('editor_variables')->result_array();
+
+		$used_vids = $this->variable_service->load_used_vids($sid);
+		$uid_map = array();
+		$weights = array(); // new_uid => old weight uid
+
+		foreach ($variables as $row) {
+			$old_uid = (int) $row['uid'];
+			$old_wgt = isset($row['var_wgt_id']) ? (int) $row['var_wgt_id'] : 0;
+			unset($row['uid']);
+			$row['sid'] = (int) $sid;
+			$row['fid'] = $new_file_id;
+			$row['vid'] = $this->variable_service->mint_vid($sid, $used_vids);
+			$row['var_wgt_id'] = 0;
+			if (array_key_exists('user_missings', $row)) {
+				$row['user_missings'] = null;
+			}
+			if (array_key_exists('created', $row)) {
+				$row['created'] = $now;
+				$row['changed'] = $now;
+				$row['created_by'] = $user_id;
+				$row['changed_by'] = $user_id;
+			}
+			if (!$this->db->insert('editor_variables', $row)) {
+				$err = $this->db->error();
+				throw new Exception("Failed to copy variable " . $row['name'] . ": " . $err['message']);
+			}
+			$new_uid = (int) $this->db->insert_id();
+			$uid_map[$old_uid] = $new_uid;
+			if ($old_wgt > 0) {
+				$weights[$new_uid] = $old_wgt;
+			}
+		}
+
+		// Weights are always in the same file, so every weight has a copy.
+		foreach ($weights as $new_uid => $old_wgt) {
+			$this->db->where('uid', $new_uid);
+			$this->db->update('editor_variables', array(
+				'var_wgt_id' => isset($uid_map[$old_wgt]) ? $uid_map[$old_wgt] : 0,
+			));
+		}
+
+		return $uid_map;
+	}
+
+	/**
+	 * Copy the source data file and its working CSV for duplicate_datafile.
+	 *
+	 * @return string[] paths written (for clean-up if the duplicate is rolled back)
+	 */
+	private function duplicate_datafile_files($sid, $source_file_id, $data_folder, $new_file_physical_name, $new_csv_name)
+	{
+		$written = array();
 
 		// Copy source file when present (keep file_physical_name as source, not CSV)
 		$source_physical_path = null;
@@ -1623,6 +2225,7 @@ class Editor_datafile_model extends CI_Model {
 				if (!copy($source_physical_path, $dest_physical_path)) {
 					throw new Exception("Failed to copy source data file to " . $new_file_physical_name);
 				}
+				$written[] = $dest_physical_path;
 			}
 		}
 
@@ -1634,66 +2237,16 @@ class Editor_datafile_model extends CI_Model {
 			$src_phys_real = ($source_physical_path && file_exists($source_physical_path)) ? realpath($source_physical_path) : false;
 			if ($src_csv_real === false || $src_phys_real === false || $src_csv_real !== $src_phys_real) {
 				if (!copy($source_csv_path, $dest_csv_path)) {
+					foreach ($written as $path) {
+						@unlink($path);
+					}
 					throw new Exception("Failed to copy data file to " . $new_csv_name);
 				}
+				$written[] = $dest_csv_path;
 			}
 		}
 
-		// Copy variables: load all for source file, assign new vids, insert for new file, then fix var_wgt_id
-		$this->load->model('Editor_variable_model');
-		$this->db->select('*');
-		$this->db->where('sid', $sid);
-		$this->db->where('fid', $source_file_id);
-		$this->db->order_by('sort_order, uid');
-		$variables = $this->db->get('editor_variables')->result_array();
-
-		$max_vid = $this->Editor_variable_model->get_max_vid($sid);
-		$uid_map = array(); // old_uid => new_uid
-		$var_wgt_updates = array(); // new_uid => old_var_wgt_id (to update to new uid later)
-
-		foreach ($variables as $idx => $row) {
-			$old_uid = (int)$row['uid'];
-			$old_var_wgt_id = isset($row['var_wgt_id']) ? (int)$row['var_wgt_id'] : 0;
-			$max_vid++;
-			$new_vid = 'V' . $max_vid;
-
-			$metadata = $this->Editor_model->decode_metadata(isset($row['metadata']) ? $row['metadata'] : '');
-			if (is_array($metadata)) {
-				$metadata['fid'] = $new_file_id;
-				$metadata['file_id'] = $new_file_id;
-				$metadata['vid'] = $new_vid;
-			}
-
-			$insert_opts = array(
-				'sid' => $sid,
-				'fid' => $new_file_id,
-				'vid' => $new_vid,
-				'name' => $row['name'],
-				'labl' => $row['labl'],
-				'sort_order' => isset($row['sort_order']) ? (int)$row['sort_order'] : 0,
-				'user_missings' => $row['user_missings'],
-				'is_weight' => isset($row['is_weight']) ? (int)$row['is_weight'] : 0,
-				'is_key' => isset($row['is_key']) ? (int)$row['is_key'] : 0,
-				'field_dtype' => $row['field_dtype'],
-				'field_format' => isset($row['field_format']) ? $row['field_format'] : null,
-				'var_wgt_id' => 0,
-				'interval_type' => isset($row['interval_type']) ? $row['interval_type'] : null,
-				'metadata' => $metadata,
-			);
-			$new_uid = $this->Editor_variable_model->insert($sid, $insert_opts);
-			$uid_map[$old_uid] = $new_uid;
-			if ($old_var_wgt_id > 0) {
-				$var_wgt_updates[$new_uid] = $old_var_wgt_id;
-			}
-		}
-
-		// Update var_wgt_id on new variables to point to new uids
-		foreach ($var_wgt_updates as $new_uid => $old_var_wgt_id) {
-			$new_var_wgt_id = isset($uid_map[$old_var_wgt_id]) ? $uid_map[$old_var_wgt_id] : 0;
-			$this->Editor_variable_model->update($sid, $new_uid, array('var_wgt_id' => $new_var_wgt_id));
-		}
-
-		return $this->data_file_by_id($sid, $new_file_id);
+		return $written;
 	}
 
 	function get_varcount($sid)
@@ -1741,9 +2294,11 @@ class Editor_datafile_model extends CI_Model {
 		if($is_new){				
 			#$this->form_validation->set_rules('surveyid', 'IDNO', 'xss_clean|trim|max_length[255]|required');
 			//$this->form_validation->set_rules('file_id', 'File ID', 'required|xss_clean|trim|max_length[50]');	
-			$this->form_validation->set_rules('file_name', 'File name', 'required|xss_clean|trim|max_length[200]');	
+			$this->form_validation->set_rules('file_name', 'File name', 'required|trim|max_length[200]');	
 			$this->form_validation->set_rules('case_count', 'Case count', 'xss_clean|trim|max_length[10]');	
 			$this->form_validation->set_rules('var_count', 'Variable count', 'xss_clean|trim|max_length[10]');	
+			$this->form_validation->set_rules('producer', 'Producer', 'trim|max_length[255]');
+			$this->form_validation->set_rules('version', 'Version', 'trim|max_length[255]');
 
 			
 			//file id
@@ -1889,6 +2444,7 @@ class Editor_datafile_model extends CI_Model {
 				$data[$key]=$value;
 			}
 		}
+		$data=$this->trim_text_fields($data);
 
 		//filename
 		if ($data['file_name']){
@@ -1900,7 +2456,10 @@ class Editor_datafile_model extends CI_Model {
 			}
 		}
 
-		$data['sid']=$sid;		
+		$data['sid']=$sid;
+		if (!empty($data['file_id'])) {
+			$this->assert_file_id_available($sid, $data['file_id']);
+		}
 		$result=$this->db->insert('editor_data_files', $data);
 
 		if ($result===false){
@@ -1912,8 +2471,7 @@ class Editor_datafile_model extends CI_Model {
 
 	function data_file_filename_part($filename)
 	{
-		$info=pathinfo($filename);
-		return $info['filename'];
+		return $this->filename_part($filename);
 	}
 
 	function data_file_update($id,$options)
@@ -1942,12 +2500,18 @@ class Editor_datafile_model extends CI_Model {
 				$data[$key]=$value;
 			}
 		}
+		$data=$this->trim_text_fields($data);
 
 		$data['changed']=date("U");
+		unset($data['sid'], $data['created'], $data['created_by']);
 
 		if (isset($data['file_physical_name'])) {
 			validate_filename($data['file_physical_name'], 200);
 			$data['file_physical_name'] = basename($data['file_physical_name']);
+		}
+
+		if (isset($data['file_id'])) {
+			$this->assert_file_id_available($data_file['sid'], $data['file_id'], $id);
 		}
 
 		// Handle file name change - rename physical files
@@ -2137,9 +2701,12 @@ class Editor_datafile_model extends CI_Model {
 		if($is_new){				
 			#$this->form_validation->set_rules('surveyid', 'IDNO', 'xss_clean|trim|max_length[255]|required');
 			//$this->form_validation->set_rules('file_id', 'File ID', 'required|xss_clean|trim|max_length[50]');	
-			$this->form_validation->set_rules('file_name', 'File name', 'required|xss_clean|trim|max_length[200]|validate_file_name');	
+			// file_name is checked by validate_file_name; xss_clean treats File(v1) as a function call.
+			$this->form_validation->set_rules('file_name', 'File name', 'required|trim|max_length[200]|validate_file_name');	
 			$this->form_validation->set_rules('case_count', 'Case count', 'xss_clean|trim|max_length[10]');	
 			$this->form_validation->set_rules('var_count', 'Variable count', 'xss_clean|trim|max_length[10]');	
+			$this->form_validation->set_rules('producer', 'Producer', 'trim|max_length[255]');
+			$this->form_validation->set_rules('version', 'Version', 'trim|max_length[255]');
 			
 			//file id
 			$this->form_validation->set_rules(

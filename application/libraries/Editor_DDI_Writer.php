@@ -19,6 +19,7 @@ class Editor_DDI_Writer
         $this->ci->load->model("Editor_variable_groups_model");
         $this->ci->load->library("project_json_writer");
         $this->ci->load->library("Variable_groups_tree");
+        $this->ci->load->library("Date_formats");
     }
 
 
@@ -77,30 +78,69 @@ class Editor_DDI_Writer
 
     function el($path)
     {
-        echo htmlspecialchars($this->get_el($path), ENT_QUOTES | ENT_XML1, 'UTF-8');
+        echo $this->escape_text($this->get_el($path));
     }
 
     function el_cdata($path)
     {
-        echo (string)$this->get_el($path);
+        echo $this->cdata_text($this->get_el($path));
     }
 
     function escape_text($value)
     {
-        return htmlspecialchars($value, ENT_QUOTES | ENT_XML1, 'UTF-8'); 
+        return htmlspecialchars($this->xml_scalar($value), ENT_QUOTES | ENT_XML1, 'UTF-8');
+    }
+
+    /**
+     * Text placed inside an existing CDATA section. A raw "]]>" would end the section.
+     */
+    function cdata_text($value)
+    {
+        return str_replace(']]>', ']]]]><![CDATA[>', $this->xml_scalar($value));
+    }
+
+    /**
+     * Scalar XML text. Arrays and objects are omitted so a bad value cannot
+     * raise "Array to string conversion" into the export.
+     */
+    function xml_scalar($value)
+    {
+        if ($value === null || is_array($value) || is_object($value)) {
+            return '';
+        }
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+        return (string) $value;
     }
 
     function el_val($data, $el){
-        if (isset($data[$el])){
-            return htmlspecialchars($data[$el], ENT_QUOTES | ENT_XML1, 'UTF-8');
+        if (is_array($data) && array_key_exists($el, $data)){
+            return $this->escape_text($data[$el]);
         }
+        return '';
     }
 
     function attr_val($data, $attr)
     {
-        if (isset($data[$attr])){
-            return htmlspecialchars($data[$attr], ENT_QUOTES | ENT_XML1, 'UTF-8');
+        if (is_array($data) && array_key_exists($attr, $data)){
+            return $this->escape_text($data[$attr]);
         }
+        return '';
+    }
+
+    /**
+     * First non-empty attribute, used when imported metadata still uses older keys.
+     */
+    function attr_any($data, $attrs)
+    {
+        foreach ((array) $attrs as $attr) {
+            $value = $this->attr_val($data, $attr);
+            if ($value !== '') {
+                return $value;
+            }
+        }
+        return '';
     }
 
     function attr_value()
@@ -115,26 +155,26 @@ class Editor_DDI_Writer
 
     function array_get_by_key(&$array, $xpath) 
     {
-        $paths=explode("/",$xpath);        
-        $result=null;
-        
+        if (!is_array($array)) {
+            return NULL;
+        }
+        $paths=explode("/",$xpath);
+        $result=$array;
+
         foreach($paths as $path)
-        {            
-            if(!$result){
-                if(empty($array[$path])){
-                    return NULL;
-                }
-                $result=$array[$path];
+        {
+            if (!is_array($result) || !array_key_exists($path, $result)) {
+                return NULL;
             }
-            else{
-                if(empty($result[$path])){
-                    return NULL;
-                }
-                $result=$result[$path];
-            }
+            $result=$result[$path];
         }
 
-        return $result;    
+        // Keep 0 and false. Drop only missing, empty string, null, and empty array.
+        if ($result === NULL || $result === '' || $result === array()) {
+            return NULL;
+        }
+
+        return $result;
     }
 
 
@@ -212,11 +252,14 @@ class Editor_DDI_Writer
         $writer->writeRaw("\n");
         
         if (!empty($files)){
-            foreach($files as $file){
-                //get key variables for file
-                $key_vars=$this->ci->Editor_variable_model->get_key_variable_names($id,$file_id=$file['file_id'], $use_vid=true);
+            // Record group per file: own key (recidvar), link columns (keyvar), nested files (recGrp).
+            $this->ci->load->library('Data_relationships_ddi');
+            $structures = $this->ci->data_relationships_ddi->export_structures($id);
 
-                $writer->writeRaw($this->get_file_desc_xml($file, $key_vars));
+            foreach($files as $file){
+                $structure = isset($structures[$file['file_id']]) ? $structures[$file['file_id']] : null;
+
+                $writer->writeRaw($this->get_file_desc_xml($file, $structure));
                 $writer->writeRaw("\n");
                 $this->flush_xml_writer($writer);
             }
@@ -382,12 +425,26 @@ class Editor_DDI_Writer
         }
 
         $vf = $this->var_format_array($var);
+        // DDI 2.5 allows category date | time | currency | other and schema SAS | SPSS |
+        // IBM | ANSI | ISO | XML-data | other; datetime is written as date and read back
+        // from formatname (Date_formats).
+        $schema = isset($vf['schema']) && in_array($vf['schema'], array('SAS', 'SPSS', 'IBM', 'ANSI', 'ISO', 'XML-data', 'other'), true)
+            ? $vf['schema'] : '';
+        // A date variable is described in ISO 8601 (YYYY-MM-DD, YYYY-MM, hh:mm:ss, ...), not
+        // in the format of the application its data came from.
+        $iso_pattern = Date_formats::ddi_pattern($vf);
+        if ($iso_pattern !== null) {
+            $vf['name'] = $iso_pattern;
+            $schema = 'ISO';
+        }
         $this->write_xml_attribute_element(
             $writer,
             'varFormat',
             array(
                 'type' => $vf['type'] ?? '',
                 'formatname' => $vf['name'] ?? '',
+                'schema' => $schema,
+                'category' => Date_formats::to_ddi_category($vf['category'] ?? null) ?? '',
             ),
             $vf['value'] ?? ''
         );
@@ -431,6 +488,32 @@ class Editor_DDI_Writer
             $writer->endElement();
         }
 
+        // <invalrng>: declared missing codes and ranges (DDI 2.5 order: after qstn/valrng,
+        // before universe).
+        $inval_values = isset($var['var_invalrng']['values']) && is_array($var['var_invalrng']['values'])
+            ? $var['var_invalrng']['values'] : array();
+        $inval_ranges = isset($var['var_invalrng']['ranges']) && is_array($var['var_invalrng']['ranges'])
+            ? $var['var_invalrng']['ranges'] : array();
+        if ($inval_values || $inval_ranges) {
+            $writer->startElement('invalrng');
+            foreach ($inval_ranges as $r) {
+                $writer->startElement('range');
+                if (isset($r['min']) && $r['min'] !== null) {
+                    $writer->writeAttribute('min', (string) $r['min']);
+                }
+                if (isset($r['max']) && $r['max'] !== null) {
+                    $writer->writeAttribute('max', (string) $r['max']);
+                }
+                $writer->endElement();
+            }
+            foreach ($inval_values as $code) {
+                $writer->startElement('item');
+                $writer->writeAttribute('VALUE', (string) $code);
+                $writer->endElement();
+            }
+            $writer->endElement();
+        }
+
         $this->write_xml_text_element($writer, 'universe', $var['var_universe'] ?? '');
 
         if (isset($var['var_sumstat']) && is_array($var['var_sumstat'])) {
@@ -465,8 +548,9 @@ class Editor_DDI_Writer
                     continue;
                 }
                 $cat_value = isset($cat['value']) ? (string)$cat['value'] : '';
-                $is_missing = $cat_value !== '' && !empty($missing_values)
-                    && in_array($cat_value, $missing_values, true);
+                // Assembled categories carry is_missing (codes and ranges); fall back to values.
+                $is_missing = $cat_value !== '' && (!empty($cat['is_missing'])
+                    || (!empty($missing_values) && in_array($cat_value, $missing_values, true)));
 
                 $writer->startElement('catgry');
                 if ($is_missing) {
@@ -474,6 +558,7 @@ class Editor_DDI_Writer
                 }
                 $this->write_xml_text_element($writer, 'catValu', $cat['value'] ?? '');
                 $this->write_xml_text_element($writer, 'labl', $cat['labl'] ?? '');
+                $this->write_xml_text_element($writer, 'txt', $cat['txt'] ?? '');
 
                 if (isset($cat['stats']) && is_array($cat['stats'])) {
                     foreach ($cat['stats'] as $stat) {
@@ -514,8 +599,22 @@ class Editor_DDI_Writer
             $writer->endElement();
         }
 
-        if (isset($var['var_concept']) && is_scalar($var['var_concept']) && $var['var_concept'] !== '') {
-            $this->write_xml_text_element($writer, 'concept', $var['var_concept']);
+        // Repeatable rows of title / vocab / uri; older data may hold plain text.
+        $concepts = $var['var_concept'] ?? array();
+        foreach (is_array($concepts) ? $concepts : array($concepts) as $concept) {
+            $concept = is_array($concept) ? $concept : array('title' => $concept);
+            if (!isset($concept['title']) || trim((string)$concept['title']) === '') {
+                continue;
+            }
+            $this->write_xml_attribute_element(
+                $writer,
+                'concept',
+                array(
+                    'vocab' => $concept['vocab'] ?? '',
+                    'vocabURI' => $concept['uri'] ?? '',
+                ),
+                $concept['title']
+            );
         }
 
         $derivation = $var['var_derivation'] ?? '';
@@ -656,7 +755,15 @@ class Editor_DDI_Writer
         
         $stdy_desc->preserveWhiteSpace = false;
         $stdy_desc->formatOutput = true;
-        $stdy_desc->loadXML($xml_str);
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $stdy_desc->loadXML($xml_str);
+        $errors = libxml_get_errors();
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (!$loaded) {
+            $detail = $errors ? trim($errors[0]->message) : 'invalid XML';
+            throw new Exception('DDI study description is not valid XML: ' . $detail);
+        }
         
         //remove empty elements
         $stdy_desc=$this->remove_empty_xml($stdy_desc);
@@ -665,39 +772,61 @@ class Editor_DDI_Writer
     }
 
     
-    function get_file_desc_xml($data, $key_vars=null)
+    /**
+     * @param array $data data file row
+     * @param array|null $structure Data_relationships_ddi::export_structures() entry for the file:
+     *        id (recGrp ID), recidvar (own key vids), keyvar (link column vids),
+     *        children (recGrp IDs of nested files). A plain list of key vids is still
+     *        accepted, as recidvar.
+     */
+    function get_file_desc_xml($data, $structure=null)
     {
         $file = new \Adbar\Dot($data);
         $output = new \Adbar\Dot();
 
         /*
         <fileStrc type="relational">
-            <recGrp keyvar="V2 V3"/>
+            <recGrp ID="RG_F4" recidvar="V2 V3" keyvar="V7" recGrp="RG_F1"/>
         </fileStrc>
         */
-        
 
-        //document description
+        if (is_array($structure) && !isset($structure['keyvar']) && !isset($structure['recidvar']) && !isset($structure['children'])) {
+            $structure = array('id' => null, 'recidvar' => array_values($structure), 'keyvar' => array(), 'children' => array());
+        }
+
+        //document description; fileTxt children follow the DDI 2.5 sequence (fileCont before fileStrc)
         $output->set([
             '_attributes'=>['ID'=>$file['file_id']],
             'fileTxt.fileName'=>$file['file_name'],
+            'fileTxt.fileCont'=>$file['description'],
         ]);
 
-        if ($key_vars){
+        if (!empty($structure) && (!empty($structure['recidvar']) || !empty($structure['keyvar']) || !empty($structure['children']) || !empty($structure['id']))){
+            $rg_attributes = array();
+            if (!empty($structure['id'])) {
+                $rg_attributes['ID'] = $structure['id'];
+            }
+            if (!empty($structure['children'])) {
+                $rg_attributes['recGrp'] = implode(" ", $structure['children']);
+            }
+            if (!empty($structure['keyvar'])) {
+                $rg_attributes['keyvar'] = implode(" ", $structure['keyvar']);
+            }
+            if (!empty($structure['recidvar'])) {
+                $rg_attributes['recidvar'] = implode(" ", $structure['recidvar']);
+            }
             $output->set([
                 'fileTxt.fileStrc._attributes'=>[
                     'type'=>'relational'
                 ],
-                'fileTxt.fileStrc.recGrp._attributes'=>[
-                    'keyvar'=> implode(" ", $key_vars)
-                ]
+                'fileTxt.fileStrc.recGrp._attributes'=>$rg_attributes
             ]);
         }
 
         $output->set([
-            'fileTxt.fileCont'=>$file['description'],
             'fileTxt.dimensns.caseQnty'=>$file['case_count'],
-            'fileTxt.dimensns.varQnty'=>$file['var_count'],            
+            'fileTxt.dimensns.varQnty'=>$file['var_count'],
+            'fileTxt.filePlac'=>$file['producer'],
             'fileTxt.dataChck'=>$file['data_checks'],
             'fileTxt.dataMsng'=>$file['missing_data'],
             'fileTxt.verStmt.version'=>$file['version'],
@@ -725,7 +854,7 @@ class Editor_DDI_Writer
                 $arr[$key] = $this->remove_empty($arr[$key]);
             }
     
-            if (empty($arr[$key])) {
+            if ($arr[$key] === null || $arr[$key] === '' || $arr[$key] === array()) {
                 unset($arr[$key]);
             }
         }
@@ -872,7 +1001,7 @@ class Editor_DDI_Writer
      * 
      * Variable stdCatgry
      * 
-     * If array, use the first row only and convert to object
+     * Stored as a one-row array; Project_json_writer may already have reduced it to the row
      * 
      * @std_catgry - array or object
      * 
@@ -881,9 +1010,8 @@ class Editor_DDI_Writer
      */
     function transform_std_catgry($std_catgry)
     {
-        if (is_array($std_catgry) && count($std_catgry)>0){
-            $std_catgry=$std_catgry[0];
-            return $std_catgry;
+        if (is_array($std_catgry) && isset($std_catgry[0])){
+            return $std_catgry[0];
         }
 
         return $std_catgry;

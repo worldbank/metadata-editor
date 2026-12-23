@@ -38,9 +38,13 @@ class Croissant_Writer
         //recordset information (data file level metadata)
         $data_files=$this->ci->Editor_datafile_model->select_all($sid);
 
+        // Keys (cr:key) and links between files (cr:references) use field @ids "<file_id>/<name>".
+        $references=$this->get_field_references($sid);
+
         foreach($data_files as $data_file){
             $variables=$this->ci->Editor_variable_model->select_all($sid,$data_file['file_id'],$detailed=false);
-            $recordset_info=$this->get_recordset_info($data_file,$variables);
+            $key_vids=$this->ci->Editor_variable_model->get_key_variable_names($sid,$data_file['file_id'],$use_vid=true);
+            $recordset_info=$this->get_recordset_info($data_file,$variables,$key_vids,$references);
 
             if (!empty($recordset_info)){
                 $dataset_info['recordSet'][]=$recordset_info;
@@ -114,7 +118,7 @@ class Croissant_Writer
         $dataset_info['description'] = $metadata->get('study_desc.study_info.abstract');
 
         $dataset_info['creator'] = [];
-        foreach ($metadata->get('study_desc.authoring_entity') as $author) {
+        foreach ((array) $metadata->get('study_desc.authoring_entity') as $author) {
             $dataset_info['creator'][] = [
                 '@type' => 'Organization',
                 'name' => $author['name']
@@ -139,7 +143,7 @@ class Croissant_Writer
         $dataset_info['version'] = $metadata->get('study_desc.version_statement.version');
 
         $dataset_info['spatialCoverage'] = [];
-        foreach ($metadata->get('study_desc.study_info.nation') as $nation) {
+        foreach ((array) $metadata->get('study_desc.study_info.nation') as $nation) {
             $dataset_info['spatialCoverage'][] = [
                 '@type' => 'Place',
                 'name' => $nation['name']
@@ -153,7 +157,7 @@ class Croissant_Writer
         //$dataset_info['isAccessibleForFree'] = true;
 
         $dataset_info['keywords'] = [];
-        foreach ($metadata->get('study_desc.study_info.keywords') as $keyword) {
+        foreach ((array) $metadata->get('study_desc.study_info.keywords') as $keyword) {
             $dataset_info['keywords'][] = $keyword['keyword'];
         }
 
@@ -207,13 +211,33 @@ class Croissant_Writer
      * 
      * @param array $dataFileObj - Data file object
      * @param array $variables - Variables
+     * @param array $key_vids - vids of the file's key variables, in key order
+     * @param array $references - vid => list of referenced field @ids (get_field_references)
      * @return array - Recordset information
      */
-    function get_recordset_info($dataFileObj, $variables)
+    function get_recordset_info($dataFileObj, $variables, $key_vids=array(), $references=array())
     {
+        $recordset_id=self::recordset_id($dataFileObj['file_id']);
+
         $recordset_info=array();
         $recordset_info['@type'] = 'cr:RecordSet';
+        $recordset_info['@id'] = $recordset_id;
+        $recordset_info['name'] = $dataFileObj['file_name'];
         $recordset_info['field'] = [];
+
+        $field_id_by_vid=array();
+        foreach ($variables as $variable) {
+            $field_id_by_vid[(string)$variable['vid']]=self::field_id($dataFileObj['file_id'], $variable['name']);
+        }
+        $key=array();
+        foreach ($key_vids as $vid) {
+            if (isset($field_id_by_vid[(string)$vid])) {
+                $key[]=array('@id'=>$field_id_by_vid[(string)$vid]);
+            }
+        }
+        if ($key) {
+            $recordset_info['key'] = count($key)==1 ? $key[0] : $key;
+        }
 
         $data_types_map=[
             'character' => 'sc:Text',
@@ -236,8 +260,9 @@ class Croissant_Writer
                 $data_type='sc:Text';
             }
 
-            $recordset_info['field'][] = [
+            $field = [
                 '@type' => 'cr:Field',
+                '@id' => $field_id_by_vid[(string)$variable['vid']],
                 'name' => $variable['name'],
                 'description' => $variable['labl'],
                 'dataType' => $data_type,
@@ -248,9 +273,67 @@ class Croissant_Writer
                     ]
                 ]
             ];
+
+            // Foreign key: the field this one joins to in another record set.
+            if (!empty($references[(string)$variable['vid']])) {
+                $refs=array();
+                foreach ($references[(string)$variable['vid']] as $ref_id) {
+                    $refs[]=array('@id'=>$ref_id);
+                }
+                $field['references'] = count($refs)==1 ? $refs[0] : $refs;
+            }
+
+            $recordset_info['field'][] = $field;
         }
 
         return $recordset_info;
+    }
+
+    public static function recordset_id($file_id)
+    {
+        return (string)$file_id;
+    }
+
+    public static function field_id($file_id, $name)
+    {
+        return self::recordset_id($file_id).'/'.$name;
+    }
+
+    /**
+     * Referenced field @ids per referencing variable, from the project's links.
+     * Cardinality and notes have no Croissant equivalent and are left out.
+     *
+     * @param int $sid
+     * @return array from vid => list of field @ids ("<to_file_id>/<to name>")
+     */
+    function get_field_references($sid)
+    {
+        $this->ci->load->model('Editor_data_relationships_model');
+        $links=$this->ci->Editor_data_relationships_model->get_all_resolved($sid);
+        if (!$links) {
+            return array();
+        }
+
+        $names=array();
+        $this->ci->db->select('vid, name');
+        $this->ci->db->where('sid', (int)$sid);
+        foreach ($this->ci->db->get('editor_variables')->result_array() as $row) {
+            $names[(string)$row['vid']]=$row['name'];
+        }
+
+        $out=array();
+        foreach ($links as $link) {
+            foreach ($link['columns'] as $pair) {
+                if (!isset($names[$pair['to_vid']])) {
+                    continue;
+                }
+                $ref_id=self::field_id($link['to_file_id'], $names[$pair['to_vid']]);
+                if (!isset($out[$pair['from_vid']]) || !in_array($ref_id, $out[$pair['from_vid']], true)) {
+                    $out[$pair['from_vid']][]=$ref_id;
+                }
+            }
+        }
+        return $out;
     }
 
 

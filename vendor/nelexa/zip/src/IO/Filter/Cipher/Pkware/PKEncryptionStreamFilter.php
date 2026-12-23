@@ -1,46 +1,45 @@
 <?php
 
+declare(strict_types=1);
+
+/*
+ * This file is part of the nelexa/zip package.
+ * (c) Ne-Lexa <https://github.com/Ne-Lexa/php-zip>
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
 namespace PhpZip\IO\Filter\Cipher\Pkware;
 
 use PhpZip\Exception\RuntimeException;
 use PhpZip\Model\ZipEntry;
 
 /**
- * Encryption PKWARE Traditional Encryption.
+ * PKWARE traditional encryption filter.
  */
 class PKEncryptionStreamFilter extends \php_user_filter
 {
-    const FILTER_NAME = 'phpzip.encryption.pkware';
+    public const FILTER_NAME = 'phpzip.encryption.pkware';
 
-    /** @var int */
-    private $size;
+    private int $size;
 
-    /** @var string */
-    private $headerBytes;
+    private string $headerBytes;
 
-    /** @var int */
-    private $writeLength;
+    private int $writeLength;
 
-    /** @var bool */
-    private $writeHeader;
+    private bool $writeHeader;
 
-    /** @var PKCryptContext */
-    private $context;
+    private PKCryptContext $context;
 
-    /**
-     * @return bool
-     */
-    public static function register()
+    public static function register(): bool
     {
         return stream_filter_register(self::FILTER_NAME, __CLASS__);
     }
 
     /**
      * @see https://php.net/manual/en/php-user-filter.oncreate.php
-     *
-     * @return bool
      */
-    public function onCreate()
+    public function onCreate(): bool
     {
         if (\PHP_INT_SIZE === 4) {
             throw new RuntimeException('Traditional PKWARE Encryption is not supported in 32-bit PHP.');
@@ -66,9 +65,9 @@ class PKEncryptionStreamFilter extends \php_user_filter
         // init keys
         $this->context = new PKCryptContext($password);
 
-        $crc = $entry->isDataDescriptorRequired() || $entry->getCrc() === ZipEntry::UNKNOWN ?
-            ($entry->getDosTime() & 0x0000ffff) << 16 :
-            $entry->getCrc();
+        $crc = $entry->isDataDescriptorRequired() || $entry->getCrc() === ZipEntry::UNKNOWN
+            ? ($entry->getDosTime() & 0x0000FFFF) << 16
+            : $entry->getCrc();
 
         try {
             $headerBytes = random_bytes(PKCryptContext::STD_DEC_HDR_SIZE);
@@ -76,8 +75,8 @@ class PKEncryptionStreamFilter extends \php_user_filter
             throw new \RuntimeException('Oops, our server is bust and cannot generate any random data.', 1, $e);
         }
 
-        $headerBytes[PKCryptContext::STD_DEC_HDR_SIZE - 1] = pack('c', ($crc >> 24) & 0xff);
-        $headerBytes[PKCryptContext::STD_DEC_HDR_SIZE - 2] = pack('c', ($crc >> 16) & 0xff);
+        $headerBytes[PKCryptContext::STD_DEC_HDR_SIZE - 1] = pack('c', ($crc >> 24) & 0xFF);
+        $headerBytes[PKCryptContext::STD_DEC_HDR_SIZE - 2] = pack('c', ($crc >> 16) & 0xFF);
 
         $this->headerBytes = $headerBytes;
         $this->writeLength = 0;
@@ -89,16 +88,16 @@ class PKEncryptionStreamFilter extends \php_user_filter
     /**
      * Encryption filter.
      *
-     * @param resource $in
-     * @param resource $out
-     * @param int      $consumed
-     * @param bool     $closing
-     *
-     * @return int
-     *
      * @todo USE FFI in php 7.4
+     *
+     * @noinspection PhpDocSignatureInspection
+     *
+     * @param mixed $in
+     * @param mixed $out
+     * @param mixed $consumed
+     * @param mixed $closing
      */
-    public function filter($in, $out, &$consumed, $closing)
+    public function filter($in, $out, &$consumed, $closing): int
     {
         while ($bucket = stream_bucket_make_writeable($in)) {
             $buffer = $bucket->data;

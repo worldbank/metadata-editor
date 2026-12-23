@@ -247,6 +247,14 @@ class ImportProject extends MY_REST_Controller
 				if ($import_report) {
 					$output['import_report'] = $this->summarize_import_report_for_response($import_report);
 				}
+				if (($file_ext == 'json' || $file_ext == 'jsonl') && isset($this->importjsonmetadata)) {
+					$stats = $this->importjsonmetadata->get_import_stats();
+					if (!empty($stats['variable_warnings'])) {
+						$output['variable_warnings'] = $stats['variable_warnings'];
+					}
+				} elseif ($file_ext == 'xml' && is_array($result) && !empty($result['variable_warnings'])) {
+					$output['variable_warnings'] = $result['variable_warnings'];
+				}
 
 				if ($file_ctx['cleanup_upload']) {
 					$this->cleanup_resumable_upload($file_ctx['upload_id']);
@@ -279,12 +287,11 @@ class ImportProject extends MY_REST_Controller
 	{		
 		try{
 			$sid=$this->get_sid($sid);
-			$exists=$this->Editor_model->check_id_exists($sid);
-
-			if(!$exists){
-				throw new Exception("Project not found");
-			}
+			// Access first (P2-4): a user without access gets 403 whether or not the project exists.
 			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			if(!$this->Editor_model->check_id_exists($sid)){
+				throw new Exception("PROJECT_NOT_FOUND: Project not found");
+			}
 
 			$uploaded_filepath=$this->Editor_resource_model->upload_temporary_file(
 				'xml',
@@ -296,11 +303,31 @@ class ImportProject extends MY_REST_Controller
 			$output=array(
 				'status'=>'success'
 			);
+			if (is_array($result) && !empty($result['variable_warnings'])) {
+				$output['variable_warnings'] = $result['variable_warnings'];
+			}
+			if (is_array($result) && isset($result['data_relationships'])) {
+				$output['data_relationships'] = $result['data_relationships'];
+			}
+			if (is_array($result) && !empty($result['data_relationship_warnings'])) {
+				$output['data_relationship_warnings'] = $result['data_relationship_warnings'];
+			}
 
-			$this->set_response($output, REST_Controller::HTTP_OK);			
+			$this->set_response($output, REST_Controller::HTTP_OK);
+		}
+		catch(ValidationException $e){
+			// Same shape as index_post: the schema errors say what to fix.
+			$this->set_response(array(
+				'message' => 'VALIDATION_ERROR',
+				'errors' => $e->GetValidationErrors()
+			), REST_Controller::HTTP_BAD_REQUEST);
 		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			// 409 locked / not upgraded, 403 no access, 404 not found, else 400.
+			$this->set_response(array(
+				'message' => 'ERROR',
+				'errors' => $e->getMessage()
+			), $this->project_write_error_code($e));
 		}
 	}
 

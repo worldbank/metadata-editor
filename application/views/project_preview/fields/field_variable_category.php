@@ -12,7 +12,6 @@
             $sum_cases=0;
             $sum_cases_wgtd=0;
             $cat_count=0;
-            $last_cat=0;
             $max_value=0;
             $max_value_wgtd=0;
 
@@ -52,7 +51,6 @@
 
 
                 $cat_count=count($stats_col);
-                $last_cat=$data[$cat_count-1];
                 $max_value=max($stats_col);
 
             }

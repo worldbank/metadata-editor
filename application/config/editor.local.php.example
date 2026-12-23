@@ -1,0 +1,12 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+// Copy to editor.local.php (gitignored) for machine-specific paths / toggles.
+
+// $config['editor']['storage_path'] = '/absolute/path/to/datafiles/editor';
+// $config['editor']['user_schema_path'] = rtrim($config['editor']['storage_path'], '/') . '/user-schemas';
+
+// Data file imports that never finished (upload screen closed before the variables were
+// imported, worker stopped) are undone after this many hours: a file created by the
+// upload is removed, an overwritten file gets its old data back. Default 24.
+// $config['editor']['import_stale_hours'] = 24;

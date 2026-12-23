@@ -11,6 +11,7 @@ class DdiVariable
     public function __construct($xmlObj)
     {   
         require_once dirname(__FILE__).'/JsonSerializer.php';
+        require_once dirname(__FILE__).'/../../Date_formats.php';
         $this->variable= $this->tranform_ddi_variable($xmlObj);
     }
 
@@ -198,6 +199,10 @@ class DdiVariable
                 'labl'=>$this->get_element_text($this->get_simple_element('labl',$item)),
                 'stats'=>$category_stats
             );
+            $cat_txt = $this->get_element_text($this->get_simple_element('txt',$item));
+            if ($cat_txt !== null && trim((string) $cat_txt) !== '') {
+                $row['txt'] = $cat_txt;
+            }
             if ($this->ddi_catgry_marked_missing($missing_attr)) {
                 $row['is_missing'] = ($missing_attr === 'Y' || $missing_attr === 'y' || $missing_attr === '1' || $missing_attr === 1) ? 'Y' : (string)$missing_attr;
             }
@@ -215,10 +220,37 @@ class DdiVariable
                 }
             }
         }
-        if (!empty($missing_values)) {
-            $output['var_invalrng'] = array('values' => array_values(array_unique($missing_values)));
-        } else {
-            $output['var_invalrng'] = array('values' => array());
+        // <invalrng>: <item VALUE> codes and <range min max> ranges (exclusive bounds are
+        // read as inclusive — the editor stores inclusive ranges).
+        $missing_ranges = array();
+        $invalrng = $this->get_simple_element('invalrng');
+        if (!empty($invalrng)) {
+            foreach ((array) $this->get_repeatable_element('item', $invalrng) as $item) {
+                $value = $this->get_attribute_value($item, 'VALUE');
+                if ($value !== null && $value !== '') {
+                    $missing_values[] = (string) $value;
+                }
+            }
+            foreach ((array) $this->get_repeatable_element('range', $invalrng) as $range) {
+                $min = $this->get_attribute_value($range, 'min');
+                $max = $this->get_attribute_value($range, 'max');
+                if ($min === null || $min === '') {
+                    $min = $this->get_attribute_value($range, 'minExclusive');
+                }
+                if ($max === null || $max === '') {
+                    $max = $this->get_attribute_value($range, 'maxExclusive');
+                }
+                $min = ($min === null || $min === '' || !is_numeric($min)) ? null : $min + 0;
+                $max = ($max === null || $max === '' || !is_numeric($max)) ? null : $max + 0;
+                if ($min !== null || $max !== null) {
+                    $missing_ranges[] = array('min' => $min, 'max' => $max);
+                }
+            }
+        }
+
+        $output['var_invalrng'] = array('values' => array_values(array_unique($missing_values)));
+        if ($missing_ranges) {
+            $output['var_invalrng']['ranges'] = $missing_ranges;
         }
 
         $output["var_codinstr"] = $this->get_text_value($xml_obj,'codInstr');
@@ -267,6 +299,22 @@ class DdiVariable
             "category" => $this->get_attribute_value($var_format,'category'),
             "name" => $this->get_attribute_value($var_format,'formatname')
         );
+        // DDI category is date | time | currency | other and has no datetime: the format
+        // name decides (date + %tc reads back as datetime), see Date_formats.
+        $ddi_category = $output['var_format']['category'];
+        $date_category = Date_formats::from_ddi($ddi_category, $output['var_format']['name']);
+        // An ISO 8601 pattern (written by the editor for date variables) gives the
+        // category and the date pattern for that detail.
+        $iso = Date_formats::from_ddi_pattern($output['var_format']['name']);
+        if ($iso !== null) {
+            $date_category = $iso['category'];
+            $output['var_format']['pattern'] = $iso['pattern'];
+        }
+        if ($date_category !== null) {
+            $output['var_format']['category'] = $date_category;
+        } elseif (!in_array($ddi_category, array('currency', 'other'), true)) {
+            $output['var_format']['category'] = null;
+        }
 
         $output["var_notes"] = $this->get_text_value($xml_obj,'notes');
 
@@ -361,8 +409,8 @@ class DdiVariable
         if (is_array($text)){
             $text=implode("\n",array_filter($text,'strlen'));
         }
-        if ($text!==null && $text!==''){
-            return $text;
+        if ($text!==null && trim((string)$text)!==''){
+            return trim((string)$text);
         }
 
         return $this->get_attribute_value($this->get_simple_element($name,$question),'qstn');
@@ -384,7 +432,7 @@ class DdiVariable
             $value=is_array($value) ? $value : array($value);
             foreach($value as $v){
                 if ($v!==null && trim($v)!==''){
-                    $parts[]=$v;
+                    $parts[]=trim($v);
                 }
             }
         }

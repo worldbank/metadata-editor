@@ -195,7 +195,7 @@ class Jobs extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -271,7 +271,7 @@ class Jobs extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -389,7 +389,7 @@ class Jobs extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -502,7 +502,7 @@ class Jobs extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -653,6 +653,8 @@ class Jobs extends MY_REST_Controller
 			$resolved_sid = $this->get_sid((string) $input['project_id']);
 			$this->editor_acl->user_has_project_access($resolved_sid, 'edit', $this->api_user);
 			
+			$this->project_data_current_or_throw($resolved_sid);
+
 			// Build payload for generic handler
 			$payload = array(
 				'project_id' => (int) $resolved_sid,
@@ -720,7 +722,7 @@ class Jobs extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -774,7 +776,12 @@ class Jobs extends MY_REST_Controller
 				$review_options['team_preset'] = $input['team_preset'];
 			}
 
-			$submit_response = $this->datautils->submit_metadata_review($project['metadata'], $review_options);
+			// F-50: do not send a stale project-level variables array to the review service
+			$review_metadata = $project['metadata'];
+			if (is_array($review_metadata)) {
+				unset($review_metadata['variables']);
+			}
+			$submit_response = $this->datautils->submit_metadata_review($review_metadata, $review_options);
 			if (!isset($submit_response['status_code']) || (int)$submit_response['status_code'] !== 202) {
 				$error_detail = isset($submit_response['response']) ? $submit_response['response'] : 'Unknown FastAPI error';
 				if (is_array($error_detail)) {
@@ -1071,7 +1078,7 @@ class Jobs extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1150,7 +1157,7 @@ class Jobs extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1180,7 +1187,7 @@ class Jobs extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -1790,6 +1797,10 @@ class Jobs extends MY_REST_Controller
 
 		$resolved_sid = $this->get_sid((string) $payload['project_id']);
 		$this->editor_acl->user_has_project_access($resolved_sid, 'edit', $this->api_user);
+		if (in_array($job_type, array('generate_pdf', 'publish_project'), true)) {
+			// Exports and publications must not run on a not-yet-upgraded project (F-17).
+			$this->project_data_current_or_throw($resolved_sid);
+		}
 		$payload['project_id'] = (int) $resolved_sid;
 
 		return $payload;

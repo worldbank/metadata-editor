@@ -2,38 +2,51 @@
 Vue.component('variable-categories', {
     props:['value'],
     data: function () {    
-        return {   
-            //variable:this.value,
-            catgry_columns:[
-                {
-                    "key": "value",
-                    "title": this.$t("value"),
-                    "type": "text",
-                    "is_unique": true
-                },
-                {
-                    "key": "labl",
-                    "title": this.$t("label"),
-                    "type": "text"
-                }
-            ],
-            variable_formats:{
-                "numeric": this.$t("numeric"),
-                "fixed": this.$t("fixed_string")
+        return {
+            categories_total: 0,
+            unlabelled_total: 0,
+            source_missing: 0,
+            fillDialog: false,
+            create_from_freq_status: ''
+        }
+    },
+    created: function () {
+        this.fillCountsToken = 0;
+    },
+    mounted: function () {
+        this.categories_total = this.variable.category_count || 0;
+        this.loadUnlabelledCount();
+    },
+    beforeDestroy: function () {
+        this.fillCountsToken++;
+    },
+    watch: {
+        'value.uid': function(newUid, oldUid) {
+            if (newUid && newUid !== oldUid) {
+                this.fillCountsToken++;
+                this.categories_total = (this.variable && this.variable.category_count) || 0;
+                this.loadUnlabelledCount();
             }
         }
     },
-    created: function(){        
-        //this.variable=this.value;
-    },
-    mounted: function () {
-        //this.variable=this.value;
-        /*if (!this.variable.var_catgry){
-            this.variable.var_catgry=[{}];
-            //this.field_data.push({});
-        }*/
-    },
     methods:{
+        syncCategoryCount: function(total) {
+            if (!this.variable || typeof total !== 'number') {
+                return;
+            }
+            this.categories_total = total;
+            if ((this.variable.category_count || 0) === total) {
+                return;
+            }
+            Vue.set(this.variable, 'category_count', total);
+        },
+        onGridTotal: function(total) {
+            this.syncCategoryCount(total);
+            this.loadUnlabelledCount();
+        },
+        onGridSaved: function() {
+            this.loadUnlabelledCount();
+        },
         clearCategories: async function(){
             const confirmed = await PageConfirm.ask({
                 title: this.$t('clear_all'),
@@ -41,58 +54,109 @@ Vue.component('variable-categories', {
                 confirmLabel: this.$t('clear_all'),
                 danger: true
             });
-            if (confirmed){
-                this.variable.var_catgry_labels=[];
-            }
-        },
-        deleteAllCategories: async function() {
-            const confirmed = await PageConfirm.ask({
-                title: this.$t('delete'),
-                message: this.deleteConfirmMessage,
-                confirmLabel: this.$t('delete'),
-                danger: true
-            });
-            if (!confirmed) {
-                return;
-            }
-            
-            // Clear categories arrays
-            Vue.set(this.variable, 'var_catgry', []);
-            Vue.set(this.variable, 'var_catgry_labels', []);
-            
-            if (!this.variable.sum_stats_options) {
-                Vue.set(this.variable, 'sum_stats_options', {});
-            }
-            Vue.set(this.variable.sum_stats_options, 'freq', false);
-            
-            // Emit update event
-            this.$emit('update:value', this.variable);
-            
-            // Show success message
-            EventBus.$emit('onSuccess', this.deleteSuccessMessage);
-        },
-        refreshCategories: async function(){
-            const confirmed = await PageConfirm.ask({
-                title: this.$t('create_categories'),
-                message: this.$t("confirm_reload_categories"),
-                confirmLabel: this.$t('create_categories')
-            });
             if (!confirmed){
                 return;
             }
-
-            labels=[];
-
-            for (let i=0;i<this.variable.var_catgry.length;i++){
-                labels.push(
-                    {
-                        "value":this.variable.var_catgry[i].value,
-                        "labl":this.variable.var_catgry[i].labl
-                    }
-                )
+            var grid = this.$refs.catGrid;
+            if (grid && grid.clearAll) {
+                grid.clearAll().then(function(){});
             }
-
-            Vue.set(this.variable, 'var_catgry_labels', labels);
+        },
+        refreshCategories: function(){
+            this.fillDialog = true;
+            this.loadUnlabelledCount();
+        },
+        /**
+         * Claim every observed value that is not yet a category. Labels stay empty for
+         * the user to fill in. Import never does this automatically.
+         */
+        createCategoriesFromFrequencies: function() {
+            var vm = this;
+            if (!vm.variable || !vm.variable.uid || !vm.ProjectID) {
+                return;
+            }
+            if (!(vm.unlabelled_total > 0) || vm.create_from_freq_status === 'saving') {
+                return;
+            }
+            vm.create_from_freq_status = 'saving';
+            var url = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + vm.variable.uid + '/categories/from-frequencies';
+            axios.post(url)
+                .then(function(response) {
+                    vm.create_from_freq_status = 'saved';
+                    vm.unlabelled_total = (response.data && response.data.unlabelled_remaining) || 0;
+                    vm.syncCategoryCount((response.data && response.data.total) || vm.categories_total);
+                    vm.afterFill();
+                    EventBus.$emit('onSuccess', vm.$t('create_categories') || 'Categories created');
+                })
+                .catch(function(err) {
+                    vm.create_from_freq_status = 'error';
+                    console.log('create categories from frequencies failed', err);
+                    EventBus.$emit('onFail', vm.$t('failed_to_create_categories') || 'Failed to create categories');
+                });
+        },
+        restoreOriginalLabels: function() {
+            var vm = this;
+            if (!vm.variable || !vm.variable.uid || !vm.ProjectID) {
+                return;
+            }
+            if (!(vm.source_missing > 0) || vm.create_from_freq_status === 'saving') {
+                return;
+            }
+            vm.create_from_freq_status = 'saving';
+            var url = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + vm.variable.uid + '/categories/restore-source';
+            axios.post(url)
+                .then(function(response) {
+                    vm.create_from_freq_status = 'saved';
+                    vm.source_missing = (response.data && response.data.source_missing) || 0;
+                    vm.syncCategoryCount((response.data && response.data.total) || vm.categories_total);
+                    vm.afterFill();
+                    EventBus.$emit('onSuccess', vm.$t('restore_original_labels') || 'Original labels restored');
+                })
+                .catch(function(err) {
+                    vm.create_from_freq_status = 'error';
+                    console.log('restore original labels failed', err);
+                    var message = (err.response && err.response.data && err.response.data.message) ? err.response.data.message : 'Failed to restore labels';
+                    EventBus.$emit('onFail', message);
+                });
+        },
+        afterFill: function() {
+            var grid = this.$refs.catGrid;
+            if (grid && grid.reload) {
+                grid.reload();
+            }
+            this.$store.commit('variable_values_clear');
+            this.loadUnlabelledCount(true);
+        },
+        loadUnlabelledCount: function(closeIfEmpty) {
+            var vm = this;
+            if (!vm.variable || !vm.variable.uid || !vm.ProjectID) {
+                return;
+            }
+            var token = ++vm.fillCountsToken;
+            var url = CI.base_url + '/api/variables/' + vm.ProjectID + '/' + vm.variable.uid + '/categories/fill-counts';
+            axios.get(url)
+                .then(function(response) {
+                    if (token !== vm.fillCountsToken) {
+                        return;
+                    }
+                    var data = response.data || {};
+                    vm.source_missing = data.source_missing || 0;
+                    vm.unlabelled_total = data.frequency_missing || 0;
+                    if (closeIfEmpty && !(vm.source_missing > 0) && !(vm.unlabelled_total > 0)) {
+                        vm.fillDialog = false;
+                    }
+                })
+                .catch(function(err) {
+                    if (token !== vm.fillCountsToken) {
+                        return;
+                    }
+                    var msg = (err && err.response && err.response.data && err.response.data.message)
+                        ? String(err.response.data.message)
+                        : (vm.$t('failed') || 'Could not load category fill counts');
+                    if (typeof EventBus !== 'undefined') {
+                        EventBus.$emit('onFail', msg);
+                    }
+                });
         },
         GetFieldTitle: function (code, default_title='') {
             let template_field=this.FindTemplateByItemKey(this.VariableTemplate.items,code);
@@ -123,25 +187,18 @@ Vue.component('variable-categories', {
             return item;        
         }
     },
-    computed: {        
+    computed: {
+        ProjectID: function() {
+            return this.$store.state.project_id;
+        },
         variable:
         {
             get(){
-                /*if (!this.value.var_catgry){
-                    this.value.var_catgry=[{}];
-                }*/
                 return this.value;
             },
             set(val){
                 this.$emit('update:value', val);
             }
-        },
-        variableCategories: function()
-        {
-            if (!this.variable.var_catgry){
-                this.variable.var_catgry=[];
-            }
-            return this.variable
         },
         VariableTemplate: function()
         {
@@ -149,86 +206,67 @@ Vue.component('variable-categories', {
             let item=this.FindTemplateByItemKey(items,'variable');
             return item;        
         },
-        // Check if variable has more than 5000 categories
-        hasTooManyCategories: function() {
-            const categoriesCount = this.categoriesCount;
-            return categoriesCount > 5000;
-        },
-        // Get categories count (check both var_catgry and var_catgry_labels)
         categoriesCount: function() {
-            if (!this.variable) return 0;
-            // Use var_catgry_labels if available, otherwise var_catgry
-            if (this.variable.var_catgry_labels && this.variable.var_catgry_labels.length > 0) {
-                return this.variable.var_catgry_labels.length;
-            }
-            if (this.variable.var_catgry && this.variable.var_catgry.length > 0) {
-                return this.variable.var_catgry.length;
-            }
-            return 0;
-        },        
-        deleteConfirmMessage: function() {
-            return this.$t('confirm_delete_all_categories', { count: this.categoriesCount });
+            return this.categories_total || 0;
         },
-        deleteSuccessMessage: function() {
-            return this.$t('all_categories_deleted', { count: this.categoriesCount });
+        fillAvailable: function() {
+            return this.source_missing > 0 || this.unlabelled_total > 0;
+        },
+        valuesToAddLabel: function() {
+            return function(count) {
+                var msg = this.$t('values_to_add', { count: count });
+                if (msg === 'values_to_add') {
+                    return count + ' values';
+                }
+                return msg;
+            }.bind(this);
         }
     },
-    /*methods: {
-        updateValue: function () {
-            console.log("emitting variable change",this.value);
-          this.$emit('updateVariable', this.value);
-        }
-    },*/   
     template: `
-        <div class="variable-categories-edit-component section-list-container bg-white" >
-            <!--categories--> 
-            <div style="font-size:small;height:100%;" class=" pb-5" v-if="variable">
-                <div class="section-title section-list-header p-1 bg-variable">
-                    <div class="row">
-                        <div class="col">
-                        <strong>{{GetFieldTitle('variable.var_catgry',$t("categories"))}}</strong> <span v-if="variable.var_catgry && variable.var_catgry.length>0"><span class="badge badge-light">{{variable.var_catgry.length}}</span></span>
-
-                        <div class="float-right">                           
-                            <span :title="$t('create_categories')" @click="refreshCategories"><v-icon aria-hidden="false" class="var-icon">mdi-update</v-icon></span>
-                            <span :title="$t('clear_all')" @click="clearCategories"><v-icon aria-hidden="false" class="var-icon var-icon-danger">mdi-table-remove</v-icon></span>                                                                                
+        <div class="variable-categories-edit-component" >
+            <var-panel-section v-if="variable" id="value_labels"
+                :title="GetFieldTitle('variable.var_catgry',$t('categories'))"
+                :summary="categoriesCount > 0 ? String(categoriesCount) : $t('var_none')">
+                <template v-slot:actions>
+                    <button type="button" v-if="fillAvailable" class="var-panel-action" :title="$t('add_categories')" :aria-label="$t('add_categories')" @click="refreshCategories"><v-icon small :class="{'text-secondary': create_from_freq_status==='saving'}">mdi-update</v-icon></button>
+                    <button type="button" class="var-panel-action var-panel-action-danger" :title="$t('clear_all')" :aria-label="$t('clear_all')" @click="clearCategories"><v-icon small>mdi-table-remove</v-icon></button>
+                </template>
+                <paged-categories-grid
+                    ref="catGrid"
+                    :sid="ProjectID"
+                    :uid="variable.uid"
+                    @total="onGridTotal"
+                    @saved="onGridSaved"
+                />
+            </var-panel-section>
+            <v-dialog v-model="fillDialog" max-width="520" scrollable>
+                <v-card>
+                    <v-card-title>{{$t('add_categories')}}</v-card-title>
+                    <v-card-text>
+                        <p class="mb-4">{{$t('add_categories_keep_existing')}}</p>
+                        <div class="mb-4">
+                            <div class="font-weight-medium">{{$t('restore_original_labels')}}</div>
+                            <div class="text--secondary mb-2">{{$t('restore_original_labels_help')}}</div>
+                            <div class="d-flex align-center">
+                                <span class="mr-3">{{ valuesToAddLabel(source_missing) }}</span>
+                                <v-btn small outlined color="primary" :disabled="!(source_missing>0) || create_from_freq_status==='saving'" @click="restoreOriginalLabels">{{$t('restore_original_labels')}}</v-btn>
+                            </div>
                         </div>
+                        <div>
+                            <div class="font-weight-medium">{{$t('add_frequency_values')}}</div>
+                            <div class="text--secondary mb-2">{{$t('add_frequency_values_help')}}</div>
+                            <div class="d-flex align-center">
+                                <span class="mr-3">{{ valuesToAddLabel(unlabelled_total) }}</span>
+                                <v-btn small outlined color="primary" :disabled="!(unlabelled_total>0) || create_from_freq_status==='saving'" @click="createCategoriesFromFrequencies">{{$t('add_frequency_values')}}</v-btn>
+                            </div>
                         </div>
-                    </div>
-                </div>
-                <div class="section-list-body">
-                    <div v-if="variable.var_intrvl=='discrete'" class="section-rows">
-                        
-                        <!-- too many categories -->
-                        <v-alert v-if="hasTooManyCategories" type="warning" dense text class="ma-3">
-                            <div class="font-weight-medium mb-1">{{$t('large_number_of_categories')}}</div>
-                            <div class="mb-2">{{$t('too_many_categories_message')}}</div>
-                            <v-btn
-                                outlined
-                                small
-                                class="page-btn page-btn-danger"
-                                @click="deleteAllCategories"
-                                type="button">
-                                <v-icon small left>mdi-delete-outline</v-icon>
-                                {{$t('delete')}} ({{categoriesCount}})
-                            </v-btn>
-                        </v-alert>
-                        
-                        <!-- if categories count is <= 1000 -->
-                        <table-grid-component 
-                            v-else
-                            v-model="variable.var_catgry_labels" 
-                            :columns="catgry_columns" 
-                            class="variable-categories-grid"
-                            >
-                        </table-grid-component>
-                    </div>
-                    <div v-else class="variable-panel-empty">{{$t("only_for_discrete_variables")}}</div>
-                </div>
-            </div>
-            
-            <!--categories-end-->            
-        </div>          
+                    </v-card-text>
+                    <v-card-actions>
+                        <v-spacer></v-spacer>
+                        <v-btn text @click="fillDialog=false">{{$t('cancel')}}</v-btn>
+                    </v-card-actions>
+                </v-card>
+            </v-dialog>
+        </div>
         `
 });
-
-

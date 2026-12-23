@@ -21,6 +21,13 @@ class ProjectPackage
 	/** @var CI_Controller */
 	private $ci;
 
+	/**
+	 * Files the last generate_zip left out of the package, and why (shown to the user).
+	 *
+	 * @var string[]
+	 */
+	private $warnings = array();
+
 	function __construct()
 	{
 		log_message('debug', "ProjectPackage Class Initialized.");
@@ -64,6 +71,7 @@ class ProjectPackage
 	function generate_zip($sid, $options = array())
 	{
 		set_time_limit(0);
+		$this->warnings = array();
 
 		$project = $this->ci->Editor_model->get_basic_info($sid);
 		$project_folder = $this->ci->Editor_model->get_project_folder($sid);
@@ -82,23 +90,23 @@ class ProjectPackage
 				$this->ci->Indicator_dsd_model->ensure_indicator_data_csv($sid, $user_id);
 			} catch (Exception $e) {
 				log_message('error', 'ProjectPackage: ensure indicator_data.csv failed for sid ' . $sid . ': ' . $e->getMessage());
+				$this->warnings[] = 'Indicator data could not be written to ' . self::INDICATOR_DATA_FILENAME
+					. '; the package may hold an older copy or none: ' . $e->getMessage();
 			}
 
 			try {
 				$this->write_indicator_notes_csv($sid, $project_folder);
 			} catch (Throwable $e) {
 				log_message('error', 'ProjectPackage: writing indicator_notes.csv failed for sid ' . $sid . ': ' . $e->getMessage());
+				$this->warnings[] = 'Indicator notes could not be written to ' . self::INDICATOR_NOTES_FILENAME . ': ' . $e->getMessage();
 			}
 		}
 
 		$basename = $this->package_basename($project);
 		$this->ci->load->library('Export_storage');
 		$zip_path = $this->ci->export_storage->get_write_folder($sid) . '/' . $basename . '.zip';
-		$zip_tmp_path = $zip_path . '.part';
-
-		if (file_exists($zip_tmp_path)) {
-			unlink($zip_tmp_path);
-		}
+		// Own temporary file per export, so two exports of a project at once do not clash
+		$zip_tmp_path = $zip_path . '.' . bin2hex(random_bytes(6)) . '.part';
 
 		$file_list = $this->build_file_list($sid, $options);
 		$this->create_info_json($sid, $file_list, $options);
@@ -108,7 +116,14 @@ class ProjectPackage
 			$file_list[] = $info_path;
 		}
 
-		$this->create_zip_from_list($sid, $file_list, $zip_tmp_path);
+		try {
+			$this->create_zip_from_list($sid, $file_list, $zip_tmp_path);
+		} catch (Exception $e) {
+			if (file_exists($zip_tmp_path)) {
+				unlink($zip_tmp_path);
+			}
+			throw $e;
+		}
 
 		if (!rename($zip_tmp_path, $zip_path)) {
 			if (file_exists($zip_tmp_path)) {
@@ -128,6 +143,17 @@ class ProjectPackage
 	 * @param array $options
 	 * @return array Stage name => relative path(s)
 	 */
+	/**
+	 * What the last generate_zip / prepare_package left out of the package.
+	 *
+	 * @return string[]
+	 */
+	function get_warnings()
+	{
+		return array_values(array_unique($this->warnings));
+	}
+
+
 	function run_export_stages($sid, $options = array())
 	{
 		$project = $this->ci->Editor_model->get_basic_info($sid);
@@ -266,6 +292,10 @@ class ProjectPackage
 		$info['indicator_notes_file'] = !empty($indicator_notes_path) && isset($file_set[$indicator_notes_path[0]])
 			? $indicator_notes_path[0]
 			: null;
+
+		if (!empty($this->warnings)) {
+			$info['warnings'] = $this->get_warnings();
+		}
 
 		file_put_contents(
 			$project_folder . '/info.json',
@@ -418,20 +448,45 @@ class ProjectPackage
 				continue;
 			}
 
+			$label = (isset($data_file['file_id']) ? $data_file['file_id'] : '') . ' (' . (isset($data_file['file_name']) ? $data_file['file_name'] : '') . ')';
+
+			// An import in progress has the new upload half done (the old files are set
+			// aside): its data is not packed. The metadata files still describe the file.
+			if (!empty($data_file['import_status'])) {
+				$this->warnings[] = 'Data file ' . $label . ': an import is in progress, so its data was not included.';
+				continue;
+			}
+
 			$physical = isset($data_file['file_physical_name']) ? trim((string) $data_file['file_physical_name']) : '';
+			$has_source = false;
 			if ($physical !== '') {
 				$relative_path = 'data/' . $this->normalize_package_path($physical);
 				if (is_file($project_folder . '/' . $relative_path)) {
 					$paths[] = $relative_path;
+					$has_source = true;
 				}
 			}
 
 			$file_name = isset($data_file['file_name']) ? trim((string) $data_file['file_name']) : '';
+			$source_is_csv = strtolower((string) pathinfo($physical, PATHINFO_EXTENSION)) === 'csv';
+			$has_csv = false;
 			if ($file_name !== '') {
 				$csv_relative = 'data/' . $this->normalize_package_path($file_name . '.csv');
 				if ($csv_relative !== 'data/' . $this->normalize_package_path($physical) && is_file($project_folder . '/' . $csv_relative)) {
 					$paths[] = $csv_relative;
+					$has_csv = true;
 				}
+			}
+
+			// Data not stored (metadata only) has no files on purpose
+			$stored = !isset($data_file['store_data']) || (int) $data_file['store_data'] !== 0;
+			if (!$stored) {
+				continue;
+			}
+			if (!$has_source && !$has_csv) {
+				$this->warnings[] = 'Data file ' . $label . ': no data found on the server, so no data was included.';
+			} elseif ($has_source && !$has_csv && !$source_is_csv) {
+				$this->warnings[] = 'Data file ' . $label . ': the CSV was not found; only the source file was included.';
 			}
 		}
 
@@ -523,12 +578,17 @@ class ProjectPackage
 				continue;
 			}
 
+			$found = false;
 			foreach (array('documentation', 'data') as $folder) {
 				$relative_path = $folder . '/' . $filename;
 				if (is_file($project_folder . '/' . $relative_path)) {
 					$paths[] = $relative_path;
+					$found = true;
 					break;
 				}
+			}
+			if (!$found) {
+				$this->warnings[] = 'External resource file ' . $filename . ' was not found on the server and was not included.';
 			}
 		}
 

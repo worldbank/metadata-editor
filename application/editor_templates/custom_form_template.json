@@ -191,10 +191,10 @@
               ]
             },
             {
-              "key": "description.identification.description",
-              "title": "Description",
+              "key": "description.identification.abstract",
+              "title": "Abstract",
               "type": "string",
-              "help_text": "Short description summarizing the resource.",
+              "help_text": "Summary or abstract describing the resource.",
               "display_type": "textarea"
             },
             {

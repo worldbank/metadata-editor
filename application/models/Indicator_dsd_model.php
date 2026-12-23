@@ -1299,17 +1299,34 @@ class Indicator_dsd_model extends CI_Model {
         $this->load->library('indicator_duckdb_service');
         $queue = $this->indicator_duckdb_service->timeseries_export_to_file_queue($sid, $output_path);
 
+        $fastapi_error = null;
+        $poll = null;
         if (is_array($queue) && !empty($queue['error'])) {
-            throw new Exception(isset($queue['message']) ? $queue['message'] : 'FastAPI export-to-file request failed');
-        }
-        if (empty($queue['job_id'])) {
-            throw new Exception('FastAPI did not return job_id for export-to-file');
+            $fastapi_error = isset($queue['message']) ? $queue['message'] : 'FastAPI export-to-file request failed';
+        } elseif (empty($queue['job_id'])) {
+            $fastapi_error = 'FastAPI did not return job_id for export-to-file';
+        } else {
+            $poll = $this->indicator_duckdb_service->poll_job($queue['job_id'], $max_wait_seconds, 3);
+            if (!is_array($poll) || ($poll['status'] ?? '') !== 'done') {
+                $fastapi_error = isset($poll['error']) ? $poll['error'] : 'Export-to-file did not complete';
+            }
         }
 
-        $poll = $this->indicator_duckdb_service->poll_job($queue['job_id'], $max_wait_seconds, 3);
-        if (!is_array($poll) || ($poll['status'] ?? '') !== 'done') {
-            $err = isset($poll['error']) ? $poll['error'] : 'Export-to-file did not complete';
-            throw new Exception($err);
+        if ($fastapi_error !== null) {
+            // FastAPI could not write into the project folder: write the file from PHP instead.
+            try {
+                $this->indicator_duckdb_service->timeseries_export_csv_to_file($sid, $output_path);
+            } catch (Throwable $e) {
+                throw new Exception($fastapi_error . '; the editor could not write the copy either: ' . $e->getMessage());
+            }
+            log_message('info', 'Indicator CSV archive written by the editor after FastAPI export failed sid=' . $sid . ': ' . $fastapi_error);
+            $registered = $this->register_indicator_datafile($sid, $user_id);
+            return array(
+                'path' => $registered['file_path'],
+                'row_count' => null,
+                'job_id' => null,
+                'job' => null,
+            );
         }
 
         $registered = $this->register_indicator_datafile($sid, $user_id);

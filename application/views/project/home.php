@@ -969,7 +969,7 @@
 
           this.dialog_project_revision_options = {
             'project_id': project_id,
-            'project': project || []
+            'project': project || {}
           };
           this.dialog_project_revision_key++;
           this.dialog_project_revision = true;
@@ -984,8 +984,6 @@
           this.dialog_duplicate_project_key++;
           this.dialog_duplicate_project = true;
         },
-
-
         pageLink: function(page) {
           window.location.href = CI.site_url + '/' + page;
         },

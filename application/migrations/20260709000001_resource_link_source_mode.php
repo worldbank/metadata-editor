@@ -1,7 +1,9 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-class Migration_Resource_link_source_mode extends CI_Migration
+require_once(APPPATH . 'core/MY_Migration.php');
+
+class Migration_Resource_link_source_mode extends MY_Migration
 {
 	public function up()
 	{

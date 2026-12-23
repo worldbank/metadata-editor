@@ -1644,6 +1644,66 @@
       "items": {
         "$ref": "variable-group-schema.json"
       }
+    },
+    "data_relationships": {
+      "type": "array",
+      "title": "Data file relationships",
+      "description": "Links between data files, like foreign keys: each link pairs variables in a referencing (from) file with variables in a referenced (to) file, e.g. person.hhid -> household.hhid. Each file's own key is the variables with is_key = 1. DDI 2.5 export writes each file's key as fileStrc/recGrp/@keyvar and each link as the referenced file's recGrp/@recGrp listing the referencing file's record group; the column pairs, cardinality and notes are not kept in DDI. Croissant export writes each pair as cr:references on the from field.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "relationship_id": {
+            "title": "Relationship ID",
+            "description": "Unique within the project, e.g. R1. Assigned by the editor when missing.",
+            "type": "string",
+            "maxLength": 45
+          },
+          "from_file_id": {
+            "title": "From data file",
+            "description": "file_id of the referencing (child) file, e.g. F1 (person).",
+            "type": "string"
+          },
+          "to_file_id": {
+            "title": "To data file",
+            "description": "file_id of the referenced (parent) file, e.g. F4 (household). May equal from_file_id for a link within one file (person.mother_pid -> person.pid).",
+            "type": "string"
+          },
+          "cardinality": {
+            "title": "Cardinality",
+            "description": "Records in the from file per record in the to file, read from -> to.",
+            "type": "string",
+            "enum": ["one_to_one", "many_to_one", "one_to_many"],
+            "default": "many_to_one"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "columns": {
+            "title": "Column pairs",
+            "description": "Ordered variable pairs that join the two files. More than one pair makes a composite link (hhid + pid).",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "from_vid": {
+                  "title": "From variable",
+                  "description": "vid of a variable in the from file.",
+                  "type": "string"
+                },
+                "to_vid": {
+                  "title": "To variable",
+                  "description": "vid of a variable in the to file.",
+                  "type": "string"
+                }
+              },
+              "required": ["from_vid", "to_vid"]
+            }
+          }
+        },
+        "required": ["from_file_id", "to_file_id", "columns"]
+      }
     }
   }
 }

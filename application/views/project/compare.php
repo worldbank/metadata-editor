@@ -848,7 +848,8 @@
           this.variables_diff_error = null;
 
           const fetchAllVariables = (projectId) => {
-            const limit = 5000;
+            // The API returns at most 500 rows per request: keep paging until total is reached.
+            const limit = 500;
             let all = [];
             const fetchPage = (offset) => {
               return axios.get(CI.site_url + '/api/variables/' + projectId + '?limit=' + limit + '&offset=' + offset)
@@ -857,7 +858,7 @@
                   all = all.concat(vars);
                   const total = response.data.total || 0;
                   const nextOffset = offset + vars.length;
-                  if (vars.length === limit && nextOffset < total) {
+                  if (vars.length > 0 && nextOffset < total) {
                     return fetchPage(nextOffset);
                   }
                   return all;

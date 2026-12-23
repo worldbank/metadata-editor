@@ -23,6 +23,12 @@ class Editor_model extends CI_Model {
 	const PROJECT_STATUS_COMPLETE = 'complete';
 	const PROJECT_STATUS_ARCHIVED = 'archived';
 
+	/**
+	 * Storage layout new projects are created in (editor_projects.data_version).
+	 * Bump together with a new step in Project_data_migrator.
+	 */
+	const PROJECT_DATA_VERSION = 3;
+
 	private $storage_path='datafiles/editor';
 	private $tmp_storage_path='datafiles/editor';
 	/** @var string|null Cached absolute storage root */
@@ -64,6 +70,18 @@ class Editor_model extends CI_Model {
 	}
 
 	/**
+	 * @return bool
+	 */
+	public function editor_projects_has_data_version_column()
+	{
+		static $cached = null;
+		if ($cached === null) {
+			$cached = $this->db->field_exists('data_version', 'editor_projects');
+		}
+		return $cached;
+	}
+
+	/**
 	 * @param array|null $fields
 	 * @return array
 	 */
@@ -72,11 +90,15 @@ class Editor_model extends CI_Model {
 		if ($fields === null) {
 			$fields = $this->listing_fields;
 		}
-		if ($this->editor_projects_has_status_column()) {
+		$omit = array();
+		if (!$this->editor_projects_has_status_column()) {
+			$omit[] = 'status';
+		}
+		if (!$omit) {
 			return $fields;
 		}
-		return array_values(array_filter($fields, function ($field) {
-			return $field !== 'status';
+		return array_values(array_filter($fields, function ($field) use ($omit) {
+			return !in_array($field, $omit, true);
 		}));
 	}
 
@@ -537,6 +559,9 @@ class Editor_model extends CI_Model {
 			$select .= ",status";
 		}
 		$select .= ",created,changed, template_uid, is_locked, version_number, version_created, version_created_by, version_created";
+		if ($this->editor_projects_has_data_version_column()) {
+			$select .= ",data_version";
+		}
 		if ($this->db->field_exists('language', 'editor_projects')) {
 			$select .= ",language";
 		}
@@ -623,6 +648,10 @@ class Editor_model extends CI_Model {
 			unset($options['status']);
 		}
 
+		if ($this->editor_projects_has_data_version_column()) {
+			$options['data_version'] = self::PROJECT_DATA_VERSION;
+		}
+
 		$this->db->insert('editor_projects',$options);
 		$new_id=$this->db->insert_id();
 
@@ -656,12 +685,13 @@ class Editor_model extends CI_Model {
 	{
 		$this->db->where('id', $sid);
 		$this->db->update('editor_projects', array('is_locked' => 0));
-		
-		// Check if update was successful
-		if ($this->db->affected_rows() == 0) {
+
+		// MySQL counts only changed rows, so 0 also means "was already unlocked" (as every
+		// new project copy is). Only a missing project is an error (FINDINGS F-34).
+		if ($this->db->affected_rows() == 0 && !$this->check_id_exists($sid)) {
 			throw new Exception("PROJECT_NOT_FOUND: Project with ID $sid not found");
 		}
-		
+
 		return true;
 	}
 
@@ -691,6 +721,191 @@ class Editor_model extends CI_Model {
 			throw new Exception("PROJECT_IS_LOCKED: This project is locked and cannot be edited.");
 		}
 		return true;
+	}
+
+	/**
+	 * Refuse to export, publish, report on or edit the variables of a microdata project
+	 * whose variables still live in the old layout (data_version below
+	 * PROJECT_DATA_VERSION). Without this guard the new readers return every variable
+	 * with no documentation, categories, statistics or missing values, and exports and
+	 * publications silently lose that content (FINDINGS F-17, review P0-10).
+	 * Non-microdata projects always pass.
+	 *
+	 * @param int $sid
+	 * @param array|null $project_row Row with `type` (and `data_version`) when already loaded
+	 * @return true
+	 * @throws Exception PROJECT_NEEDS_DATA_UPGRADE
+	 */
+	function check_project_data_current($sid, ?array $project_row = null)
+	{
+		$ctx = $this->project_data_version_context((int) $sid, $project_row);
+		if (!empty($ctx['project_needs_data_upgrade'])) {
+			$have = $ctx['data_version'] === null ? 1 : (int) $ctx['data_version'];
+			throw new Exception(
+				"PROJECT_NEEDS_DATA_UPGRADE: Project $sid stores its variables in data layout version $have; "
+				. "version {$ctx['project_data_version_required']} is required. Upgrade the project "
+				. "(open it in the editor and click Update now, or run cli/migrate_variables/project/$sid) before exporting, "
+				. "publishing or editing variables."
+			);
+		}
+		return true;
+	}
+
+	/**
+	 * Microdata (and legacy survey) projects own variable rows. Other types do not migrate.
+	 *
+	 * @param string|null $type
+	 * @return bool
+	 */
+	function is_microdata_project_type($type)
+	{
+		if ($type === 'survey' || $type === 'microdata') {
+			return true;
+		}
+		return $this->resolve_canonical_type($type) === 'microdata';
+	}
+
+	/**
+	 * Storage layout version of a project (editor_projects.data_version).
+	 * Read by the migrator only; the app always reads the current layout.
+	 *
+	 * @param int $sid
+	 * @return int
+	 */
+	/**
+	 * Stored layout version from the DB (null = never set / legacy before tracking).
+	 *
+	 * @param mixed $stored
+	 * @return int Effective version for migrator comparison (null → 1 blob era)
+	 */
+	public function effective_data_version_value($stored)
+	{
+		if ($stored === null || $stored === '') {
+			return 1;
+		}
+		return (int) $stored;
+	}
+
+	/**
+	 * @param int $sid
+	 * @param array|null $project_row Row that includes `type` and optionally `data_version`
+	 * @return array{data_version: int|null, project_data_version_required: int, project_needs_data_upgrade: bool}
+	 */
+	public function project_data_version_context($sid, array $project_row = null)
+	{
+		$required = self::PROJECT_DATA_VERSION;
+		if (!$this->editor_projects_has_data_version_column()) {
+			return array(
+				'data_version' => null,
+				'project_data_version_required' => $required,
+				'project_needs_data_upgrade' => false,
+			);
+		}
+
+		if ($project_row === null || !array_key_exists('data_version', $project_row)) {
+			$this->db->select('data_version, type');
+			$this->db->where('id', (int) $sid);
+			$project_row = $this->db->get('editor_projects')->row_array();
+			if (!$project_row) {
+				throw new Exception("PROJECT_NOT_FOUND: Project with ID $sid not found");
+			}
+		}
+
+		$stored = $project_row['data_version'];
+		$effective = $this->effective_data_version_value($stored);
+		$needs = $this->is_microdata_project_type(isset($project_row['type']) ? $project_row['type'] : '')
+			&& $effective < $required;
+
+		return array(
+			'data_version' => ($stored === null || $stored === '') ? null : (int) $stored,
+			'project_data_version_required' => $required,
+			'project_needs_data_upgrade' => $needs,
+		);
+	}
+
+	function get_data_version($sid)
+	{
+		if (!$this->editor_projects_has_data_version_column()) {
+			throw new Exception('data_version column is missing; run database migrations');
+		}
+
+		$this->db->select('data_version');
+		$this->db->where('id', (int) $sid);
+		$row = $this->db->get('editor_projects')->row_array();
+		if (!$row) {
+			throw new Exception("PROJECT_NOT_FOUND: Project with ID $sid not found");
+		}
+		return $this->effective_data_version_value($row['data_version']);
+	}
+
+	/**
+	 * @param int $sid
+	 * @param int $version
+	 * @return bool
+	 */
+	function set_data_version($sid, $version)
+	{
+		if (!$this->editor_projects_has_data_version_column()) {
+			throw new Exception('data_version column is missing; run database migrations');
+		}
+
+		$this->db->where('id', (int) $sid);
+		$this->db->update('editor_projects', array('data_version' => (int) $version));
+		return true;
+	}
+
+	/**
+	 * @param int $sid
+	 * @return bool
+	 */
+	function is_microdata_sid($sid)
+	{
+		static $cache = array();
+		$sid = (int) $sid;
+		if (!array_key_exists($sid, $cache)) {
+			$this->db->select('type');
+			$this->db->where('id', $sid);
+			$row = $this->db->get('editor_projects')->row_array();
+			$cache[$sid] = $row && $this->is_microdata_project_type($row['type']);
+		}
+		return $cache[$sid];
+	}
+
+	/**
+	 * Authenticated user for project audit fields.
+	 * Client metadata and import files must not choose created_by or changed_by.
+	 *
+	 * @return int|null
+	 */
+	private function current_editor_user_id()
+	{
+		if (isset($this->session)) {
+			$session_user = $this->session->userdata('user_id');
+			if ($session_user) {
+				return (int) $session_user;
+			}
+		}
+
+		$this->load->library('ion_auth');
+		$api_user = $this->ion_auth->get_api_user_id();
+		return $api_user ? (int) $api_user : null;
+	}
+
+	/**
+	 * Audit columns for a project metadata write.
+	 * The timestamp is always the server time. changed_by is the current user
+	 * when one can be resolved.
+	 *
+	 * @return array
+	 */
+	private function project_audit_update()
+	{
+		$update = array('changed' => date('U'));
+		$user_id = $this->current_editor_user_id();
+		if ($user_id) {
+			$update['changed_by'] = $user_id;
+		}
+		return $update;
 	}
 
 	function update_project($type,$id,$options=array(),$validate=false)
@@ -749,9 +964,9 @@ class Editor_model extends CI_Model {
 			}
 		}
 
+		$audit = $this->project_audit_update();
 		$db_options=array(
-			'changed'=>isset($options['changed']) ? $options['changed'] : date("U"),
-			'changed_by'=>isset($options['changed_by']) ? $options['changed_by'] : '',			
+			'changed'=>$audit['changed'],
 			'study_idno'=>$this->get_project_metadata_field($type,'idno',$options),
 			'title'=>$this->get_project_metadata_field($type,'title',$options),
 			'nation'=>$this->get_project_metadata_field($type,'country',$options),
@@ -767,6 +982,10 @@ class Editor_model extends CI_Model {
 			$metadata_only = $this->metadata_helper->normalize_geospatial_metadata_for_schema($metadata_only);
 		}
 		$db_options['metadata'] = $this->encode_metadata($metadata_only);
+
+		if (isset($audit['changed_by'])) {
+			$db_options['changed_by'] = $audit['changed_by'];
+		}
 
 		$options = $db_options;
 
@@ -787,7 +1006,7 @@ class Editor_model extends CI_Model {
 			$metadata_before,
 			$metadata_only,
 			'update',
-			isset($original_options['changed_by']) ? $original_options['changed_by'] : null
+			isset($audit['changed_by']) ? $audit['changed_by'] : null
 		);
 	}
 
@@ -909,9 +1128,9 @@ class Editor_model extends CI_Model {
 		// Filter out table-level fields from metadata before encoding
 		$metadata_only = $this->filter_metadata_fields($metadata);
 		
+		$audit = $this->project_audit_update();
 		$db_options=array(
-			'changed'=>isset($options['changed']) ? $options['changed'] : date("U"),
-			'changed_by'=>isset($options['changed_by']) ? $options['changed_by'] : '',			
+			'changed'=>$audit['changed'],
 			'study_idno'=>$this->get_project_metadata_field($type,'idno',$metadata),
 			'title'=>$this->get_project_metadata_field($type,'title',$metadata),
 			'nation'=>$this->get_project_metadata_field($type,'country',$metadata),
@@ -920,6 +1139,9 @@ class Editor_model extends CI_Model {
 			'attributes'=>$this->get_project_metadata_field($type,'attributes',$metadata),
 			'metadata'=>$this->encode_metadata($metadata_only)
 		);
+		if (isset($audit['changed_by'])) {
+			$db_options['changed_by'] = $audit['changed_by'];
+		}
 
 		$this->db->where('id',$id);
 		$this->db->update('editor_projects',$db_options);
@@ -929,7 +1151,7 @@ class Editor_model extends CI_Model {
 			$metadata_before,
 			$metadata_only,
 			'patch',
-			isset($options['changed_by']) ? $options['changed_by'] : null
+			isset($audit['changed_by']) ? $audit['changed_by'] : null
 		);
 	}
 
@@ -1659,69 +1881,6 @@ class Editor_model extends CI_Model {
 		return $output;
 	}
 
-    /**
-     * 
-     * 
-     * get all variables attached to a study
-     * 
-     * @metadata_detailed = true|false - include detailed metadata
-     * 
-     **/
-    function variables($sid,$file_id=null,$metadata_detailed=false)
-    {
-        if ($metadata_detailed==true){
-            $fields="uid,sid,fid,vid,name,labl,metadata";
-        }else{
-            $fields="uid,sid,fid,vid,name,labl";
-        }
-        
-        $this->db->select($fields);
-        $this->db->where("sid",$sid);
-
-        if($file_id){
-            $this->db->where("fid",$file_id);
-        }
-
-        $variables=$this->db->get("editor_variables")->result_array();
-
-        /*$exclude_metadata=array(
-            'var_format',
-            'var_sumstat',
-            'var_val_range',
-            'loc_start_pos',
-            'loc_end_pos',
-            'loc_width',
-            'loc_rec_seg_no',
-        );*/
-
-        $exclude_metadata=[];
-
-        if ($metadata_detailed==true){
-            foreach($variables as $key=>$variable){
-                if(isset($variable['metadata'])){
-                    $db_name = $variable['name'];
-                    $db_labl = isset($variable['labl']) ? $variable['labl'] : '';
-                    $var_metadata=$this->decode_metadata($variable['metadata']);
-                    unset($variable['metadata']);
-                    foreach($exclude_metadata as $ex){
-                        if (array_key_exists($ex, $var_metadata)){
-                            unset($var_metadata[$ex]);
-                        }
-                    }
-                    if (isset($variable['var_catgry']['stats'])){
-                        unset($variable['var_catgry']['stats']);
-                    }
-                    $variables[$key]=array_merge($variable,$var_metadata);
-                    $variables[$key]['name'] = $db_name;
-                    $variables[$key]['labl'] = $db_labl;
-                }
-            }
-        }
-
-        return $variables;
-    }
-
-
 	function variable_uid_by_vid($sid,$vid)
     {
         $this->db->select("uid");
@@ -1755,21 +1914,13 @@ class Editor_model extends CI_Model {
 
 
 	/**
-	 * 
-	 * Get variable by UID
-	 * 
+	 * Get variable by UID. Kept for old callers; Editor_variable_model::variable() is the
+	 * reader (it assembles microdata variables from the variable tables, P0-5).
 	 */
 	function variable($sid,$uid,$metadata_detailed=false)
     {
-        $this->db->select("*");
-        $this->db->where("sid",$sid);
-		$this->db->where("uid",$uid);
-        $variable=$this->db->get("editor_variables")->row_array();
-
-		if(isset($variable['metadata']) && $metadata_detailed==true){
-			$variable['metadata']=$this->decode_metadata($variable['metadata']);			
-		}
-		return $variable;
+		$this->load->model('Editor_variable_model');
+		return $this->Editor_variable_model->variable($sid, $uid, $metadata_detailed);
     }
 
 	/**
@@ -1806,39 +1957,15 @@ class Editor_model extends CI_Model {
 
 
 
+    public function variable_insert($sid,$options)
+    {
+        return $this->Editor_variable_model->insert($sid, $options);
+    }
+
     public function variable_update($sid,$uid,$options)
     {
         $this->check_project_editable($sid);
-
-        $valid_fields=array(
-            'name',
-            'labl',
-            'qstn',
-            'catgry',
-            'keywords',
-            'sid',
-            'fid',
-            'vid',
-            'metadata'
-        );
-
-        foreach($options as $key=>$value){
-            if(!in_array($key,$valid_fields)){
-                unset($options[$key]);
-            }
-        }
-
-        $options['sid']=$sid;
-
-        //metadata
-        if(isset($options['metadata'])){            
-            $options['metadata']=$this->encode_metadata($options['metadata']);
-        }
-
-        $this->db->where('sid',$sid);
-        $this->db->where('uid',$uid);
-        $this->db->update("editor_variables",$options);
-        return $uid;
+        return $this->Editor_variable_model->update($sid, $uid, $options);
     }
 
 
@@ -1899,7 +2026,9 @@ class Editor_model extends CI_Model {
 
 		$this->load->library('DDI2_import');
 		$this->load->library('Metadata_parser', $parser_params);
-		$parser=$this->metadata_parser->get_reader();		
+		$parser=$this->metadata_parser->get_reader();
+		// Duplicate file IDs / names / VIDs must fail before any project write.
+		$this->assert_ddi_import_unique($ddi_file_path);
 		$output=$this->ddi2_import->transform_ddi_fields($parser->get_metadata_array());
 
 		$output=array_merge($output,$options);
@@ -1908,7 +2037,6 @@ class Editor_model extends CI_Model {
 		if (!$parseOnly){
 			$this->update_project($type='survey',$sid,$output,$validate=true);
 		}
-				
 		//get list of data files
         $files=(array)$parser->get_data_files();
 
@@ -1932,13 +2060,21 @@ class Editor_model extends CI_Model {
             if(trim($file['id'])=='' && trim($file['file_id'])!='' ){
                 $file['id']=$file['file_id'];
             }
+            if (isset($known_file_ids[$file['id']])) {
+                throw new Exception('Duplicate file_id in DDI: ' . $file['id']);
+            }
             $data_file=array(
                 'file_id'       =>$file['id'],
                 'file_name'     =>str_replace(".NSDstat","",$file['filename']),
 				'file_type'		=>$file['filetype'],
                 'description'   =>$file['fileCont'],
                 'case_count'    =>$file['caseQnty'],
-                'var_count'     =>$file['varQnty']
+                'var_count'     =>$file['varQnty'],
+                'producer'      =>isset($file['filePlac']) ? $file['filePlac'] : null,
+                'data_checks'   =>isset($file['dataChck']) ? $file['dataChck'] : null,
+                'missing_data'  =>isset($file['dataMsng']) ? $file['dataMsng'] : null,
+                'version'       =>isset($file['version']) ? $file['version'] : null,
+                'notes'         =>isset($file['notes']) ? $file['notes'] : null
             );
 			$data_files[]=$data_file;
 			$known_file_ids[$file['id']]=true;
@@ -1949,16 +2085,17 @@ class Editor_model extends CI_Model {
 			}
         }
         unset($files);
-
 		$output['data_files']=$data_files;
 
         //import variables
         //$variables_imported=$this->import_variables($sid,$data_files, 
 		$this->load->library('DDI_Utils');
+		$this->load->library('Variable_service');
 		$variable_iterator=$parser->get_variable_iterator();
 		$vid_to_uid = array();
 		$pending_wgt_updates = array();
 		$variable_warnings = array(); //surfaced to API response
+		$used_vids = $this->variable_service->load_used_vids($sid);
 
 		foreach($variable_iterator as $var_obj){
 			if($parseOnly){
@@ -2005,12 +2142,14 @@ class Editor_model extends CI_Model {
 				$variable['file_id']=$fid_token;
 				$variable['fid']=$fid_token;
 				$variable['var_catgry_labels']=$this->get_variable_category_value_labels($variable);
+				$original_vid = isset($base_variable['vid']) ? trim((string) $base_variable['vid']) : '';
+				$variable['vid'] = $this->variable_service->resolve_import_vid($sid, $original_vid, $fid_token, $used_vids);
 				$variable['metadata']=$variable;
 
 				$insert_id = $this->Editor_variable_model->insert($sid,$variable);
 
-				// Key by fid|vid so the same VID in different data files maps to the correct UID
-				$vid_key = $variable['fid'] . '|' . strtoupper(trim($variable['vid']));
+				// Key by fid|original document vid so weight refs still resolve after prefix/mint.
+				$vid_key = $variable['fid'] . '|' . strtoupper($original_vid !== '' ? $original_vid : $variable['vid']);
 				$vid_to_uid[$vid_key] = $insert_id;
 				if ($var_wgt_ref !== null) {
 					$pending_wgt_updates[] = array('uid' => $insert_id, 'vid_ref' => $var_wgt_ref, 'fid' => $variable['fid']);
@@ -2049,6 +2188,13 @@ class Editor_model extends CI_Model {
 			}
 		}
 
+		if (!$parseOnly) {
+			$weight_warnings = $this->variable_service->sanitize_imported_weights($sid);
+			if ($weight_warnings) {
+				$variable_warnings = array_merge($variable_warnings, $weight_warnings);
+			}
+		}
+
 		if (!empty($variable_warnings)){
 			$output['variable_warnings']=$variable_warnings;
 		}
@@ -2061,12 +2207,105 @@ class Editor_model extends CI_Model {
 		$groups=$parser->get_variable_groups();
 		$this->Editor_variable_groups_model->import_from_interchange($sid, is_array($groups) ? $groups : array());
 
-		// After groups resolve DDI vids to UIDs, remint reused codebook IDs
-		// so export/publish stay unique per study (NADA UNIQUE(vid, sid)).
-		$this->Editor_variable_model->ensure_unique_vids($sid);
+		// File keys (recGrp/@keyvar) and links between files (keyvar into another file, recGrp nesting).
+		$this->load->model('Editor_data_relationships_model');
+		if (method_exists($parser, 'get_file_structures') && $this->Editor_data_relationships_model->table_ready()) {
+			$this->load->library('Data_relationships_ddi');
+			$structures = $parser->get_file_structures();
+			$rel = $this->data_relationships_ddi->import_structures($sid, is_array($structures) ? $structures : array(), $vid_to_uid);
+			$output['data_relationships'] = array('keys' => $rel['keys'], 'links' => $rel['links']);
+			if ($rel['warnings']) {
+				$output['data_relationship_warnings'] = $rel['warnings'];
+			}
+		}
+
+		// VIDs were resolved at insert; export must not rewrite.
+		$this->variable_service->assert_vids_unique($sid);
 	
 		return $output;
 		
+	}
+
+	/**
+	 * Fail a DDI import before any write when file IDs, same-file variable
+	 * names, or same-file variable IDs are duplicated. A VID reused in another
+	 * file is still allowed; import remints that clash.
+	 *
+	 * Uses its own parser so the import reader is left unread.
+	 *
+	 * @param string $ddi_file_path
+	 */
+	public function assert_ddi_import_unique($ddi_file_path)
+	{
+		if (!is_string($ddi_file_path) || $ddi_file_path === '' || !file_exists($ddi_file_path)) {
+			throw new Exception("DDI file not found");
+		}
+
+		$this->load->library('DDI_Utils');
+		$xml = new XMLReader();
+		if (!$xml->open($ddi_file_path, null, LIBXML_NOERROR | LIBXML_NOWARNING)) {
+			throw new Exception("DDI file not found");
+		}
+
+		$known_file_ids = array();
+		while ($xml->read()) {
+			if ($xml->nodeType !== XMLReader::ELEMENT || $xml->localName !== 'fileDscr') {
+				continue;
+			}
+			$file_id = trim((string) $xml->getAttribute('ID'));
+			if ($file_id === '') {
+				$file_id = trim((string) $xml->getAttribute('id'));
+			}
+			if ($file_id === '') {
+				continue;
+			}
+			if (isset($known_file_ids[$file_id])) {
+				$xml->close();
+				throw new Exception('Duplicate file_id in DDI: ' . $file_id);
+			}
+			$known_file_ids[$file_id] = true;
+		}
+		$xml->close();
+
+		$xml = new XMLReader();
+		if (!$xml->open($ddi_file_path, null, LIBXML_NOERROR | LIBXML_NOWARNING)) {
+			throw new Exception("DDI file not found");
+		}
+		$seen_names = array();
+		$seen_vids = array();
+		while ($xml->read()) {
+			if ($xml->nodeType !== XMLReader::ELEMENT || $xml->localName !== 'var') {
+				continue;
+			}
+			$name = trim((string) $xml->getAttribute('name'));
+			$vid = trim((string) $xml->getAttribute('ID'));
+			if ($vid === '') {
+				$vid = trim((string) $xml->getAttribute('id'));
+			}
+			$tokens = array_unique(DDI_Utils::split_file_ids($xml->getAttribute('files')));
+			foreach ($tokens as $fid_token) {
+				if (!isset($known_file_ids[$fid_token])) {
+					continue;
+				}
+				if ($name !== '') {
+					$name_key = $fid_token . '|' . $name;
+					if (isset($seen_names[$name_key])) {
+						$xml->close();
+						throw new Exception('Duplicate variable name in DDI: ' . $name);
+					}
+					$seen_names[$name_key] = true;
+				}
+				if ($vid !== '') {
+					$vid_key = $fid_token . '|' . $vid;
+					if (isset($seen_vids[$vid_key])) {
+						$xml->close();
+						throw new Exception('Duplicate variable ID in DDI: ' . $vid);
+					}
+					$seen_vids[$vid_key] = true;
+				}
+			}
+		}
+		$xml->close();
 	}
 
 	/** 
@@ -2083,10 +2322,14 @@ class Editor_model extends CI_Model {
 
 		foreach($variable['var_catgry'] as $catgry)
 		{
-			$var_catgry_labels[]=array(
+			$row=array(
 				'value'=>$catgry['value'],
-				'labl'=>$catgry['labl']
+				'labl'=>isset($catgry['labl']) ? $catgry['labl'] : ''
 			);
+			if (isset($catgry['txt']) && trim((string) $catgry['txt']) !== '') {
+				$row['txt']=$catgry['txt'];
+			}
+			$var_catgry_labels[]=$row;
 		}
 
 		return $var_catgry_labels;
@@ -2188,6 +2431,7 @@ class Editor_model extends CI_Model {
 
 	function generate_project_ddi($sid)
 	{
+		$this->check_project_data_current($sid);
 		$this->load->library("Editor_DDI_Writer");
         $project=$this->get_row($sid);
 
@@ -2212,6 +2456,7 @@ class Editor_model extends CI_Model {
 
 	function generate_project_pdf($sid, $options=array())
 	{
+		$this->check_project_data_current($sid);
 		$this->load->library("Pdf_report");
         $pdf_path=$this->get_pdf_path($sid);
 
@@ -2343,6 +2588,23 @@ class Editor_model extends CI_Model {
 	 */
 	function delete_single_project($sid)
 	{
+		// Indicator data lives in DuckDB under project_{sid}; drop it so a later project
+		// that gets the same id does not show this project's rows. Deletion goes ahead if this fails.
+		$this->db->select('type');
+		$this->db->where('id', $sid);
+		$row = $this->db->get('editor_projects')->row_array();
+		if ($row && in_array($row['type'], array('indicator', 'timeseries'), true)) {
+			try {
+				$this->load->library('indicator_duckdb_service');
+				$drop = $this->indicator_duckdb_service->timeseries_drop($sid);
+				if (is_array($drop) && !empty($drop['error'])) {
+					log_message('error', 'delete_single_project: could not drop DuckDB timeseries for sid=' . $sid . ': ' . (isset($drop['message']) ? $drop['message'] : ''));
+				}
+			} catch (Throwable $e) {
+				log_message('error', 'delete_single_project: could not drop DuckDB timeseries for sid=' . $sid . ': ' . $e->getMessage());
+			}
+		}
+
 		// Delete project folder
 		$project_folder = $this->get_project_folder($sid);
 		$storage_root = $this->get_storage_path();
@@ -2374,6 +2636,10 @@ class Editor_model extends CI_Model {
 		// Delete variable groups
 		$this->db->where('sid', $sid);
 		$this->db->delete("editor_variable_groups");
+
+		// Links between data files
+		$this->load->model('Editor_data_relationships_model');
+		$this->Editor_data_relationships_model->delete_all($sid);
 
 		// Delete admin metadata projects
 		$this->db->where('sid', $sid);

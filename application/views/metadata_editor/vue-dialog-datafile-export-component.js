@@ -29,6 +29,7 @@ Vue.component('dialog-datafile-export', {
                 title: '',
                 loading_message: '',
                 message_success: '',
+                warnings: [],
                 message_error: '',
                 is_loading: false,
                 download_links: []
@@ -71,6 +72,7 @@ Vue.component('dialog-datafile-export', {
                 title: this.$t('export_file') + '[' + this.selected_format + ']',
                 loading_message: this.$t('validating_value_labels'),
                 message_success: '',
+                warnings: [],
                 message_error: '',
                 is_loading: true
             };
@@ -131,6 +133,7 @@ Vue.component('dialog-datafile-export', {
                 title: this.$t('export_file') + '[' + this.selected_format + ']',
                 loading_message: this.$t('processing_please_wait'),
                 message_success: '',
+                warnings: [],
                 message_error: '',
                 is_loading: true
             };
@@ -162,6 +165,7 @@ Vue.component('dialog-datafile-export', {
                 title: '',
                 loading_message: '',
                 message_success: '',
+                warnings: [],
                 message_error: '',
                 is_loading: false,
                 download_links: []
@@ -194,6 +198,7 @@ Vue.component('dialog-datafile-export', {
                     this.export_dialog = Object.assign({}, this.export_dialog, {
                         is_loading: false,
                         message_success: this.$t('file_generated_success'),
+                        warnings: Array.isArray(result.data.warnings) ? result.data.warnings : [],
                         download_links: [{ url: download_url, format: format }]
                     });
                     if (this.zip_option && this.file_physical_name) {
@@ -258,6 +263,7 @@ Vue.component('dialog-datafile-export', {
                 title: '',
                 loading_message: '',
                 message_success: '',
+                warnings: [],
                 message_error: '',
                 is_loading: false
             };
@@ -368,6 +374,12 @@ Vue.component('dialog-datafile-export', {
                         <div v-if="export_dialog.message_success" class="text-center py-2">
                             <v-icon color="success" size="44" class="mb-2">mdi-check-circle-outline</v-icon>
                             <div class="text-body-1 font-weight-medium mb-4">{{export_dialog.message_success}}</div>
+                            <v-alert v-if="export_dialog.warnings && export_dialog.warnings.length" type="warning" dense text class="text-left mb-4 export-warnings">
+                                <div>{{$t('export_notes')}}</div>
+                                <ul class="mb-0 mt-1">
+                                    <li v-for="(w, i) in export_dialog.warnings" :key="'ew-' + i">{{w}}</li>
+                                </ul>
+                            </v-alert>
                             <div v-if="zip_option" class="mb-3">
                                 <div v-if="zip_creating" class="idsd-loading justify-center">
                                     <v-progress-circular indeterminate size="18" width="2" color="primary"></v-progress-circular>

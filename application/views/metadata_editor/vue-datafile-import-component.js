@@ -57,9 +57,6 @@ Vue.component('datafile-import', {
         MaxFileID(){
             return this.$store.getters["getMaxFileId"];
         },
-        MaxVariableID(){
-            return this.$store.getters["getMaxVariableId"];
-        },
         FilesCount: function(){            
             if (!this.files){
                 return 0;
@@ -211,7 +208,6 @@ Vue.component('datafile-import', {
             this.current_upload_filename='';
             this.import_dialog_phase = this.has_errors ? 'partial' : 'success';
             await this.$store.dispatch('loadDataFiles',{dataset_id:this.ProjectID});
-            this.$store.dispatch('loadAllVariables',{dataset_id:this.ProjectID});
             this.$store.dispatch('loadVariableGroups',{dataset_id:this.ProjectID}); 
         },
         pingDataService: async function() {
@@ -425,16 +421,16 @@ Vue.component('datafile-import', {
                 return result.data;
             }
         },
-        /** Notes for the import report when FastAPI converted a CSV (delimiter/encoding) or found lost characters. */
+        /** Notes for the import report: a CSV FastAPI converted (delimiter/encoding) or with lost characters, and variables renamed because their names clash. */
         csvNormalizationNotes: function(statsResult, prefix)
         {
             let notes = [];
-            let info = statsResult && statsResult.csv_normalization;
-            if (!info) {
+            if (!statsResult) {
                 return notes;
             }
+            let info = statsResult.csv_normalization;
             let label = prefix ? prefix + ': ' : '';
-            if (info.converted) {
+            if (info && info.converted) {
                 notes.push({
                     type: 'info',
                     text: label + this.$t('csv_import_converted', {

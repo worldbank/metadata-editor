@@ -53,7 +53,9 @@
           'site_url': '<?php echo site_url();?>',
           'base_url': '<?php echo site_url();?>',
           'base_asset_url': '<?php echo base_url();?>',
-          'user_info': <?php echo json_encode($user_info); ?>
+          'user_info': <?php echo json_encode($user_info); ?>,
+          // So a variable skipped for being too large can name the limit it exceeded.
+          'variable_frequency_limits': <?php echo json_encode(variable_frequency_limits()); ?>
         }; 
         let sid='<?php echo $sid;?>';
         let project_template_uid=<?php echo json_encode(isset($template_uid) ? $template_uid : ''); ?>;
@@ -93,7 +95,7 @@
   <script src="<?php echo base_url();?>vue-app/assets/leaflet.js"></script>
   <!-- Chart.js for data visualization -->
   <script src="<?php echo base_url();?>vue-app/assets/chart.min.js"></script>
-  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo @filemtime(FCPATH.'vue-app/assets/styles.css');?>" rel="stylesheet">
+  <link href="<?php echo base_url();?>vue-app/assets/styles.css?v=<?php echo (int) @filemtime(FCPATH . 'vue-app/assets/styles.css'); ?>" rel="stylesheet">
   <link href="<?php echo base_url();?>vue-app/assets/project-preview.css" rel="stylesheet">
 
   <script src="<?php echo base_url();?>vue-app/assets/json-diff-kit/json-diff-kit.umd.min.js"></script>
@@ -198,6 +200,7 @@
             variable:'mdi-file-table-outline',
             resource: 'mdi-folder-text',
             'file-manager':'mdi-folder-network',
+            relationships:'mdi-relation-many-to-one',
             chart: 'mdi-chart-box'
           },
         tree: [],
@@ -247,8 +250,20 @@
             return resp;
           },
           function(error) {
-            if (error.response.status==401){
+            if (error.response && error.response.status==401){
               vm.login_dialog=true;
+            }
+            // Variables still in the old storage layout (raised after the editor opened,
+            // e.g. PROJECT_DATA_VERSION was bumped mid-session): show the upgrade banner.
+            if (error.response && error.response.status==409){
+              var data = error.response.data;
+              var text = '';
+              try { text = typeof data === 'string' ? data : JSON.stringify(data || ''); } catch (e) {}
+              if (text.indexOf('PROJECT_NEEDS_DATA_UPGRADE') !== -1
+                  || text.indexOf('VARIABLES_MIGRATION_REQUIRED') !== -1
+                  || text.indexOf('VARIABLES_NOT_MIGRATED') !== -1){
+                vm.$store.state.project_needs_data_upgrade = true;
+              }
             }
             return Promise.reject(error);
           }
@@ -279,6 +294,9 @@
         },
         ProjectIsLocked(){
           return this.$store.state.project_is_locked;
+        },
+        ProjectNeedsDataUpgrade(){
+          return this.$store.state.project_needs_data_upgrade;
         },
         IsIndicatorVersion(){
           return this.$store.getters.getIsIndicatorVersion;
@@ -405,7 +423,8 @@
           for (let file of this.DataFiles) {
             datafiles_nodes.push(
               {
-                title: file.file_name,
+                title: file.file_name || file.file_id,
+                file_id: file.file_id,
                 type:'datafile',
                 index:i,
                 key:'datafile/'+file.file_id,
@@ -423,13 +442,12 @@
                     type: 'variable_data',
                     file: 'table',
                     datafile: file,
-                    key:'d'+i
+                    key:'data-explorer/'+file.file_id
                 }]
               }
             );
             i++;
           }
-          console.log("data file nodes:",datafiles_nodes);
           return datafiles_nodes;
         },
         VariableGroupsTreeNodes(){
@@ -619,6 +637,9 @@
         }
       },
       methods:{
+        reloadPage: function(){
+          window.location.reload();
+        },
         projectEditorTemplateRoot: function() {
           if (typeof EditorProjectModulesUtil === 'undefined') {
             return null;
@@ -767,21 +788,38 @@
             return;
           }
 
-          this.tree_active_items.push(path);
+          // Data file routes: tree keys have no leading slash and do not always
+          // mirror the route name, so map each route to its node key.
+          const fileRouteKeys = {
+            'datafile': 'datafile/',
+            'variables': 'variables/',
+            'variables-validation': 'variables/',
+            'data-explorer': 'data-explorer/'
+          };
+          if (path_arr.length > 2 && fileRouteKeys[path_arr[1]] && path_arr[2]) {
+            const file_id = path_arr[2];
+            if (path_arr[1] === 'data-explorer' && (this.dataset_type=='indicator' || this.dataset_type=='timeseries')) {
+              this.tree_active_items = ['data-preview'];
+              return;
+            }
+            this.tree_active_items = [fileRouteKeys[path_arr[1]] + file_id];
+            if (!this.initiallyOpen.includes('datafiles')) {
+              this.initiallyOpen.push('datafiles');
+            }
+            if (!this.initiallyOpen.includes('datafile/' + file_id)) {
+              this.initiallyOpen.push('datafile/' + file_id);
+            }
+            return;
+          }
 
-          //expand datafile
-          if(path.startsWith("/datafile/")){
-            this.initiallyOpen.push("datafiles");
-            this.initiallyOpen.push("datafile/"+path_arr[2]); // path_arr[2] is the file_id
+          if (path.startsWith('/datafiles')) {
+            this.tree_active_items = ['datafiles'];
+            return;
           }
-          else if(path.startsWith("/variables/")){
-            this.initiallyOpen.push("datafiles");
-            this.initiallyOpen.push("datafile/"+path_arr[2]); // path_arr[2] is the file_id
-          }
-          else if(path.startsWith("/data-explorer/")){
-            this.initiallyOpen.push("datafiles");
-            this.initiallyOpen.push("datafile/"+path_arr[2]); // path_arr[2] is the file_id
-          }
+
+          // Other routes: the node key is the path without its leading slash.
+          const node_key = path.replace(/^\/+/, '');
+          this.tree_active_items.push(node_key);
           
           // Handle geospatial features
           if (path.startsWith("/geospatial-features")) {
@@ -839,10 +877,10 @@
             return;
           }
 
-          if (path==""){
-            this.tree_active_items.push("home");
+          if (node_key==""){
+            this.tree_active_items = ["home"];
           }else{
-            this.initiallyOpen.push(path);
+            this.initiallyOpen.push(node_key);
           }          
         },
         filter_tree_items: function(items)
@@ -1024,6 +1062,14 @@
               items:this.DataFilesTreeNodes
             });
 
+            // Links between data files; key matches the route so the node highlights.
+            tree_data.push({
+              title: this.$t('data_relationships'),
+              type:'data-relationships',
+              file: 'relationships',
+              key: 'data-relationships'
+            });
+
             tree_data.push({
               title: this.$t('variable-groups'),
               type:'variable-groups',
@@ -1031,6 +1077,7 @@
               key: 'variable-groups',
               items:this.VariableGroupsTreeNodes
             });
+
           }
 
           if (this.dataset_type=='geospatial'){
@@ -1258,6 +1305,11 @@
 
           if (node.type=='variable-groups'){
             router.push('/variable-groups');
+            return;
+          }
+
+          if (node.type=='data-relationships'){
+            router.push('/data-relationships');
             return;
           }
 

@@ -765,6 +765,7 @@ class DataUtils
 
 	function import_variables($sid,$fileid,$variables)
 	{
+		$this->ci->load->model('Editor_variable_model');
 		$valid_data_files=$this->ci->Editor_datafile_model->list($sid);
 
 		$max_variable_id=$this->get_max_vid($sid);
@@ -785,13 +786,15 @@ class DataUtils
 			$variable['fid']=$variable['file_id'];
 
 			$this->ci->Editor_model->validate_variable($variable);
+			$this->ci->load->library('Variable_service');
+			$variable = $this->ci->variable_service->attach_categories_source($variable);
 			$variable['metadata']=$variable;
 
 			if($uid){
-				$this->ci->Editor_model->variable_update($sid,$uid,$variable);
+				$this->ci->Editor_variable_model->update($sid,$uid,$variable);
 			}
 			else{						
-				$this->ci->Editor_model->variable_insert($sid,$variable);
+				$this->ci->Editor_variable_model->insert($sid,$variable);
 			}
 
 			$result[]=$variable['vid'];
@@ -845,21 +848,46 @@ class DataUtils
             throw new Exception("Data file not found");
         }
 		
-		//get variables data types, missing, weights info, and metadata (for sum_stats_options.freq)
-        $this->ci->db->select("name,field_dtype,user_missings,is_weight,var_wgt_id, interval_type, metadata");
+		//get variables: weights/dtypes, plus show_freq from typed columns
+        $this->ci->db->select("name,field_dtype,is_weight,var_wgt_id, interval_type, show_freq, "
+            . "JSON_UNQUOTE(JSON_EXTRACT(doc, '$.var_format.category')) AS date_category", false);
         $this->ci->db->where("sid",$sid);
         $this->ci->db->where("fid",$fid);        
         $variables=$this->ci->db->get("editor_variables")->result_array();
 
+
         $params=array(
             'datafile'=> realpath($datafile_path)
         );
+
+		// The stats service cannot read this config, so the editor states the limits.
+		$params=array_merge($params, variable_frequency_limits());
 
         $dtype_map=array(
             //'numeric'=>'float',
             'string'=>'object',
             'character'=>'object'
         );
+
+        // Recompute reads the editor's CSV copy, where a numeric column holding Stata
+        // letters (.a) is text until the missings are blanked; FastAPI's CSV reader only
+        // turns a column back into numbers when it is declared numeric. Declare exactly
+        // those columns (FINDINGS F-04): declaring every numeric column would also turn
+        // dates written as text ("2020-01-01") into missing. The .dta / .sav reader
+        // ignores dtypes.
+        $this->ci->load->library('Variable_service');
+        $numeric_with_letters=array();
+        foreach($this->ci->variable_service->missing_declarations_by_name($sid,$fid) as $name=>$entry){
+            if ($entry['field_dtype']!=='numeric'){
+                continue;
+            }
+            foreach($entry['rows'] as $row){
+                if ($row['kind']==='extended'){
+                    $numeric_with_letters[$name]=true;
+                    break;
+                }
+            }
+        }
 
         foreach($variables as $variable){
             if (isset($variable['var_wgt_id']) && $variable['var_wgt_id']>0 ){
@@ -874,44 +902,52 @@ class DataUtils
                     'weight_field'=>$this->ci->Editor_variable_model->get_name_by_var_wgt_id($sid,$variable['var_wgt_id'])
                 );
             }
-            /*if ($variable['user_missings']!=''){
-                $params['missings'][]=array(
-                    "field"=>$variable['name'],
-                    "missings"=> explode(",",$variable['user_missings'])
-                );
-            }*/
 
-            if ($variable['user_missings']!=''){
-				$missings=explode(",",$variable['user_missings']);
-				foreach($missings as $missing){
-					if (!empty($missing)){
-						$params['missings'][trim($variable['name'])][]=$missing;
-					}					
-				}
-            }
-
+            // A date variable is ISO text in the CSV: declared float, every date would turn
+            // into missing. Its letters stay text values, as the other dates do.
+            $is_date = in_array($variable['date_category'], array('date', 'datetime', 'time'), true);
             if ($variable['field_dtype']!=''){
-                if (isset($dtype_map[$variable['field_dtype']])){
+                if (isset($numeric_with_letters[trim($variable['name'])]) && !$is_date){
+                    $params['dtypes'][$variable['name']]='float';
+                }
+                elseif (isset($dtype_map[$variable['field_dtype']])){
                     $params['dtypes'][$variable['name']]= $dtype_map[$variable['field_dtype']];
                 }
             }
 
-			//interval type [categorical - for enabling frequencies]
-			// Strict opt-in: include only when user explicitly enabled freq.
-			$include_categorical = false;
-			if (!empty($variable['metadata'])) {
-				$meta = $this->ci->Editor_model->decode_metadata($variable['metadata']);
-				if (isset($meta['sum_stats_options']['freq']) && $meta['sum_stats_options']['freq'] === true) {
-					$include_categorical = true;
-				}
-			}
-			// If user explicitly enables frequencies, include regardless of variable type.
+			$include_categorical = !empty($variable['show_freq']);
 			if ($include_categorical){
 				$params['categorical'][]=$variable['name'];
 			}
         }
 
+        $missings=$this->data_api_missings($sid,$fid);
+        if ($missings){
+            $params['missings']=$missings;
+        }
+
         return $params;
+    }
+
+    /**
+     * Declared missing codes for every variable of a data file, in the shape the stats
+     * service takes: {variable name: [codes]}.
+     *
+     * Always send the whole file's list. Once `missings` is non-empty the stats service
+     * stops reading the file's own declared missings, so a partial list would drop them;
+     * missings declared in the file were stored in variable_missing at import. Codes go
+     * as values, Stata extended missings as letters, ranges as {lo, hi}.
+     */
+    public function data_api_missings($sid,$fid)
+    {
+        $this->ci->load->library('Variable_service');
+        $out=array();
+        foreach($this->ci->variable_service->missing_declarations_by_name($sid,$fid) as $name=>$entry){
+            if (!empty($entry['rows'])){
+                $out[$name]=Variable_service::missing_for_data_api($entry['rows'],$entry['field_dtype']);
+            }
+        }
+        return $out;
     }
 
 }

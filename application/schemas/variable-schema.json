@@ -18,6 +18,11 @@
 			"type": "string",
 			"title": "Variable name"
 		},
+		"name_in_file": {
+			"type": ["string", "null"],
+			"title": "Name in the data file",
+			"description": "The variable's name in the data file when the import renamed it because it matched another name ignoring case and accents."
+		},
 		"labl": {
 			"type": "string",
 			"title": "Variable label"
@@ -167,6 +172,10 @@
 						"type": "string",
 						"title": "Label"
 					},
+					"txt": {
+						"type": "string",
+						"title": "Category description"
+					},
 					"stats": {
 						"type": "array",
 						"title": "Category statistics",
@@ -259,7 +268,33 @@
 				},
 				"name": {
 					"type": "string",
-					"title": "Name"
+					"title": "Name",
+					"description": "Display format as the data file states it, e.g. %td, %tc, %9.0g (Stata) or DATE11, DATETIME20, F8.2 (SPSS). DDI varFormat formatname."
+				},
+				"category": {
+					"type": ["string", "null"],
+					"title": "Category",
+					"description": "What the values represent when they are dates: date, datetime or time (the editor uses these; DDI imports may also bring currency or other). Empty for other variables. Written to DDI varFormat category, where datetime becomes date."
+				},
+				"schema": {
+					"type": ["string", "null"],
+					"title": "Schema",
+					"description": "Vendor that defined the format: SPSS, or other (Stata). DDI varFormat schema."
+				},
+				"source_name": {
+					"type": ["string", "null"],
+					"title": "Format in the data file",
+					"description": "Display format the data file had at its last import (read-only)."
+				},
+				"source_category": {
+					"type": ["string", "null"],
+					"title": "Category in the data file",
+					"description": "Date category the data file had at its last import (read-only)."
+				},
+				"pattern": {
+					"type": ["string", "null"],
+					"title": "Date format",
+					"description": "Application-neutral date format of a date variable: YYYY-MM-DD, YYYY-MM, YYYY-Qn, YYYY-Www, YYYY-Hn, YYYY, MM/DD/YYYY, DD/MM/YYYY, DD.MM.YYYY, DD Mon YYYY, Mon YYYY, YYYY-MM-DD hh:mm:ss, DD Mon YYYY hh:mm:ss, hh:mm:ss or hh:mm. It also says what the dates record (full date, month, year, date and time, time); each export format writes its own equivalent."
 				},
 				"note": {
 					"type": "string",

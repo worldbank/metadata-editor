@@ -181,5 +181,20 @@ $route['api/validation/(:num)/remove_fields'] = "api/validation/remove_fields/$1
 $route['api/validation/(:num)/fix_array_as_object'] = "api/validation/fix_array_as_object/$1";
 
 
+// Variable subsystem nested resources (migrated projects)
+$route['api/variables/(:num)/spread/matches'] = 'api/variables/spread_matches/$1';
+$route['api/variables/(:num)/spread'] = 'api/variables/spread/$1';
+$route['api/variables/(:num)/(:any)/duplicate-names'] = 'api/variables/duplicate_names/$1/$2';
+$route['api/variables/(:num)/(:any)/move'] = 'api/variables/move/$1/$2';
+$route['api/variables/(:num)/(:num)/categories/copy-to'] = 'api/variables/categories_copy_to/$1/$2';
+$route['api/variables/(:num)/(:num)/categories/from-frequencies'] = 'api/variables/categories_from_frequencies/$1/$2';
+$route['api/variables/(:num)/(:num)/categories/fill-counts'] = 'api/variables/categories_fill_counts/$1/$2';
+$route['api/variables/(:num)/(:num)/categories/restore-source'] = 'api/variables/categories_restore_source/$1/$2';
+$route['api/variables/(:num)/(:num)/categories'] = 'api/variables/categories/$1/$2';
+$route['api/variables/(:num)/(:num)/frequencies'] = 'api/variables/frequencies/$1/$2';
+$route['api/variables/(:num)/(:num)/stats'] = 'api/variables/stats/$1/$2';
+$route['api/variables/(:num)/(:num)/full'] = 'api/variables/full/$1/$2';
+$route['api/variables/(:num)/batch'] = 'api/variables/batch/$1';
+
 /* End of file routes.php */
 /* Location: ./system/application/config/routes.php */

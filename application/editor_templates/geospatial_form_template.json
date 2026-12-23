@@ -2976,28 +2976,28 @@
                                                     "key": "formatDistributor.individualName",
                                                     "title": "Individual name",
                                                     "type": "string",
-                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.formatDistributor.individualName",
+                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.individualName",
                                                     "display_type": "text"
                                                 },
                                                 {
                                                     "key": "formatDistributor.organisationName",
                                                     "title": "Organisation name",
                                                     "type": "string",
-                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.formatDistributor.organisationName",
+                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.organisationName",
                                                     "display_type": "text"
                                                 },
                                                 {
                                                     "key": "formatDistributor.positionName",
                                                     "title": "Position",
                                                     "type": "string",
-                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.formatDistributor.positionName",
+                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.positionName",
                                                     "display_type": "text"
                                                 },
                                                 {
                                                     "key": "formatDistributor.role",
                                                     "title": "Role",
                                                     "type": "string",
-                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.formatDistributor.role",
+                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.role",
                                                     "display_type": "dropdown-custom",
                                                     "enum": [
                                                         {
@@ -3086,21 +3086,21 @@
                                                     "key": "formatDistributor.contactInfo.address.electronicMailAddress",
                                                     "title": "Email",
                                                     "type": "string",
-                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.formatDistributor.contactInfo.address.electronicMailAddress",
+                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.contactInfo.address.electronicMailAddress",
                                                     "display_type": "text"
                                                 },
                                                 {
                                                     "key": "formatDistributor.contactInfo.phone.voice",
                                                     "title": "Voice",
                                                     "type": "string",
-                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.formatDistributor.contactInfo.phone.voice",
+                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.contactInfo.phone.voice",
                                                     "display_type": "text"
                                                 },
                                                 {
                                                     "key": "formatDistributor.contactInfo.phone.facsimile",
                                                     "title": "Facsimile",
                                                     "type": "string",
-                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.formatDistributor.contactInfo.phone.facsimile",
+                                                    "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.contactInfo.phone.facsimile",
                                                     "display_type": "text"
                                                 },
                                                 {
@@ -3113,28 +3113,28 @@
                                                             "key": "formatDistributor.contactInfo.address.deliveryPoint",
                                                             "title": "Delivery point",
                                                             "type": "string",
-                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479533357.formatDistributor.contactInfo.address.deliveryPoint",
+                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479533357.contactInfo.address.deliveryPoint",
                                                             "display_type": "text"
                                                         },
                                                         {
                                                             "key": "formatDistributor.contactInfo.address.city",
                                                             "title": "City",
                                                             "type": "string",
-                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479533357.formatDistributor.contactInfo.address.city",
+                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479533357.contactInfo.address.city",
                                                             "display_type": "text"
                                                         },
                                                         {
                                                             "key": "formatDistributor.contactInfo.address.postalCode",
                                                             "title": "Postal code",
                                                             "type": "string",
-                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479533357.formatDistributor.contactInfo.address.postalCode",
+                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479533357.contactInfo.address.postalCode",
                                                             "display_type": "text"
                                                         },
                                                         {
                                                             "key": "formatDistributor.contactInfo.address.country",
                                                             "title": "Country",
                                                             "type": "string",
-                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479533357.formatDistributor.contactInfo.address.country",
+                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479533357.contactInfo.address.country",
                                                             "display_type": "text"
                                                         }
                                                     ],
@@ -3150,14 +3150,14 @@
                                                             "key": "formatDistributor.contactInfo.onlineResource.name",
                                                             "title": "Name",
                                                             "type": "string",
-                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479549701.formatDistributor.contactInfo.onlineResource.name",
+                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479549701.contactInfo.onlineResource.name",
                                                             "display_type": "text"
                                                         },
                                                         {
                                                             "key": "formatDistributor.contactInfo.onlineResource.linkage",
                                                             "title": "URL",
                                                             "type": "string",
-                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479549701.formatDistributor.contactInfo.onlineResource.linkage",
+                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479549701.contactInfo.onlineResource.linkage",
                                                             "display_type": "text",
                                                             "rules": {
                                                                 "is_uri": true
@@ -3167,21 +3167,21 @@
                                                             "key": "formatDistributor.contactInfo.onlineResource.description",
                                                             "title": "Description",
                                                             "type": "string",
-                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479549701.formatDistributor.contactInfo.onlineResource.description",
+                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479549701.contactInfo.onlineResource.description",
                                                             "display_type": "textarea"
                                                         },
                                                         {
                                                             "key": "formatDistributor.contactInfo.onlineResource.protocol",
                                                             "title": "Protocol",
                                                             "type": "string",
-                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479549701.formatDistributor.contactInfo.onlineResource.protocol",
+                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479549701.contactInfo.onlineResource.protocol",
                                                             "display_type": "text"
                                                         },
                                                         {
                                                             "key": "formatDistributor.contactInfo.onlineResource.function",
                                                             "title": "Function",
                                                             "type": "string",
-                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479549701.formatDistributor.contactInfo.onlineResource.function",
+                                                            "prop_key": "description.identificationInfo.resourceFormat.formatDistributor.section-1676479549701.contactInfo.onlineResource.function",
                                                             "display_type": "text"
                                                         }
                                                     ],
@@ -4755,49 +4755,49 @@
                                             "key": "formatDistributor.individualName",
                                             "title": "Individual name",
                                             "type": "string",
-                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.formatDistributor.individualName",
+                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.individualName",
                                             "display_type": "text"
                                         },
                                         {
                                             "key": "formatDistributor.organisationName",
                                             "title": "Organisation name",
                                             "type": "string",
-                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.formatDistributor.organisationName",
+                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.organisationName",
                                             "display_type": "text"
                                         },
                                         {
                                             "key": "formatDistributor.positionName",
                                             "title": "Position",
                                             "type": "string",
-                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.formatDistributor.positionName",
+                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.positionName",
                                             "display_type": "text"
                                         },
                                         {
                                             "key": "formatDistributor.contactInfo.address.electronicMailAddress",
                                             "title": "Email",
                                             "type": "string",
-                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.formatDistributor.contactInfo.address.electronicMailAddress",
+                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.contactInfo.address.electronicMailAddress",
                                             "display_type": "text"
                                         },
                                         {
                                             "key": "formatDistributor.contactInfo.phone.voice",
                                             "title": "Voice",
                                             "type": "string",
-                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.formatDistributor.contactInfo.phone.voice",
+                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.contactInfo.phone.voice",
                                             "display_type": "text"
                                         },
                                         {
                                             "key": "formatDistributor.contactInfo.phone.facsimile",
                                             "title": "Facsimile",
                                             "type": "string",
-                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.formatDistributor.contactInfo.phone.facsimile",
+                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.contactInfo.phone.facsimile",
                                             "display_type": "text"
                                         },
                                         {
                                             "key": "formatDistributor.role",
                                             "title": "Role",
                                             "type": "string",
-                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.formatDistributor.role",
+                                            "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.role",
                                             "display_type": "dropdown-custom",
                                             "enum": [
                                                 {
@@ -4892,28 +4892,28 @@
                                                     "key": "formatDistributor.contactInfo.address.deliveryPoint",
                                                     "title": "Delivery point",
                                                     "type": "string",
-                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484562938.formatDistributor.contactInfo.address.deliveryPoint",
+                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484562938.contactInfo.address.deliveryPoint",
                                                     "display_type": "text"
                                                 },
                                                 {
                                                     "key": "formatDistributor.contactInfo.address.city",
                                                     "title": "City",
                                                     "type": "string",
-                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484562938.formatDistributor.contactInfo.address.city",
+                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484562938.contactInfo.address.city",
                                                     "display_type": "text"
                                                 },
                                                 {
                                                     "key": "formatDistributor.contactInfo.address.postalCode",
                                                     "title": "Postal code",
                                                     "type": "string",
-                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484562938.formatDistributor.contactInfo.address.postalCode",
+                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484562938.contactInfo.address.postalCode",
                                                     "display_type": "text"
                                                 },
                                                 {
                                                     "key": "formatDistributor.contactInfo.address.country",
                                                     "title": "Country",
                                                     "type": "string",
-                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484562938.formatDistributor.contactInfo.address.country",
+                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484562938.contactInfo.address.country",
                                                     "display_type": "text"
                                                 }
                                             ],
@@ -4929,14 +4929,14 @@
                                                     "key": "formatDistributor.contactInfo.onlineResource.name",
                                                     "title": "Name",
                                                     "type": "string",
-                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484571929.formatDistributor.contactInfo.onlineResource.name",
+                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484571929.contactInfo.onlineResource.name",
                                                     "display_type": "text"
                                                 },
                                                 {
                                                     "key": "formatDistributor.contactInfo.onlineResource.linkage",
                                                     "title": "URL",
                                                     "type": "string",
-                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484571929.formatDistributor.contactInfo.onlineResource.linkage",
+                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484571929.contactInfo.onlineResource.linkage",
                                                     "rules": {
                                                         "is_uri": true
                                                     },
@@ -4946,21 +4946,21 @@
                                                     "key": "formatDistributor.contactInfo.onlineResource.description",
                                                     "title": "Description",
                                                     "type": "string",
-                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484571929.formatDistributor.contactInfo.onlineResource.description",
+                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484571929.contactInfo.onlineResource.description",
                                                     "display_type": "textarea"
                                                 },
                                                 {
                                                     "key": "formatDistributor.contactInfo.onlineResource.protocol",
                                                     "title": "Protocol",
                                                     "type": "string",
-                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484571929.formatDistributor.contactInfo.onlineResource.protocol",
+                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484571929.contactInfo.onlineResource.protocol",
                                                     "display_type": "text"
                                                 },
                                                 {
                                                     "key": "formatDistributor.contactInfo.onlineResource.function",
                                                     "title": "Function",
                                                     "type": "string",
-                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484571929.formatDistributor.contactInfo.onlineResource.function",
+                                                    "prop_key": "description.distributionInfo.distributionFormat.formatDistributor.section-1676484571929.contactInfo.onlineResource.function",
                                                     "display_type": "text"
                                                 }
                                             ],

@@ -26,49 +26,80 @@ class Variables extends MY_REST_Controller
 		parent::_auth_override_check();
 	}
 
+	/**
+	 * @param Exception $e
+	 * @return int
+	 */
+	private function variables_exception_http_code(Exception $e)
+	{
+		// P2-2: same mapper as other write controllers (404/403/409).
+		return $this->project_write_error_code($e);
+	}
+
 	
 	/**
 	 * 
 	 * List dataset variables
 	 * 
-	 * Pagination with offset and limit parameters
-	 * Query params: detailed (0|1), offset (default: 0), limit (default: null - all)
+	 * Pagination with offset, limit (default 200, max 500), and q (name/labl search).
+	 * Optional filters (1/0 each): is_weight, weighted, is_key, has_categories,
+	 * has_frequencies, stale, frequency_issue, has_warnings (stale stats, frequency issue,
+	 * or an empty/invalid/duplicate name), empty_label; type=numeric|character;
+	 * interval_type=discrete|contin; and uids=1,2,3 (only these variables, at most 500).
+	 * Default: compact rows (no categories). detailed=1 returns paged assembled variables.
+	 * Response includes has_more when more rows exist past this page.
 	 * 
 	 */
 	function index_get($sid=null,$file_id=null)
 	{
 		try{
 			$this->editor_acl->user_has_project_access($sid,$permission='view', $this->api_user);
-			$user_id=$this->get_api_user_id();        			
-			$variable_detailed=(int)$this->input->get("detailed");
+			$user_id=$this->get_api_user_id();
 			
 			$offset=(int)$this->input->get("offset");
 			$limit=$this->input->get("limit");
+			$q=$this->input->get("q");
+			$detailed = $this->input->get('detailed');
+			$want_detailed = ($detailed === '1' || $detailed === 1 || $detailed === true
+				|| (is_string($detailed) && strtolower($detailed) === 'true'));
 
 			if($limit !== null){
 				$limit=(int)$limit;
 			}
 
-			$survey_variables=$this->Editor_variable_model->select_all($sid,$file_id,$variable_detailed,$offset,$limit);
-			
-			//pre-load vid_uid mapping
-			$vid_uid_cache=null;
-			if(count($survey_variables) > 0){
-				$vid_uid_cache = $this->Editor_variable_model->vid_uid_list($sid);
+			$this->load->library('Variable_service');
+			// Grid filters, each optional: type=numeric|character, and 1/0 for the flags
+			// in Variable_service::LIST_FILTER_KEYS. Unknown values are ignored (= any).
+			$filters = array();
+			foreach (array_merge(Variable_service::LIST_FILTER_KEYS, array('type', 'interval_type', 'uids')) as $filter_key) {
+				$filter_value = $this->input->get($filter_key);
+				if ($filter_value !== null && $filter_value !== '') {
+					$filters[$filter_key] = $filter_value;
+				}
 			}
-			$this->update_variable_weight_info($sid,$survey_variables,$vid_uid_cache);
-			
-			$response=array(
-				'variables'=>$survey_variables
-			);
-			
-			//include total count if pagination is used
-			if($limit !== null && $limit > 0){
-				$response['total']=$this->Editor_variable_model->count_all($sid,$file_id);
-				$response['offset']=$offset;
-				$response['limit']=$limit;
+			$response = $this->variable_service->list($sid, $file_id, array(
+				'offset' => $offset,
+				'limit' => $limit,
+				'q' => $q,
+				'filters' => $filters,
+			));
+			if ($want_detailed && !empty($response['variables'])) {
+				$uids = array();
+				foreach ($response['variables'] as $row) {
+					$uids[] = (int) $row['uid'];
+				}
+				$assembled = $this->variable_service->assembleMany($uids);
+				$detailed_rows = array();
+				foreach ($uids as $uid) {
+					if (isset($assembled[$uid])) {
+						$detailed_rows[] = $assembled[$uid];
+					}
+				}
+				$response['variables'] = $detailed_rows;
+				$response['compact'] = false;
+			} else {
+				$response['compact'] = true;
 			}
-
 			$this->set_response($response, REST_Controller::HTTP_OK);
 		}
 		catch(Exception $e){
@@ -76,7 +107,7 @@ class Variables extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->variables_exception_http_code($e));
 		}
 	}
 
@@ -104,32 +135,91 @@ class Variables extends MY_REST_Controller
 				throw new Exception("Invalid `uid` or `name` parameter");
 			}
 
-			if ($uid){
-				$variable=$this->Editor_variable_model->variable($sid,$uid, $variable_detailed=true);
-			}
-			else{
-				if (!$file_id){
+			$this->load->library('Variable_service');
+			if (!$uid) {
+				if (!$file_id) {
 					throw new Exception("Invalid `file_id` parameter");
 				}
-
-				$variable=$this->Editor_variable_model->variable_by_name($sid,$file_id,$name, $variable_detailed=true);
+				$row = $this->Editor_variable_model->variable_by_name($sid, $file_id, $name, false);
+				if (empty($row['uid'])) {
+					throw new Exception("Variable not found");
+				}
+				$uid = (int) $row['uid'];
 			}
-						
-			$response=array(
-				'variable'=>$variable
-			);
 
-			$this->set_response($response, REST_Controller::HTTP_OK);
+			$include = $this->requested_includes();
+
+			if (in_array('all', $include, true)) {
+				$variable = $this->variable_service->assemble($uid);
+				if (!$variable || (int) $variable['sid'] !== (int) $sid) {
+					throw new Exception("Variable not found");
+				}
+				$this->set_response(array('variable' => $variable), REST_Controller::HTTP_OK);
+				return;
+			}
+
+			$detail = $this->variable_service->detail($sid, $uid, array(
+				'include' => $include,
+				'limit' => $this->input->get('limit'),
+				'freq_limit' => $this->input->get('freq_limit'),
+				'cat_sort' => $this->input->get('cat_sort'),
+				'cat_dir' => $this->input->get('cat_dir'),
+				'freq_sort' => $this->input->get('freq_sort'),
+				'freq_dir' => $this->input->get('freq_dir'),
+			));
+			if (!$detail) {
+				throw new Exception("Variable not found");
+			}
+
+			$this->set_response($detail, REST_Controller::HTTP_OK);
 		}
 		catch(Exception $e){
 			$error_output=array(
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->variables_exception_http_code($e));
 		}
 	}
 
+
+	/**
+	 * `?include=categories,frequencies` or `?include=all` on GET single.
+	 *
+	 * @return string[]
+	 */
+	private function requested_includes()
+	{
+		$include = $this->input->get('include');
+		if ($include === null || $include === '') {
+			return array();
+		}
+		return array_filter(array_map('trim', explode(',', strtolower((string) $include))));
+	}
+
+	/**
+	 * GET /api/variables/{sid}/{uid}/full
+	 * The complete variable in exchange shape, no pagination. Use this for round-trips
+	 * (export, DDI, edit-and-post-back), not the paged detail payload.
+	 */
+	function full_get($sid = null, $uid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
+			$this->load->library('Variable_service');
+			$variable = $this->variable_service->assemble((int) $uid);
+			if (!$variable || (int) $variable['sid'] !== (int) $sid) {
+				throw new Exception("Variable not found");
+			}
+
+			$this->set_response(array('variable' => $variable), REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $this->variables_exception_http_code($e));
+		}
+	}
 
 	/**
 	 * 
@@ -144,7 +234,7 @@ class Variables extends MY_REST_Controller
 	function key_get($sid=null,$file_id=null)
 	{
 		try{
-			$this->editor_acl->user_has_project_access($sid,$permission='view',$this->api_user);			
+			$this->editor_acl->user_has_project_access($sid,$permission='view',$this->api_user);
 
 			$survey_variables=$this->Editor_variable_model->key_variables($sid,$file_id);
 			// Load vid_uid mapping for weight info update
@@ -165,7 +255,7 @@ class Variables extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->variables_exception_http_code($e));
 		}
 	}
 	
@@ -198,193 +288,246 @@ class Variables extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->variables_exception_http_code($e));
 		}		
 	}
 
 
 	/**
-	 * 
-	 * 
-	 * Create variables for Datasets
-	 * @idno - dataset IDNo
-	 * @merge_metadata - true|false 
-	 * 	- true = partial update metadata 
-	 *  - false = replace all metadata with new
+	 * Create one or more variables (exchange / variable-schema JSON).
+	 *
+	 * POST /api/variables/{sid}
+	 * Body: one variable object, or { "variables": [ … ] }, or a numeric-keyed list.
+	 * Required: name, file_id or fid. vid is minted server-side. Optional fields are passed
+	 * through persist (categories, frequencies, sum stats) with import rules.
+	 * Do not send uid — use PATCH /api/variables/{sid}/{uid} for documentation updates.
 	 */
-	function index_post($sid=null)
+	function index_post($sid = null)
 	{
-		try{
-			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user);
-			$options=(array)$this->raw_json_input();
-			$user_id=$this->get_api_user_id();
-
-			//check if a single variable input is provided or a list of variables
-			$key=key($options);
-
-			//convert to list of a list
-			if(!is_numeric($key)){
-				$tmp_options=array();
-				$tmp_options[]=$options;
-				$options=null;
-				$options=$tmp_options;
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$options = (array) $this->raw_json_input();
+			$items = $this->normalize_variable_create_input($options);
+			if (!$items) {
+				throw new Exception('Request body must be a variable object or a list of variables');
 			}
 
-			$valid_data_files=$this->Editor_datafile_model->list($sid);
-			
-			//validate all variables
-			foreach($options as $key=>$variable){
-
-				if (!isset($variable['fid'])){
-					throw new Exception("`fid` is required");
-				}
-
-				if (!in_array($variable['fid'],$valid_data_files)){
-					throw new Exception("Invalid `fid`: valid values are: ". implode(", ", $valid_data_files ));
-				}
-
-				if (!isset($variable['vid'])){
-					throw new Exception("`vid` is required");
-				}
-
-				if (!isset($variable['name']) || trim($variable['name'] ?? '') === ''){
-					throw new Exception("`name` is required");
-				}
-				$variable['name'] = trim($variable['name']);
-
-				$variable['file_id']=$variable['fid'];
-				$this->Editor_model->validate_variable($variable);
-				$variable['metadata']=$variable;
-
-				$uid = isset($variable['uid']) ? (is_numeric($variable['uid']) ? (int)$variable['uid'] : null) : null;
-
-				if ($uid !== null && $uid > 0) {
-					// Update by uid: ensure variable exists and belongs to this project and file
-					$existing = $this->Editor_variable_model->variable($sid, $uid, false);
-					if (empty($existing)) {
-						throw new Exception("Variable not found for the given uid.");
-					}
-					if ($existing['fid'] !== $variable['fid']) {
-						throw new Exception("Variable uid does not match the given file (fid). Correct variable must be updated for this file.");
-					}
-					$new_name = $variable['name'];
-					$old_name = isset($existing['name']) ? trim($existing['name']) : '';
-					if ($new_name !== $old_name) {
-						// Name changed: validate new name (Stata/SPSS rules)
-						$valid = $this->Editor_variable_model->validate_variable_name_for_rename($new_name);
-						if (!$valid['valid']) {
-							throw new Exception($valid['message']);
-						}
-						$other = $this->Editor_variable_model->variable_by_name($sid, $variable['fid'], $new_name, false);
-						if (!empty($other) && (int)$other['uid'] !== (int)$uid) {
-							throw new Exception("Another variable already has this name.");
-						}
-					}
-					$this->Editor_variable_model->update($sid, $uid, $variable);
-					if ($new_name !== $old_name && $old_name !== '') {
-						$this->Editor_datafile_model->rewrite_csv_header($sid, $variable['fid'], array($old_name => $new_name));
-					}
-				} else {
-					// No uid: resolve by name, update if found else insert
-					$variable_info = $this->Editor_variable_model->variable_by_name($sid, $variable['file_id'], $variable['name'], false);
-					if ($variable_info) {
-						$this->Editor_variable_model->update($sid, $variable_info['uid'], $variable);
-					} else {
-						$this->Editor_variable_model->insert($sid, $variable);
-					}
-				}
-
-				$result[]=$variable['vid'];
+			$valid_data_files = $this->Editor_datafile_model->list($sid);
+			$this->load->library('Variable_service');
+			$created = array();
+			foreach ($items as $variable) {
+				$created[] = $this->create_one_variable($sid, $variable, $valid_data_files);
 			}
 
-			$response=array(
-				'status'=>'success',
-				'variables'=>$result
-			);
+			if (count($created) === 1) {
+				$this->set_response(array(
+					'status' => 'success',
+					'uid' => $created[0]['uid'],
+					'vid' => $created[0]['vid'],
+					'variable' => $created[0]['variable'],
+				), REST_Controller::HTTP_CREATED);
+				return;
+			}
 
-			$this->set_response($response, REST_Controller::HTTP_OK);
-		}
-		catch(ValidationException $e){
-			$error_output=array(
-				'status'=>'failed',
-				'message'=>$e->getMessage(),
-				'errors'=>$e->GetValidationErrors()
-			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
-		}
-		catch(Exception $e){
-			$error_output=array(
-				'status'=>'failed',
-				'message'=>$e->getMessage()
-			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response(array(
+				'status' => 'success',
+				'variables' => $created,
+			), REST_Controller::HTTP_CREATED);
+		} catch (ValidationException $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+				'errors' => $e->GetValidationErrors(),
+			), REST_Controller::HTTP_BAD_REQUEST);
+		} catch (Exception $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $this->variables_exception_http_code($e));
 		}
 	}
 
-
-
-	function create_post($sid=null)
+	/**
+	 * Update documentation / show_* / weight / format for one variable.
+	 *
+	 * PATCH /api/variables/{sid}/{uid}
+	 * var_catgry and var_sumstat in the body are ignored.
+	 */
+	function index_patch($sid = null, $uid = null)
 	{
-		try{
-			$this->editor_acl->user_has_project_access($sid,$permission='edit',$this->api_user);
-			$options=$this->raw_json_input();
-			$user_id=$this->get_api_user_id();
-
-			if (!isset($options['variable'])){
-				throw new Exception("`variable` is required");
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$uid = (int) $uid;
+			if ($uid < 1) {
+				throw new Exception('Invalid variable uid');
 			}
 
-			$valid_data_files=$this->Editor_datafile_model->list($sid);
-			
-			//validate all variables
-			$variable=$options['variable'];
+			$patch = (array) $this->raw_json_input();
+			$result = $this->apply_documentation_patch($sid, $uid, $patch);
 
-			if (!isset($variable['file_id'])){
-				throw new Exception("`file_id` is required");
-			}
-
-			if (!in_array($variable['file_id'],$valid_data_files)){
-				throw new Exception("Invalid `file_id`: valid values are: ". implode(", ", $valid_data_files ));
-			}
-
-			if (!isset($variable['vid']) ){
-				throw new Exception("`vid` is required");
-			}
-				
-			$variable['fid']=$variable['file_id'];
-			$this->Editor_variable_model->validate_variable($variable);
-			
-			$variable['metadata']=$variable;
-			$uid=$this->Editor_variable_model->insert($sid,$variable);
-
-			if(!$uid){
-				throw new Exception("Failed to create variable");
-			}
-
-			$variable=$this->Editor_variable_model->variable($sid,$uid);
-			
-			$response=array(
-				'status'=>'success',
-				'variable'=>$variable
-			);
-
-			$this->set_response($response, REST_Controller::HTTP_OK);
+			$this->set_response(array(
+				'status' => 'success',
+				'uid' => $uid,
+				'vid' => $result['vid'],
+				'variable' => $result['variable'],
+				'documentation_only' => true,
+			), REST_Controller::HTTP_OK);
+		} catch (ValidationException $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+				'errors' => $e->GetValidationErrors(),
+			), REST_Controller::HTTP_BAD_REQUEST);
+		} catch (Exception $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $this->variables_exception_http_code($e));
 		}
-		catch(ValidationException $e){
-			$error_output=array(
-				'status'=>'failed',
-				'message'=>$e->getMessage(),
-				'errors'=>$e->GetValidationErrors()
-			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+	}
+
+	/**
+	 * @return array[] list of variable payloads
+	 */
+	private function normalize_variable_create_input(array $options)
+	{
+		if (isset($options['variables']) && is_array($options['variables'])) {
+			return array_values($options['variables']);
 		}
-		catch(Exception $e){
-			$error_output=array(
-				'status'=>'failed',
-				'message'=>$e->getMessage()
-			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+		$key = key($options);
+		if ($key === null) {
+			return array();
 		}
+		if (!is_numeric($key)) {
+			return array($options);
+		}
+		return array_values($options);
+	}
+
+	/**
+	 * @return array{uid: int, vid: string, variable: array}
+	 */
+	private function create_one_variable($sid, array $variable, array $valid_data_files)
+	{
+		if (!empty($variable['uid'])) {
+			throw new Exception('`uid` must not be sent on create; use PATCH /api/variables/{sid}/{uid} to update');
+		}
+
+		$fid = null;
+		if (isset($variable['fid']) && $variable['fid'] !== '') {
+			$fid = $variable['fid'];
+		} elseif (isset($variable['file_id']) && $variable['file_id'] !== '') {
+			$fid = $variable['file_id'];
+		}
+		if ($fid === null || $fid === '') {
+			throw new Exception('`file_id` or `fid` is required');
+		}
+		if (!in_array($fid, $valid_data_files, true)) {
+			throw new Exception('Invalid `file_id`: valid values are: ' . implode(', ', $valid_data_files));
+		}
+
+		$variable['fid'] = $fid;
+		$variable['file_id'] = $fid;
+		if (!empty($variable['name_auto'])) {
+			// First free "<base>", "<base>1", … in the file (review P1-13: the UI used to load
+			// every variable of the file to pick one).
+			$base = isset($variable['name']) && preg_match('/^[_a-zA-Z][_a-zA-Z0-9]{0,27}$/', (string) $variable['name'])
+				? (string) $variable['name'] : 'untitled';
+			$this->db->select('LOWER(name) AS n', false);
+			$this->db->where('sid', (int) $sid);
+			$this->db->where('fid', $fid);
+			$this->db->like('name', $base, 'after');
+			$taken = array_flip(array_column($this->db->get('editor_variables')->result_array(), 'n'));
+			$candidate = $base;
+			for ($n = 1; isset($taken[strtolower($candidate)]); $n++) {
+				$candidate = $base . $n;
+			}
+			$variable['name'] = $candidate;
+			if (!isset($variable['labl']) || $variable['labl'] === '' || !empty($variable['labl_auto'])) {
+				$variable['labl'] = $candidate;
+			}
+		}
+		unset($variable['name_auto'], $variable['labl_auto']);
+		if (!isset($variable['name']) || trim((string) $variable['name']) === '') {
+			throw new Exception('`name` is required');
+		}
+		$variable['name'] = trim((string) $variable['name']);
+		$valid_name = $this->Editor_variable_model->validate_variable_name_for_rename($variable['name']);
+		if (empty($valid_name['valid'])) {
+			throw new Exception(isset($valid_name['message']) ? $valid_name['message'] : 'Invalid variable name');
+		}
+		$this->variable_service->assert_name_available($sid, $fid, $variable['name']);
+
+		// Locked before validation, so a locked project says so instead of a schema error.
+		$this->Editor_model->check_project_editable($sid);
+		$variable['vid'] = $this->variable_service->mint_vid($sid);
+		$this->Editor_model->validate_variable($variable, true);
+		$this->Editor_variable_model->validate_schema(array_remove_empty($variable));
+
+		$insert_opts = $variable;
+		$insert_opts['metadata'] = $variable;
+		$uid = $this->Editor_variable_model->insert($sid, $insert_opts);
+		if (!$uid) {
+			throw new Exception('Failed to create variable');
+		}
+		$uid = (int) $uid;
+
+		$out = $this->Editor_model->is_microdata_sid($sid)
+			? $this->variable_service->assemble($uid)
+			: $this->Editor_variable_model->variable($sid, $uid, true);
+
+		return array(
+			'uid' => $uid,
+			'vid' => isset($out['vid']) ? $out['vid'] : $variable['vid'],
+			'variable' => $out,
+		);
+	}
+
+	/**
+	 * @return array{vid: string, variable: array}
+	 */
+	private function apply_documentation_patch($sid, $uid, array $patch)
+	{
+		$existing = $this->Editor_variable_model->variable($sid, $uid, false);
+		if (empty($existing)) {
+			throw new Exception('Variable not found for the given uid.');
+		}
+
+		$fid = isset($patch['fid']) ? $patch['fid'] : (isset($patch['file_id']) ? $patch['file_id'] : $existing['fid']);
+		if ($fid !== $existing['fid']) {
+			throw new Exception('Variable uid does not match the given file (fid).');
+		}
+		$patch['fid'] = $fid;
+
+		$old_name = isset($existing['name']) ? trim($existing['name']) : '';
+		if (isset($patch['name'])) {
+			$patch['name'] = trim((string) $patch['name']);
+			$new_name = $patch['name'];
+			if ($new_name !== $old_name) {
+				$valid = $this->Editor_variable_model->validate_variable_name_for_rename($new_name);
+				if (!$valid['valid']) {
+					throw new Exception($valid['message']);
+				}
+				$other = $this->Editor_variable_model->variable_by_name($sid, $fid, $new_name, false);
+				if (!empty($other) && (int) $other['uid'] !== (int) $uid) {
+					throw new Exception('Another variable already has this name.');
+				}
+			}
+		} else {
+			$patch['name'] = $old_name;
+		}
+		$new_name = $patch['name'];
+
+		$this->load->library('Variable_service');
+		$assembled = $this->variable_service->update_documentation($sid, $uid, $patch);
+		if ($new_name !== $old_name && $old_name !== '') {
+			$this->Editor_datafile_model->rewrite_csv_header($sid, $fid, array($old_name => $new_name));
+		}
+
+		return array(
+			'vid' => isset($assembled['vid']) ? $assembled['vid'] : $existing['vid'],
+			'variable' => $assembled,
+		);
 	}
 
 
@@ -399,7 +542,6 @@ class Variables extends MY_REST_Controller
 	{
 		try{
 			$this->editor_acl->user_has_project_access($sid,$permission='edit');
-
 			$options=(array)$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
 
@@ -431,7 +573,7 @@ class Variables extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->variables_exception_http_code($e));
 		}
 	}
 
@@ -441,6 +583,63 @@ class Variables extends MY_REST_Controller
 	}
 
 
+
+	/**
+	 * GET /api/variables/{sid}/{fid}/duplicate-names
+	 */
+	function duplicate_names_get($sid = null, $fid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
+			if (!$sid || !$fid) {
+				throw new Exception('Project ID and file ID are required');
+			}
+			$this->load->library('Variable_service');
+			$result = $this->variable_service->duplicate_names_in_file($sid, $fid);
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		}
+		catch (Exception $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $this->variables_exception_http_code($e));
+		}
+	}
+
+	/**
+	 * POST /api/variables/{sid}/{fid}/move
+	 * Body: { "uid": moved, "before_uid": target or null to append }
+	 */
+	function move_post($sid = null, $fid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$options = $this->raw_json_input();
+			if (!$sid || !$fid) {
+				throw new Exception('Project ID and file ID are required');
+			}
+			if (!isset($options['uid'])) {
+				throw new Exception('`uid` is required');
+			}
+			$before_uid = array_key_exists('before_uid', $options) ? $options['before_uid'] : null;
+			if ($before_uid !== null && $before_uid !== '') {
+				$before_uid = (int) $before_uid;
+			} else {
+				$before_uid = null;
+			}
+			// after_uid: put it right after that variable (drop on the last slot of a page).
+			$after_uid = isset($options['after_uid']) && $options['after_uid'] !== '' ? (int) $options['after_uid'] : null;
+			$this->load->library('Variable_service');
+			$result = $this->variable_service->move_variable_in_file($sid, $fid, (int) $options['uid'], $before_uid, $after_uid);
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		}
+		catch (Exception $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $this->variables_exception_http_code($e));
+		}
+	}
 
 	function order_post($sid=null)
 	{
@@ -453,7 +652,13 @@ class Variables extends MY_REST_Controller
 				throw new Exception("`sorted_uid` is required");
 			}
 
-			$result=$this->Editor_variable_model->set_sort_order($sid,$options['sorted_uid']);
+			// Prefer per-file reorder when fid is supplied (avoids project-wide renumber bugs).
+			if (!empty($options['fid'])) {
+				$this->Editor_variable_model->reorder_file($sid, $options['fid'], $options['sorted_uid']);
+				$result = $options['sorted_uid'];
+			} else {
+				$result=$this->Editor_variable_model->set_sort_order($sid,$options['sorted_uid']);
+			}
 			
 			$response=array(
 				'status'=>'success',
@@ -475,7 +680,7 @@ class Variables extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->variables_exception_http_code($e));
 		}
 	}
 
@@ -515,40 +720,12 @@ class Variables extends MY_REST_Controller
 				throw new Exception("Invalid `fid`: valid values are: " . implode(", ", $valid_data_files));
 			}
 
-			$variables = $this->Editor_variable_model->select_all($sid, $fid, $metadata_detailed=true);
-			$updated = 0;
-
-			foreach ($variables as $variable){
-				$changed = false;
-				foreach ($fields as $field){
-					if (!array_key_exists($field, $variable)){
-						continue;
-					}
-					$value = $variable[$field];
-					if (!is_string($value) || $value === ''){
-						continue;
-					}
-					if ($case_type === 'title'){
-						$value = $this->_apply_title_case($value);
-					} elseif ($case_type === 'upper'){
-						$value = mb_strtoupper($value, 'UTF-8');
-					} else {
-						$value = mb_strtolower($value, 'UTF-8');
-					}
-					$variable[$field] = $value;
-					$changed = true;
-				}
-				if (!$changed){
-					continue;
-				}
-				$variable['metadata'] = $variable;
-				$this->Editor_variable_model->update($sid, $variable['uid'], $variable);
-				$updated++;
-			}
+			$this->load->library('Variable_service');
+			$result = $this->variable_service->change_case_in_file($sid, $fid, $case_type, $fields);
 
 			$response = array(
 				'status' => 'success',
-				'updated' => $updated
+				'updated' => (int) $result['updated'],
 			);
 			$this->set_response($response, REST_Controller::HTTP_OK);
 		}
@@ -557,7 +734,7 @@ class Variables extends MY_REST_Controller
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->variables_exception_http_code($e));
 		}
 	}
 
@@ -572,7 +749,6 @@ class Variables extends MY_REST_Controller
 	{
 		try {
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
-
 			$valid_data_files = $this->Editor_datafile_model->list($sid);
 			if (!in_array($fid, $valid_data_files)) {
 				throw new Exception("Invalid `fid`: valid values are: " . implode(", ", $valid_data_files));
@@ -600,20 +776,8 @@ class Variables extends MY_REST_Controller
 			$this->set_response(array(
 				'status' => 'failed',
 				'message' => $e->getMessage()
-			), REST_Controller::HTTP_BAD_REQUEST);
+			), $this->variables_exception_http_code($e));
 		}
-	}
-
-
-	/**
-	 * Apply title case to a string (first letter of each word uppercase, rest lowercase).
-	 */
-	private function _apply_title_case($str)
-	{
-		if (function_exists('mb_convert_case')){
-			return mb_convert_case($str, MB_CASE_TITLE, 'UTF-8');
-		}
-		return ucwords(strtolower($str));
 	}
 
 
@@ -628,7 +792,6 @@ class Variables extends MY_REST_Controller
 	{
 		try {
 			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
-
 			$valid_data_files = $this->Editor_datafile_model->list($sid);
 			if (!in_array($fid, $valid_data_files)) {
 				throw new Exception("Invalid `fid`: valid values are: " . implode(", ", $valid_data_files));
@@ -645,37 +808,19 @@ class Variables extends MY_REST_Controller
 				throw new Exception("`sum_stats_options` must be a non-empty object");
 			}
 
-			$variables = $this->Editor_variable_model->select_all($sid, $fid, $metadata_detailed = true);
-			$updated = 0;
-
-			foreach ($variables as $variable) {
-				$var_intrvl = isset($variable['var_intrvl']) ? $variable['var_intrvl'] : (isset($variable['interval_type']) ? $variable['interval_type'] : null);
-				if ($var_intrvl !== $interval_type) {
-					continue;
-				}
-
-				if (!isset($variable['sum_stats_options']) || !is_array($variable['sum_stats_options'])) {
-					$variable['sum_stats_options'] = array();
-				}
-				foreach ($sum_stats_options as $key => $value) {
-					$variable['sum_stats_options'][$key] = $value;
-				}
-
-				$this->Editor_variable_model->update($sid, $variable['uid'], array('metadata' => $variable));
-				$updated++;
-			}
-
-			$response = array(
+			$this->load->library('Variable_service');
+			$result = $this->variable_service->batch_sum_stats_options($sid, $fid, $interval_type, $sum_stats_options);
+			$this->set_response(array(
 				'status' => 'success',
-				'updated' => $updated
-			);
-			$this->set_response($response, REST_Controller::HTTP_OK);
+				'updated' => isset($result['count']) ? $result['count'] : 0,
+				'matched' => isset($result['matched']) ? $result['matched'] : 0,
+			), REST_Controller::HTTP_OK);
 		} catch (Exception $e) {
 			$error_output = array(
 				'status' => 'failed',
 				'message' => $e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->variables_exception_http_code($e));
 		}
 	}
 
@@ -715,6 +860,7 @@ class Variables extends MY_REST_Controller
 	{
 		try{
 			$this->editor_acl->user_has_project_access($sid,$permission='view', $this->api_user);
+			$this->project_data_current_or_throw($sid);
 			$user_id=$this->get_api_user_id();
 
 			if (!$sid || !$fid) {
@@ -756,7 +902,7 @@ class Variables extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->variables_exception_http_code($e));
 		}
 	}
 
@@ -771,6 +917,7 @@ class Variables extends MY_REST_Controller
 	{
 		try {
 			$this->editor_acl->user_has_project_access($sid, $permission='view', $this->api_user);
+			$this->project_data_current_or_throw($sid);
 
 			if (!$sid || !$fid) {
 				throw new Exception('Project ID and file ID are required');
@@ -814,7 +961,7 @@ class Variables extends MY_REST_Controller
 			$this->set_response(array(
 				'status' => 'failed',
 				'message' => $e->getMessage(),
-			), REST_Controller::HTTP_BAD_REQUEST);
+			), $this->variables_exception_http_code($e));
 		}
 	}
 
@@ -829,7 +976,6 @@ class Variables extends MY_REST_Controller
 	{
 		try {
 			$this->editor_acl->user_has_project_access($sid, $permission='edit', $this->api_user);
-
 			if (!$sid || !$fid) {
 				throw new Exception('Project ID and file ID are required');
 			}
@@ -883,7 +1029,7 @@ class Variables extends MY_REST_Controller
 			$this->set_response(array(
 				'status' => 'failed',
 				'message' => $e->getMessage(),
-			), REST_Controller::HTTP_BAD_REQUEST);
+			), $this->variables_exception_http_code($e));
 		}
 	}
 
@@ -906,5 +1052,304 @@ class Variables extends MY_REST_Controller
 		return $raw;
 	}
 
-	
+
+	/**
+	 * GET /api/variables/{sid}/{uid}/categories
+	 * Query: after, limit, q, missing
+	 */
+	function categories_get($sid = null, $uid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
+			$this->load->library('Variable_service');
+			$response = $this->variable_service->list_categories($sid, $uid, array(
+				'after' => $this->input->get('after'),
+				'cursor' => $this->input->get('cursor'),
+				'sort' => $this->input->get('sort'),
+				'dir' => $this->input->get('dir'),
+				'limit' => $this->input->get('limit'),
+				'q' => $this->input->get('q'),
+				'value_q' => $this->input->get('value_q'),
+				'labl_q' => $this->input->get('labl_q'),
+				'missing' => $this->input->get('missing'),
+			));
+			$this->set_response($response, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$code = $this->variables_exception_http_code($e);
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $code);
+		}
+	}
+
+	/**
+	 * PATCH/POST /api/variables/{sid}/{uid}/categories
+	 * Body: { upsert: [...], delete: [...] }
+	 */
+	function categories_post($sid = null, $uid = null)
+	{
+		$this->categories_write($sid, $uid);
+	}
+
+	function categories_patch($sid = null, $uid = null)
+	{
+		$this->categories_write($sid, $uid);
+	}
+
+	private function categories_write($sid, $uid)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->load->library('Variable_service');
+			$body = (array) $this->raw_json_input();
+			$result = $this->variable_service->patch_categories($sid, $uid, $body);
+			$result['status'] = 'success';
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$code = $this->variables_exception_http_code($e);
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $code);
+		}
+	}
+
+	/**
+	 * GET /api/variables/{sid}/{uid}/frequencies
+	 * Query: unlabelled=1, after, limit
+	 */
+	function frequencies_get($sid = null, $uid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
+			$this->load->library('Variable_service');
+			$response = $this->variable_service->list_frequencies($sid, $uid, array(
+				'unlabelled' => $this->input->get('unlabelled'),
+				'with_labels' => $this->input->get('with_labels'),
+				'after' => $this->input->get('after'),
+				'cursor' => $this->input->get('cursor'),
+				'sort' => $this->input->get('sort'),
+				'dir' => $this->input->get('dir'),
+				'limit' => $this->input->get('limit'),
+			));
+			$this->set_response($response, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$code = $this->variables_exception_http_code($e);
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $code);
+		}
+	}
+
+	/**
+	 * GET /api/variables/{sid}/{uid}/stats
+	 */
+	function stats_get($sid = null, $uid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
+			$this->load->library('Variable_service');
+			$response = $this->variable_service->get_stats($sid, $uid);
+			$this->set_response($response, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$code = $this->variables_exception_http_code($e);
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $code);
+		}
+	}
+
+	/**
+	 * GET /api/variables/{sid}/{uid}/categories/fill-counts
+	 * Counts for the add-categories dialog. Existing categories are excluded.
+	 */
+	function categories_fill_counts_get($sid = null, $uid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
+			$this->load->library('Variable_service');
+			$result = $this->variable_service->category_fill_counts($sid, $uid);
+			$result['status'] = 'success';
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$code = $this->variables_exception_http_code($e);
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $code);
+		}
+	}
+
+	/**
+	 * POST /api/variables/{sid}/{uid}/categories/restore-source
+	 * Insert original import labels that are missing. Does not update existing rows.
+	 */
+	function categories_restore_source_post($sid = null, $uid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->load->library('Variable_service');
+			$result = $this->variable_service->restore_categories_from_source($sid, $uid);
+			$result['status'] = 'success';
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$code = $this->variables_exception_http_code($e);
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $code);
+		}
+	}
+
+	/**
+	 * POST /api/variables/{sid}/{uid}/categories/from-frequencies
+	 * Create category rows for every observed value that is not yet a category.
+	 */
+	function categories_from_frequencies_post($sid = null, $uid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->load->library('Variable_service');
+			$result = $this->variable_service->create_categories_from_frequencies($sid, $uid);
+			$result['status'] = 'success';
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$code = $this->variables_exception_http_code($e);
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $code);
+		}
+	}
+
+	/**
+	 * POST /api/variables/{sid}/{uid}/categories/copy-to
+	 * Body: { target_uids: [..], mode?: "replace"|"merge" }
+	 */
+	function categories_copy_to_post($sid = null, $uid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->load->library('Variable_service');
+			$body = (array) $this->raw_json_input();
+			$targets = isset($body['target_uids']) && is_array($body['target_uids']) ? $body['target_uids'] : array();
+			if (!$targets && isset($body['uids']) && is_array($body['uids'])) {
+				$targets = $body['uids'];
+			}
+			if (!$targets) {
+				throw new Exception('`target_uids` is required');
+			}
+			if (count($targets) > 500) {
+				throw new Exception('Copy-to is limited to 500 target variables.');
+			}
+			$mode = isset($body['mode']) ? $body['mode'] : 'replace';
+			$result = $this->variable_service->copy_categories_to($sid, $uid, $targets, $mode);
+			$result['status'] = 'success';
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$code = $this->variables_exception_http_code($e);
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $code);
+		}
+	}
+
+	/**
+	 * POST /api/variables/{sid}/spread/matches
+	 * Body: { source_uids: [int, ...] }
+	 * Same-name variables in other data files. Compact rows only.
+	 */
+	function spread_matches_post($sid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'view', $this->api_user);
+			$this->load->library('Variable_service');
+			$body = (array) $this->raw_json_input();
+			$uids = isset($body['source_uids']) && is_array($body['source_uids']) ? $body['source_uids'] : array();
+			$result = $this->variable_service->spread_matches($sid, $uids);
+			$result['status'] = 'success';
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $this->variables_exception_http_code($e));
+		}
+	}
+
+	/**
+	 * POST /api/variables/{sid}/spread
+	 * Body: { items: [{source_uid, target_uid}], groups: ["info","documentation","question","categories"] }
+	 * Copies the chosen groups. Categories replace user labels and do not touch frequencies.
+	 */
+	function spread_post($sid = null)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->load->library('Variable_service');
+			$body = (array) $this->raw_json_input();
+			$items = isset($body['items']) && is_array($body['items']) ? $body['items'] : array();
+			$groups = isset($body['groups']) && is_array($body['groups']) ? $body['groups'] : array();
+			$result = $this->variable_service->spread_apply($sid, $items, $groups);
+			$result['status'] = 'success';
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $this->variables_exception_http_code($e));
+		}
+	}
+
+	/**
+	 * POST/PATCH /api/variables/{sid}/batch
+	 * Body: { items: [{uid, ...fields}] } or { uids: [], patch: {...} }
+	 */
+	function batch_post($sid = null)
+	{
+		$this->batch_write($sid);
+	}
+
+	function batch_patch($sid = null)
+	{
+		$this->batch_write($sid);
+	}
+
+	private function batch_write($sid)
+	{
+		try {
+			$this->editor_acl->user_has_project_access($sid, $permission = 'edit', $this->api_user);
+			$this->load->library('Variable_service');
+			$body = (array) $this->raw_json_input();
+			$items = array();
+			if (!empty($body['items']) && is_array($body['items'])) {
+				$items = $body['items'];
+			} elseif (!empty($body['uids']) && is_array($body['uids']) && !empty($body['patch']) && is_array($body['patch'])) {
+				foreach ($body['uids'] as $uid) {
+					$item = $body['patch'];
+					$item['uid'] = $uid;
+					$items[] = $item;
+				}
+			} else {
+				throw new Exception('Provide `items` or `uids` + `patch`');
+			}
+			if (count($items) > 500) {
+				throw new Exception('Batch is limited to 500 items.');
+			}
+			$result = $this->variable_service->batch_update($sid, $items);
+			$result['status'] = 'success';
+			$this->set_response($result, REST_Controller::HTTP_OK);
+		} catch (Exception $e) {
+			$code = $this->variables_exception_http_code($e);
+			$this->set_response(array(
+				'status' => 'failed',
+				'message' => $e->getMessage(),
+			), $code);
+		}
+	}
+
 }

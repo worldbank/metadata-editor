@@ -9,6 +9,7 @@ class Variable_groups extends MY_REST_Controller
 		parent::__construct();
 		$this->load->helper("date");
 		$this->load->model("Editor_model");
+		$this->load->model("Editor_variable_model");
 		$this->load->model("Editor_variable_groups_model");
 		
 		$this->load->library("Editor_acl");
@@ -74,6 +75,7 @@ class Variable_groups extends MY_REST_Controller
 	{
 		try{
 			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			$this->project_editable_or_throw($sid);
 
 			$options=(array)$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
@@ -104,7 +106,7 @@ class Variable_groups extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -114,6 +116,7 @@ class Variable_groups extends MY_REST_Controller
 	{
 		try{
 			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			$this->project_editable_or_throw($sid);
 			$options=$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
 
@@ -134,21 +137,36 @@ class Variable_groups extends MY_REST_Controller
 				throw new Exception("Invalid `file_id`: valid values are: ". implode(", ", $valid_data_files ));
 			}
 
-			if (!isset($variable['vid']) ){
-				throw new Exception("`vid` is required");
+			// vid is optional: the server keeps a free one and assigns one otherwise, so a
+			// client cannot create a duplicate (review P0-11).
+			$variable['vid'] = isset($variable['vid']) ? trim((string) $variable['vid']) : '';
+			if ($variable['vid'] === '') {
+				$this->load->library('Variable_service');
+				$variable['vid'] = $this->variable_service->mint_vid($sid);
 			}
-				
+
 			$variable['fid']=$variable['file_id'];
+			if (!isset($variable['name']) || trim((string) $variable['name']) === '') {
+				throw new Exception('`name` is required');
+			}
+			$variable['name'] = trim((string) $variable['name']);
+			$valid_name = $this->Editor_variable_model->validate_variable_name_for_rename($variable['name']);
+			if (empty($valid_name['valid'])) {
+				throw new Exception(isset($valid_name['message']) ? $valid_name['message'] : 'Invalid variable name');
+			}
+			$this->load->library('Variable_service');
+			$this->variable_service->assert_name_available($sid, $variable['fid'], $variable['name']);
 			$this->Editor_model->validate_variable($variable);
 			
 			$variable['metadata']=$variable;
-			$uid=$this->Editor_model->variable_insert($sid,$variable);
+			$uid=$this->Editor_variable_model->insert($sid,$variable);
 
 			if(!$uid){
 				throw new Exception("Failed to create variable");
 			}
 
-			$variable=$this->Editor_model->variable($sid,$uid);
+			// Detailed: the variable as stored (tables for microdata), not the raw row.
+			$variable=$this->Editor_variable_model->variable($sid,$uid,true);
 			
 			$response=array(
 				'status'=>'success',
@@ -170,7 +188,7 @@ class Variable_groups extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 
@@ -186,6 +204,7 @@ class Variable_groups extends MY_REST_Controller
 	{
 		try{
 			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			$this->project_editable_or_throw($sid);
 			$options=(array)$this->raw_json_input();
 			$user_id=$this->get_api_user_id();
 
@@ -217,7 +236,7 @@ class Variable_groups extends MY_REST_Controller
 				'status'=>'failed',
 				'message'=>$e->getMessage()
 			);
-			$this->set_response($error_output, REST_Controller::HTTP_BAD_REQUEST);
+			$this->set_response($error_output, $this->project_write_error_code($e));
 		}
 	}
 

@@ -55,7 +55,9 @@ class Project_json_writer
 	 */
 	function download_datafile_metadata_json($sid, $file_id)
 	{
-		$datafile = $this->ci->Editor_datafile_model->data_file_by_id($sid, $file_id);
+		$this->ci->load->model('Editor_model');
+		$this->ci->Editor_model->check_project_data_current((int) $sid);
+		$datafile =$this->ci->Editor_datafile_model->data_file_by_id($sid, $file_id);
 		if (!$datafile) {
 			throw new Exception("Data file not found: " . $file_id);
 		}
@@ -88,15 +90,35 @@ class Project_json_writer
 			try {
 				$offset = 0;
 				$batch = 200;
+				$writer->ci->load->library('Variable_service');
 				do {
-					$writer->ci->db->select('uid,sid,fid,name,labl,metadata');
+					$writer->ci->db->select('uid');
 					$writer->ci->db->where('sid', (int)$sid);
 					$writer->ci->db->where('fid', $file_id);
 					$writer->ci->db->order_by('sort_order, uid');
 					$writer->ci->db->limit($batch, $offset);
-					$rows = $writer->ci->db->get('editor_variables')->result_array();
+					$id_rows = $writer->ci->db->get('editor_variables')->result_array();
+					$uids = array();
+					foreach ($id_rows as $id_row) {
+						$uids[] = (int) $id_row['uid'];
+					}
+					$assembled = $uids ? $writer->ci->variable_service->assembleMany($uids) : array();
+					$rows = array();
+					foreach ($uids as $uid) {
+						if (!isset($assembled[$uid])) {
+							continue;
+						}
+						$meta = $assembled[$uid];
+						$rows[] = array(
+							'uid' => $uid,
+							'sid' => (int) $sid,
+							'fid' => $file_id,
+							'name' => isset($meta['name']) ? $meta['name'] : '',
+							'labl' => isset($meta['labl']) ? $meta['labl'] : '',
+							'metadata' => $meta,
+						);
+					}
 					foreach ($rows as $row) {
-						$row['metadata'] = $writer->ci->Editor_model->decode_metadata(isset($row['metadata']) ? $row['metadata'] : '');
 						$transformed = $writer->transform_variable($row);
 						yield $transformed['metadata'];
 					}
@@ -200,6 +222,8 @@ class Project_json_writer
 	function generate_project_json($sid, $options=array())
 	{
 		set_time_limit(0);
+		$this->ci->load->model('Editor_model');
+		$this->ci->Editor_model->check_project_data_current((int) $sid);
 		$exclude_private_fields=isset($options['exclude_private_fields']) ? $options['exclude_private_fields'] : 0;
 		$external_resources=[];
 		$admin_metadata=[];
@@ -277,6 +301,10 @@ class Project_json_writer
 		
 		$output=array_merge($basic_info, $metadata );
 
+		// F-50: never leak a stale project-level variables array from editor_projects.metadata
+		// (visible with exclude_variables=1, and wrong content if left in place).
+		unset($output['variables']);
+
 		$exclude_variables=isset($options['exclude_variables']) ? (int)$options['exclude_variables'] : 0;
 
 		if(in_array($project['type'], ['survey', 'microdata'])){
@@ -312,6 +340,14 @@ class Project_json_writer
 			$this->ci->load->library('Variable_groups_tree');
 			$tree = $this->ci->Editor_variable_groups_model->select_all($sid);
 			$output['variable_groups'] = Variable_groups_tree::flatten_for_export($tree, $this->uid_vid_cache);
+
+			// Links between data files (own table). Never from stored project metadata.
+			unset($output['data_relationships']);
+			$this->ci->load->model('Editor_data_relationships_model');
+			$relationships = $this->ci->Editor_data_relationships_model->get_all_resolved($sid);
+			if ($relationships) {
+				$output['data_relationships'] = $relationships;
+			}
 		}
 		
 		if($project['type']=='geospatial'){
@@ -401,6 +437,19 @@ class Project_json_writer
 		return $n;
 	}
 
+	/**
+	 * Category description from the assembled category, then from the label row.
+	 */
+	private function category_txt(array $cat, array $fallback = array())
+	{
+		foreach (array($cat, $fallback) as $row) {
+			if (isset($row['txt']) && trim((string) $row['txt']) !== '') {
+				return (string) $row['txt'];
+			}
+		}
+		return '';
+	}
+
 
 	function transform_variable($variable, $options=array())
 	{		
@@ -465,12 +514,20 @@ class Project_json_writer
 				if (isset($catgry_by_value[$value_str]['stats']) && is_array($catgry_by_value[$value_str]['stats'])) {
 					$stats = $catgry_by_value[$value_str]['stats'];
 				}
-				$export_catgry[] = array(
+				$row = array(
 					'value' => $value_str,
 					'labl' => $label,
 					'is_missing' => $is_missing,
 					'stats' => $stats
 				);
+				$txt = $this->category_txt(
+					isset($catgry_by_value[$value_str]) ? $catgry_by_value[$value_str] : array(),
+					$label_item
+				);
+				if ($txt !== '') {
+					$row['txt'] = $txt;
+				}
+				$export_catgry[] = $row;
 			}
 			$exported_value_keys = array();
 			foreach ($export_catgry as $row) {
@@ -485,12 +542,17 @@ class Project_json_writer
 				$label_extra = isset($cat['labl']) ? $cat['labl'] : '';
 				$is_missing_extra = in_array($value_key, $missing_values, true) ? '1' : '0';
 				$stats_extra = isset($cat['stats']) && is_array($cat['stats']) ? $cat['stats'] : array();
-				$export_catgry[] = array(
+				$row = array(
 					'value' => $value_key,
 					'labl' => $label_extra,
 					'is_missing' => $is_missing_extra,
 					'stats' => $stats_extra
 				);
+				$txt = $this->category_txt($cat);
+				if ($txt !== '') {
+					$row['txt'] = $txt;
+				}
+				$export_catgry[] = $row;
 			}
 			$variable['metadata']['var_catgry'] = $export_catgry;
 		} elseif (count($catgry_by_value) > 0) {
@@ -499,12 +561,17 @@ class Project_json_writer
 				$label_extra = isset($cat['labl']) ? $cat['labl'] : '';
 				$is_missing_extra = in_array($value_key, $missing_values, true) ? '1' : '0';
 				$stats_extra = isset($cat['stats']) && is_array($cat['stats']) ? $cat['stats'] : array();
-				$export_catgry[] = array(
+				$row = array(
 					'value' => $value_key,
 					'labl' => $label_extra,
 					'is_missing' => $is_missing_extra,
 					'stats' => $stats_extra
 				);
+				$txt = $this->category_txt($cat);
+				if ($txt !== '') {
+					$row['txt'] = $txt;
+				}
+				$export_catgry[] = $row;
 			}
 			$variable['metadata']['var_catgry'] = $export_catgry;
 		} else {
@@ -558,8 +625,29 @@ class Project_json_writer
 			}
 		}
 
-		// When sumStat reports invalid cases but var_catgry has no explicit Sysmiss row (common after label-only edits)
-		if ($invd_count_for_sysmiss !== null
+		// System missing row: the stored count when known (stats service / import), else invd
+		// minus the cases already listed under declared missing codes — never invd alone,
+		// which double counts them (FINDINGS F-09).
+		$sysmiss_count = null;
+		if (isset($variable['metadata']['sysmiss_count']) && is_numeric($variable['metadata']['sysmiss_count'])) {
+			$sysmiss_count = (int) $variable['metadata']['sysmiss_count'];
+		} elseif ($invd_count_for_sysmiss !== null) {
+			$declared = 0;
+			foreach (isset($variable['metadata']['var_catgry']) && is_array($variable['metadata']['var_catgry']) ? $variable['metadata']['var_catgry'] : array() as $cat) {
+				if (empty($cat['is_missing']) || $cat['is_missing'] === '0' || strcasecmp((string) $cat['value'], 'Sysmiss') === 0) {
+					continue;
+				}
+				foreach (isset($cat['stats']) && is_array($cat['stats']) ? $cat['stats'] : array() as $st) {
+					if (isset($st['type']) && $st['type'] === 'freq' && empty($st['wgtd']) && is_numeric($st['value'])) {
+						$declared += (int) $st['value'];
+					}
+				}
+			}
+			$sysmiss_count = max(0, (int) $invd_count_for_sysmiss - $declared);
+		}
+		unset($variable['metadata']['sysmiss_count']);
+
+		if ($sysmiss_count !== null && $sysmiss_count > 0
 			&& $this->var_intrvl_allows_sysmiss_category($variable['metadata'])) {
 			if (!isset($variable['metadata']['var_catgry']) || !is_array($variable['metadata']['var_catgry'])) {
 				$variable['metadata']['var_catgry'] = array();
@@ -568,7 +656,7 @@ class Project_json_writer
 				$variable['metadata']['var_catgry'][] = array(
 					'value' => 'Sysmiss',
 					'labl' => '',
-					'stats' => array(array('type' => 'freq', 'value' => $invd_count_for_sysmiss, 'wgtd' => null))
+					'stats' => array(array('type' => 'freq', 'value' => $sysmiss_count, 'wgtd' => null))
 				);
 				if (!in_array('Sysmiss', $missing_values, true)) {
 					$missing_values[] = 'Sysmiss';
@@ -583,7 +671,8 @@ class Project_json_writer
 					foreach($variable['metadata']['var_catgry'] as $idx=>$cat){
 						if (isset($cat['stats']) && is_array($cat['stats']) ){
 							foreach($cat['stats'] as $stat_idx=>$stat){
-								if ($stat['type']=='freq'){
+								// percent is derived from freq, so it goes too
+								if (in_array($stat['type'], array('freq', 'percent'), true)){
 									unset($variable['metadata']['var_catgry'][$idx]['stats'][$stat_idx]);
 								}
 							}
@@ -623,14 +712,17 @@ class Project_json_writer
 			unset($variable['metadata']['update_required']);
 		}
 
-		//remove sum_stats_options
-		if (isset($variable['metadata']['sum_stats_options'])){
-			unset($variable['metadata']['sum_stats_options']);
-		}
-
-		//var_catgry_labels
-		if (isset($variable['metadata']['var_catgry_labels'])){
-			unset($variable['metadata']['var_catgry_labels']);
+		// Keep sum_stats_options on export so a JSON round trip restores display options (F-43 / P2-13).
+		// Strip ephemeral / internal keys that must not leak into NADA / package JSON.
+		foreach (array(
+			'uid', 'sid', 'sort_order', 'update_required', 'is_stale',
+			'distinct_value_count', 'labelled_value_count', 'sysmiss_count',
+			'category_count', 'frequency_count', 'frequencies_skipped_reason',
+			'var_catgry_labels',
+		) as $strip_key) {
+			if (array_key_exists($strip_key, $variable['metadata'])) {
+				unset($variable['metadata'][$strip_key]);
+			}
 		}
 
 		// Set is_missing on categories for export from var_invalrng + category flags (see $missing_values above)
@@ -659,7 +751,21 @@ class Project_json_writer
 			$variable['metadata']['file_id'] = $variable['fid'];
 		}
 
+		// array_remove_empty treats false as empty (trim(false) === ''), which would
+		// drop off display options and break a JSON round trip (F-43).
+		$sum_stats_options = null;
+		if (isset($variable['metadata']['sum_stats_options']) && is_array($variable['metadata']['sum_stats_options'])) {
+			$sum_stats_options = $variable['metadata']['sum_stats_options'];
+			unset($variable['metadata']['sum_stats_options']);
+		}
+
 		array_remove_empty($variable);
+		if ($sum_stats_options !== null) {
+			if (!isset($variable['metadata']) || !is_array($variable['metadata'])) {
+				$variable['metadata'] = array();
+			}
+			$variable['metadata']['sum_stats_options'] = $sum_stats_options;
+		}
 		return $variable;
 	}
 	

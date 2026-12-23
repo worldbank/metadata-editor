@@ -87,6 +87,18 @@ class Projects extends MY_Controller {
 			$options['user_has_edit_access']=$this->user_has_edit_access($project['id']);
 			$options['user_has_edit_permission']=$this->user_has_edit_permission($project['id']);
 
+			$options['project_data_upgrade_blocked'] = false;
+			if ($this->Editor_model->editor_projects_has_data_version_column()) {
+				$version_ctx = $this->Editor_model->project_data_version_context((int) $id, $project);
+				$options['project_data_upgrade_blocked'] = !empty($version_ctx['project_needs_data_upgrade']);
+				$options['project_data_version_required'] = $version_ctx['project_data_version_required'];
+			}
+
+			if (!empty($options['project_data_upgrade_blocked'])) {
+				echo $this->load->view('metadata_editor/project_upgrade_blocked', $options, true);
+				return;
+			}
+
 			$content= $this->load->view('metadata_editor/index_vuetify',$options,true);
 			echo $content;
 		}

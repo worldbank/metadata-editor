@@ -83,10 +83,39 @@
                     <td><?php echo html_escape($variable['var_format']['type']);?></td>
                 </tr>
                 <?php endif; ?>
-                <?php if (!empty($variable['var_format']['name'])): ?>
+                <?php // Date variables: the date row below describes them without application formats. ?>
+                <?php if (!empty($variable['var_format']['name']) && empty($variable['var_format']['category'])): ?>
                 <tr>
                     <td><strong><?php echo $html_report->get_template_translation('variable.var_format.name', 'Name');?>:</strong></td>
                     <td><?php echo html_escape($variable['var_format']['name']);?></td>
+                </tr>
+                <?php endif; ?>
+                <?php
+                    // English fallback when the project language file is not loaded.
+                    $date_category_labels = array('date' => 'Date', 'datetime' => 'Date and time', 'time' => 'Time');
+                    $date_category = isset($variable['var_format']['category']) ? $variable['var_format']['category'] : null;
+                ?>
+                <?php if (is_string($date_category) && isset($date_category_labels[$date_category])): ?>
+                <?php
+                    $date_category_label = t('date_category_' . $date_category);
+                    if ($date_category_label === 'date_category_' . $date_category) {
+                        $date_category_label = $date_category_labels[$date_category];
+                    }
+                    $date_category_title = t('date_category');
+                    if ($date_category_title === 'date_category') {
+                        $date_category_title = 'Date type';
+                    }
+                    // Date pattern: "Date · YYYY-MM-DD (2020-01-15)"
+                    require_once APPPATH . 'libraries/Date_formats.php';
+                    $date_pattern = Date_formats::effective_pattern($variable['var_format']);
+                    $date_parts = array($date_category_label);
+                    if ($date_pattern !== null) {
+                        $date_parts[] = $date_pattern . ' (' . Date_formats::PATTERNS[$date_pattern]['example'] . ')';
+                    }
+                ?>
+                <tr>
+                    <td><strong><?php echo $html_report->get_template_translation('variable.var_format.category', $date_category_title);?>:</strong></td>
+                    <td><?php echo html_escape(implode(' · ', $date_parts));?></td>
                 </tr>
                 <?php endif; ?>
                 <?php if (!empty($variable['var_format']['note'])): ?>

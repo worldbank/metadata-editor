@@ -59,7 +59,7 @@ Vue.component('vue-create-revision-dialog', {
             set: function (newValue) {
                 this.$emit('input', newValue);               
             }
-       },
+       }
     },
     template: `
         <div class="vue-project-create-revision">

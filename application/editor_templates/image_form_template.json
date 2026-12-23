@@ -893,7 +893,7 @@
                                             "title": "CV-Term Name",
                                             "type": "text",
                                             "help_text": "The natural language name of the term from a Controlled Vocabulary.",
-                                            "prop_key": "image_description.iptc.photoVideoMetadataIPTC.personsShown.characteristics.description"
+                                            "prop_key": "image_description.iptc.photoVideoMetadataIPTC.personsShown.characteristics.cvTermName"
                                         },
                                         {
                                             "key": "cvTermId",

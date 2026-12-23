@@ -336,9 +336,6 @@ Vue.component('variables-validation', {
                     }
                     vm.closeApplyConfirm();
                     vm.fetchValidation();
-                    if (vm.$store && vm.$store.dispatch) {
-                        vm.$store.dispatch('loadVariables', { dataset_id: vm.projectId, fid: vm.fid });
-                    }
                     if (typeof EventBus !== 'undefined') {
                         EventBus.$emit('onSuccess', (vm.$t('variables_renamed')));
                     }
@@ -459,9 +456,7 @@ Vue.component('variables-validation', {
                     vm.actionLoading = false;
                     vm.confirmRemove = false;
                     vm.removePreview = null;
-                    vm.$store.dispatch('loadVariables', { dataset_id: vm.projectId, fid: vm.fid }).then(function() {
-                        vm.fetchValidation();
-                    });
+                    vm.fetchValidation();
                     if (typeof EventBus !== 'undefined') {
                         EventBus.$emit('onSuccess', vm.$t('remove_unmatched_variables_done', { count: r.removed.length }));
                     }

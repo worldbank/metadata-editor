@@ -1,12 +1,25 @@
 Vue.component('dialog-variable-selection', {
-    props:['value',"selected_items","loading"],
+    // Picker for variable groups. Searches and pages through the API (name / label, one
+    // data file or all), so the project's variables are never all loaded in the browser.
+    props:['value',"selected_items"],
     data() {
         return {
             selection:[],
             search:'',
             file_filter:'__all__',
-            lastClickedIndex:null
+            lastClickedIndex:null,
+            rows:[],
+            total:0,
+            is_loading:false,
+            load_error:'',
+            request_seq:0
         }
+    },
+    created: function () {
+        this.searchDebounced = _.debounce(this.reload, 300);
+    },
+    beforeDestroy: function () {
+        this.searchDebounced.cancel();
     },
     watch: {
         value: function (val) {
@@ -15,16 +28,75 @@ Vue.component('dialog-variable-selection', {
                 this.search = '';
                 this.file_filter = '__all__';
                 this.lastClickedIndex = null;
+                this.reload();
             }
         },
         search: function () {
             this.lastClickedIndex = null;
+            this.searchDebounced();
         },
         file_filter: function () {
             this.lastClickedIndex = null;
+            this.searchDebounced.cancel();
+            this.reload();
         }
     },
-    methods: {   
+    methods: {
+        PAGE_SIZE: function(){
+            return 100;
+        },
+        reload: function(){
+            this.rows = [];
+            this.total = 0;
+            return this.fetchPage(0);
+        },
+        loadMore: function(){
+            if (this.is_loading || !this.hasMore){
+                return;
+            }
+            return this.fetchPage(this.rows.length);
+        },
+        fetchPage: function(offset){
+            var vm = this;
+            if (!vm.ProjectID){
+                return Promise.resolve();
+            }
+            // Only the latest request may fill the list (typing fires several).
+            var seq = ++vm.request_seq;
+            var url = CI.base_url + '/api/variables/' + vm.ProjectID;
+            if (vm.file_filter && vm.file_filter !== '__all__'){
+                url += '/' + encodeURIComponent(vm.file_filter);
+            }
+            var params = { offset: offset, limit: vm.PAGE_SIZE() };
+            var q = (vm.search || '').trim();
+            if (q){
+                params.q = q;
+            }
+            vm.is_loading = true;
+            vm.load_error = '';
+            return axios.get(url, { params: params })
+                .then(function (res) {
+                    if (seq !== vm.request_seq){
+                        return;
+                    }
+                    var chunk = (res.data && res.data.variables) ? res.data.variables : [];
+                    vm.rows = offset === 0 ? chunk : vm.rows.concat(chunk);
+                    vm.total = (res.data && res.data.total !== undefined) ? Number(res.data.total) : vm.rows.length;
+                })
+                .catch(function (err) {
+                    if (seq !== vm.request_seq){
+                        return;
+                    }
+                    vm.load_error = (err && err.response && err.response.data && err.response.data.message)
+                        ? String(err.response.data.message)
+                        : vm.$t('failed');
+                })
+                .then(function () {
+                    if (seq === vm.request_seq){
+                        vm.is_loading = false;
+                    }
+                });
+        },
         applySelection: function(){
             this.dialog = false;
             this.$emit('selected', this.selection.slice());
@@ -38,7 +110,6 @@ Vue.component('dialog-variable-selection', {
             if (!this.selected_items){
                 return false;
             }
-            
             for(var i=0; i<this.selected_items.length; i++){
                 if (this.selected_items[i]==uid){
                     return true;
@@ -85,7 +156,7 @@ Vue.component('dialog-variable-selection', {
                 var start = Math.min(this.lastClickedIndex, index);
                 var end = Math.max(this.lastClickedIndex, index);
                 for (var i = start; i <= end; i++){
-                    var row = this.FilteredVariables[i];
+                    var row = this.rows[i];
                     if (row){
                         this.addUid(row.uid);
                     }
@@ -95,22 +166,17 @@ Vue.component('dialog-variable-selection', {
             }
             this.lastClickedIndex = index;
         },
+        // Selects the rows loaded so far (use search / file to narrow, Load more to extend).
         selectAllVisible: function(){
-            for (var i = 0; i < this.FilteredVariables.length; i++){
-                this.addUid(this.FilteredVariables[i].uid);
+            for (var i = 0; i < this.rows.length; i++){
+                this.addUid(this.rows[i].uid);
             }
         },
-        variableUid: function(item){
-            if (!item){
-                return null;
+        onListScroll: function(event){
+            var el = event && event.target;
+            if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 40){
+                this.loadMore();
             }
-            if (item.uid !== undefined && item.uid !== null && item.uid !== ''){
-                return item.uid;
-            }
-            if (item.metadata && item.metadata.uid !== undefined){
-                return item.metadata.uid;
-            }
-            return null;
         }
     },
     computed: {
@@ -128,53 +194,12 @@ Vue.component('dialog-variable-selection', {
         FileFilterItems(){
             return [{ file_id: '__all__', file_name: this.$t('all_data_files') }].concat(this.DataFiles);
         },
-        Variables(){
-            var variablesByFile = this.$store.getters.getVariablesAll;
-            if (!variablesByFile || typeof variablesByFile !== 'object'){
-                return [];
-            }
-
-            var variables = [];
-            for (var file in variablesByFile){
-                var fileVars = variablesByFile[file];
-                if (Array.isArray(fileVars)){
-                    variables = variables.concat(fileVars);
-                }
-            }
-            return variables;
-        },
-        FilteredVariables(){
-            var search = (this.search || '').toLowerCase().trim();
-            var fileFilter = this.file_filter;
-            var out = [];
-
-            for (var i = 0; i < this.Variables.length; i++){
-                var item = this.Variables[i];
-                var uid = this.variableUid(item);
-                if (!item || uid === null){
-                    continue;
-                }
-                if (fileFilter && fileFilter !== '__all__' && item.fid != fileFilter){
-                    continue;
-                }
-                if (search){
-                    var haystack = [
-                        item.name,
-                        item.labl,
-                        item.fid,
-                        item.vid
-                    ].join(' ').toLowerCase();
-                    if (haystack.indexOf(search) === -1){
-                        continue;
-                    }
-                }
-                out.push(item);
-            }
-            return out;
+        hasMore(){
+            return this.rows.length < this.total;
         },
         ProjectID(){
             return this.$store.state.project_id;
-        }        
+        }
     },
     template: `
         <div class="vue-dialog-component">
@@ -208,35 +233,43 @@ Vue.component('dialog-variable-selection', {
                                 dense
                                 hide-details
                             ></v-select>
-                            <v-btn class="page-btn" outlined small @click="selectAllVisible">{{$t("select_all")}}</v-btn>
+                            <v-btn class="page-btn" outlined small :disabled="rows.length==0" @click="selectAllVisible">{{$t("select_all")}}</v-btn>
                         </div>
-                        <p class="page-dialog-help vsel-hint">{{$t("variable_selection_hint")}}</p>
+                        <div class="d-flex align-center">
+                            <p class="page-dialog-help vsel-hint flex-grow-1">{{$t("variable_selection_hint")}}</p>
+                            <span v-if="total>0" class="page-dialog-count">{{$t("showing")}} {{rows.length}} {{$t("of")}} {{total}}</span>
+                        </div>
 
-                        <div class="vsel-list">
-                            <div v-if="loading" class="vsel-empty">
-                                <v-progress-circular indeterminate color="primary" size="20" width="2" class="mr-2"></v-progress-circular>
-                                {{$t("loading")}}
+                        <div class="vsel-list" @scroll="onListScroll">
+                            <div v-if="load_error" class="vsel-empty error--text">{{load_error}}
                             </div>
-                            <div v-else-if="FilteredVariables.length==0" class="vsel-empty">{{$t("no_variables_selected")}}</div>
+                            <div v-else-if="!is_loading && rows.length==0" class="vsel-empty">{{$t("no_matching_variables")}}</div>
                             <div
-                                v-for="(item,index) in FilteredVariables"
-                                :key="variableUid(item)"
+                                v-for="(item,index) in rows"
+                                :key="item.uid"
                                 class="vsel-row"
-                                :class="{ 'is-selected': isSelected(variableUid(item)), 'is-included': isItemIncluded(variableUid(item)) }"
+                                :class="{ 'is-selected': isSelected(item.uid), 'is-included': isItemIncluded(item.uid) }"
                                 @click="toggleRow(item, index, $event)"
                             >
                                 <input
                                     type="checkbox"
-                                    :checked="isSelected(variableUid(item)) || isItemIncluded(variableUid(item))"
-                                    :disabled="isItemIncluded(variableUid(item))"
-                                    :id="'vg-var-'+variableUid(item)"
+                                    :checked="isSelected(item.uid) || isItemIncluded(item.uid)"
+                                    :disabled="isItemIncluded(item.uid)"
+                                    :id="'vg-var-'+item.uid"
                                     @click.stop="toggleRow(item, index, $event)"
                                 />
-                                <label :for="'vg-var-'+variableUid(item)" class="vsel-text" @click.prevent>
+                                <label :for="'vg-var-'+item.uid" class="vsel-text" @click.prevent>
                                     <span class="vsel-name">{{item.name}}</span>
                                     <span class="vsel-label">{{item.labl}}</span>
                                 </label>
                                 <span class="vsel-fid">{{item.fid}}</span>
+                            </div>
+                            <div v-if="is_loading" class="d-flex align-center justify-center pa-3">
+                                <v-progress-circular indeterminate color="primary" size="20" class="mr-2"></v-progress-circular>
+                                <span>{{$t("loading")}}...</span>
+                            </div>
+                            <div v-else-if="hasMore && !load_error" class="text-center pa-2">
+                                <v-btn text small @click="loadMore">{{$t("load_more")}}</v-btn>
                             </div>
                         </div>
                     </div>

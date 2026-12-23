@@ -3,8 +3,7 @@ Vue.component('variable-edit-documentation', {
     props:['variable'],
     data: function () {    
         return {
-            drawer: true,       
-            drawer_mini: true,
+            fieldsOpen: false,
             //variable: this.value,            
             //variable:{},
             form_local:{}
@@ -157,6 +156,10 @@ Vue.component('variable-edit-documentation', {
             return items;
         },
 
+        toggleFieldsPanel: function(){
+            this.fieldsOpen = !this.fieldsOpen;
+        },
+
         toggleItem: function(key){
             let idx= this.templateItemsEnabled.indexOf(key);
             if (idx==-1){
@@ -176,6 +179,7 @@ Vue.component('variable-edit-documentation', {
                 delete this.variable[key];
             }
             Vue.set(this.variable,key,value);
+            this.$emit('documentation-changed');
         },
         updateSection: function (obj)
         {
@@ -207,43 +211,41 @@ Vue.component('variable-edit-documentation', {
     template: `
         <div class="variable-edit-documentation-component pb-5">
             
-            <div class="row mt-1">
-                <div class="col-auto">
-                <template>
-                    <v-navigation-drawer
-                        v-model="drawer"
-                        :mini-variant.sync="drawer_mini" permanent bottom>
-                        <div class="variable-doc-fields-head">
-                            <v-icon small v-if="drawer_mini">mdi-tune-variant</v-icon>
-                            <template v-else>
-                                <span class="variable-doc-fields-title">{{$t('documentation_fields')}}</span>
-                                <v-btn icon x-small @click.stop="drawer_mini = !drawer_mini" :aria-label="$t('collapse')">
-                                    <v-icon small>mdi-chevron-left</v-icon>
-                                </v-btn>
-                            </template>
-                        </div>
-                        <div class="variable-doc-fields" v-if="!drawer_mini">
-                            <template v-for="section in VariableTemplate.items">
-                                <template v-if="section.type=='section'">
-                                    <div class="variable-doc-fields-group" :key="'g-' + section.key">{{ section.title }}</div>
-                                    <label class="variable-doc-field" v-for="subitem in section.items" :key="subitem.key">
-                                        <input type="checkbox" :checked="isItemEnabled(subitem.key)" @change="toggleItem(subitem.key)"/>
-                                        <span>{{subitem.title}}</span>
-                                    </label>
-                                </template>
-                                <label v-else class="variable-doc-field" :key="section.key">
-                                    <input type="checkbox" :checked="isItemEnabled(section.key)" @change="toggleItem(section.key)"/>
-                                    <span>{{section.title}}</span>
+            <div class="variable-doc-layout mt-1">
+                <aside v-if="fieldsOpen" class="variable-doc-fields-panel">
+                    <div class="variable-doc-fields-head">
+                        <span class="variable-doc-fields-title">{{$t('documentation_fields')}}</span>
+                        <v-btn icon x-small @click.stop="toggleFieldsPanel" :aria-label="$t('collapse')">
+                            <v-icon small>mdi-chevron-left</v-icon>
+                        </v-btn>
+                    </div>
+                    <div class="variable-doc-fields">
+                        <template v-for="section in VariableTemplate.items">
+                            <template v-if="section.type=='section'">
+                                <div class="variable-doc-fields-group" :key="'g-' + section.key">{{ section.title }}</div>
+                                <label class="variable-doc-field" v-for="subitem in section.items" :key="subitem.key">
+                                    <input type="checkbox" :checked="isItemEnabled(subitem.key)" @change="toggleItem(subitem.key)"/>
+                                    <span>{{subitem.title}}</span>
                                 </label>
                             </template>
-                        </div>
-                    </v-navigation-drawer>                        
-                </template>
-                </div>
+                            <label v-else class="variable-doc-field" :key="section.key">
+                                <input type="checkbox" :checked="isItemEnabled(section.key)" @change="toggleItem(section.key)"/>
+                                <span>{{section.title}}</span>
+                            </label>
+                        </template>
+                    </div>
+                </aside>
 
-                <div class="col section-form">
+                <div class="section-form variable-doc-main">
 
                     <div class="variable-doc-toolbar">
+                        <button type="button" class="variable-doc-fields-toggle"
+                            :aria-pressed="fieldsOpen ? 'true' : 'false'"
+                            :aria-label="$t('documentation_fields')"
+                            :title="$t('documentation_fields')"
+                            @click="toggleFieldsPanel">
+                            <v-icon small>mdi-tune-variant</v-icon>
+                        </button>
                         <field-help-toggle></field-help-toggle>
                     </div>
 
@@ -274,7 +276,6 @@ Vue.component('variable-edit-documentation', {
 
                 </div>
                     
-            </div>                        
             </div>
 
         </div>          

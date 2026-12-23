@@ -15,6 +15,7 @@ class editor_variable_groups_model extends CI_Model {
      */
     public function remove_all_variable_groups($sid)
     {
+        $this->Editor_model->check_project_editable($sid);
         $this->db->where("sid",$sid);
         $this->db->delete("editor_variable_groups");
     }
@@ -50,6 +51,7 @@ class editor_variable_groups_model extends CI_Model {
      */
     public function delete($sid)
     {
+        $this->Editor_model->check_project_editable($sid);
         $this->db->where("sid",$sid);
         $this->db->delete("editor_variable_groups");
     }
@@ -89,8 +91,12 @@ class editor_variable_groups_model extends CI_Model {
     }
 
 
+    /**
+     * Refuses locked projects. Version copy uses remap_variable_uids(), which does not check.
+     */
     function upsert($sid,$metadata)
     {
+        $this->Editor_model->check_project_editable($sid);
         $metadata=Variable_groups_tree::normalize($metadata);
         $result=$this->check_exists($sid);
 
