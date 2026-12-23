@@ -280,7 +280,8 @@ class Variable_service
 	/**
 	 * Canonical stored form of a category / frequency / missing code. Same as value_key(),
 	 * plus Stata extended missings written ".a" / ".A" become the bare letter "a" on
-	 * non-string variables, so labels, data and declarations join.
+	 * non-string variables, and numeric variables drop leading zeros ("02" -> "2"), so
+	 * labels, data and declarations join.
 	 *
 	 * @return string|null
 	 */
@@ -292,6 +293,16 @@ class Variable_service
 		}
 		if (preg_match('/^\.([a-zA-Z])$/', $key, $m)) {
 			return strtolower($m[1]);
+		}
+		// Numeric variables: "02", "0100" and "-01" are the numbers 2, 100 and -1, which is
+		// how the data and its frequencies hold them. Without this, labels imported as "02"
+		// never meet the observed value 2. Text keeps its zeros ("02" and "2" differ there),
+		// and so does a variable whose type is unknown.
+		if ($field_dtype === 'numeric' && preg_match('/^(-?)0+(\d+(?:\.\d+)?)$/', $key, $m)) {
+			$key = self::value_key($m[1] . $m[2]);
+			if ($key === '-0') {
+				$key = '0';
+			}
 		}
 		return $key;
 	}

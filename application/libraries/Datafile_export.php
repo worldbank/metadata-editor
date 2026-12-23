@@ -156,6 +156,13 @@ class Datafile_export
             $params['date_formats'] = $date_formats;
         }
 
+        // Numeric display formats (zero padding, decimals, separators): the data service
+        // writes them to Stata / SPSS files, translating between the two where it can.
+        $display_formats = $this->display_formats_for_export($variables, $date_formats);
+        if ($display_formats) {
+            $params['display_formats'] = $display_formats;
+        }
+
         // A CSV written before its variables were renamed on import still has the file's
         // column names (Variable_name_resolver); rename them so the columns match.
         $this->ci->Editor_datafile_model->apply_variable_renames($sid, $fid);
@@ -215,6 +222,34 @@ class Datafile_export
                 $entry['readstat_type'] = $format['readstat_type'];
             }
             $out[trim($variable['name'])] = $entry;
+        }
+        return $out;
+    }
+
+    /**
+     * {name: display format} for variables that are not text or dates: field_format, the
+     * format read from the data file or the one the user typed (%04.0f, %9.2fc, N4, F8.2).
+     * The data service decides what each target program can take; dates are left to
+     * date_formats_for_export().
+     *
+     * @param array $variables editor_variables rows with name, field_dtype and field_format
+     * @param array $date_formats result of date_formats_for_export()
+     * @return array
+     */
+    function display_formats_for_export(array $variables, array $date_formats = array())
+    {
+        $out = array();
+        foreach ($variables as $variable) {
+            $name = trim($variable['name']);
+            $format = isset($variable['field_format']) ? trim((string) $variable['field_format']) : '';
+            if ($format === '' || isset($date_formats[$name])) {
+                continue;
+            }
+            // Text is never given a numeric format; the data service also checks the column.
+            if (isset($variable['field_dtype']) && in_array($variable['field_dtype'], array('character', 'string'), true)) {
+                continue;
+            }
+            $out[$name] = $format;
         }
         return $out;
     }

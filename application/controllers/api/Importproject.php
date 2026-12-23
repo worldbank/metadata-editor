@@ -287,12 +287,11 @@ class ImportProject extends MY_REST_Controller
 	{		
 		try{
 			$sid=$this->get_sid($sid);
-			$exists=$this->Editor_model->check_id_exists($sid);
-
-			if(!$exists){
-				throw new Exception("Project not found");
-			}
+			// Access first (P2-4): a user without access gets 403 whether or not the project exists.
 			$this->editor_acl->user_has_project_access($sid,$permission='edit');
+			if(!$this->Editor_model->check_id_exists($sid)){
+				throw new Exception("PROJECT_NOT_FOUND: Project not found");
+			}
 
 			$uploaded_filepath=$this->Editor_resource_model->upload_temporary_file(
 				'xml',
@@ -316,8 +315,19 @@ class ImportProject extends MY_REST_Controller
 
 			$this->set_response($output, REST_Controller::HTTP_OK);
 		}
+		catch(ValidationException $e){
+			// Same shape as index_post: the schema errors say what to fix.
+			$this->set_response(array(
+				'message' => 'VALIDATION_ERROR',
+				'errors' => $e->GetValidationErrors()
+			), REST_Controller::HTTP_BAD_REQUEST);
+		}
 		catch(Exception $e){
-			$this->set_response($e->getMessage(), REST_Controller::HTTP_BAD_REQUEST);
+			// 409 locked / not upgraded, 403 no access, 404 not found, else 400.
+			$this->set_response(array(
+				'message' => 'ERROR',
+				'errors' => $e->getMessage()
+			), $this->project_write_error_code($e));
 		}
 	}
 

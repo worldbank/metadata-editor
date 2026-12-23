@@ -86,6 +86,17 @@ php Baselines/snapshot.php A && php Baselines/diff.php B A   # after a change; r
 
 ## Log
 
+### 2026-12-23 (merge-readiness check, leading zeros)
+- Full scenarios on `merge/develop-into-variables` (43a40f49 + uncommitted FastAPI date work): **104 pass / 4 fail**. A55 F7b = F-54 (known); A84 `stata_types` = Stata storage types / numeric display formats not kept (known); A41 fails only with the local `index.php` ENVIRONMENT=development (PHP warnings in CLI JSON), passes with `CI_ENV=production`; A52 V15 expects `keyvar`, but since 4f58221e a file's key is written as `recidvar` (test to update).
+- Leading zeros ("0100", "02", "03") checked end to end with new fixtures (lz_stata.dta, lz_spss.sav, scratch): text codes kept in the working CSV, frequencies, categories, DDI catValu, and in Stata / SPSS / CSV exports; SPSS string value labels kept SPSS→SPSS. Gaps: zero-padded numeric display formats (%04.0f, N4) are written as %10.0g / F8.2, so 0100 shows as 100; SPSS string labels dropped on Stata export with no warning (Stata cannot label strings); CSV export writes whole numbers as 1.0.
+- FastAPI date work committed as `67e0362` on new branch `feature/date-export` (from `develop` 7e1a93f; deploy with the editor). A52 V15 now checks `recidvar` and no `keyvar` for a single file: passes. New A93 (leading_zeros.dta/.sav): text codes pass; fails on purpose on the zero-padded numeric display format (4 checks) until the export keeps it. Tests repo committed `1fb8fa9`.
+- Numeric display formats now go to Stata / SPSS exports (`Datafile_export::display_formats_for_export` → FastAPI `src/utils/display_formats.py`, %04.0f ↔ N4, %9.2fc ↔ COMMA9.2, user edits win; uncommitted, FastAPI on `feature/date-export`). A93 passes; A84 stata_types 227 → 209 differences (storage types left).
+- Leading zeros on import (user report): `Variable_service::canonical_code()` drops leading zeros on numeric variables (02 → 2, 0100 → 100), so imported / typed labels meet the observed values; text keeps them (no fix possible there, user 2026-12-23). A94 + `Variable_value_key_test.php` (uncommitted).
+- `import_ddi` errors: schema errors listed (`VALIDATION_ERROR` + errors), 409 locked, 403 no access (access checked before existence), 404 unknown project. A95 (uncommitted).
+- Decided (user 2026-12-23): leave as is — an untitled project's DDI export has no `titlStmt` and its own DDI import refuses it (`study_desc.title_statement.title` required). Making `study_desc` required was reviewed and rejected (breaks JSON/package import, partial import and PATCH for drafts; NADA schema has the same rule).
+- Full scenarios after these changes: 108 pass / 2 known fail (A55 F7b, A84 stata_types). PHPUnit 128 tests, 1 failure `Catalog_publish_options_test::test_validate_nada_strict_submit_requires_repositoryid` (not investigated; unrelated code).
+- Not merge-ready yet: manual UI pass mostly not done and predates the December panel/date changes.
+
 ### 2026-11-20 (pagination gap, after the goal review)
 - Review against the rewrite goals: the server pages, but the browser kept a full copy of every variable (F-57). Only variable groups and the batch summary-stats dialog needed it.
 - F-57 fixed: list API `uids=` and `interval_type=` filters; groups picker / member table and batch dialog use the API; full Vuex copy and its reloads removed (variables page, Data files, validation, import, publish, package).
