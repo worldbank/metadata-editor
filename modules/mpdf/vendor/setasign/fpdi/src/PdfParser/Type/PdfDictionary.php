@@ -4,7 +4,7 @@
  * This file is part of FPDI
  *
  * @package   setasign\Fpdi
- * @copyright Copyright (c) 2023 Setasign GmbH & Co. KG (https://www.setasign.com)
+ * @copyright Copyright (c) 2026 Setasign GmbH & Co. KG (https://www.setasign.com)
  * @license   http://opensource.org/licenses/mit-license The MIT License
  */
 
@@ -25,11 +25,18 @@ class PdfDictionary extends PdfType
      * @param Tokenizer $tokenizer
      * @param StreamReader $streamReader
      * @param PdfParser $parser
+     * @param int $level
+     * @param int $valueCount
      * @return bool|self
      * @throws PdfTypeException
      */
-    public static function parse(Tokenizer $tokenizer, StreamReader $streamReader, PdfParser $parser)
-    {
+    public static function parse(
+        Tokenizer $tokenizer,
+        StreamReader $streamReader,
+        PdfParser $parser,
+        int $level = 0,
+        int &$valueCount = 0
+    ) {
         $entries = [];
 
         while (true) {
@@ -39,7 +46,7 @@ class PdfDictionary extends PdfType
                 break;
             }
 
-            $key = $parser->readValue($token);
+            $key = $parser->readValue($token, null, $level + 1, $valueCount);
             if ($key === false) {
                 return false;
             }
@@ -48,19 +55,18 @@ class PdfDictionary extends PdfType
             if (!($key instanceof PdfName)) {
                 $lastToken = null;
                 // ignore all other entries and search for the closing brackets
-                while (($token = $tokenizer->getNextToken()) !== '>' && $token !== false && $lastToken !== '>') {
+                while (($token = $tokenizer->getNextToken()) !== '>' || $lastToken !== '>') {
+                    if ($token === false) {
+                        return false;
+                    }
                     $lastToken = $token;
-                }
-
-                if ($token === false) {
-                    return false;
                 }
 
                 break;
             }
 
 
-            $value = $parser->readValue();
+            $value = $parser->readValue(null, null, $level + 1, $valueCount);
             if ($value === false) {
                 return false;
             }
@@ -75,7 +81,8 @@ class PdfDictionary extends PdfType
                 break;
             }
 
-            $entries[$key->value] = $value;
+            // ensure unique entries
+            $entries[PdfName::escape(PdfName::unescape($key->value))] = $value;
         }
 
         $v = new self();
@@ -107,7 +114,7 @@ class PdfDictionary extends PdfType
      * @return PdfNull|PdfType
      * @throws PdfTypeException
      */
-    public static function get($dictionary, $key, PdfType $default = null)
+    public static function get($dictionary, $key, ?PdfType $default = null)
     {
         $dictionary = self::ensure($dictionary);
 
@@ -115,9 +122,7 @@ class PdfDictionary extends PdfType
             return $dictionary->value[$key];
         }
 
-        return $default === null
-            ? new PdfNull()
-            : $default;
+        return $default ?? new PdfNull();
     }
 
     /**

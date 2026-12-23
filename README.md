@@ -17,7 +17,7 @@ The metadata schemas supported by the Metadata Editor are detailed at https://wo
 
 ### Server Requirements
 
-* PHP version 7 or later
+* PHP version 8.0 or later
 * MySQL/MariDB
 * Apache, IIS or NGINX
 

@@ -1,5 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
+/*
+ * This file is part of the nelexa/zip package.
+ * (c) Ne-Lexa <https://github.com/Ne-Lexa/php-zip>
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
 namespace PhpZip\Model\Extra\Fields;
 
 use PhpZip\Exception\RuntimeException;
@@ -9,30 +18,20 @@ use PhpZip\Model\ZipEntry;
 /**
  * Simple placeholder for all those extra fields we don't want to deal with.
  */
-class UnrecognizedExtraField implements ZipExtraField
+final class UnrecognizedExtraField implements ZipExtraField
 {
-    /** @var int */
-    private $headerId;
+    private int $headerId;
 
     /** @var string extra field data without Header-ID or length specifier */
-    private $data;
+    private string $data;
 
-    /**
-     * UnrecognizedExtraField constructor.
-     *
-     * @param int    $headerId
-     * @param string $data
-     */
-    public function __construct($headerId, $data)
+    public function __construct(int $headerId, string $data)
     {
-        $this->headerId = (int) $headerId;
-        $this->data = (string) $data;
+        $this->headerId = $headerId;
+        $this->data = $data;
     }
 
-    /**
-     * @param int $headerId
-     */
-    public function setHeaderId($headerId)
+    public function setHeaderId(int $headerId): void
     {
         $this->headerId = $headerId;
     }
@@ -41,10 +40,8 @@ class UnrecognizedExtraField implements ZipExtraField
      * Returns the Header ID (type) of this Extra Field.
      * The Header ID is an unsigned short integer (two bytes)
      * which must be constant during the life cycle of this object.
-     *
-     * @return int
      */
-    public function getHeaderId()
+    public function getHeaderId(): int
     {
         return $this->headerId;
     }
@@ -53,60 +50,51 @@ class UnrecognizedExtraField implements ZipExtraField
      * Populate data from this array as if it was in local file data.
      *
      * @param string        $buffer the buffer to read data from
-     * @param ZipEntry|null $entry
+     * @param ZipEntry|null $entry  optional zip entry
      */
-    public static function unpackLocalFileData($buffer, ZipEntry $entry = null)
+    public static function unpackLocalFileData(string $buffer, ?ZipEntry $entry = null): self
     {
-        throw new RuntimeException('Unsupport parse');
+        throw new RuntimeException('Parsing is not supported for unrecognized extra fields.');
     }
 
     /**
      * Populate data from this array as if it was in central directory data.
      *
      * @param string        $buffer the buffer to read data from
-     * @param ZipEntry|null $entry
+     * @param ZipEntry|null $entry  optional zip entry
      */
-    public static function unpackCentralDirData($buffer, ZipEntry $entry = null)
+    public static function unpackCentralDirData(string $buffer, ?ZipEntry $entry = null): self
     {
-        throw new RuntimeException('Unsupport parse');
+        throw new RuntimeException('Parsing is not supported for unrecognized extra fields.');
     }
 
     /**
-     * {@inheritdoc}
+     * {@inheritDoc}
      */
-    public function packLocalFileData()
-    {
-        return $this->data;
-    }
-
-    /**
-     * {@inheritdoc}
-     */
-    public function packCentralDirData()
+    public function packLocalFileData(): string
     {
         return $this->data;
     }
 
     /**
-     * @return string
+     * {@inheritDoc}
      */
-    public function getData()
+    public function packCentralDirData(): string
     {
         return $this->data;
     }
 
-    /**
-     * @param string $data
-     */
-    public function setData($data)
+    public function getData(): string
     {
-        $this->data = (string) $data;
+        return $this->data;
     }
 
-    /**
-     * @return string
-     */
-    public function __toString()
+    public function setData(string $data): void
+    {
+        $this->data = $data;
+    }
+
+    public function __toString(): string
     {
         $args = [$this->headerId, $this->data];
         $format = '0x%04x Unrecognized Extra Field: "%s"';
